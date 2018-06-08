@@ -15,6 +15,7 @@ if __name__ == "__main__":
 
         if not vault:
             print("vault.pkl not found!\nUnable to create namelist!")
+            exit(1)
 
         variables = sorted([var for var in vault.variables if var.id is not None], key=lambda x: x.id)
 
