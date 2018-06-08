@@ -3009,8 +3009,8 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
 
     non_identified_variables = [var for var in rpe_variables if var.id is None]
     print("Implementation ended!")
-    print("From %i total variables %i do not appear in the namelist (usually routine inputs)." % (len(rpe_variables)),
-          len(non_identified_variables))
+    print("From %i total variables %i do not appear in the namelist (usually routine inputs)." % (
+    len(rpe_variables), len(non_identified_variables)))
 
     # To save the variable id into the vault.
     save = True
