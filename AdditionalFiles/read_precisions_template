@@ -1,0 +1,15 @@
+module read_precisions
+    implicit none
+    integer, parameter                         :: number_of_rpe_variables = %NUMBER_OF_RPE_VARS%
+    integer, dimension(0:number_of_rpe_variables - 1), public :: emulator_variable_precisions = 52
+    public read_variable_precisions
+
+    contains
+        subroutine read_variable_precisions
+            integer :: ierr
+            namelist /precisions/ emulator_variable_precisions
+            open(10, iostat=ierr,file='namelist_precisions')
+            read(10, nml=precisions)
+            close(10)
+        end subroutine read_variable_precisions
+end module
