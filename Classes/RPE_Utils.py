@@ -817,6 +817,17 @@ def load_intrinsics():
         return [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
 
 
+def load_list_of_files_to_keep_unmodified():
+    # Hardcoded path to file.
+    filename = "AdditionalFiles/list_of_files_to_keep_unmodified.txt"
+    if isfile(filename):
+        print("Loading list of exceptions from %s\n\n" % filename )
+        with open("AdditionalFiles/list_of_files_to_keep_unmodified.txt") as f:
+            return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
+    else:
+        return None
+
+
 def close_brackets(string):
     started = False
     bracket_counter = 0
@@ -1250,123 +1261,6 @@ def split_vars_by_main_or_routine(variables):
 
 
 # Source Database Classes
-class Repo:
-    def __init__(self, var_filename=None):
-        self.source_files = []
-        self.routines = []
-        self.variables = []
-        self.precision = None
-        self.error = None
-        self.list_of_precisions = None
-        self.list_of_precision_is_updated = False
-        if var_filename:
-            self.load_var_list(var_filename)
-
-    def update_list_of_precisions(self):
-        if not self.list_of_precision_is_updated:
-            self.list_of_precisions = [self.get_variable_from_id(i).precision for i in
-                                       range(1, len(self.variables) + 1)]
-            self.list_of_precision_is_updated = True
-
-    def __hash__(self):
-        self.update_list_of_precisions()
-        return hash(tuple(self.list_of_precisions))
-
-    def add_sourcefile(self, sourcefile):
-        assert isinstance(sourcefile, Module)
-        self.source_files.append(sourcefile)
-
-    def add_subroutine(self, _routine):
-        assert isinstance(_routine, Routine)
-        _routine.module = self
-        self.routines.append(_routine)
-
-    def add_variable(self, _variable):
-        assert isinstance(_variable, Variable)
-        _variable.routine = self
-        self.variables.append(_variable)
-
-    def __getitem__(self, item):
-        for _sourcefile in self.source_files:
-            if _sourcefile.name == item:
-                return _sourcefile
-        new_sourcefile = Module(item)
-        new_sourcefile.repo = self
-        self.source_files.append(new_sourcefile)
-        return self[item]
-
-    def get_variable_from_id(self, var_id):
-        for _variable in self.variables:
-            if _variable.id == var_id:
-                return _variable
-        return None
-
-    def print_tree(self):
-        for sourcefile in self.source_files:
-            print "F>", sourcefile.name
-            for routine in sourcefile.routines:
-                print "   |     "
-                print "   --------R>", routine.name
-                for variable in routine.variables:
-                    print "          |-V> %15s\t\tId:%i\t\tP:%i" % (variable.name, variable.id, variable.precision)
-
-    def source_file_names(self):
-        return [el.name for el in self.source_files]
-
-    def routine_names(self):
-        return [el.name for el in self.routines]
-
-    def variables_names(self):
-        return [el.name for el in self.variables]
-
-    def set_precision(self, precision):
-        assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
-        for sourcefile in self.source_files:
-            sourcefile.set_precision(precision)
-        self.precision = precision
-        self.list_of_precision_is_updated = False
-
-    def generate_env_file(self, env_filename, comment=None):
-        env_text = ""
-        for _variable in self.variables:
-            env_sentence = "export ROMS_RPE_%04i=%02i\n" % (_variable.id, _variable.precision)
-            env_text += env_sentence
-        with open(env_filename, "w") as env_file:
-            env_file.write(env_text)
-            if comment:
-                env_file.write(comment)
-
-    def load_env_file(self, env_filename):
-
-        r = re.compile('export ROMS_RPE_([0-9]{4})=([0-9]*)')
-        with open(env_filename) as _f:
-            lines = [_l for _l in _f if r.match(_l)]
-            for line in lines:
-                var_id, precision = r.match(line).groups()
-                var_id = int(var_id)
-                precision = int(precision)
-                self.get_variable_from_id(var_id).set_precision(precision)
-
-    def load_var_list(self, filename):
-
-        with open(filename, "rb") as f:
-            vars_list = pickle.load(f)
-            for element in vars_list:
-                OldVariable(self, element)
-
-    def get_var_genome(self):
-        self.update_list_of_precisions()
-        genome = ["h" if _v == 10 else "s" if _v == 23 else "d" for _v in self.list_of_precisions]
-        genome = "".join(genome)
-        return genome
-
-    def get_routine_genome(self):
-        self.update_list_of_precisions()
-        genome = ["h" if _v == 10 else "s" if _v == 23 else "d" for _v in self.list_of_precisions]
-        genome = "".join(genome)
-        return genome
-
-
 class Vault:
     def __init__(self):
         self.modules = []
@@ -1471,19 +1365,17 @@ class Vault:
                 if module not in mod1.used_by:
                     mod1.used_by.append(module)
 
-    def generate_namelist_precisions(self, filename="namelist_precisions"):
+    def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
         assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
         assigned_rpe_vars = sorted(assigned_rpe_vars, key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
         with open(filename, "w") as namelist:
             namelist.write("! namelist variable precisions\n&precisions\n")
-
             for var in assigned_rpe_vars:
-                # var.precision = 52
-                if var.precision != 52:
-                    namelist.write(
-                        line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
+                if var.precision == 52 and exclude_double_precision:
+                    continue
+                namelist.write(line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
             namelist.write("/")
 
 
@@ -1648,36 +1540,6 @@ class Variable:
     def set_precision(self, precision):
         assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
         self.precision = precision
-
-
-class OldVariable:
-    def __init__(self, repo, var_element):
-        self.repo = repo
-        self.id = None
-        self.routine = None
-        self.module = None
-        self.precision = 0
-        self.name = None
-        self.type = None
-        self.dimension = None
-        self.intent = None
-        self.is_optional = None
-        self.read_value(var_element)
-
-    def read_value(self, var_element):
-        var_id, var_name, var_file, var_subroutine = var_element
-        self.name = var_name
-        self.id = var_id
-        self.repo.add_variable(self)
-        self.module = self.repo[var_file]
-        self.module.add_variable(self)
-        self.routine = self.module[var_subroutine]
-        self.routine.add_variable(self)
-
-    def set_precision(self, precision):
-        assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
-        self.precision = precision
-        self.repo.list_of_precision_is_updated = False
 
 
 # File manipulation Classes
@@ -2847,7 +2709,7 @@ def process_sources(path_to_input_sources, path_to_output_sources, vault, prepro
 
     # Process Sources!
     for index, filename in enumerate(all_sources):
-        print "Processing %s" % filename
+        print("Processing %s" % filename)
         if preprocess_blacklist:
             if filename in preprocess_blacklist:
                 preprocess = False
@@ -2856,7 +2718,7 @@ def process_sources(path_to_input_sources, path_to_output_sources, vault, prepro
         else:
             preprocess = True
         process_individual_file(path_to_input_sources, path_to_output_sources, vault, filename, preprocess)
-        print "%s done!" % filename
+        print("%s done!" % filename)
 
 
 class Counter:
@@ -3106,11 +2968,9 @@ def add_after_call_routines(source_file, vault, counter):
                         if argument_type == "real" and argument.count("%val"):
                             try:
                                 m = re.search("(\w*) *%val", argument)
-                                print m.groups(0)
                                 var_name = m.groups(0)[0]
                                 if not var_name.strip():
                                     var_name = argument
-
                             except AttributeError:
                                 var_name = argument
                             var = retrive_variable(var_name, routine=current_block, vault=vault)
@@ -3125,7 +2985,6 @@ def insert_in_line(var, source_file, counter, line_index):
         counter.up()
     source_file.lines.insert(line_index + 1, sbits_assignation % (var.name, var.id))
     source_file.lines.insert(line_index + 2, apply_truncation % var.name)
-    print "inserting in file: %s    line %i" % (source_file.filename, line_index)
 
 
 def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
@@ -3149,8 +3008,11 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
             insert_variable_precision_to_routine_variable(variable, source_files, var_counter)
 
     non_identified_variables = [var for var in rpe_variables if var.id is None]
-    print "%i/%i are not set." % (len(non_identified_variables), len(rpe_variables))
+    print("Implementation ended!")
+    print("From %i total variables %i do not appear in the namelist (usually routine inputs)." % (len(rpe_variables)),
+          len(non_identified_variables))
 
+    # To save the variable id into the vault.
     save = True
     if save:
         # Saving modified files
@@ -3163,7 +3025,7 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
     return var_counter
 
 
-def create_read_precisions_module_and_add_to_file(path_to_sources, target_module, vault=None):
+def create_read_precisions_module_and_add_to_file(path_to_sources, target_module=None, vault=None):
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
     assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
@@ -3174,15 +3036,20 @@ def create_read_precisions_module_and_add_to_file(path_to_sources, target_module
     with open(join(path_to_sources, "read_precisions.f90"), "w") as output_file:
         output_file.write(module)
     # Put call into target module
-    with open(join(path_to_sources, target_module), "r") as input_file:
-        original_source = input_file.read()
 
-    lines = original_source.split("\n")
-    lines.insert(1, "use read_precisions")
-    for index, line in enumerate(lines):
-        if line.lower().strip() == "private":
-            lines.pop(index)
-    original_source = "\n".join(lines)
+    if target_module:
+        if isfile(join(path_to_sources,target_module)):
+            with open(join(path_to_sources, target_module), "r") as input_file:
+                original_source = input_file.read()
 
-    with open(join(path_to_sources, target_module), "w") as output_file:
-        output_file.write(original_source)
+            lines = original_source.split("\n")
+            lines.insert(1, "use read_precisions")
+            for index, line in enumerate(lines):
+                if line.lower().strip() == "private":
+                    lines.pop(index)
+            original_source = "\n".join(lines)
+
+            with open(join(path_to_sources, target_module), "w") as output_file:
+                output_file.write(original_source)
+        else:
+            warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
