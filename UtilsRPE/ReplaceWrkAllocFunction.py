@@ -1,6 +1,7 @@
 import re
 
 
+# Function only used in the case of NEMO to replace the wrkalloc calls with actual allocations.
 def replace_wrkalloc(text):
     def remove_comments(_text):
         # Function to remove the comments
