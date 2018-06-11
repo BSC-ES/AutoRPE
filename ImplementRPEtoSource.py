@@ -1,7 +1,7 @@
 # Import classes and functions from RPE_Utils
-from Classes.RPE_Utils import parse_sources, process_sources, assign_sbits_to_rpe_variables, load_vault, \
-    insert_variable_precision_after_routine_call, create_read_precisions_module_and_add_to_file, \
-    load_list_of_files_to_keep_unmodified
+from UtilsRPE.MainFunctions import parse_sources, process_sources, assign_sbits_to_rpe_variables, \
+    insert_variable_precision_after_routine_call, create_read_precisions_module_and_add_to_file
+from UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified
 
 if __name__ == "__main__":
     # Paths to source folders
