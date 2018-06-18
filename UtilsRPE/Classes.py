@@ -8,7 +8,7 @@ from Functions import remove_comments, load_intrinsics, strip_call_arguments, cl
     is_keyword_argument, function_type_from_header, type_of_contents, find_call_arguments, split_semicolon, \
     find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, find_called_routine, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
-    add_val_to_argument, add_real_to_argument, split_declaration_arguments, split_write_arguments, \
+    add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes
 
 
@@ -949,20 +949,16 @@ class ImplementRPE(ReadSourceFile):
                 line = line.replace(wc, "WRITE()")
             matches = re.search(pattern, line, re.IGNORECASE)
             if matches:
-                to_replace = matches.groups(0)[0]
-                arguments = split_write_arguments(line)
+                line_container, arguments = separate_line_container_and_arguments(self.lines[line_index])
                 if not arguments:
                     continue
+
                 for argument_index, argument in enumerate(arguments):
                     argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                     if argument_type == "rpe_var":
                         arguments[argument_index] = "real( %s )" % argument
-                if arguments[0] == "(":
-                    arguments = arguments[1:-1]
-                    replacement = "( %s )" % ",".join(arguments)
-                else:
-                    replacement = ",".join(arguments)
-                self.lines[line_index] = self.lines[line_index].replace(to_replace, replacement)
+                replacement = ",".join(arguments)
+                self.lines[line_index] = line_container.replace("###TOREPLACE###", replacement)
             else:
                 current_block = in_which_block(line, current_block, vault=self.source_info)
 
@@ -1075,6 +1071,7 @@ class ImplementRPE(ReadSourceFile):
                 for call in function_calls:
                     is_external = False
                     called_function = find_called_function(call)
+
                     if called_function.lower() == current_block.name.lower():
                         continue
                     called_arguments = find_call_arguments(call)
