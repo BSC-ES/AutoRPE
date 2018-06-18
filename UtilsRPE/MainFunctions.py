@@ -158,6 +158,15 @@ def insert_variable_precision_after_routine_call(path_to_sources, vault=None, co
 
 
 def create_read_precisions_module_and_add_to_file(path_to_sources, target_module=None, vault=None):
+    # Adding the use statement in all the files.
+    line_to_add = "   USE read_precisions\n"
+    source_files = load_source_files(path_to_sources)
+
+    for name, source_file in source_files.items():
+        source_file.lines.insert(1, line_to_add)
+        source_file.rebuild_text()
+        source_file.save_modified_file(join(path_to_sources, source_file.filename))
+
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
     assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
@@ -170,7 +179,7 @@ def create_read_precisions_module_and_add_to_file(path_to_sources, target_module
     # Put call into target module
 
     if target_module:
-        if isfile(join(path_to_sources,target_module)):
+        if isfile(join(path_to_sources, target_module)):
             with open(join(path_to_sources, target_module), "r") as input_file:
                 original_source = input_file.read()
 
