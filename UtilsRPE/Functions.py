@@ -256,10 +256,10 @@ def find_kind_of_parameter_exception(arguments):
     else:
         if arguments.count("=") > 1:
             type_of_exception = "multiple_variables"
-        elif arguments.count("(/"):
-            type_of_exception = "array_initialization"
         elif arguments.count("rpe_var("):
             type_of_exception = "already_fixed"
+        elif arguments.count("(/"):
+            type_of_exception = "array_initialization"
         else:
             raise TypeError("Unexpected kind of exception")
     return type_of_exception
@@ -276,36 +276,41 @@ def remove_brackets_content(string):
     return "".join(_new_line)
 
 
-def split_write_arguments(string):
-    # Given a line containing a call to a write function, it returns the list of the arguments
+def separate_line_container_and_arguments(string):
+    # Given a line containing a call to a write function, it returns the list of the arguments and the
+    # remaining of the line without the arguments.
+    pattern = "^[^\!]* +write\([^()]*\) (.*)"
 
-    implicit_for_pattern = "WRITE(.*, *\w* *=[^,]*, *[\w0-9-+]* *\))"
-    matches = re.search(implicit_for_pattern, string, re.IGNORECASE)
-    if matches:
-        implicit_for_part = "".join(
-            list(reversed(close_inverse_brackets("".join(list(reversed(matches.groups()[0])))))))
-        return []
+    if re.search("WRITE *\(", string):
+        wc = close_brackets(string[string.find("WRITE"):])
 
-    implicit_for_pattern_with_step = "WRITE(.*, *\w* *=[^,]*, *[\w0-9-+]* *, *[\w0-9-+]* *\))"
-    matches = re.search(implicit_for_pattern_with_step, string, re.IGNORECASE)
-    if matches:
-        implicit_for_part = "".join(
-            list(reversed(close_inverse_brackets("".join(list(reversed(matches.groups()[0])))))))
+        line = string.replace(wc, "WRITE()")
+    else:
+        line = string
+        pass
+    matches = re.search(pattern, line, re.IGNORECASE)
+    to_replace = matches.groups(0)[0]
 
-        return []
+    # Prepare line container
+    if to_replace.strip():
+        line_container = string.replace(to_replace, "###TOREPLACE###")
+    else:
+        line_container = string
+        return line_container, []
 
-    pattern = "^[^\!]* +write\([^()]*\) *(.*)"
-    matches = re.search(pattern, string, re.IGNORECASE)
-    arguments = matches.groups(0)[0].strip()
+    arguments = to_replace.strip()
 
-    if not arguments.strip():
-        return []
+    if not arguments:
+        return line_container, []
 
-    has_brackets = False
+    # Fix array constructors
+    if arguments.find("(/") == 0:
+        arguments = arguments[2:-2].strip()
+        line_container = line_container.replace("###TOREPLACE###", "(\ ###TOREPLACE### \)")
+
     if all_is_inside_parenthesis(arguments):
-        # if arguments[0] == "(" and arguments[-1] == ")":
-        arguments = arguments[1:-1]
-        has_brackets = True
+        arguments = arguments[1:-1].strip()
+        line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
     scan_quotation = [arguments[:i].count("'") for i, c in enumerate(arguments)]
     scan_op_brackets = [arguments[:i].count("(") for i, c in enumerate(arguments)]
@@ -317,11 +322,23 @@ def split_write_arguments(string):
                      enumerate(splitted_text)]
     arguments = "".join(splitted_text)
     arguments = [a for a in arguments.split("#") if a.strip()]
-    if has_brackets:
-        # TODO: I suspect that this can carry problems
-        pass
-        # arguments = ["(%s" % arguments[0]]+arguments[1:-1] + ["%s)"% arguments[-1]]
-    return arguments
+    return line_container, arguments
+
+    # Possibly useful in the future
+    # implicit_for_pattern = "WRITE(.*, *\w* *=[^,]*, *[\w0-9-+]* *\))"
+    # matches = re.search(implicit_for_pattern, string, re.IGNORECASE)
+    # if matches:
+    #     implicit_for_part = "".join(
+    #         list(reversed(close_inverse_brackets("".join(list(reversed(matches.groups()[0])))))))
+    #     return []
+    #
+    # implicit_for_pattern_with_step = "WRITE(.*, *\w* *=[^,]*, *[\w0-9-+]* *, *[\w0-9-+]* *\))"
+    # matches = re.search(implicit_for_pattern_with_step, string, re.IGNORECASE)
+    # if matches:
+    #     implicit_for_part = "".join(
+    #         list(reversed(close_inverse_brackets("".join(list(reversed(matches.groups()[0])))))))
+    #
+    #     return []
 
 
 def split_read_arguments(string):
@@ -529,7 +546,7 @@ def type_of_contents(contents, routine=None, vault=None):
         if fun_name in vault.intrinsics:
             if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt"]:
                 return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
-            elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len"]:
+            elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim"]:
                 return "integer"
             elif fun_name in ["real", "float"]:
                 return "real"
@@ -1201,7 +1218,8 @@ def process_individual_file(path_to_input_sources, path_to_output_sources, vault
     # Files to ignore
     from Classes import ImplementRPE
     f = ImplementRPE(join(path_to_input_sources, filename), vault)
-
+    if filename == "icb_oce.f90":
+        pass
     if preprocess:
         f.pre_process()
     else:
@@ -1444,7 +1462,6 @@ def add_after_call_routines(source_file, vault, counter):
                 else:
                     warnings.warn("Routine not found in vault database %s" % called_routine)
                     is_external = True
-                    # continue
 
                 if not is_external:
                     for argument_index, argument in enumerate(called_arguments):
@@ -1502,6 +1519,8 @@ def add_after_call_routines(source_file, vault, counter):
 
 
 def insert_in_line(var, source_file, counter, line_index):
+    if var.is_parameter:
+        return None
     sbits_assignation = "    %s%%sbits = emulator_variable_precisions(%i)"
     apply_truncation = "    CALL apply_truncation(%s) "
     if not var.id:
