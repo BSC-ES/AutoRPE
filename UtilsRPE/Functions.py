@@ -739,8 +739,6 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
     else:
         if vault:
             dt = vault.get_derived_type(derived_type)
-            if not dt:
-                pass
             try:
                 return dt.get_variable(var).type
             except AttributeError:
@@ -1415,7 +1413,6 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         insert_variable_precision_specification(variable, sourcefile, first_use_line)
         insert_variable_truncation(variable, sourcefile, first_use_line + 1)
     else:
-        pass
         warnings.warn("Variable %s not found" % variable.name)
 
 

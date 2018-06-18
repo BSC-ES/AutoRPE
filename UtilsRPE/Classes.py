@@ -97,11 +97,8 @@ class Vault:
     def get_derived_type(self, item):
         # Purpose: Retrieve a derived type by name
         for dt in self.derived_types:
-            # try:
-                if dt.name.lower() == item.lower():
+            if dt.name.lower() == item.lower():
                     return dt
-            # except:
-            #     pass
 
     def expand_used_modules(self):
         for module in self.modules:
@@ -604,8 +601,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
         for _index, line in enumerate(self.lines):
             # Look if routine starts with subroutine
             if re.search("subroutine", line, re.IGNORECASE):
-                if line.lower().count("wclock_"):
-                    pass
                 if line.lower().strip().find("end") == 0:
                     continue
                 routine_start = _index
@@ -948,8 +943,6 @@ class ImplementRPE(ReadSourceFile):
         pattern = "^[^\!]* +write\([^()]*\) (.*)"
 
         for line_index, line in enumerate(self.lines):
-            if line_index == 133:
-                pass
             if re.search("WRITE *\(", line):
                 wc = close_brackets(line[line.find("WRITE"):])
 
@@ -1245,8 +1238,6 @@ class ImplementRPE(ReadSourceFile):
                         number_of_arguments = 2
                     for __i in range(number_of_arguments):
                         replacement = add_real_to_argument(replacement, __i)
-                    if intrinsic == "sum":
-                        pass
                     _line = _line.replace(piece_to_replace, replacement)
 
                 self.lines[_index] = _line
