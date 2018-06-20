@@ -1,4 +1,4 @@
-from Classes.RPE_Utils import load_vault
+from UtilsRPE.Functions import load_vault
 import math
 
 ceil = math.ceil
