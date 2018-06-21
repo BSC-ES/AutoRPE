@@ -93,9 +93,6 @@ def process_sources(path_to_input_sources, path_to_output_sources, vault, prepro
     all_sources = [f for f in listdir(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90")]
 
-    # filter_name = 'sbcapr.f90'
-    # all_sources = [f for f in all_sources if f == filter_name]
-
     # Process Sources!
     for index, filename in enumerate(all_sources):
         print("Processing %s" % filename)
@@ -107,7 +104,6 @@ def process_sources(path_to_input_sources, path_to_output_sources, vault, prepro
         else:
             preprocess = True
         process_individual_file(path_to_input_sources, path_to_output_sources, vault, filename, preprocess)
-        print("%s done!" % filename)
 
 
 def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
@@ -130,10 +126,8 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
         if variable.intent != "in":
             insert_variable_precision_to_routine_variable(variable, source_files, var_counter)
 
-    non_identified_variables = [var for var in rpe_variables if var.id is None]
-    print("Implementation ended!")
-    print("From %i total variables %i do not appear in the namelist (usually routine inputs)." % (
-    len(rpe_variables), len(non_identified_variables)))
+    # Adding sbits assignation and apply_truncation after routine calls
+    insert_variable_precision_after_routine_call(source_files, vault=vault, counter=var_counter)
 
     # To save the variable id into the vault.
     save = True
@@ -145,16 +139,16 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
         import sys
         sys.setrecursionlimit(2000)
         pickle.dump(vault, open("vault.pkl", "wb"))
-    return var_counter
+    return
 
 
-def insert_variable_precision_after_routine_call(path_to_sources, vault=None, counter=None):
-    source_files = load_source_files(path_to_sources)
+def insert_variable_precision_after_routine_call(source_files, vault=None, counter=None):
     for name, source_file in source_files.items():
         # print name
         add_after_call_routines(source_file, vault, counter)
         source_file.rebuild_text()
-        source_file.save_modified_file(join(path_to_sources, source_file.filename))
+        # source_file.save_modified_file(join(path_to_sources, source_file.filename))
+    return
 
 
 def create_read_precisions_module_and_add_to_file(path_to_sources, target_module=None, vault=None):
@@ -170,10 +164,11 @@ def create_read_precisions_module_and_add_to_file(path_to_sources, target_module
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
     assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
+    ids = [var.id for var in assigned_rpe_vars]
     # Path to template is hardcoded
     with open("AdditionalFiles/read_precisions_template", "r") as input_file:
         template = input_file.read()
-    module = template.replace("%NUMBER_OF_RPE_VARS%", "%i" % len(assigned_rpe_vars))
+    module = template.replace("%NUMBER_OF_RPE_VARS%", "%i" % max(ids))
     with open(join(path_to_sources, "read_precisions.f90"), "w") as output_file:
         output_file.write(module)
     # Put call into target module
