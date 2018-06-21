@@ -1,4 +1,3 @@
-# Used to replace wrkallocs (Probably can be removed when trying to do thigs for other models than NEMO)
 import re
 import warnings
 from os import system
@@ -620,17 +619,17 @@ class ObtainSourcefileInfo(ReadSourceFile):
         # dimensions and optionality of the arguments.
 
         # Look into each line
-        in_type = False
+        in_type_declaration = False
         types = {}
         type_name = None
         variable_counter = None
         for _index, line in enumerate(self.lines):
             # Look if routine starts with subroutine
-            if not in_type:
+            if not in_type_declaration:
                 pattern = "^ *type[^()]*[ \t](\w+) *$"
                 m = re.search(pattern, line, re.IGNORECASE)
                 if m:
-                    in_type = True
+                    in_type_declaration = True
                     variable_counter = 0
                     type_name = m.groups(0)[0]
                     types[type_name] = {}
@@ -640,7 +639,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 pattern = "^ *END TYPE"
                 m = re.search(pattern, line, re.IGNORECASE)
                 if m:
-                    in_type = False
+                    in_type_declaration = False
                 else:
                     pattern = "(.*)::(.*)"
                     m = re.search(pattern, line)
@@ -661,9 +660,28 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
     def find_module_variables(self):
         main_routine = ModuleMain(self.filename)
+
+        in_type = False
         self.objects.append(main_routine)
         pattern = "(.*)::(.*)"
         for line in self.lines:
+
+            if not in_type:
+                # Check if we are entering a type declaration zone
+                type_pattern = "^ *type[^()]*[ \t](\w+) *$"
+                m = re.search(type_pattern, line, re.IGNORECASE)
+                if m:
+                    in_type = True
+                    continue
+            else:
+                # Check if we are exiting a type declaration zone
+                type_pattern = "^ *END TYPE"
+                m = re.search(type_pattern, line, re.IGNORECASE)
+                if m:
+                    in_type = False
+                # Even if we are inside or exeting a type declaration zone, we have to jump to next line
+                continue
+
             if line.lower().count("contains"):
                 break
             if line.lower().count("end program"):
@@ -1200,7 +1218,8 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_intrinsic_calls(self):
         # todo: this intrinsic calls only need to be corrected if there's a hardcoded real
-        list_of_intrinsics = ["max", "min", "max_loc", "min_loc", "cmplx", "sum"]
+        # list_of_intrinsics = ["max", "min", "maxloc", "minloc", "cmplx", "sum"]
+        list_of_intrinsics = ["max", "min", "cmplx", "sum"]
         for intrinsic in list_of_intrinsics:
             for _index, _line in enumerate(self.lines):
                 # This may seem redundant but as we are modifying the lines multiple times
@@ -1295,6 +1314,7 @@ source ${ENV_FILE}
         system("ssh %s 'bash -s' < %s " % (self.machine, compilation_script_name))
 
 
+# Miscellaneous Utils
 class Counter:
     def __init__(self):
         self.count = 0
