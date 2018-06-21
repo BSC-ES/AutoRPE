@@ -944,12 +944,10 @@ class ImplementRPE(ReadSourceFile):
                     var_type = type_of_contents(var_name.split(",")[0], current_block, vault=self.source_info)
                 else:
                     var_type = type_of_contents(var_name, current_block, vault=self.source_info)
-                print("----------------------->", var_name, var_type)
                 if var_type != "rpe_var":
                     continue
                 values = ",".join(["rpe_var(52, %s)" % x for x in values.split(",")])
                 self.lines[_index] = "%sdata %s /%s/" % (spaces, var_name, values)
-                print("%sdata %s /%s/" % (spaces, var_name, values))
                 changed_something = True
             else:
                 current_block = in_which_block(line, current_block, vault=self.source_info)
