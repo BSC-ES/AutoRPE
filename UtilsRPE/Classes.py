@@ -847,7 +847,7 @@ class ImplementRPE(ReadSourceFile):
 
     def post_process(self):
         # If we don't have source info there's nothing to process
-        if not self.source_info:
+        if self.source_info is None:
             return None
 
         # Process intrinsic calls
@@ -858,6 +858,8 @@ class ImplementRPE(ReadSourceFile):
         self.fix_functions()
 
         self.fix_type_conversion()
+
+        self.fix_data_statement()
 
         # Process read and write calls
         self.fix_read_and_write_calls()
@@ -929,6 +931,30 @@ class ImplementRPE(ReadSourceFile):
                 elif type_of_exception == "already_fixed":
                     continue
         self.rebuild_text()
+
+    def fix_data_statement(self):
+        changed_something = False
+        current_block = self.module.main()
+        # If there's an assignation whe have to find a workaround
+        for _index, line in enumerate(self.lines):
+            match = re.search(r'^( *)data +(.*) +/(.*)/', line, flags=re.I)
+            if match:
+                spaces, var_name, values = match.groups(0)
+                if var_name.count(","):
+                    var_type = type_of_contents(var_name.split(",")[0], current_block, vault=self.source_info)
+                else:
+                    var_type = type_of_contents(var_name, current_block, vault=self.source_info)
+                print("----------------------->", var_name, var_type)
+                if var_type != "rpe_var":
+                    continue
+                values = ",".join(["rpe_var(52, %s)" % x for x in values.split(",")])
+                self.lines[_index] = "%sdata %s /%s/" % (spaces, var_name, values)
+                print("%sdata %s /%s/" % (spaces, var_name, values))
+                changed_something = True
+            else:
+                current_block = in_which_block(line, current_block, vault=self.source_info)
+        if changed_something:
+            self.rebuild_text()
 
     def add_use_rpe_statement(self):
         # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
