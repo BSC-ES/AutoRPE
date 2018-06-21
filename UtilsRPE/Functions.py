@@ -763,7 +763,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
 
 def load_source_files(path):
     from Classes import ReadSourceFile
-    filelist = [ReadSourceFile(join(path, filename)) for filename in listdir(path)]
+    filelist = [ReadSourceFile(join(path, filename)) for filename in listdir(path) if filename.count(".f90")]
     filedict = {}
     for f in filelist:
         filedict[f.filename] = f
