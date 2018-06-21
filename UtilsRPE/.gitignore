@@ -1,0 +1,4 @@
+# Ignore compiled python files
+*.pyc
+# Except this file
+!.gitignore

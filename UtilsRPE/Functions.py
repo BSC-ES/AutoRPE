@@ -1529,7 +1529,4 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
     source_file.lines.insert(inner_index + 1, sbits_assignation % (var, var_object.id))
     source_file.lines.insert(inner_index + 2, apply_truncation % var)
 
-    print sbits_assignation % (var, var_object.id)
-    print apply_truncation % var
-
     return inner_index + 2
