@@ -580,20 +580,6 @@ def type_of_contents(contents, routine=None, vault=None):
         types = [type_of_contents(element, routine, vault) for element in split_elements]
         return combine_types(types)
     else:
-        # if contents.find("size(") == 0:
-        #     return "integer"
-        # if contents.find("int(") == 0:
-        #     return "integer"
-        #
-        # if contents.find("nint(") == 0:
-        #     return "integer"
-        # if contents.find("trim") == 0:
-        #     return "char"
-        # if contents.find("cmplx") == 0:
-        #     return "complex"
-        # if contents.find("real") == 0:
-        #     return "real"
-
         if re.search("^[0-9\.]*e$", contents):
             return "real"
 
@@ -1249,21 +1235,8 @@ def process_individual_file(path_to_input_sources, path_to_output_sources, vault
                 f.text = f.text.replace(pair[0], pair[1])
         if filename == "sbcblk_mfs.f90":
             # TODO: Should look closer at why this workaround is needed
-            pairs = [["type(rpe_var) :: onsea,par1,par2",
-                      "real(wp) :: onsea,par1,par2"],
-                     ["type(rpe_var), DIMENSION(12) :: alpham",
-                      "real(wp), DIMENSION(12) :: alpham"],
-                     ["IF(coszen .LE. 5.035D-04) THEN",
-                      "IF(coszen .LE. 5.035E-04) THEN"]
-                     ]
-            for pair in pairs:
-                f.text = f.text.replace(pair[0], pair[1])
-        if filename == "sbcblk_clio.f90":
-            # TODO: Don't know if it can be removed. These variables use DATA statements with real values and the workaround is not straight-forward
-            pairs = [["type(rpe_var), DIMENSION(20)  :: tauco",
-                      "real(wp), DIMENSION(20)  :: tauco"],
-                     ["type(rpe_var), DIMENSION(19)  ::  budyko",
-                      "real(wp), DIMENSION(19)  ::  budyko"]]
+            pairs = [["IF(coszen .LE. 5.035D-04) THEN",
+                      "IF(coszen .LE. 5.035E-04) THEN"]]
             for pair in pairs:
                 f.text = f.text.replace(pair[0], pair[1])
         if filename == "geo2ocean.f90":
