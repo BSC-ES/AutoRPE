@@ -5,9 +5,9 @@ from UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified
 
 if __name__ == "__main__":
     # Paths to source folders
-    path_to_input_sources = "./ModelSources/InputSources/"
-    path_to_preprocessed_sources = "./ModelSources/PreprocessedSources/"
-    path_to_output_sources = "./ModelSources/OutputSources/"
+    path_to_input_sources = "./ModelSources/Input/"
+    path_to_preprocessed_sources = "./ModelSources/Processed/"
+    path_to_output_sources = "./ModelSources/Output/"
 
     # Starting
     print("Starting the implementation of the reduced precision emulator in:\n   %s\n\n" % path_to_input_sources)
