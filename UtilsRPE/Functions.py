@@ -306,7 +306,7 @@ def separate_line_container_and_arguments(string):
     # Fix array constructors
     if arguments.find("(/") == 0:
         arguments = arguments[2:-2].strip()
-        line_container = line_container.replace("###TOREPLACE###", "(\ ###TOREPLACE### \)")
+        line_container = line_container.replace("###TOREPLACE###", "(/ ###TOREPLACE### /)")
 
     if all_is_inside_parenthesis(arguments):
         arguments = arguments[1:-1].strip()
@@ -695,32 +695,29 @@ def retrieve_variable(contents, routine=None, vault=None):
         contents = contents[contents.find("=") + 1:].strip()
         return retrieve_variable(contents, routine=routine, vault=vault)
 
-    if vault:
-        if re.search("^\w+$", contents):
-            coincidences = [v for v in vault.get_variable(contents)]
-            if len(coincidences) == 1:
-                return coincidences[0]
+    if re.search("^\w+$", contents):
+        coincidences = [v for v in vault.get_variable(contents)]
+        if len(coincidences) == 1:
+            return coincidences[0]
 
-        if routine:
-            from Classes import Routine, ModuleMain, Function
-            if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
-                procedure = routine
-            else:
-                procedure = vault.get_procedure(routine)
+    if routine:
+        from Classes import Routine, ModuleMain, Function
+        if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
+            procedure = routine
+        else:
+            procedure = vault.get_procedure(routine)
 
-            for variable in procedure.variables:
-                if contents == variable.name.lower():
-                    return variable
-            for variable in procedure.accessible_variables():
-                if contents == variable.name.lower():
-                    return variable
+        for variable in procedure.variables:
+            if contents == variable.name.lower():
+                return variable
+        for variable in procedure.accessible_variables():
+            if contents == variable.name.lower():
+                return variable
 
-            # Try if there's a function with this name
     if contents.count("%"):
         contents = contents.split("%")[0]
         return retrieve_variable(contents, routine=routine, vault=vault)
 
-    # warnings.warn("Did not find type of: %s" % contents)
     raise AssertionError("Did not find this variable: %s" % contents)
 
 
@@ -1218,8 +1215,6 @@ def process_individual_file(path_to_input_sources, path_to_output_sources, vault
     # Files to ignore
     from Classes import ImplementRPE
     f = ImplementRPE(join(path_to_input_sources, filename), vault)
-    if filename == "icb_oce.f90":
-        pass
     if preprocess:
         f.pre_process()
     else:
@@ -1364,6 +1359,7 @@ def find_first_use(variable, file_objects):
     loop_level = 0
     loop_start = None
     for line_index, line in enumerate(sourcefile.lines):
+        line = line.strip().lower()
         if not searching:
             if line.lower().count("subroutine"):
                 called_routine = re.search("subroutine *(\w*)", line, re.IGNORECASE).group(1)
@@ -1372,17 +1368,19 @@ def find_first_use(variable, file_objects):
         else:
             if re.search(pattern, line, re.IGNORECASE):
                 if line.count("::"):
-                    pass
-                elif line.lower().count("subroutine"):
-                    pass
-                elif line.lower().find("use ") == 0:
-                    pass
+                    continue
+                elif line.count("subroutine"):
+                    if line.count("end subroutine"):
+                        break
+                    continue
+                elif line.find("use ") == 0:
+                    continue
                 else:
                     if loop_level > 0:
                         return sourcefile, loop_start
                     else:
                         return sourcefile, line_index
-            elif line.lower().count("end subroutine"):
+            elif line.count("end subroutine"):
                 break
             elif re.search("^ *do *[\w]* *=", line, re.IGNORECASE):
                 if loop_level == 0:
@@ -1440,19 +1438,27 @@ def add_after_call_routines(source_file, vault, counter):
     for _index, _line in enumerate(source_file.lines):
         # Find routine calls in line
         routine_calls = calls_to_routines(_line)
+        variables_to_truncate = []
         if routine_calls is None:
             # If not, look if the code is entering or exiting a routine block
             current_block = in_which_block(_line, current_block, vault=vault)
         else:
+            # If there's some call look at each one of them
             for call in routine_calls:
                 is_external = False
                 called_routine = find_called_routine(call)
+                # If the routine is apply_truncation, continue
                 if called_routine == "apply_truncation":
                     continue
                 called_arguments = find_call_arguments(call)
                 if not called_arguments:
+                    # If there's no argument, continue
                     continue
+
+                # Find the procedure called (object)
                 procedure = vault.get_procedure(called_routine)
+
+                # Check that we properly found the routine in the database
                 from Classes import Routine, Interface
                 if isinstance(procedure, Routine):
                     pass
@@ -1463,68 +1469,67 @@ def add_after_call_routines(source_file, vault, counter):
                     warnings.warn("Routine not found in vault database %s" % called_routine)
                     is_external = True
 
+                # If the routine is in the database
                 if not is_external:
+                    # Check each argument
                     for argument_index, argument in enumerate(called_arguments):
+                        # Look if argument is keyword argument
                         if is_keyword_argument(argument):
+                            # In case it is a keyword argument, get the dummy argument using the name.
                             keyword = argument.split("=")[0].strip()
                             dummy_argument = procedure.get_variable_by_name(keyword)
                             if not dummy_argument:
-                                raise AssertionError("Variable not found: %s" % keyword)
+                                raise AssertionError("Keyword variable not found: %s" % keyword)
+
                             if dummy_argument.type != "rpe_var":
+                                # If the argument is not an rpe_var because it's passing the %val element of the struct
+                                # it should be truncated anyway.
                                 if dummy_argument.type == "real" and argument.count("%val"):
-                                    var = retrieve_variable(argument, routine=current_block, vault=vault)
-                                    insert_in_line(var, source_file, counter, _index)
-
-                                continue
-                            if dummy_argument.intent == "out" or dummy_argument.intent == "inout":
-                                var = retrieve_variable(argument, routine=current_block, vault=vault)
-                                insert_in_line(var, source_file, counter, _index)
-
+                                    variables_to_truncate.append(argument.replace("%val", "").strip())
+                            elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
+                                variables_to_truncate.append(argument)
                         else:
                             dummy_argument = procedure.get_variable_by_position(argument_index)
                             if not dummy_argument:
                                 raise AssertionError("Variable not found in position: %i" % argument_index)
                             if dummy_argument.type != "rpe_var":
                                 if dummy_argument.type == "real" and argument.count("%val"):
-                                    var = retrieve_variable(argument, routine=current_block, vault=vault)
-                                    insert_in_line(var, source_file, counter, _index)
-                                continue
-                            if dummy_argument.intent == "out" or dummy_argument.intent == "inout":
-                                var = retrieve_variable(argument, routine=current_block, vault=vault)
-                                insert_in_line(var, source_file, counter, _index)
-
+                                    variables_to_truncate.append(argument.replace("%val", "").strip())
+                            elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
+                                variables_to_truncate.append(argument)
                 else:
+                    # If the routine is external
                     for argument_index, argument in enumerate(called_arguments):
                         # TODO: Probably should find a better solution, the code should not identify an array as a
                         # Todo: ... function even if the name coincides.
-                        # if argument == ":":
-                        #     continue
                         argument_type = type_of_contents(argument, routine=current_block, vault=vault)
                         if argument_type == "rpe_var":
-                            try:
-                                var = retrieve_variable(argument, routine=current_block, vault=vault)
-                            except AssertionError:
-                                continue
-                            insert_in_line(var, source_file, counter, _index)
-                        if argument_type == "real" and argument.count("%val"):
-                            try:
-                                m = re.search("(\w*) *%val", argument)
-                                var_name = m.groups(0)[0]
-                                if not var_name.strip():
-                                    var_name = argument
-                            except AttributeError:
-                                var_name = argument
-                            var = retrieve_variable(var_name, routine=current_block, vault=vault)
-                            insert_in_line(var, source_file, counter, _index)
+                            variables_to_truncate.append(argument)
+                        elif argument_type == "real" and argument.count("%val"):
+                            variables_to_truncate.append(argument.replace("%val", "").strip())
+        i = _index
+        for variable in variables_to_truncate:
+            i = insert_in_line(variable, source_file, current_block, counter, i, vault=vault)
 
 
-def insert_in_line(var, source_file, counter, line_index):
-    if var.is_parameter:
-        return None
+def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
+    inner_index = line_index
+    var_object = retrieve_variable(var, routine=routine, vault=vault)
+    # Need to solve parameter issue here
+    if var_object.is_parameter:
+        return inner_index
+
     sbits_assignation = "    %s%%sbits = emulator_variable_precisions(%i)"
     apply_truncation = "    CALL apply_truncation(%s) "
-    if not var.id:
-        var.id = counter.count
+
+    if var_object.id is None:
+        var_object.id = counter.count
         counter.up()
-    source_file.lines.insert(line_index + 1, sbits_assignation % (var.name, var.id))
-    source_file.lines.insert(line_index + 2, apply_truncation % var.name)
+
+    source_file.lines.insert(inner_index + 1, sbits_assignation % (var, var_object.id))
+    source_file.lines.insert(inner_index + 2, apply_truncation % var)
+
+    print sbits_assignation % (var, var_object.id)
+    print apply_truncation % var
+
+    return inner_index + 2
