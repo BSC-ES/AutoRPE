@@ -1,8 +1,8 @@
 import re
 import warnings
 from os import system
-from ReplaceWrkAllocFunction import replace_wrkalloc
-from Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, split_declaration, \
+from .ReplaceWrkAllocFunction import replace_wrkalloc
+from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, split_declaration, \
     which_type, which_dimension, which_intent, in_which_block, is_optional, is_parameter, is_allocatable, \
     is_keyword_argument, function_type_from_header, type_of_contents, find_call_arguments, split_semicolon, \
     find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, find_called_routine, \
@@ -318,9 +318,14 @@ class ReadSourceFile(object):
         self.rebuild_text()
 
     def read_file(self, _filename):
-        with open(_filename) as f:
-            self.text = f.read()
-            self.lines = self.text.split("\n")
+        try:
+            with open(_filename) as f:
+                self.text = f.read()
+                self.lines = self.text.split("\n")
+        except UnicodeDecodeError:
+            with open(_filename, encoding="latin1") as f:
+                self.text = f.read()
+                self.lines = self.text.split("\n")
 
     def remove_comments_in_interval(self, start, end):
         # Definition: The comments of the lines between start and end are removed

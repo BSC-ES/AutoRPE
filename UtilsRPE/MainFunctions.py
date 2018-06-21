@@ -3,8 +3,8 @@ import warnings
 from os import listdir, system
 from os.path import isfile, join
 
-from Classes import Interface, Vault, Module, DerivedType, ObtainSourcefileInfo, Counter
-from Functions import process_individual_file, insert_variable_precision_specification_to_allocatable, \
+from .Classes import Interface, Vault, Module, DerivedType, ObtainSourcefileInfo, Counter
+from .Functions import process_individual_file, insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, split_vars_by_allocatable, split_vars_by_main_or_routine, \
     split_by_appearance_in_namelist

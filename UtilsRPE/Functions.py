@@ -4,9 +4,6 @@ import warnings
 from os import listdir, system
 from os.path import isfile, join
 
-# from Classes import Function, Interface, Routine, ModuleMain, ReadSourceFile, Vault, Module, DerivedType, \
-#     ObtainSourcefileInfo, ImplementRPE, Counter
-
 
 # Functions
 def split_semicolon(string):
@@ -392,12 +389,12 @@ def remove_literals(string):
 
 
 def calls_to_functions(string, vault=None):
-    from Classes import Function
+    from .Classes import Function
     return calls_to_procedure(string, procedure_type=Function, vault=vault)
 
 
 def calls_to_procedure(string, procedure_type, vault=None):
-    from Classes import Function
+    from .Classes import Function
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
     to_return = []
@@ -560,7 +557,7 @@ def type_of_contents(contents, routine=None, vault=None):
             else:
                 raise ValueError("This intrinsic should be considered too: %s" % fun_name)
         else:
-            from Classes import Interface
+            from .Classes import Interface
             fun = vault.get_function(fun_name)
             if fun:
                 return fun.type
@@ -641,7 +638,7 @@ def type_of_contents(contents, routine=None, vault=None):
                         return ctypes[0]
 
             if routine:
-                from Classes import Routine, ModuleMain, Function
+                from .Classes import Routine, ModuleMain, Function
                 if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
                     procedure = routine
                 else:
@@ -701,7 +698,7 @@ def retrieve_variable(contents, routine=None, vault=None):
             return coincidences[0]
 
     if routine:
-        from Classes import Routine, ModuleMain, Function
+        from .Classes import Routine, ModuleMain, Function
         if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
             procedure = routine
         else:
@@ -762,7 +759,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
 
 
 def load_source_files(path):
-    from Classes import ReadSourceFile
+    from .Classes import ReadSourceFile
     filelist = [ReadSourceFile(join(path, filename)) for filename in listdir(path) if filename.count(".f90")]
     filedict = {}
     for f in filelist:
@@ -1213,7 +1210,7 @@ def process_individual_file(path_to_input_sources, path_to_output_sources, vault
     # This function loads a file and applies modifications to the file.
     # TODO: Find an automatic way of selecting routines to blacklist based on calls to external routines
     # Files to ignore
-    from Classes import ImplementRPE
+    from .Classes import ImplementRPE
     f = ImplementRPE(join(path_to_input_sources, filename), vault)
     if preprocess:
         f.pre_process()
@@ -1375,6 +1372,8 @@ def find_first_use(variable, file_objects):
                     continue
                 elif line.find("use ") == 0:
                     continue
+                elif line.find("data ") == 0:
+                    continue
                 else:
                     if loop_level > 0:
                         return sourcefile, loop_start
@@ -1459,7 +1458,7 @@ def add_after_call_routines(source_file, vault, counter):
                 procedure = vault.get_procedure(called_routine)
 
                 # Check that we properly found the routine in the database
-                from Classes import Routine, Interface
+                from .Classes import Routine, Interface
                 if isinstance(procedure, Routine):
                     pass
                 elif isinstance(procedure, Interface):
