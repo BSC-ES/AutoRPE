@@ -1490,6 +1490,8 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
     # Need to solve parameter issue here
     if var_object.is_parameter:
         return inner_index
+    elif var_object.intent == "in":
+        return inner_index
 
     sbits_assignation = "    %s%%sbits = emulator_variable_precisions(%i)"
     apply_truncation = "    CALL apply_truncation(%s) "
