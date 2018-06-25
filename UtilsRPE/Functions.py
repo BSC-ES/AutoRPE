@@ -1,7 +1,7 @@
 import pickle
 import re
 import warnings
-from os import listdir, system
+from os import listdir
 from os.path import isfile, join
 
 
@@ -309,16 +309,7 @@ def separate_line_container_and_arguments(string):
         arguments = arguments[1:-1].strip()
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
-    scan_quotation = [arguments[:i].count("'") for i, c in enumerate(arguments)]
-    scan_op_brackets = [arguments[:i].count("(") for i, c in enumerate(arguments)]
-    scan_cl_brackets = [arguments[:i].count(")") for i, c in enumerate(arguments)]
-    scan_brackets = [i - j for i, j in zip(scan_op_brackets, scan_cl_brackets)]
-
-    splitted_text = [c for c in arguments]
-    splitted_text = ["#" if c == "," and scan_quotation[i] % 2 == 0 and not scan_brackets[i] else c for i, c in
-                     enumerate(splitted_text)]
-    arguments = "".join(splitted_text)
-    arguments = [a for a in arguments.split("#") if a.strip()]
+    arguments = split_read_arguments(arguments)
     return line_container, arguments
 
     # Possibly useful in the future
@@ -804,33 +795,6 @@ def close_brackets(string):
     raise ValueError("This should not happen, check arguments")
 
 
-def close_inverse_brackets(string):
-    started = False
-    bracket_counter = 0
-    literal_counter = 0
-    for _i, _c in enumerate(string):
-        if _c == "'":
-            literal_counter += 1
-        if _c == ")":
-            if not started:
-                started = True
-            if not literal_counter % 2:
-                bracket_counter += 1
-        elif _c == "(":
-            if not started:
-                raise ValueError("This should not happen, check arguments %s" % string)
-            if not literal_counter % 2:
-                bracket_counter -= 1
-        if bracket_counter < 0:
-            raise ValueError("This should not happen, check arguments %s" % string)
-        if started and not bracket_counter:
-            return string[:_i + 1]
-
-    if string.count("(") + string.count(")") == 0:
-        return string
-    raise ValueError("This should not happen, check arguments")
-
-
 def elements_are_equal(iterator):
     iterator = iter(iterator)
     try:
@@ -1177,8 +1141,6 @@ def is_namelist_line(line):
     return line.lower().strip().find("namelist") == 0
 
 
-def is_assignation_line(line):
-    return line.lower().strip().count("=") > 0
 
 
 def split_by_appearance_in_namelist(variables, files=None):
@@ -1192,61 +1154,33 @@ def split_vars_by_main_or_routine(variables):
     return in_main, not_in_main
 
 
-def process_individual_file(path_to_input_sources, path_to_output_sources, vault, filename, preprocess=True):
+def replace_workalloc_in_file(path_to_input_sources, path_to_output_sources, filename):
+    # This function loads a file and applies modifications to the file.
+    # TODO: Find an automatic way of selecting routines to blacklist based on calls to external routines
+    # Files to ignore
+    from .Classes import ImplementRPE
+    f = ImplementRPE(join(path_to_input_sources, filename), None)
+    f.pre_process(replace_reals=False, replace_wrk_alloc=True)
+    f.save_modified_file(join(path_to_output_sources, filename))
+
+
+def preprocess_file(path_to_input_sources, path_to_output_sources, filename):
+    # This function loads a file and applies modifications to the file.
+    # TODO: Find an automatic way of selecting routines to blacklist based on calls to external routines
+    # Files to ignore
+    from .Classes import ImplementRPE
+    f = ImplementRPE(join(path_to_input_sources, filename), None)
+    f.pre_process(replace_wrk_alloc=False)
+    f.save_modified_file(join(path_to_output_sources, filename))
+
+
+def postprocess_file(path_to_input_sources, path_to_output_sources, filename, vault):
     # This function loads a file and applies modifications to the file.
     # TODO: Find an automatic way of selecting routines to blacklist based on calls to external routines
     # Files to ignore
     from .Classes import ImplementRPE
     f = ImplementRPE(join(path_to_input_sources, filename), vault)
-    if preprocess:
-        f.pre_process()
-    else:
-        f.pre_process(replace_reals=False)
     f.post_process()
-
-    # Several Workarounds for the NEMO case --------------------------------
-    # TODO: Make all these workarounds dispensable
-    WORKAROUNDS = True
-    if WORKAROUNDS:
-        if filename == "limhdf.f90":
-            # TODO: Scan for dependencies and see if any variable is used as a target(?)
-            f.text = f.text.replace("type(rpe_var), ALLOCATABLE , DIMENSION(:,:,:)  :: zrlx",
-                                    "type(rpe_var), ALLOCATABLE , DIMENSION(:,:,:), TARGET ::  zrlx")
-        if filename == "fldread.f90":
-            # TODO: Probably most of the exceptions can be removed, the last should be solved in the source code.
-            pairs = [["zlsm2d = (SUM ( zlsm3d, 3 , ll_msknan3d ) )/(MAX(1,(COUNT( ll_msknan3d , 3 ))   ))",
-                      "zlsm2d = (SUM ( zlsm3d%val, 3 , ll_msknan3d ) )/(MAX(1,(COUNT( ll_msknan3d , 3 ))   ))"],
-                     ["IF( ASSOCIATED(ref_wgts(kw)%data_wgt) )  WRITE(numout,*)",
-                      "IF( ALLOCATED(ref_wgts(kw)%data_wgt) )  WRITE(numout,*)"],
-                     ["INTEGER, ALLOCATABLE, DIMENSION(:)  ::  ptr",
-                      "INTEGER, POINTER, DIMENSION(:)  ::  ptr"]]
-            for pair in pairs:
-                f.text = f.text.replace(pair[0], pair[1])
-        if filename == "domzgr.f90":
-            # TODO: Bug in the NEMO sourcecode
-            pair = ["CALL prihre(  hbatt(1,1)%val",
-                    "CALL prihre(  hbatt(:,:)%val"]
-            f.text = f.text.replace(pair[0], pair[1])
-        if filename == "sbccpl.f90":
-            # TODO: Don't know if it can be removed. It seems that it can't
-            pairs = [["srcv( (/jpr_otx1,jpr_oty1/) )%nsgn = -1.",
-                      "srcv( (/jpr_otx1,jpr_oty1/) )%nsgn = rpe(-1.)"]]
-            for pair in pairs:
-                f.text = f.text.replace(pair[0], pair[1])
-        if filename == "sbcblk_mfs.f90":
-            # TODO: Should look closer at why this workaround is needed
-            pairs = [["IF(coszen .LE. 5.035D-04) THEN",
-                      "IF(coszen .LE. 5.035E-04) THEN"]]
-            for pair in pairs:
-                f.text = f.text.replace(pair[0], pair[1])
-        if filename == "geo2ocean.f90":
-            # TODO: Don't know if it can be removed
-            pairs = [["type(rpe_var), PARAMETER :: rad =  rpe_var( 52, rpi / 180.e0 )",
-                      "type(rpe_var), PARAMETER :: rad =  rpe_var( 52, rpi%val / 180.e0 )"]]
-            for pair in pairs:
-                f.text = f.text.replace(pair[0], pair[1])
-
-    # Save the new file in the Modified sources folder
     f.save_modified_file(join(path_to_output_sources, filename))
 
 

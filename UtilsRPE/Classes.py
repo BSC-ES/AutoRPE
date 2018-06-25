@@ -1,6 +1,5 @@
 import re
 import warnings
-from os import system
 from .ReplaceWrkAllocFunction import replace_wrkalloc
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, split_declaration, \
     which_type, which_dimension, which_intent, in_which_block, is_optional, is_parameter, is_allocatable, \
@@ -17,7 +16,6 @@ class Vault:
         self.modules = []
         self.variables = []
         self.dictionary_of_variables = {}
-        self.dictionary_of_procedures = {}
         self.procedures = []
         self.routines = []
         self.functions = []
@@ -74,10 +72,6 @@ class Vault:
     def get_function(self, item):
         # Purpose: Retrieve a function by name
         return self.get_procedure(item, Function)
-
-    def get_routine(self, item):
-        # Purpose: Retrieve a routine by name
-        return self.get_procedure(item, Routine)
 
     def get_procedure(self, item, procedure_type=None):
         # Purpose: Retrieve a procedure by name
@@ -168,10 +162,7 @@ class Module:
         for routine in self.procedures:
             routine.set_precision(precision)
         self.precision = precision
-        self.repo.list_of_precision_is_updated = False
 
-    def routine_names(self):
-        return [el.name for el in self.procedures]
 
     def main(self):
         for procedure in self.procedures:
@@ -285,9 +276,6 @@ class Variable:
         self.is_optional = None
         self.position = None
         self.allocatable = False
-        self.input_of = []
-        self.target_of = []
-        self.interact_with_variables = []
         self.precision = None
         self.is_parameter = None
 
@@ -432,7 +420,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
         # I think that it is save to collect the information using all the code in lower case.
         self.text = self.text.lower()
         self.objects = []
-        self.used_modules = []
         self.module = None
 
     def find_next_routine_end(self, _index):
@@ -825,13 +812,11 @@ class ImplementRPE(ReadSourceFile):
         # Dictionaries and lists about source info
         self.source_info = vault
         if self.source_info:
-            self.function_names = [fun.name for fun in self.source_info.functions]
             module_name = _filename.replace(".f90", "")
             if module_name.count("/"):
                 module_name = module_name.split("/")[-1]
             self.module = self.source_info[module_name]
         else:
-            self.function_names = []
             self.module = None
 
     def pre_process(self, replace_wrk_alloc=True, replace_reals=True):
@@ -848,7 +833,7 @@ class ImplementRPE(ReadSourceFile):
     def post_process(self):
         # If we don't have source info there's nothing to process
         if self.source_info is None:
-            return None
+            raise AssertionError("It is needed to have a vault database to postprocess the code")
 
         # Process intrinsic calls
         self.fix_intrinsic_calls()
@@ -1288,61 +1273,6 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[_index] = _line
 
 
-class RemoteFolder:
-    def __init__(self, input_sources, output_sources, _remote_folder):
-        self.machine = "nord3"
-        self.input_sources = input_sources
-        self.output_sources = output_sources
-        self.remote_folder = _remote_folder
-
-    def pull_sources_from_remote(self, filenames=None):
-        if not filenames:
-            filenames = "*"
-        sync_command = "rsync -rvc %s:%s/%s %s" % (self.machine, self.remote_folder, filenames, self.input_sources)
-        system(sync_command)
-
-    def push_sources_to_remote(self):
-        sync_command = "rsync -rvc %s/* %s:%s" % (self.output_sources, self.machine, self.remote_folder)
-        system(sync_command)
-
-    def compile_nemo(self, configuration):
-        compilation_script_name = "compilation_script.sh"
-
-        if self.machine == "nord3":
-            environment_file = "gcc-openmpi.env"
-            arch_file = "nord3-gcc4.9.1-openmpi1.8.1-debug"
-        elif self.machine == "mn4":
-            environment_file = "mn4.env"
-            arch_file = "mn4-debug"
-        else:
-            raise AssertionError("Unknown machine %s" % self.machine)
-
-        compilation_script = '''
-#!/usr/bin/env bash
-# Go to folder
-cd /gpfs/projects/bsc32/bsc32870/NEMO/latest/CONFIG
-
-# Configuration to compile with RPE
-# CONFIG=O2L3-nord3-rpe-scripts-2.0
-CONFIG=%s
-ENV_FILE=%s
-ARCH_FILE=%s
-# Copy rpe .mod and .o
-./put_rpe.cmd ${CONFIG}
-
-
-# Set environment
-source ${ENV_FILE}
-
-#Compile
-./makenemo -n ${CONFIG} -m ${ARCH_FILE} -j 16
-''' % (configuration, environment_file, arch_file)
-
-        with open(compilation_script_name, "w") as script_file:
-            script_file.write(compilation_script)
-        system("ssh %s 'bash -s' < %s " % (self.machine, compilation_script_name))
-
-
 # Miscellaneous Utils
 class Counter:
     def __init__(self):
@@ -1350,6 +1280,3 @@ class Counter:
 
     def up(self, how_much=1):
         self.count += how_much
-
-    def down(self, how_much=1):
-        self.count -= how_much

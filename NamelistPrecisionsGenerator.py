@@ -19,7 +19,6 @@ if __name__ == "__main__":
 
         variables = sorted([var for var in vault.variables if var.id is not None], key=lambda x: x.id)
 
-        number_of_variables = len(variables)
         set_precision_to(52, vault)
 
         filename = "namelist_precisions"

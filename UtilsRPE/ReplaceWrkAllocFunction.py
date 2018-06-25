@@ -39,7 +39,6 @@ def replace_wrkalloc(text):
         if comments > -1:
             _line = _line[:comments]
         opening = _line.find("oc(")
-        opening_indices = [i for i, x in enumerate(_line) if x == "("]
         closing_indices = [i for i, x in enumerate(_line) if x == ")"]
         new_line = _line[opening + 3:closing_indices[-1]]
         arguments = [x.strip() for x in new_line.split(",")]
@@ -67,8 +66,6 @@ def replace_wrkalloc(text):
                 else:
                     dimensions.append(argument)
         return variables, dimensions
-
-    match = None
 
     list_of_things_to_replace = [["dimension", "DIMENSION"], ["pointer", "POINTER"], ["wrk_alloc (", "wrk_alloc("],
                                  ["wrk_dealloc (", "wrk_dealloc("]]

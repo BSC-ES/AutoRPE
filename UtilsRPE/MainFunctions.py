@@ -1,16 +1,16 @@
 import pickle
 import warnings
-from os import listdir, system
+from os import listdir
 from os.path import isfile, join
 
 from .Classes import Interface, Vault, Module, DerivedType, ObtainSourcefileInfo, Counter
-from .Functions import process_individual_file, insert_variable_precision_specification_to_allocatable, \
+from .Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, split_vars_by_allocatable, split_vars_by_main_or_routine, \
-    split_by_appearance_in_namelist
+    split_by_appearance_in_namelist, replace_workalloc_in_file, preprocess_file, postprocess_file
 
 
-def parse_sources(path_to_model_sources):
+def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
     # (Using the sources that already modified replacing real declarations by type(rpe_var) )
     nemo_sources = [f for f in listdir(path_to_model_sources) if
@@ -79,31 +79,40 @@ def parse_sources(path_to_model_sources):
     # Search which modules have access to this module
     vault.expand_used_by()
 
-    save = True
-
-    if save:
+    if save_vault:
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
         import sys
         sys.setrecursionlimit(2000)
         pickle.dump(vault, open("vault.pkl", "wb"))
+    return vault
 
 
-def process_sources(path_to_input_sources, path_to_output_sources, vault, preprocess_blacklist=None):
+def replace_wrkalloc(path_to_input_sources, path_to_output_sources):
     # Find files in sources
     all_sources = [f for f in listdir(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90")]
-
     # Process Sources!
     for index, filename in enumerate(all_sources):
         print("Processing %s" % filename)
-        if preprocess_blacklist:
-            if filename in preprocess_blacklist:
-                preprocess = False
-            else:
-                preprocess = True
-        else:
-            preprocess = True
-        process_individual_file(path_to_input_sources, path_to_output_sources, vault, filename, preprocess)
+        replace_workalloc_in_file(path_to_input_sources, path_to_output_sources, filename)
+
+
+def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=[]):
+    # Find files in sources
+    all_sources = [f for f in listdir(path_to_input_sources) if
+                   isfile(join(path_to_input_sources, f)) and f.count(".f90") and f not in blacklist]
+    # Process Sources!
+    for index, filename in enumerate(all_sources):
+        print("Processing %s" % filename)
+        preprocess_file(path_to_input_sources, path_to_output_sources, filename)
+
+
+def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
+    # Find files in sources
+    all_sources = [f for f in listdir(path_to_input_sources) if
+                   isfile(join(path_to_input_sources, f)) and f.count(".f90")]
+    for filename in all_sources:
+        postprocess_file(path_to_input_sources, path_to_output_sources, filename=filename, vault=vault)
 
 
 def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
