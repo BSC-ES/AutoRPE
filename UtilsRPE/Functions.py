@@ -1328,6 +1328,8 @@ def find_first_use(variable, file_objects):
     searching = False
     loop_level = 0
     loop_start = None
+    in_where_statement = False
+    where_statement_start = None
     for line_index, line in enumerate(sourcefile.lines):
         line = line.strip().lower()
         if not searching:
@@ -1348,10 +1350,13 @@ def find_first_use(variable, file_objects):
                 elif line.find("data ") == 0:
                     continue
                 else:
-                    if loop_level > 0:
-                        return sourcefile, loop_start
+                    if in_where_statement:
+                        return sourcefile, where_statement_start
                     else:
-                        return sourcefile, line_index
+                        if loop_level > 0:
+                            return sourcefile, loop_start
+                        else:
+                            return sourcefile, line_index
             elif line.count("end subroutine"):
                 break
             elif re.search("^ *do *[\w]* *=", line, re.IGNORECASE):
@@ -1360,6 +1365,11 @@ def find_first_use(variable, file_objects):
                 loop_level += 1
             elif re.search("^ *end +do", line, re.IGNORECASE):
                 loop_level -= 1
+            elif line.find("where") == 0:
+                in_where_statement = True
+                where_statement_start = line_index
+            elif line.find("end where") == 0:
+                in_where_statement = False
     return None, None
 
 
