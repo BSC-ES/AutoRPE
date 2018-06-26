@@ -1141,8 +1141,6 @@ def is_namelist_line(line):
     return line.lower().strip().find("namelist") == 0
 
 
-
-
 def split_by_appearance_in_namelist(variables, files=None):
     return split_by_function(variables, is_namelist_line, files=files)
 
@@ -1349,7 +1347,11 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
 
 
 def add_after_call_routines(source_file, vault, counter):
-    current_block = None
+    try:
+        current_block = vault[source_file.filename.replace(".f90", "")].main()
+    except AttributeError:
+        warnings.warn("No module %s" % source_file.filename)
+        return
 
     for _index, _line in enumerate(source_file.lines):
         # Find routine calls in line
@@ -1448,3 +1450,91 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
     source_file.lines.insert(inner_index + 2, apply_truncation % var)
 
     return inner_index + 2
+
+
+def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None,counter=None):
+    tmp_var = "tmp_var_%i" % counter.count
+    from .Classes import Variable
+    var_object = Variable(routine, tmp_var, "rpe_var", dummy.dimension)
+    routine.add_variable(var_object)
+    counter.up()
+
+    # Temporal variable declaration
+    if dummy.dimension == 0:
+        temporal_variable_declaration = "type(rpe_var) :: %s" % tmp_var
+    elif dummy.dimension == 1:
+        temporal_variable_declaration = "type(rpe_var), dimension(:) :: %s" % tmp_var
+    elif dummy.dimension == 2:
+        temporal_variable_declaration = "type(rpe_var), dimension(:,:) :: %s" % tmp_var
+    elif dummy.dimension == 3:
+        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:) :: %s" % tmp_var
+    elif dummy.dimension == 4:
+        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:,:) :: %s" % tmp_var
+    else:
+        temporal_variable_declaration = "blabal"
+
+    # Allocation
+    if dummy.dimension == 0:
+        allocation = ""
+    elif dummy.dimension == 1:
+        allocation = "allocate(%s( size(%s) ) )" % (tmp_var, argument)
+    elif dummy.dimension == 2:
+        allocation = "allocate(%s( size(%s,1), size(%s,2) ) )" % (tmp_var, argument, argument)
+    elif dummy.dimension == 3:
+        allocation = "allocate(%s( size(%s,1), size(%s,2),size(%s,3) ) )" % (tmp_var, argument, argument, argument)
+    elif dummy.dimension == 4:
+        allocation = "allocate(%s( size(%s,1), size(%s,2), size(%s,3),size(%s,4) ) )" % (tmp_var, argument, argument, argument, argument)
+    else:
+        allocation = ""
+
+    # Deallocation
+    deallocation = "deallocate(%s)" % tmp_var
+
+    # Pre assignation
+    preassignation = "%s = %s" % (tmp_var, argument)
+
+    # Post assignation
+    postassignation = "%s = %s" % (argument, tmp_var)
+
+    # Insert declaration line
+    declaration_line = line_index
+    for i in reversed(range(line_index)):
+        if sourcefile.lines[i].count("::"):
+            declaration_line = i
+            break
+    # print(temporal_variable_declaration)
+    sourcefile.lines.insert(declaration_line + 1, temporal_variable_declaration)
+
+    line_index += 1
+    # Insert allocation
+    # print(allocation)
+    sourcefile.lines.insert(line_index, allocation)
+    # Insert preassignation
+    # print(preassignation)
+    sourcefile.lines.insert(line_index + 1, preassignation)
+
+    line_index += 2
+
+    # Replace call
+    # Call
+    temporal_call = sourcefile.lines[line_index]
+    call = replace_argument(temporal_call, argument_index, tmp_var)
+
+    sourcefile.lines[line_index] = call
+
+    # print(postassignation)
+    sourcefile.lines.insert(line_index + 1, postassignation)
+
+    # Insert deallocation
+    sourcefile.lines.insert(line_index + 2, deallocation)
+
+
+def replace_argument(string, _field, new_argument):
+    num_arguments, intervals = find_argument_intervals(string)
+    interval = intervals[_field]
+    start = interval[0]
+    end = interval[1]
+    first_segment = string[:start]
+    last_segment = string[end:]
+    string = "%s %s %s" % (first_segment, new_argument, last_segment)
+    return string

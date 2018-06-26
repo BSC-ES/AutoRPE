@@ -7,7 +7,7 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, find_called_routine, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
-    match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes
+    match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable
 
 
 # Source Database Classes
@@ -996,6 +996,8 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_routines(self):
         current_block = self.module.main()
+        exceptions = {}
+        temporal_variable_counter = Counter()
         for _index, _line in enumerate(self.lines):
             # Find routine calls in line
             routine_calls = calls_to_routines(_line)
@@ -1057,8 +1059,10 @@ class ImplementRPE(ReadSourceFile):
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_rpe_to_argument(temporal_call, argument_index)
                                     else:
-                                        raise AssertionError(
-                                            "Types do not coincide but there's no easy workaround here:\n %s" % call)
+                                        try:
+                                            exceptions[_index].append((argument, argument_index,dummy_argument, current_block))
+                                        except KeyError:
+                                            exceptions[_index] = [(argument, argument_index,dummy_argument, current_block)]
                                 elif argument_type == "rpe_var" and dummy_argument.type == "real":
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
@@ -1088,6 +1092,17 @@ class ImplementRPE(ReadSourceFile):
                                     temporal_call = add_real_to_argument(temporal_call, argument_index)
                         temporal_line = temporal_line.replace(call, temporal_call)
                 self.lines[_index] = temporal_line
+        self.rebuild_text()
+
+        # Manage exceptions
+        added_lines = 0
+        for line in exceptions:
+            for argument, argument_index, dummy_argument, routine in exceptions[line]:
+                current_line = line+added_lines
+                use_temporal_variable(self, current_line, argument, argument_index, routine=routine,
+                                      dummy=dummy_argument, counter=temporal_variable_counter)
+                added_lines += 3
+            added_lines += 2 * len(exceptions)
         self.rebuild_text()
 
     def fix_functions(self):
