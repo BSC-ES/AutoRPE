@@ -24,6 +24,8 @@ def parse_sources(path_to_model_sources, save_vault=False):
     sourcefiles = {}
     vault = Vault()
 
+    print("\n\nParsing sourcecode...\n")
+
     # Going over all the nemo source-files loading the files,
     # parsing the routines and storing both things in dictionaries.
     for index, filename in enumerate(nemo_sources):
@@ -92,8 +94,9 @@ def replace_wrkalloc(path_to_input_sources, path_to_output_sources):
     all_sources = [f for f in listdir(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90")]
     # Process Sources!
+    total = len(all_sources)
     for index, filename in enumerate(all_sources):
-        print("Processing %s" % filename)
+        print("\rReplacing wrkallocs %i/%i  %20s" % (index+1, total, filename), end="")
         replace_workalloc_in_file(path_to_input_sources, path_to_output_sources, filename)
 
 
@@ -103,7 +106,8 @@ def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=
                    isfile(join(path_to_input_sources, f)) and f.count(".f90") and f not in blacklist]
     # Process Sources!
     for index, filename in enumerate(all_sources):
-        print("Processing %s" % filename)
+        total = len(all_sources)
+        print("\rReplacing reals %i/%i  %20s" % (index+1, total, filename), end="")
         preprocess_file(path_to_input_sources, path_to_output_sources, filename)
 
 
@@ -111,13 +115,22 @@ def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
     # Find files in sources
     all_sources = [f for f in listdir(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90")]
-    for filename in all_sources:
+    # all_sources = ['limcons.f90']
+    # all_sources = ['sbcrnf.f90']
+    total = len(all_sources)
+    for index, filename in enumerate(all_sources):
+        print("\rFixing issues %i/%i  %20s" % (index + 1, total, filename), end="")
         postprocess_file(path_to_input_sources, path_to_output_sources, filename=filename, vault=vault)
 
 
 def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
+    print("\n\nAssigning significant bits...")
+
+    def condition(v):
+        return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
+
     source_files = load_source_files(path_to_sources)
-    rpe_variables = [var for var in vault.variables if var.type == "rpe_var" and not var.is_parameter]
+    rpe_variables = [var for var in vault.variables if condition(var)]
     allocatable, non_allocatable = split_vars_by_allocatable(rpe_variables)
     var_counter = Counter()
     # Allocatables:
@@ -161,6 +174,7 @@ def insert_variable_precision_after_routine_call(source_files, vault=None, count
 
 
 def create_read_precisions_module_and_add_to_file(path_to_sources, target_module=None, vault=None):
+    print("\n\nCreating module to read precision namelist...")
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
     source_files = load_source_files(path_to_sources)
