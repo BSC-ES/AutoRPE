@@ -380,8 +380,11 @@ def remove_literals(string):
 
 
 def calls_to_functions(string, vault=None):
-    from .Classes import Function
-    return calls_to_procedure(string, procedure_type=Function, vault=vault)
+    from .Classes import Function, Interface
+    to_return = calls_to_procedure(string, procedure_type=Function, vault=vault)
+    if not to_return:
+        to_return = calls_to_procedure(string, procedure_type=Interface, vault=vault)
+    return to_return
 
 
 def calls_to_procedure(string, procedure_type, vault=None):
@@ -399,7 +402,7 @@ def calls_to_procedure(string, procedure_type, vault=None):
         if vault:
             for m in matches:
                 fun_name = m.groups(0)[0]
-                fun = vault.get_procedure(fun_name, procedure_type)
+                fun = vault.get_procedure(fun_name, procedure_type=procedure_type)
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
                 if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
                     function_call = close_brackets(string[m.start(1):])
@@ -458,8 +461,9 @@ def clean_contents(contents, vault=None):
     if re.match("\(/(.*)/\)", contents):
         contents = re.match("\(/(.*)/\)", contents).groups(1)[0]
 
-    if re.match("^ *\(+ *(.*)", contents):
-        contents = re.match("^ *\(+ *(.*)", contents).groups(1)[0]
+    if contents[0] == "(":
+        if "dummy%s" % contents == close_brackets("dummy%s" % contents):
+            contents = contents[1:-1]
 
     if re.match("^([^\()]*) *\)+ *$", contents):
         contents = re.match("^([^\()]*) *\)+ *$", contents).groups(1)[0]
@@ -982,8 +986,13 @@ def split_elements_by_symbols(string, symbols):
             string = string.replace(function, "REPLACEMENT%i" % index)
 
     listed_text = [c for c in string]
+    parenthesis_counter = 0
     for index, c in enumerate(listed_text):
-        if c in symbols:
+        if c == "(":
+            parenthesis_counter += 1
+        elif c == ")":
+            parenthesis_counter -= 1
+        elif c in symbols and parenthesis_counter == 0:
             listed_text[index] = "#"
     string = "".join(listed_text)
     arguments = [x.strip() for x in string.split("#") if x.strip()]
@@ -1391,6 +1400,9 @@ def add_after_call_routines(source_file, vault, counter):
                 if not is_external:
                     # Check each argument
                     for argument_index, argument in enumerate(called_arguments):
+                        if argument.count("tmp_var_"):
+                            # Skipping temporal variables
+                            continue
                         # Look if argument is keyword argument
                         if is_keyword_argument(argument):
                             # In case it is a keyword argument, get the dummy argument using the name.
@@ -1452,24 +1464,30 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
     return inner_index + 2
 
 
-def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None,counter=None):
+def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None, counter=None):
     tmp_var = "tmp_var_%i" % counter.count
     from .Classes import Variable
     var_object = Variable(routine, tmp_var, "rpe_var", dummy.dimension)
     routine.add_variable(var_object)
     counter.up()
 
+    temporal_call = sourcefile.lines[line_index]
+    if temporal_call.lower().strip().find("if(") == 0:
+        condition = close_brackets(temporal_call)
+    else:
+        condition = ""
+
     # Temporal variable declaration
     if dummy.dimension == 0:
         temporal_variable_declaration = "type(rpe_var) :: %s" % tmp_var
     elif dummy.dimension == 1:
-        temporal_variable_declaration = "type(rpe_var), dimension(:) :: %s" % tmp_var
+        temporal_variable_declaration = "type(rpe_var), dimension(:), allocatable :: %s" % tmp_var
     elif dummy.dimension == 2:
-        temporal_variable_declaration = "type(rpe_var), dimension(:,:) :: %s" % tmp_var
+        temporal_variable_declaration = "type(rpe_var), dimension(:,:), allocatable :: %s" % tmp_var
     elif dummy.dimension == 3:
-        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:) :: %s" % tmp_var
+        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:), allocatable :: %s" % tmp_var
     elif dummy.dimension == 4:
-        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:,:) :: %s" % tmp_var
+        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:,:), allocatable :: %s" % tmp_var
     else:
         temporal_variable_declaration = "blabal"
 
@@ -1477,24 +1495,27 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
     if dummy.dimension == 0:
         allocation = ""
     elif dummy.dimension == 1:
-        allocation = "allocate(%s( size(%s) ) )" % (tmp_var, argument)
+        allocation = condition + " allocate(%s( size(%s) ) )" % (tmp_var, argument)
     elif dummy.dimension == 2:
-        allocation = "allocate(%s( size(%s,1), size(%s,2) ) )" % (tmp_var, argument, argument)
+        allocation = condition + " allocate(%s( size(%s,1), size(%s,2) ) )" % (tmp_var, argument, argument)
     elif dummy.dimension == 3:
-        allocation = "allocate(%s( size(%s,1), size(%s,2),size(%s,3) ) )" % (tmp_var, argument, argument, argument)
+        allocation = condition + " allocate(%s( size(%s,1), size(%s,2),size(%s,3) ) )" % (tmp_var, argument, argument, argument)
     elif dummy.dimension == 4:
-        allocation = "allocate(%s( size(%s,1), size(%s,2), size(%s,3),size(%s,4) ) )" % (tmp_var, argument, argument, argument, argument)
+        allocation = condition + " allocate(%s( size(%s,1), size(%s,2), size(%s,3),size(%s,4) ) )" % (tmp_var, argument, argument, argument, argument)
     else:
         allocation = ""
 
     # Deallocation
-    deallocation = "deallocate(%s)" % tmp_var
+    if dummy.dimension == 0:
+        deallocation = ""
+    else:
+        deallocation = condition + "deallocate(%s)" % tmp_var
 
     # Pre assignation
-    preassignation = "%s = %s" % (tmp_var, argument)
+    preassignation = condition + "%s = %s" % (tmp_var, argument)
 
     # Post assignation
-    postassignation = "%s = %s" % (argument, tmp_var)
+    postassignation = condition + "%s = %s" % (argument, tmp_var)
 
     # Insert declaration line
     declaration_line = line_index
@@ -1517,7 +1538,7 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
 
     # Replace call
     # Call
-    temporal_call = sourcefile.lines[line_index]
+
     call = replace_argument(temporal_call, argument_index, tmp_var)
 
     sourcefile.lines[line_index] = call
@@ -1530,6 +1551,15 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
 
 
 def replace_argument(string, _field, new_argument):
+
+    # Keep the condition if exists
+    if string.lower().strip().find("if(") == 0:
+        condition = close_brackets(string)
+        has_condition = True
+        string = string.replace(condition, "%REPLACEMENT%")
+    else:
+        has_condition = False
+
     num_arguments, intervals = find_argument_intervals(string)
     interval = intervals[_field]
     start = interval[0]
@@ -1537,4 +1567,6 @@ def replace_argument(string, _field, new_argument):
     first_segment = string[:start]
     last_segment = string[end:]
     string = "%s %s %s" % (first_segment, new_argument, last_segment)
+    if has_condition:
+        string = string.replace("%REPLACEMENT%", condition)
     return string
