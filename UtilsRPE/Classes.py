@@ -1096,13 +1096,13 @@ class ImplementRPE(ReadSourceFile):
 
         # Manage exceptions
         added_lines = 0
-        for line in exceptions:
+        for line in sorted(exceptions):
             for argument, argument_index, dummy_argument, routine in exceptions[line]:
                 current_line = line+added_lines
                 use_temporal_variable(self, current_line, argument, argument_index, routine=routine,
                                       dummy=dummy_argument, counter=temporal_variable_counter)
                 added_lines += 3
-            added_lines += 2 * len(exceptions)
+            added_lines += 2 * len(exceptions[line])
         self.rebuild_text()
 
     def fix_functions(self):
