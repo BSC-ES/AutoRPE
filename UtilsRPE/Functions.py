@@ -10,13 +10,15 @@ def split_semicolon(string):
     # Trying to use a rarely used character ({) for the temporal replacement
     if string.count(";"):
         # In the case where there's quotes in the text, we should ignore the exclamations inside
-        if not string.count("'"):
+        if not string.count("'") and not string.count("\""):
             return string.split(";")
         else:
             # Looking for
             scan_quotation = [string[:i].count("'") for i, c in enumerate(string)]
+            scan_quotation2 = [string[:i].count("\"") for i, c in enumerate(string)]
             splitted_text = [c for c in string]
-            splitted_text = ["{" if c == ";" and scan_quotation[i] % 2 == 1 else c for i, c in
+            splitted_text = ["{" if c == ";" and (scan_quotation[i] % 2 == 1 or scan_quotation2[i] % 2 == 1) else c for
+                             i, c in
                              enumerate(splitted_text)]
             string = "".join(splitted_text)
             return string.split(";")
@@ -93,17 +95,62 @@ def in_which_block(_line, _routine, vault=None):
     return _routine
 
 
+def literal_mask(string):
+
+    splitted_string = [c for c in string]
+    length = len(splitted_string)
+    mask = []
+    inside_literal = False
+    marker = None
+    for i in range(length):
+        if splitted_string[i] == "\"":
+            if not inside_literal:
+                inside_literal = True
+                marker = "\""
+                mask.append(False)
+            else:
+                if marker == "\"":
+                    inside_literal = False
+                    marker = None
+                    mask.append(False)
+                elif marker == "'":
+                    mask.append(True)
+                else:
+                    raise AssertionError("Should not happen!")
+        elif splitted_string[i] == "'":
+            if not inside_literal:
+                inside_literal = True
+                marker = "'"
+                mask.append(False)
+            else:
+                if marker == "'":
+                    inside_literal = False
+                    marker = None
+                    mask.append(False)
+                elif marker == "\"":
+                    mask.append(True)
+                else:
+                    raise AssertionError("Should not happen!")
+        else:
+            if not inside_literal:
+                mask.append(False)
+            else:
+                mask.append(True)
+
+    return mask
+
+
 def remove_comments(string):
     # Trying to use a rarely used character ({) for the temporal replacement
     if string.count("!"):
         # In the case where there's quotes in the text, we should ignore the exclamations inside
-        if not string.count("'"):
+        if not string.count("'") and not string.count('"'):
             string = string[:string.find("!")]
         else:
+            mask = literal_mask(string)
             # Looking for
-            scan_quotation = [string[:i].count("'") for i, c in enumerate(string)]
             splitted_string = [c for c in string]
-            splitted_string = ["{" if c == "!" and scan_quotation[i] % 2 == 1 else c for i, c in enumerate(splitted_string)]
+            splitted_string = ["{" if c == "!" and mask[i] else c for i, c in enumerate(splitted_string)]
             string = "".join(splitted_string)
 
             if string.find("!") >= 0:
@@ -113,19 +160,22 @@ def remove_comments(string):
     return string
 
 
-def find_argument_intervals(_line, _field=None):
+def find_argument_intervals(string, _field=None):
     # Given a line with a call to a function, give the index intervals of the different arguments.
 
+    # Mask to avoid scanning inside strings
+    mask = literal_mask(string)
+
     # Find all opening parenthesis
-    op = [i for i, x in enumerate(_line) if x == "("]
+    op = [i for i, x in enumerate(string) if x == "(" and not mask[i]]
     # Find all closing parenthesis
-    cp = [i for i, x in enumerate(_line) if x == ")"]
+    cp = [i for i, x in enumerate(string) if x == ")" and not mask[i]]
 
     if not op and not cp:
         return 0, None
 
     # Keep only arguments part
-    arguments_text = _line[op[0] + 1:cp[-1]]
+    arguments_text = string[op[0] + 1:cp[-1]]
     # Find remaining parenthesis
     start = op[0] + 1
     end = cp[-1]
@@ -134,14 +184,13 @@ def find_argument_intervals(_line, _field=None):
     # Find commas
 
     splitted_line = [c for c in arguments_text]
-    lit_counter = 0
+
     commas = []
+    mask = literal_mask(arguments_text)
     for i, c in enumerate(splitted_line):
         # Had to add this to avoid problems with commas inside strings"
-        if c in ["'", '"']:
-            lit_counter += 1
         if c == ",":
-            if lit_counter % 2 == 0:
+            if not mask[i]:
                 commas.append(i)
 
     # For existing commas:
@@ -170,7 +219,7 @@ def find_argument_intervals(_line, _field=None):
 
 
 def is_keyword_argument(argument):
-    pattern = "^[^()']*="
+    pattern = "^[^()'\"]*="
     if re.search(pattern, argument):
         return True
     else:
@@ -336,12 +385,14 @@ def split_read_arguments(string):
     arguments = string
 
     scan_quotation = [arguments[:i].count("'") for i, c in enumerate(arguments)]
+    scan_quotation2 = [arguments[:i].count("\"") for i, c in enumerate(arguments)]
     scan_op_brackets = [arguments[:i].count("(") for i, c in enumerate(arguments)]
     scan_cl_brackets = [arguments[:i].count(")") for i, c in enumerate(arguments)]
     scan_brackets = [i - j for i, j in zip(scan_op_brackets, scan_cl_brackets)]
     splitted_text = [c for c in arguments]
-    splitted_text = ["#" if c == "," and scan_quotation[i] % 2 == 0 and not scan_brackets[i] else c for i, c in
-                     enumerate(splitted_text)]
+    splitted_text = [
+        "#" if c == "," and (scan_quotation[i] % 2 == 0 and scan_quotation2[i] % 2 == 0) and not scan_brackets[i] else c
+        for i, c in enumerate(splitted_text)]
     arguments = "".join(splitted_text)
     arguments = [a for a in arguments.split("#") if a.strip()]
     return arguments
@@ -374,8 +425,9 @@ def calls_to_routines(string):
 
 
 def remove_literals(string):
-    literal_map = [string[:i].count("'") % 2 for i, c in enumerate(string)]
-    modified_string = "".join([c if (not literal_map[i] or c == "'") else " " for i, c in enumerate(string)])
+    mask = literal_mask(string)
+    modified_string = "".join(
+        [c if not mask[i] else " " for i, c in enumerate(string)])
     return modified_string
 
 
@@ -480,7 +532,7 @@ def clean_contents(contents, vault=None):
             part_to_modify = contents[mat.start(1):]
             to_replace = close_brackets(part_to_modify)
             replacement = to_replace[:to_replace.find("(")]
-            if replacement in intrinsics:
+            if replacement in intrinsics and is_call_to_function(contents):
                 continue
             contents = "%s%s" % (prefix, part_to_modify.replace(to_replace, replacement))
     if contents.count("(/"):
@@ -503,6 +555,12 @@ def is_call_to_function(contents):
     m = re.match(pattern, contents)
     if m:
         if contents == close_brackets(contents):
+            arguments = find_call_arguments(contents)
+            # This thing above is only a bad workaround that can work to identify an array instead of a function.
+            # Not general enough TODO: Make it general.
+            for argument in arguments:
+                if argument == ":":
+                    return False
             return True
     return False
 
@@ -563,12 +621,12 @@ def type_of_contents(contents, routine=None, vault=None):
             # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
             # return type_of_contents(fun_name, routine=routine, vault=vault)
 
-    contents = clean_contents(contents, vault)
-
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         return type_of_contents(contents, routine=routine, vault=vault)
+
+    contents = clean_contents(contents, vault)
 
     if has_operations(contents):
         split_elements = split_elements_in_operations(contents)
@@ -583,7 +641,7 @@ def type_of_contents(contents, routine=None, vault=None):
         if contents.find("set_nf90_") == 0:
             return "integer"
 
-        if contents.count("'") or contents.count('"'):
+        if contents.count("'") or contents.count("\""):
             return "char"
         if contents.count(","):
             # If there are commas at this point, it must correspond with a temporal array
@@ -775,23 +833,20 @@ def load_list_of_files_to_keep_unmodified():
 def close_brackets(string):
     started = False
     bracket_counter = 0
-    literal_counter = 0
+    mask = literal_mask(string)
+
     for _i, _c in enumerate(string):
-        if _c == "'":
-            literal_counter += 1
-        if _c == "(":
+        if _c == "(" and not mask[_i]:
+            bracket_counter += 1
             if not started:
                 started = True
-            if not literal_counter % 2:
-                bracket_counter += 1
-        elif _c == ")":
+        elif _c == ")" and not mask[_i]:
+            bracket_counter -= 1
             if not started:
                 raise ValueError("This should not happen, check arguments %s" % string)
-            if not literal_counter % 2:
-                bracket_counter -= 1
         if bracket_counter < 0:
             raise ValueError("This should not happen, check arguments %s" % string)
-        if started and not bracket_counter:
+        if started and bracket_counter == 0:
             return string[:_i + 1]
 
     if string.count("(") + string.count(")") == 0:
@@ -1228,7 +1283,7 @@ def find_line_in_sourcefile(variable,sourcefile):
     namelist_name = None
     for line in sourcefile.lines:
         if re.search(pattern, line, re.IGNORECASE):
-            pattern2 = "namelist/(.*)/.*[^\w]%s[^\w]" % variable.name
+            pattern2 = "namelist/(.*)/.*%s[^\w]" % variable.name
             match = re.search(pattern2, line, re.IGNORECASE)
             namelist_name = match.group(1)
             break
