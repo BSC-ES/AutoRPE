@@ -1116,6 +1116,13 @@ class ImplementRPE(ReadSourceFile):
                 # Fix function calls (line_index
                 temporal_line = line
                 for call in function_calls:
+                    # Small workaround to avoid identifying routines as functions.
+                    patt = "call +%s" % call
+                    patt = patt.replace("(", "\(")
+                    patt = patt.replace(")", "\)")
+                    m = re.search(patt, line, re.I)
+                    if m:
+                        continue
                     is_external = False
                     called_function = find_called_function(call)
 
