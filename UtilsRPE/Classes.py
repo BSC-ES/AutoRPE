@@ -69,6 +69,14 @@ class Vault:
         except KeyError:
             pass
 
+    def get_variable_by_id(self, var_id):
+        # Purpose: Retrieve a variable by name
+        if not self.variables:
+            self.process_variables()
+        for variable in self.variables:
+            if variable.id == var_id:
+                return variable
+
     def get_function(self, item):
         # Purpose: Retrieve a function by name
         return self.get_procedure(item, Function)
