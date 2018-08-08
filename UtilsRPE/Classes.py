@@ -7,7 +7,8 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, find_called_routine, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
-    match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable
+    match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
+    remove_literals
 
 
 # Source Database Classes
@@ -380,6 +381,7 @@ class ReadSourceFile(object):
         length = len(self.lines)
         while _index < length:
             line = self.lines[_index]
+            line = remove_literals(line)
             if line.count("::"):
                 attributes, arguments = line.split("::")
                 arguments = find_call_arguments("c(%s)" % arguments)
@@ -392,12 +394,6 @@ class ReadSourceFile(object):
                         length += 1
                         _index += 1
 
-                # parts = split_semicolon(line)
-            #         self.lines[_index] = parts[0]
-            #         for i in range(1, len(parts)):
-            #             self.lines.insert(_index+1, parts[i])
-            #             length += 1
-            #             _index += 1
             _index += 1
         self.rebuild_text()
 
