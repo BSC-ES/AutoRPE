@@ -806,9 +806,9 @@ def load_source_files(path):
     return filedict
 
 
-def load_vault():
+def load_vault(filename="vault.pkl"):
     try:
-        return pickle.load(open("vault.pkl", "rb"))
+        return pickle.load(open(filename, "rb"))
     except IOError:
         return None
 
@@ -920,7 +920,12 @@ def which_dimension(attributes):
     # Description: Given a list of attributes, this function returns the dimension of the variables
     # Input: List of attributes
     # Output: Integer with the number of dimensions
-    attributes = split_attributes(attributes)
+    if isinstance(attributes, str):
+        attributes = split_attributes(attributes)
+    elif isinstance(attributes, list):
+        pass
+    else:
+        raise AssertionError("Not a string nor a list, what it is?")
     dim = 0
     for att in attributes:
         if att.lower().count("dimension"):
