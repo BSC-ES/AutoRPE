@@ -529,28 +529,31 @@ class ObtainSourcefileInfo(ReadSourceFile):
         # Reverse approach
         dummy_arguments = [x.lower() for x in dummy_arguments]
         for declaration in declarations:
-            _attributes, _arguments = split_declaration(declaration)
+            pattern = "(.*)::(.*)"
+            m = re.search(pattern, declaration)
+            _attributes, variable = m.groups()
             # Check if the dummy argument is inside the declaration arguments
             # If it is, take the type, dimension, intent and optional
-            for argument in _arguments:
-                var_type = which_type(_attributes)
-                dimension = which_dimension(_attributes)
-                intent = which_intent(_attributes)
-                # In case of functions, we have only one output variable and all the others are inputs
-                if routine_or_function == "function":
-                    if intent == "inout":
-                        intent = "in"
-                optional = is_optional(_attributes)
-                allocatable = is_allocatable(_attributes)
-                _v = Variable(ob, argument, var_type, dimension)
-                _v.allocatable = allocatable
-                _v.is_parameter = is_parameter(_attributes)
+            _var_type, _dimension, _intent, _optional, _allocatable, _is_parameter = parse_attributes(_attributes)
+            # Workaround for variables that have the dimension implicitly specified.
+            if variable.count("("):
+                _dimension = 1 + variable.count(",")
 
-                if argument.lower() in dummy_arguments:
-                    _v.intent = intent
-                    _v.is_optional = optional
-                    _v.is_dummy_argument = True
-                ob.add_variable(_v)
+            variable_name = split_declaration_arguments(variable)
+
+            if len(variable_name) != 1:
+                raise AssertionError("WTF?")
+            variable_name = variable_name[0]
+
+            _v = Variable(ob, variable_name, _var_type, _dimension)
+            _v.allocatable = _allocatable
+            _v.is_parameter = _is_parameter
+
+            if variable_name.lower() in dummy_arguments:
+                _v.intent = _intent
+                _v.is_optional = _optional
+                _v.is_dummy_argument = True
+            ob.add_variable(_v)
 
         # Save the position of the argument
         found_vars = [variable.name.lower() for variable in ob.variables]
@@ -642,6 +645,10 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     if m:
                         attributes, variables = m.groups()
                         var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes)
+                        # Workaround for variables that have the dimension implicitly specified.
+                        if variables.count("("):
+                            dimension = 1 + variables.count(",")
+
                         variables = split_declaration_arguments(variables)
                         for var in variables:
                             types[type_name][var] = var_type
@@ -1194,6 +1201,8 @@ class ImplementRPE(ReadSourceFile):
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
                                     elif dummy_argument.intent == "out":
                                         temporal_call = add_val_to_argument(temporal_call, argument_index)
+                                    elif dummy_argument.intent == "inout":
+                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
                         temporal_line = temporal_line.replace(call, temporal_call)
@@ -1285,6 +1294,7 @@ class ImplementRPE(ReadSourceFile):
 
                     piece_to_replace = close_brackets(piece_to_replace)
                     # if there's no point (dirty way to look for a hardcoded real) we can skip this transformation
+                    # Very ugly workaround, the workaround should be applied only if the arguments are rpe_vars
                     if not piece_to_replace.count("."):
                         continue
 
