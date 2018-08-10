@@ -940,7 +940,10 @@ def which_intent(attributes):
     # Description: Given a list of attributes, this function returns the intent of the variables
     # Input: List of attributes
     # Output: String with the intent of the variable, if intent is not specified the default is inout
-    attributes = split_attributes(attributes)
+    if isinstance(attributes, str):
+        attributes = split_attributes(attributes)
+    elif isinstance(attributes, list):
+        pass
     intent = "inout"
     for att in attributes:
         if att.lower().count("intent"):
@@ -1524,6 +1527,36 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
     return inner_index + 2
 
 
+def temporal_variable_declaration_line(variable_name, dimension):
+    assert isinstance(dimension, int)
+    if dimension == 0:
+        return "type(rpe_var) :: %s" % (variable_name)
+    elif dimension == 1:
+        addition = ""
+        return "type(rpe_var), dimension(:%s), allocatable :: %s" % (addition, variable_name)
+    elif dimension < 0:
+        raise AssertionError("Dimension can not be negative!")
+    else:
+        addition = ",:" * (dimension - 1)
+        return "type(rpe_var), dimension(:%s), allocatable :: %s" % (addition, variable_name)
+
+
+def temporal_variable_allocation_line(condition, temporal_variable_name, original_variable_name, dimension):
+
+    assert isinstance(dimension, int)
+    if dimension == 0:
+        return ""
+    elif dimension == 1:
+        return condition + " allocate(%s( size(%s) ) )" % (temporal_variable_name, original_variable_name)
+    elif dimension < 0:
+        raise AssertionError("Dimension can not be negative!")
+    else:
+        addition = "size(%s,1)" % original_variable_name
+        for i in range(2, dimension + 1):
+            addition += ", size(%s,%i)" % (original_variable_name, i)
+        return condition + " allocate(%s( %s ) )" % (temporal_variable_name, addition)
+
+
 def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None, counter=None):
     tmp_var = "tmp_var_%i" % counter.count
     from .Classes import Variable
@@ -1538,32 +1571,10 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
         condition = ""
 
     # Temporal variable declaration
-    if dummy.dimension == 0:
-        temporal_variable_declaration = "type(rpe_var) :: %s" % tmp_var
-    elif dummy.dimension == 1:
-        temporal_variable_declaration = "type(rpe_var), dimension(:), allocatable :: %s" % tmp_var
-    elif dummy.dimension == 2:
-        temporal_variable_declaration = "type(rpe_var), dimension(:,:), allocatable :: %s" % tmp_var
-    elif dummy.dimension == 3:
-        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:), allocatable :: %s" % tmp_var
-    elif dummy.dimension == 4:
-        temporal_variable_declaration = "type(rpe_var), dimension(:,:,:,:), allocatable :: %s" % tmp_var
-    else:
-        temporal_variable_declaration = "blabal"
+    temporal_variable_declaration = temporal_variable_allocation_line(tmp_var, dummy.dimension)
 
     # Allocation
-    if dummy.dimension == 0:
-        allocation = ""
-    elif dummy.dimension == 1:
-        allocation = condition + " allocate(%s( size(%s) ) )" % (tmp_var, argument)
-    elif dummy.dimension == 2:
-        allocation = condition + " allocate(%s( size(%s,1), size(%s,2) ) )" % (tmp_var, argument, argument)
-    elif dummy.dimension == 3:
-        allocation = condition + " allocate(%s( size(%s,1), size(%s,2),size(%s,3) ) )" % (tmp_var, argument, argument, argument)
-    elif dummy.dimension == 4:
-        allocation = condition + " allocate(%s( size(%s,1), size(%s,2), size(%s,3),size(%s,4) ) )" % (tmp_var, argument, argument, argument, argument)
-    else:
-        allocation = ""
+    allocation = temporal_variable_allocation_line(condition, tmp_var, argument,dummy.dimension)
 
     # Deallocation
     if dummy.dimension == 0:
@@ -1583,27 +1594,21 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
         if sourcefile.lines[i].count("::"):
             declaration_line = i
             break
-    # print(temporal_variable_declaration)
     sourcefile.lines.insert(declaration_line + 1, temporal_variable_declaration)
 
     line_index += 1
     # Insert allocation
-    # print(allocation)
     sourcefile.lines.insert(line_index, allocation)
     # Insert preassignation
-    # print(preassignation)
     sourcefile.lines.insert(line_index + 1, preassignation)
 
     line_index += 2
 
     # Replace call
-    # Call
-
     call = replace_argument(temporal_call, argument_index, tmp_var)
 
     sourcefile.lines[line_index] = call
 
-    # print(postassignation)
     sourcefile.lines.insert(line_index + 1, postassignation)
 
     # Insert deallocation
