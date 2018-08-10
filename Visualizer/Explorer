@@ -1,0 +1,5 @@
+# Load virtual env
+source /home/Earth/otintopr/bokeh-env/bin/activate
+# Execute app
+bokeh serve --show main.py
+   
