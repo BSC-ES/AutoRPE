@@ -14,9 +14,8 @@ from .Functions import insert_variable_precision_specification_to_allocatable, \
 def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
     # (Using the sources that already modified replacing real declarations by type(rpe_var) )
-    nemo_sources = [f for f in listdir(path_to_model_sources) if
+    sources = [f for f in listdir(path_to_model_sources) if
                     isfile(join(path_to_model_sources, f)) and f.count(".f90")]
-
     # Initialize two empty dictionaries that will contain all the routines and all the functions
     object_oriented_dictionary = {"procedures": {}, "interfaces": {}, "variables": {}, "modules": {},
                                   "derivedtypes": {}}
@@ -29,7 +28,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
     # Going over all the nemo source-files loading the files,
     # parsing the routines and storing both things in dictionaries.
-    for index, filename in enumerate(nemo_sources):
+    for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         sourcefiles[module_name] = ObtainSourcefileInfo(join(path_to_model_sources, filename))
         module = Module(module_name)
@@ -44,7 +43,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
         vault.add_module(module)
 
     # Going over all the nemo source-files parsing the interfaces and storing them in dictionary.
-    for index, filename in enumerate(nemo_sources):
+    for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         f = sourcefiles[module_name]
         f.find_interfaces(object_oriented_dictionary["procedures"])
@@ -56,7 +55,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 object_oriented_dictionary["interfaces"][interface.name] = interface
                 vault[module_name].procedures.append(interface)
 
-    for filename in sourcefiles:
+    for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         f = sourcefiles[module_name]
         f.find_types()
@@ -116,8 +115,6 @@ def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
     # Find files in sources
     all_sources = [f for f in listdir(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90")]
-    # all_sources = ['limcons.f90']
-    # all_sources = ['sbcrnf.f90']
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
         print("\rFixing issues %i/%i  %20s" % (index + 1, total, filename), end="")
