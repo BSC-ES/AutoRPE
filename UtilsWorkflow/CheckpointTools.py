@@ -1,4 +1,4 @@
-def checkpoint(queue, iteration, save=True):
+def checkpoint(queue, iteration, save=True, filename="checkpoint.pkl"):
     if save is True:
         print("Saving checkpoint!", end="\r")
         import pickle
@@ -19,7 +19,7 @@ def checkpoint(queue, iteration, save=True):
 
         to_save = [queue, iteration]
         # Dump object
-        pickle.dump(to_save, open("checkpoint.pkl", "wb"))
+        pickle.dump(to_save, open(filename, "wb"))
 
         # Restore the communicator
         for job in all_jobs:
@@ -44,8 +44,9 @@ def recover_checkpoint(communicator, vault=None, filename="checkpoint.pkl"):
     return queue, grandfather, iteration
 
 
-def saving_state(_queue, filename="state.pkl"):
+def saving_state(_queue, old_hash=None, filename="state.pkl"):
     import pickle as pkl
+    import hashlib
     possible_states = ["PENDING", "RUNNING", "ASSERTION_PENDING", "SUCCESS", "FAILED", "SUSPENDED"]
     log = {}
     for state in possible_states:
@@ -54,8 +55,12 @@ def saving_state(_queue, filename="state.pkl"):
     for job in _queue.all():
         log[job.status].append(job.identifier())
 
-    with open(filename, "wb") as output_log:
-        pkl.dump(log, output_log, protocol=2)
+    p = pkl.dumps(log)
+    new_hash = hashlib.md5(p).hexdigest()
+    if new_hash != old_hash:
+        with open(filename, "wb") as output_log:
+            pkl.dump(log, output_log, protocol=2)
+    return new_hash
 
 
 
