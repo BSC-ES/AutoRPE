@@ -31,7 +31,6 @@ def checkpoint(queue, iteration, save=True, filename="checkpoint.pkl"):
 
 def recover_checkpoint(communicator, vault=None, filename="checkpoint.pkl"):
     import pickle as pkl
-    print("Loading checkpoint!", end="\r")
     queue, iteration = pkl.load(open(filename, "rb"))
     all_jobs = queue.all()
     for job in all_jobs:
@@ -40,7 +39,6 @@ def recover_checkpoint(communicator, vault=None, filename="checkpoint.pkl"):
             job.vault = vault
     job_with_no_parent = [job for job in all_jobs if job.parent is None]
     grandfather = job_with_no_parent[0]
-    print("Checkpoint loaded!!")
     return queue, grandfather, iteration
 
 
