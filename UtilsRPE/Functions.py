@@ -1009,6 +1009,7 @@ def split_declaration_arguments(string):
     # TODO: If the string of arguments contains parenthesis, we should keep information about the dimensions.
     # TODO: If the argument has a value declaration, we should get rid of this.
 
+    string = remove_literals(string)
     string = replace_comma_outside_parenthesis_by_hashtag(string)
     string = [l.strip().replace("#", ",") for l in string.split(",")]
     string = [el[:el.find("(")] if el.count("(") else el for el in string]
