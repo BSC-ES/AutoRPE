@@ -85,7 +85,9 @@ def in_which_block(_line, _routine, vault=None):
         if _line.find("end") == 0:
             return None
         else:
-            match = re.search("function *(\w+) *\(*", _line, flags=re.IGNORECASE)
+            match = re.search("^[^:]*function *(\w+) *\(*", _line, flags=re.IGNORECASE)
+            if not match:
+                return _routine
             block_name = match.groups(0)[0].strip()
             if vault:
                 procedure = vault.get_procedure(block_name)
@@ -219,7 +221,7 @@ def find_argument_intervals(string, _field=None):
 
 
 def is_keyword_argument(argument):
-    pattern = "^[^()'\"]*="
+    pattern = "^[^()'\"=]*=[^=]"
     if re.search(pattern, argument):
         return True
     else:
@@ -240,8 +242,9 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
 
     # The arguments containing a literal are discarded (Probably a bad workaround)
     if intermediate_segment.count("'"):
-        # return _line
-        raise ValueError("Probably the argument should not contain quotes at this point")
+    #     return _line
+        # raise ValueError("Probably the argument should not contain quotes at this point")
+        warnings.warn("Probably the argument should not contain quotes at this point:\n%s" % intermediate_segment)
 
     # The arguments that already contain a call to the function are discarded (Probably a bad workaround)
     if re.search("%s *\(" % _function, intermediate_segment):
