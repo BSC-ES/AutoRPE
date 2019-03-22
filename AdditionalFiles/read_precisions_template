@@ -1,7 +1,7 @@
 module read_precisions
     implicit none
     integer, parameter                         :: number_of_rpe_variables = %NUMBER_OF_RPE_VARS%
-    integer, dimension(0:number_of_rpe_variables - 1), public :: emulator_variable_precisions = 52
+    integer, dimension(0:number_of_rpe_variables), public :: emulator_variable_precisions = 52
     public read_variable_precisions
 
     contains
