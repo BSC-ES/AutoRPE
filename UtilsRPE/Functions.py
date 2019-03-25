@@ -1575,7 +1575,7 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
         condition = ""
 
     # Temporal variable declaration
-    temporal_variable_declaration = temporal_variable_allocation_line(tmp_var, dummy.dimension)
+    temporal_variable_declaration = temporal_variable_allocation_line(condition, tmp_var,argument, dummy.dimension)
 
     # Allocation
     allocation = temporal_variable_allocation_line(condition, tmp_var, argument,dummy.dimension)
