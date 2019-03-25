@@ -1437,6 +1437,12 @@ def add_after_call_routines(source_file, vault, counter):
             # If not, look if the code is entering or exiting a routine block
             current_block = in_which_block(_line, current_block, vault=vault)
         else:
+            # Keep the condition if exists
+            if _line.lower().strip().find("if(") == 0:
+                condition = close_brackets(_line)
+
+            else:
+                condition = None
             # If there's some call look at each one of them
             for call in routine_calls:
                 is_external = False
@@ -1506,10 +1512,10 @@ def add_after_call_routines(source_file, vault, counter):
                             variables_to_truncate.append(argument.replace("%val", "").strip())
         i = _index
         for variable in variables_to_truncate:
-            i = insert_in_line(variable, source_file, current_block, counter, i, vault=vault)
+            i = insert_in_line(variable, source_file, current_block, counter, i, vault=vault, condition=condition)
 
 
-def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
+def insert_in_line(var, source_file, routine, counter, line_index, vault=None, condition=None):
     inner_index = line_index
     var_object = retrieve_variable(var, routine=routine, vault=vault)
     # Need to solve parameter issue here
@@ -1518,6 +1524,11 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
     elif var_object.intent == "in":
         return inner_index
 
+    if condition is None:
+        condition = ""
+    else:
+        condition = condition
+
     sbits_assignation = "    %s%%sbits = emulator_variable_precisions(%i)"
     apply_truncation = "    CALL apply_truncation(%s) "
 
@@ -1525,8 +1536,8 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None):
         var_object.id = counter.count
         counter.up()
 
-    source_file.lines.insert(inner_index + 1, sbits_assignation % (var, var_object.id))
-    source_file.lines.insert(inner_index + 2, apply_truncation % var)
+    source_file.lines.insert(inner_index + 1, condition + sbits_assignation % (var, var_object.id))
+    source_file.lines.insert(inner_index + 2, condition + apply_truncation % var)
 
     return inner_index + 2
 
