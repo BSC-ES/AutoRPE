@@ -1381,14 +1381,18 @@ def find_first_use(variable, file_objects):
     return None, None
 
 
-def insert_variable_precision_specification(variable, sourcefile, insertion_line):
-    new_line = "    %s%%sbits = emulator_variable_precisions(%i)" % (variable.name, variable.id)
+def insert_variable_precision_specification(variable, sourcefile, insertion_line, condition=None):
+    if condition is None:
+        condition = ""
+    new_line = condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (variable.name, variable.id)
     sourcefile.lines.insert(insertion_line, new_line)
     sourcefile.rebuild_text()
 
 
-def insert_variable_truncation(variable, sourcefile, insertion_line):
-    new_line = "    CALL apply_truncation(%s)" % variable.name
+def insert_variable_truncation(variable, sourcefile, insertion_line, condition=None):
+    if condition is None:
+        condition = ""
+    new_line = condition + "    CALL apply_truncation(%s)" % variable.name
     sourcefile.lines.insert(insertion_line, new_line)
     sourcefile.rebuild_text()
 
@@ -1416,8 +1420,13 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
     if sourcefile:
         variable.id = counter_object.count
         counter_object.up()
-        insert_variable_precision_specification(variable, sourcefile, first_use_line)
-        insert_variable_truncation(variable, sourcefile, first_use_line + 1)
+        _line = sourcefile.lines[first_use_line]
+        if _line.lower().strip().find("if(") == 0:
+            condition = close_brackets(_line)
+        else:
+            condition = None
+        insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
+        insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
     else:
         warnings.warn("Variable %s not found" % variable.name)
 
