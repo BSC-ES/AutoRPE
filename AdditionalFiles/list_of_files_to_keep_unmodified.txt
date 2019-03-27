@@ -18,6 +18,7 @@ iom_def.f90
 
 # Communication routines
 lib_mpp.f90
+lbclnk.f90
 lbcnfd.f90
 obs_mpp.f90
 
