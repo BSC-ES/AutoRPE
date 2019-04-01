@@ -1384,8 +1384,25 @@ def find_first_use(variable, file_objects):
 def insert_variable_precision_specification(variable, sourcefile, insertion_line, condition=None):
     if condition is None:
         condition = ""
+    # Add precision specification
     new_line = condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (variable.name, variable.id)
     sourcefile.lines.insert(insertion_line, new_line)
+
+    # Add variable usage specification
+    new_line = condition + "    variable_is_used(%i) = .true." % variable.id
+    sourcefile.lines.insert(insertion_line, new_line)
+
+    sourcefile.rebuild_text()
+
+
+def insert_variable_usage(variable, sourcefile, insertion_line, condition=None):
+    if condition is None:
+        condition = ""
+
+    # Add variable usage specification
+    new_line = condition + "    variable_is_used(%i) = .true." % variable.id
+    sourcefile.lines.insert(insertion_line, new_line)
+
     sourcefile.rebuild_text()
 
 
@@ -1403,6 +1420,7 @@ def insert_variable_precision_specification_to_allocatable(variable, file_object
         variable.id = counter_object.count
         counter_object.up()
         insert_variable_precision_specification(variable, sourcefile, allocation_line + 1)
+        insert_variable_usage(variable, sourcefile, allocation_line + 1)
 
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, file_objects, counter_object):
@@ -1411,6 +1429,7 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, file
         variable.id = counter_object.count
         counter_object.up()
         insert_variable_precision_specification(variable, sourcefile, reading_line + 1)
+        insert_variable_usage(variable, sourcefile, reading_line + 1)
     else:
         warnings.warn("Variable %s not found" % variable.name)
 
@@ -1427,6 +1446,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
             condition = None
         insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
         insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
+        insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
     else:
         warnings.warn("Variable %s not found" % variable.name)
 
