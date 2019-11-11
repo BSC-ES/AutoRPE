@@ -1,5 +1,6 @@
 import re
 import warnings
+
 from .ReplaceWrkAllocFunction import replace_wrkalloc
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, split_declaration, \
     which_type, which_dimension, which_intent, in_which_block, is_optional, is_parameter, is_allocatable, \
@@ -421,7 +422,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         super(ObtainSourcefileInfo, self).__init__(_filename)
         # Definition: Initializing the object reading the sourcefile
         # Input: string with path to sourcefile
-        # I think that it is save to collect the information using all the code in lower case.
+        # I think that it is safe to collect the information using all the code in lower case.
         self.text = self.text.lower()
         self.objects = []
         self.module = None
@@ -433,9 +434,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
         return self.find_next_end(_index, "end subroutine")
 
     def find_next_function_end(self, _index):
-        # Definition: Given a line number, looks for next line with "end subroutine"
+        # Definition: Given a line number, looks for next line with "end function"
         # Input: integer with line number
-        # Output: integer with the line number of the next "end subroutine"
+        # Output: integer with the line number of the next "end function"
         return self.find_next_end(_index, "end function")
 
     def find_next_interface_end(self, _index):
@@ -1265,23 +1266,32 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[line_index] = temporal_line
         self.rebuild_text()
 
+
     def fix_intrinsic_calls(self):
         # todo: this intrinsic calls only need to be corrected if there's a hardcoded real
-        # list_of_intrinsics = ["max", "min", "maxloc", "minloc", "cmplx", "sum"]
-        list_of_intrinsics = ["max", "min", "cmplx", "sum"]
+        
+        list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan"]
+        # these intrinsics need conversion even if they do not contain an harcoded real
+        list_of_intrinsics_wk = ["maxval",  "maxloc", "minval", "minloc", "maxloc", "isnan"]
+        list_of_key = ["dim", "mask", "kind", "back"]
+
         for intrinsic in list_of_intrinsics:
+            current_block = self.module.main()
             for _index, _line in enumerate(self.lines):
+                _line = self.lines[_index] 
+                current_block = in_which_block(_line, current_block, vault=self.source_info)
                 # This may seem redundant but as we are modifying the lines multiple times
-                # we need to be sure that the line is up to date
-                _line = self.lines[_index]
+                # The line can contain more than one intrinsic, from which the 
+                # necessity to modify a single line more than once.
+                                
+                # Search for the instrinsic 
                 fun = "[ ,(+-](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches = [m for m in matches]
 
+                #Cycle through the matches, that can be more than one in a line
                 for _i in range(matches.__len__()):
-                    matches = re.finditer(fun, _line, flags=re.I)
-                    matches = [m for m in matches]
                     m = matches[_i]
 
                     start = m.start(0)
@@ -1291,18 +1301,32 @@ class ImplementRPE(ReadSourceFile):
                     start = piece_to_replace.lower().find(intrinsic)
 
                     piece_to_replace = piece_to_replace[start:]
-
                     piece_to_replace = close_brackets(piece_to_replace)
+                    
                     # if there's no point (dirty way to look for a hardcoded real) we can skip this transformation
                     # Very ugly workaround, the workaround should be applied only if the arguments are rpe_vars
-                    if not piece_to_replace.count("."):
+                    if not piece_to_replace.count(".") and not intrinsic in list_of_intrinsics_wk :
                         continue
-
+                    
                     number_of_arguments, intervals = find_argument_intervals(piece_to_replace)
                     replacement = piece_to_replace
                     if intrinsic == "cmplx":
                         number_of_arguments = 2
                     for __i in range(number_of_arguments):
+                        # need to check if there is an harcoded integer, and skip conversion
+                        intermediate_segment = piece_to_replace[intervals[__i][0]:intervals[__i][1]]
+                        if intrinsic in list_of_intrinsics_wk:
+                            is_a_key = 0
+                            # if the argumnt is a key no need to check the type
+                            for key in list_of_key:
+                                if intermediate_segment.lower().count(key):
+                                    is_a_key = 1
+                                    break
+                            if is_a_key == 0:
+                                ret_val = type_of_contents(intermediate_segment, routine=current_block, vault=self.source_info)
+                                if ret_val == "integer":
+                                    continue
+                        # add the cast to real
                         replacement = add_real_to_argument(replacement, __i)
                     _line = _line.replace(piece_to_replace, replacement)
 

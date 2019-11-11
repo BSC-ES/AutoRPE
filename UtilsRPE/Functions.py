@@ -230,6 +230,7 @@ def is_keyword_argument(argument):
 
 def add_function_to_argument(string, field_index, _function, number_of_fields=None):
     # Given a line with a call, add a call to a function in a specific field by index.
+    list_of_key = ["dim", "mask", "kind", "back"]
     num_arguments, interval = find_argument_intervals(string, field_index)
     if num_arguments <= field_index:
         return string
@@ -240,6 +241,13 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
     intermediate_segment = string[interval[0]:interval[1]]
     last_segment = string[interval[1]:]
 
+    # The arguments containing a key are discarded (Probably a bad workaround)
+    for key in list_of_key:
+        key_match = "[ ,(+-]%s *=" % key
+        line_match = re.finditer(key_match, intermediate_segment, flags=re.I)
+        line_match = [l for l in line_match]
+        if line_match.__len__():
+            return string
     # The arguments containing a literal are discarded (Probably a bad workaround)
     if intermediate_segment.count("'"):
     #     return _line
@@ -598,7 +606,10 @@ def type_of_contents(contents, routine=None, vault=None):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
             if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt"]:
-                return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
+                try:
+                    return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
+                except RecursionError as rec:
+                    print('Recursion error: {}'.format(rec.args[0]))
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim"]:
                 return "integer"
             elif fun_name in ["real", "float"]:
@@ -627,14 +638,20 @@ def type_of_contents(contents, routine=None, vault=None):
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
-        return type_of_contents(contents, routine=routine, vault=vault)
+        try:
+            return type_of_contents(contents, routine=routine, vault=vault)
+        except RecursionError as rec:
+                    print('Recursion error: {}'.format(rec.args[0]))
 
     contents = clean_contents(contents, vault)
 
     if has_operations(contents):
         split_elements = split_elements_in_operations(contents)
-        types = [type_of_contents(element, routine, vault) for element in split_elements]
-        return combine_types(types)
+        try:
+            types = [type_of_contents(element, routine, vault) for element in split_elements]
+            return combine_types(types)
+        except RecursionError as rec:
+                    print('Recursion error: {}'.format(rec.args[0]))
     else:
         if re.search("^[0-9\.]*e$", contents):
             return "real"
@@ -854,7 +871,7 @@ def close_brackets(string):
 
     if string.count("(") + string.count(")") == 0:
         return string
-    raise ValueError("This should not happen, check arguments")
+    raise ValueError("This should not happen, check arguments %s" % string)
 
 
 def elements_are_equal(iterator):
