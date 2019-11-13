@@ -1,7 +1,6 @@
-from os import listdir
 from os.path import isfile, join
 import re
-from UtilsRPE.Functions import type_of_contents, load_vault
+from UtilsRPE.Functions import type_of_contents, load_vault, listdir_ord
 
 
 def line_is_declaration(_line):
@@ -50,7 +49,7 @@ namelists_folder = "./ParameterNamelists"
 path_to_namelists = join(namelists_folder, "Original")
 path_to_modified_namelists = join(namelists_folder, "Modified")
 
-all_namelists = [f for f in listdir(path_to_namelists) if isfile(join(path_to_namelists, f))]
+all_namelists = [f for f in listdir_ord(path_to_namelists) if isfile(join(path_to_namelists, f))]
 
 print(all_namelists)
 pattern = "^([^\!]*)=([^\!]*)"

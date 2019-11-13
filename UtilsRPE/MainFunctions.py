@@ -1,20 +1,19 @@
 from __future__ import print_function
 import pickle
 import warnings
-from os import listdir
 from os.path import isfile, join
 
 from .Classes import Interface, Vault, Module, DerivedType, ObtainSourcefileInfo, Counter
 from .Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
-    add_after_call_routines, load_source_files, split_vars_by_allocatable, split_vars_by_main_or_routine, \
+    add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
     split_by_appearance_in_namelist, replace_workalloc_in_file, preprocess_file, postprocess_file
 
 
 def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
     # (Using the sources that already modified replacing real declarations by type(rpe_var) )
-    sources = [f for f in listdir(path_to_model_sources) if
+    sources = [f for f in listdir_ord(path_to_model_sources) if
                     isfile(join(path_to_model_sources, f)) and f.count(".f90")]
     # Initialize two empty dictionaries that will contain all the routines and all the functions
     object_oriented_dictionary = {"procedures": {}, "interfaces": {}, "variables": {}, "modules": {},
@@ -91,7 +90,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
 def replace_wrkalloc(path_to_input_sources, path_to_output_sources):
     # Find files in sources
-    all_sources = [f for f in listdir(path_to_input_sources) if
+    all_sources = [f for f in listdir_ord(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90")]
     # Process Sources!
     total = len(all_sources)
@@ -102,7 +101,7 @@ def replace_wrkalloc(path_to_input_sources, path_to_output_sources):
 
 def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=[]):
     # Find files in sources
-    all_sources = [f for f in listdir(path_to_input_sources) if
+    all_sources = [f for f in listdir_ord(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90") and f not in blacklist]
     # Process Sources!
     for index, filename in enumerate(all_sources):
@@ -113,7 +112,7 @@ def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=
 
 def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
     # Find files in sources
-    all_sources = [f for f in listdir(path_to_input_sources) if
+    all_sources = [f for f in listdir_ord(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90")]
     total = len(all_sources)
     for index, filename in enumerate(all_sources):

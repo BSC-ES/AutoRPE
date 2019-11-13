@@ -1,7 +1,6 @@
 import pickle
 import re
 import warnings
-from os import listdir
 from os.path import isfile, join
 
 
@@ -819,11 +818,18 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
 
 def load_source_files(path):
     from .Classes import ReadSourceFile
-    filelist = [ReadSourceFile(join(path, filename)) for filename in listdir(path) if filename.count(".f90")]
+    filelist = [ReadSourceFile(join(path, filename)) for filename in listdir_ord(path) if filename.count(".f90")]
     filedict = {}
     for f in filelist:
         filedict[f.filename] = f
     return filedict
+
+
+def listdir_ord(path):
+    from os import listdir
+    file_list = listdir(path)
+    file_list.sort()
+    return file_list
 
 
 def load_vault(filename="vault.pkl"):
