@@ -72,5 +72,9 @@ time mpirun -n 96 ./${nemo_bin}
    rm -f mesh_mask_????.nc
 fi
 
+
+printf "var 0\n" > accuracy.txt
+
+
 set +xuve
 exit 0
