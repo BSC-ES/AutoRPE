@@ -510,7 +510,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
         #       -routine_name: string with the routine name
         #       -dummy_arguments: list of strings with argument names
         #       -declarations: list of strings with variable declarations
-
         if header.count("function"):
             routine_or_function = "function"
         elif header.count("subroutine"):
@@ -925,6 +924,14 @@ class ImplementRPE(ReadSourceFile):
                     piece_to_replace = arguments
                     replacement = add_rpe_var_to_arguments(arguments)
                     self.lines[_index] = line.replace(piece_to_replace, replacement)
+                elif type_of_exception == "array_reshape":
+                    array = arguments.split("[")[1]
+                    array = array.split("]")[0]
+                    for numbers in array.split(","):
+                        piece_to_replace = numbers.strip()
+                        replacement = " rpe_var(  52, %s ) " % piece_to_replace
+                        line = line.replace(piece_to_replace, replacement)
+                    self.lines[_index] = line
                 elif type_of_exception == "already_fixed":
                     continue
         self.rebuild_text()

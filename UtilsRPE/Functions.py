@@ -316,6 +316,8 @@ def find_kind_of_parameter_exception(arguments):
             type_of_exception = "already_fixed"
         elif arguments.count("(/"):
             type_of_exception = "array_initialization"
+        elif arguments.count("RESHAPE(["):
+            type_of_exception = "array_reshape"
         else:
             raise TypeError("Unexpected kind of exception")
     return type_of_exception
