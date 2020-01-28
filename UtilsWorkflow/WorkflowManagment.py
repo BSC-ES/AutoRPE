@@ -54,21 +54,36 @@ def job_status(job_id, communicator):
     return status, time
 
 
-def obtain_result(remote_rundir, communicator):
-    result = {}
-    with communicator.sftp.open("%s/accuracy.txt" % remote_rundir) as f:
-        data = [l for l in f]
-        for l in data:
-            elements = l.split()
-            if len(elements) == 1:
-                result["error"] = float(elements[0])
-            elif len(elements) == 2:
-                key = elements[0].strip()
-                value = float(elements[1])
-                result[key] = value
-            else:
                 raise AssertionError("accuracy.txt file has not the proper format")
 
+        if accuracy_file is True:
+            try:
+                result = {}
+                with communicator.sftp.open("%s/accuracy.txt" % remote_rundir) as f:
+                    data = [l for l in f]
+                    for l in data:
+                        elements = l.split()
+                        if len(elements) == 1:
+                            result["error"] = float(elements[0])
+                        elif len(elements) == 2:
+                            key = elements[0].strip()
+                            value = float(elements[1])
+                            result[key] = value
+                        else:
+                            raise AssertionError("accuracy.txt file has not the proper format")
+
+                    return result
+            except FileNotFoundError as err:
+                print("Error retrieving results: file %s does not exist" % ("%s/accuracy.txt" % remote_rundir))
+                raise err
+        else:
+            try:
+                import pickle as pkl
+                with communicator.sftp.open("%s/simulation_RMSE.pkl" % remote_rundir, "rb") as f:
+                    return pkl.load(f)
+
+            except FileNotFoundError as err:
+                print("Error retrieving results: file %s does not exist" % ("%s/simulation_RMSE.pkl" % remote_rundir))
         return result
 
 
@@ -107,17 +122,21 @@ class Job(object):
     def __init__(self, variable_set, reduced_precision_level=10, communicator=None, vault=None, template="Templates/singleJobscript.sh"):
         # Init variables
         self.vault = vault
-        self.variable_set = variable_set
+        self.analysis_set = analysis_set
+        if forced_variables is not None:
+            self.forced_variables = forced_variables[:]
+        else:
+            self.forced_variables = None
         self.communicator = communicator
-        self.job_name = "BinaryRefinement%i" % self.hash
+        self.job_name = "BinarySearch%i" % self.hash
         self.remote_scratch = self.communicator.remote_scratch
         self.remote_logdir = "%s/LOGS" % self.remote_scratch
         self.remote_namelist_dir = "%s/Namelists" % self.remote_logdir
 
-        self.remote_rundir = "%s/RefinementTest%i" % (self.remote_scratch, self.hash)
+        self.remote_rundir = "%s/Test%i" % (self.remote_scratch, self.hash)
 
-        self.remote_jobscript_path = "%s/refinement_%i.cmd" % (self.remote_logdir, self.hash)
-        self.remote_namelist = "%s/refinement_namelist_%i" % (self.remote_namelist_dir, self.hash)
+        self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
+        self.remote_namelist = "%s/test_namelist_%i" % (self.remote_namelist_dir, self.hash)
         self.local_namelist = "NewWorlds/namelist_precisions"
 
         self.template = template
@@ -141,6 +160,13 @@ class Job(object):
 
         # The default status is PENDING
         self._status = "PENDING"
+
+    @property
+    def variable_set(self):
+        if self.forced_variables:
+            return self.analysis_set+self.forced_variables
+        else:
+            return self.analysis_set
 
     @property
     def remote_status(self):
@@ -176,14 +202,16 @@ class Job(object):
             raise AssertionError("Unknown status")
 
     # @property
-    def result(self):
-        try:
-            self._result = obtain_result(self.remote_rundir, self.communicator)
-            return self._result
-        except FileNotFoundError:
-            # time.sleep(1)
-            # return self.result(level=level+1)
-            return None
+    def result(self, accuracy_file=True):
+        self._result = obtain_result(self.remote_rundir, self.communicator, accuracy_file=accuracy_file)
+        return self._result
+        # try:
+        #     self._result = obtain_result(self.remote_rundir, self.communicator, accuracy_file=accuracy_file)
+        #     return self._result
+        # except FileNotFoundError:
+        #     # time.sleep(1)
+        #     # return self.result(level=level+1)
+        #     return None
 
     @property
     def hash(self):
@@ -195,7 +223,9 @@ class Job(object):
 
     def check_if_result_already_exists(self):
         self.update_parameters()
-        accuracy_filename = "%s/accuracy.txt" % self.remote_rundir
+        # TODO: allow compatibility with old experiments checking both accuracy.txt and simulation_RMSE.pkl
+        filename = "simulation_RMSE.pkl"
+        accuracy_filename = "%s/%s" % (self.remote_rundir, filename)
         try:
             self.communicator.sftp.open(accuracy_filename)
             # Recovering job_id
@@ -249,11 +279,11 @@ class Job(object):
             pass
 
     def update_parameters(self):
-        self.remote_rundir = "%s/RefinementTest%i" % (self.remote_scratch, self.hash)
-        self.job_name = "BinaryRefinement%i" % self.hash
+        self.remote_rundir = "%s/Test%i" % (self.remote_scratch, self.hash)
+        self.job_name = "BinarySearch%i" % self.hash
 
-        self.remote_jobscript_path = "%s/refinement_%i.cmd" % (self.remote_logdir, self.hash)
-        self.remote_namelist = "%s/refinement_namelist_%i" % (self.remote_namelist_dir, self.hash)
+        self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
+        self.remote_namelist = "%s/test_namelist_%i" % (self.remote_namelist_dir, self.hash)
         self.local_namelist = "NewWorlds/namelist_precisions_%i" % self.hash
 
         # parameters to replace:
@@ -323,17 +353,19 @@ class Job(object):
 
 
 class BinarySearchJob(Job):
-    def __init__(self, variable_set, reduced_precision_level=10, communicator=None,
-                 vault=None, template="", assertion_template=""):
-        super().__init__(variable_set, reduced_precision_level=reduced_precision_level,
+    def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None,
+                 vault=None, template="", assertion_template="", limit_file=None, local_folder=None):
+        super().__init__(analysis_set, forced_variables=forced_variables, reduced_precision_level=reduced_precision_level,
                          communicator=communicator, vault=vault, template=template)
         # This class extends the classical job putting some extra variables that define the relations
         self.parent = None
-        self.child = []
+        self.child = None
         self.child_number = None
         self.level = None
         self.banned_variables = []
         self.thresholds = {}
+        self.limit_file = limit_file
+        self.local_folder = local_folder
         if assertion_template:
             self.asserting = True
             self.assertion_template = assertion_template
@@ -345,15 +377,49 @@ class BinarySearchJob(Job):
         return var_set_identifier(self)
 
     def evaluate_success(self):
-        success = True
-        self.result()
-        try:
-            for key in self.thresholds.keys():
-                if self._result[key] >= self.thresholds[key]:
-                    success = False
-        except TypeError:
-            success = False
-        return success
+        if self.limit_file is not None:
+            from EvaluationScripts.accuracy_test_with_limit_file import evaluate_dictionaries
+            self.result(accuracy_file=False)
+            success = evaluate_dictionaries(self._result, self.limit_file)
+            return success
+        else:
+            success = True
+            self.result(accuracy_file=True)
+            try:
+                for key in self.thresholds.keys():
+                    if self._result[key] >= self.thresholds[key]:
+                        success = False
+            except TypeError:
+                success = False
+            return success
+
+    def evaluate_fitness(self):
+        if self.limit_file is not None:
+            from EvaluationScripts.accuracy_test_with_limit_file import evaluate_fitness_from_dictionaries
+            self.result(accuracy_file=False)
+            fitness = evaluate_fitness_from_dictionaries(self._result, self.limit_file)
+            return fitness
+
+    def create_plots(self):
+        from os.path import join, isdir
+        from os import makedirs
+
+        from EvaluationScripts.plot_result import plot_result
+
+        # Setting path to generate the plots
+        path_in_folder = "Plots/%s/%s" % (self.identifier(), self.hash)
+        # Removing spaces for clarity
+        path_in_folder = path_in_folder.replace(" ", "")
+
+        destination_folder = join(self.local_folder, path_in_folder)
+
+        # Check that output folder exists and otherwise create folder
+        if not isdir(destination_folder):
+            makedirs(destination_folder)
+
+        self.result(accuracy_file=False)
+
+        plot_result(self._result, destination_folder)
 
     def normalized_error(self):
         values = self.result()
@@ -384,26 +450,50 @@ class BinarySearchJob(Job):
             to_return.append(cv)
         return to_return
 
-    def spawn_children(self):
-        if len(self.variable_set) >= 2:
-            if self.child == []:
-                child_thresholds = dict(self.thresholds)
-                for key in child_thresholds:
-                    factor = (3. / 4.)
-                    child_thresholds[key] = child_thresholds[key] * factor
-                _set1, _set2 = divide_set(self.variable_set)
+    def spawn_children(self, queue):
+        if self.child is None:
+            if len(self.analysis_set) >= 2:
+                if self.thresholds is not None:
+                    child_thresholds = dict(self.thresholds)
+                    for key in child_thresholds:
+                        factor = (3. / 4.)
+                        child_thresholds[key] = child_thresholds[key] * factor
+                    child_thresholds = dict(child_thresholds)
+                else:
+                    child_thresholds = None
+                _set1, _set2 = divide_set(self.analysis_set)
+                self.child = []
                 for index, var_set in enumerate([_set1, _set2]):
-                    job = BinarySearchJob(var_set, reduced_precision_level=self.reduced_precision_level,
+                    job = BinarySearchJob(var_set, forced_variables=self.forced_variables, reduced_precision_level=self.reduced_precision_level,
                                           communicator=self.communicator, vault=self.vault, template=self.template,
-                                          assertion_template=self.assertion_template)
+                                          assertion_template=self.assertion_template, limit_file=self.limit_file,
+                                          local_folder=self.local_folder)
                     job.parent = self
                     job.child_number = index
                     job.level = self.level + 1
-                    job.thresholds = dict(child_thresholds)
+                    job.thresholds = child_thresholds
                     self.child.append(job)
                 return True
+            else:
+                return False
+        else:
+            if self.child[0].evaluate_fitness() < self.child[1].evaluate_fitness():
+                child_2, child_1 = self.child
+            else:
+                child_1, child_2 = self.child
+            if child_2.forced_variables is None:
+                child_2.forced_variables = child_1.analysis_set
+            else:
+                child_2.forced_variables += child_1.analysis_set
 
-        return False
+            if child_2.child is not None:
+                for ch in child_2.child:
+                    queue[ch.status].remove(ch)
+            child_2.child = None
+            queue[child_2.status].remove(child_2)
+            queue.pending.append(child_2)
+            child_2.status = "PENDING"
+            return True
 
     def driver(self, queue, max_running_jobs):
         if self.status == "PENDING":
@@ -423,6 +513,8 @@ class BinarySearchJob(Job):
         status = self.remote_status
         if status == "COMPLETED":
             success = self.evaluate_success()
+            # Create plots
+            self.create_plots()
             if success:
                 self.qualify(queue)
             else:
@@ -454,20 +546,24 @@ class BinarySearchJob(Job):
                 self.move_to_success(queue)
 
     def fail(self, queue):
-        if self.spawn_children():
-            queue[self.status].remove(self)
-            self.status = "SUSPENDED"
-            queue.suspended.append(self)
 
-            # If possible, add the child to que queue
-            for child in self.child:
-                # If the set is already banned, it is not necessary to run it
-                queue.pending.append(child)
+        # If the set can be split
+        if self.spawn_children(queue):
+            print("Job %s%s suspended with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
+            queue[self.status].remove(self)
+            queue.suspended.append(self)
+            self.status = "SUSPENDED"
+            for ch in self.child:
+                if ch not in queue.all():
+                    queue.pending.append(ch)
         # If the set can not be split, ban the set
         else:
             queue[self.status].remove(self)
             self.status = "FAILED"
             queue.failed.append(self)
+            print("Job %s%s failed with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
+            # print("Job %s%s failed, creating plots." % (self.identifier(), self.hash))
+            # self.create_plots()
 
     def check_assertion(self, queue):
         job = self.assertion_job
@@ -507,10 +603,10 @@ class BinarySearchJob(Job):
             for child in self.child:
                 self.banned_variables += child.banned_variables
                 if child.status == "FAILED":
-                    self.banned_variables += child.variable_set
-            self.variable_set = [var for var in self.variable_set if var not in self.banned_variables]
+                    self.banned_variables += child.analysis_set
+            self.analysis_set = [var for var in self.analysis_set if var not in self.banned_variables]
 
-            if self.variable_set is []:
+            if self.analysis_set is []:
                 self.fail(queue)
             else:
                 self.status = "PENDING"
@@ -519,13 +615,13 @@ class BinarySearchJob(Job):
 
 
 class AssertionJob(Job):
-    def __init__(self, variable_set=[], reduced_precision_level=10, communicator=None, vault=None,
+    def __init__(self, analysis_set=[], reduced_precision_level=10, communicator=None, vault=None,
                  template="Templates/singleJobscript.sh", year=1, member=0, hash_prefix="", original_job=None):
         self.year = year
         self.member = member
         self.hash_prefix = hash_prefix
         self.original_job = original_job
-        super().__init__(variable_set, reduced_precision_level=reduced_precision_level,
+        super().__init__(analysis_set, reduced_precision_level=reduced_precision_level,
                          communicator=communicator, vault=vault, template=template)
 
     def update_parameters(self):
@@ -605,9 +701,9 @@ class Queue(object):
 
     def sort(self, lower_first=True):
         if lower_first:
-            self.pending = list(sorted(self.pending, key=lambda _x: _x.level))
+            self.pending.sort(key=lambda _x: _x.level)
         else:
-            self.pending = list(sorted(self.pending, key=lambda _x: - _x.level))
+            self.pending.sort(key=lambda _x: - _x.level)
 
     def all(self):
         return self.running + self.assertion_pending + self.pending + self.success + self.failed + self.suspended
