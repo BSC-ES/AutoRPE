@@ -2,7 +2,7 @@ class PrecisionAnalysis:
     def __init__(self, remote_hostname=None, remote_user=None, remote_scratch=None, job_template=None, vault=None, error_thresholds=None, reduced_precision_level=10, max_running_jobs=10, experiment_name="PrecisionAnalysis", dummy=False, restarting_from_checkpoint=False, assertion_template=None,
                  limit_file=None, analysis_variables=None, forced_variables=None, local_folder=None):
         if dummy is False:
-            from UtilsWorkflow.Communicator import SSH
+            from AutoRPE.UtilsWorkflow.Communicator import SSH
 
             self.experiment_name = experiment_name
             self.remote_hostname = remote_hostname
@@ -11,7 +11,6 @@ class PrecisionAnalysis:
             self.communicator = SSH(user=self.remote_user, host=self.remote_hostname, remote_scratch=self.remote_scratch)
             self.job_template = job_template
             self.vault = vault
-            assert isinstance(error_thresholds, dict)
             self.error_thresholds = error_thresholds
             self.reduced_precision_level = reduced_precision_level
             self.max_running_jobs = max_running_jobs
@@ -30,8 +29,8 @@ class PrecisionAnalysis:
                 self.limit_file = None
 
     def run(self):
-        from UtilsWorkflow.WorkflowManagment import BinarySearchJob, Queue
-        from Collector.consistency_checks import recover_checkpoint, saving_state, checkpoint
+        from AutoRPE.UtilsWorkflow.WorkflowManagment import BinarySearchJob, Queue
+        # from AutoRPE.Collector.consistency_checks import recover_checkpoint, saving_state, checkpoint
         import time
 
         vault = self.vault
