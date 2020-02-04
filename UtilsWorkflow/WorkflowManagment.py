@@ -54,7 +54,7 @@ def job_status(job_id, communicator):
     return status, time
 
 
-                raise AssertionError("accuracy.txt file has not the proper format")
+def obtain_result(remote_rundir, communicator, accuracy_file=True):
 
         if accuracy_file is True:
             try:
@@ -84,7 +84,7 @@ def job_status(job_id, communicator):
 
             except FileNotFoundError as err:
                 print("Error retrieving results: file %s does not exist" % ("%s/simulation_RMSE.pkl" % remote_rundir))
-        return result
+                raise err
 
 
 def generate_namelist(variable_set, filename, _vault, reduced_precision_level=10):
@@ -119,7 +119,7 @@ def divide_set(set0):
 
 
 class Job(object):
-    def __init__(self, variable_set, reduced_precision_level=10, communicator=None, vault=None, template="Templates/singleJobscript.sh"):
+    def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None, vault=None, template="Templates/singleJobscript.sh"):
         # Init variables
         self.vault = vault
         self.analysis_set = analysis_set
@@ -163,7 +163,7 @@ class Job(object):
 
     @property
     def variable_set(self):
-        if self.forced_variables:
+        if self.forced_variables is not None:
             return self.analysis_set+self.forced_variables
         else:
             return self.analysis_set
@@ -264,6 +264,7 @@ class Job(object):
             self.update_parameters()
             # Generate namelist and put it in the remote system
             generate_namelist(self.variable_set, self.local_namelist, self.vault, self.reduced_precision_level)
+
             self.communicator.put(self.local_namelist, self.remote_namelist)
             # Submit job and obtain job id
             if force is False:
@@ -284,7 +285,7 @@ class Job(object):
 
         self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
         self.remote_namelist = "%s/test_namelist_%i" % (self.remote_namelist_dir, self.hash)
-        self.local_namelist = "NewWorlds/namelist_precisions_%i" % self.hash
+        self.local_namelist = "PrecisionNamelists/namelist_precisions_%i" % self.hash
 
         # parameters to replace:
         self.parameters = {"JOBNAME": self.job_name,
@@ -378,7 +379,7 @@ class BinarySearchJob(Job):
 
     def evaluate_success(self):
         if self.limit_file is not None:
-            from EvaluationScripts.accuracy_test_with_limit_file import evaluate_dictionaries
+            from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import evaluate_dictionaries
             self.result(accuracy_file=False)
             success = evaluate_dictionaries(self._result, self.limit_file)
             return success
@@ -395,7 +396,7 @@ class BinarySearchJob(Job):
 
     def evaluate_fitness(self):
         if self.limit_file is not None:
-            from EvaluationScripts.accuracy_test_with_limit_file import evaluate_fitness_from_dictionaries
+            from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import evaluate_fitness_from_dictionaries
             self.result(accuracy_file=False)
             fitness = evaluate_fitness_from_dictionaries(self._result, self.limit_file)
             return fitness
@@ -403,23 +404,35 @@ class BinarySearchJob(Job):
     def create_plots(self):
         from os.path import join, isdir
         from os import makedirs
-
-        from EvaluationScripts.plot_result import plot_result
+        from AutoRPE.EvaluationScripts.plot_result import plot_result
+        from AutoRPE.UtilsRPE.Functions import save_variable_list
+        import pickle as pkl
 
         # Setting path to generate the plots
         path_in_folder = "Plots/%s/%s" % (self.identifier(), self.hash)
-        # Removing spaces for clarity
+        # Removing spaces and colons for clarity
         path_in_folder = path_in_folder.replace(" ", "")
-
+        path_in_folder = path_in_folder.replace(":", "_")
         destination_folder = join(self.local_folder, path_in_folder)
 
         # Check that output folder exists and otherwise create folder
         if not isdir(destination_folder):
             makedirs(destination_folder)
-
         self.result(accuracy_file=False)
 
-        plot_result(self._result, destination_folder)
+        plot_result(self._result, destination_folder, limits=self.limit_file)
+
+        # Save list of analysis variables
+        analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
+        save_variable_list(self.analysis_set, analysis_variables_filename,self.vault)
+
+        # Save list of forced variables
+        forced_variables_filename = join(destination_folder, "forced_variables.txt")
+        save_variable_list(self.forced_variables, forced_variables_filename, self.vault)
+
+        # Save RMSE file.
+        rmse_filename = join(destination_folder, "result.pkl")
+        pkl.dump(self._result, open(rmse_filename, "wb"))
 
     def normalized_error(self):
         values = self.result()
@@ -510,8 +523,8 @@ class BinarySearchJob(Job):
             self.check_child(queue)
 
     def check_running(self, queue):
-        status = self.remote_status
-        if status == "COMPLETED":
+        remote_status = self.remote_status
+        if remote_status == "COMPLETED":
             success = self.evaluate_success()
             # Create plots
             self.create_plots()
@@ -520,16 +533,18 @@ class BinarySearchJob(Job):
             else:
                 self.fail(queue)
 
-        elif status == "FAILED":
-            self.fail(queue)
-        elif status == "RUNNING":
+        elif remote_status == "FAILED":
+            # TODO: Implement limited retry
+            self.submit(force=True)
+            # self.fail(queue)
+        elif remote_status == "RUNNING":
             pass
-        elif status == "PENDING":
+        elif remote_status == "PENDING":
             pass
-        elif status == "TIMEOUT":
+        elif remote_status == "TIMEOUT":
             self.submit(force=True)
         else:
-            raise AssertionError("Unhandled status %s" % status)
+            raise AssertionError("Unhandled status %s" % remote_status)
 
     def move_to_success(self, queue):
         queue[self.status].remove(self)
