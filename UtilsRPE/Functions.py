@@ -4,6 +4,7 @@ import warnings
 from os.path import isfile, join
 
 
+
 # Functions
 def split_semicolon(string):
     # Trying to use a rarely used character ({) for the temporal replacement
@@ -62,11 +63,11 @@ def add_val_to_argument(string, _field):
     return string
 
 
+# Routine to know if we are entering or exiting a routine
+# If the line corresponds to the start of a routine, returns the name of this routine
+# If the line corresponds to the end of a routine, returns None
+# If is neither one of these cases, returns the same routine.
 def in_which_block(_line, _routine, vault=None):
-    # Routine to know if we are entering or exiting a routine
-    # If the line corresponds to the start of a routine, returns the name of this routine
-    # If the line corresponds to the end of a routine, returns None
-    # If is neither one of these cases, returns the same routine.
     _line = _line.strip().lower()
     _line = remove_literals(_line)
     if _line.count("subroutine"):
@@ -97,7 +98,6 @@ def in_which_block(_line, _routine, vault=None):
 
 
 def literal_mask(string):
-
     splitted_string = [c for c in string]
     length = len(splitted_string)
     mask = []
@@ -144,6 +144,8 @@ def literal_mask(string):
 def remove_comments(string):
     # Trying to use a rarely used character ({) for the temporal replacement
     if string.count("!"):
+        if string.count('$OMP'):
+            return string
         # In the case where there's quotes in the text, we should ignore the exclamations inside
         if not string.count("'") and not string.count('"'):
             string = string[:string.find("!")]
@@ -182,6 +184,9 @@ def find_argument_intervals(string, _field=None):
     end = cp[-1]
     op = [i for i, x in enumerate(arguments_text) if x == "("]
     cp = [i for i, x in enumerate(arguments_text) if x == ")"]
+    osp = [i for i, x in enumerate(arguments_text) if x == "[" and not mask[i]]
+    csp = [i for i, x in enumerate(arguments_text) if x == "]" and not mask[i]]
+
     # Find commas
 
     splitted_line = [c for c in arguments_text]
@@ -199,8 +204,9 @@ def find_argument_intervals(string, _field=None):
     for n in commas:
         # If comma index n is outside parenthesis (number of openings equal number of closings) substitute
         if len([x for x in op if x < n]) == len([x for x in cp if x < n]):
-            splitted_line[n] = "#"
-            argument_separating_commas.append(n)
+            if len([x for x in osp if x < n]) == len([x for x in csp if x < n]):
+                splitted_line[n] = "#"
+                argument_separating_commas.append(n)
 
     # Displacing the argument_separating_commas to match the original line
     argument_separating_commas = [_x + start + 1 for _x in argument_separating_commas]
@@ -249,7 +255,7 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
             return string
     # The arguments containing a literal are discarded (Probably a bad workaround)
     if intermediate_segment.count("'"):
-    #     return _line
+        #     return _line
         # raise ValueError("Probably the argument should not contain quotes at this point")
         warnings.warn("Probably the argument should not contain quotes at this point:\n%s" % intermediate_segment)
 
@@ -306,18 +312,55 @@ def add_real_to_argument(string, field_index, number_of_fields=None):
     return string
 
 
+def has_intrinsics(string, return_intrinsic_name=False):
+    # We just need to check the assignation, not the variable name
+    if string.count("="):
+        string = string.split("=")[1].strip()
+
+    # Split parenthesis opening
+    if not string.count("("):
+        return False
+    piece_to_check = string.split("(")[0].strip()
+
+    # Hardcoded path to file.
+    list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan"]
+    # with open("AdditionalFiles/fortran_intrinsics") as f:
+    #     list_of_intrinsics =  [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
+    # list_of_intrinsics = ['exp', 'max', 'min']
+    for intrinsic in list_of_intrinsics:
+        if re.search('\s*%s\s*\('%intrinsic , piece_to_check):
+            if return_intrinsic_name:
+                return intrinsic
+            return True
+    return False
+
+
 def find_kind_of_parameter_exception(arguments):
     if not arguments.count(","):
-        type_of_exception = "regular"
+        try:
+            float(arguments.split("=")[1])
+            return 'is_a_number'
+        except ValueError:
+            pass
+        if arguments.count("."):
+            type_of_exception = 'is_a_number'
+        elif has_intrinsics(arguments):
+            type_of_exception = 'has_intrinsics'
+        elif has_operations(arguments):
+            type_of_exception = 'has_operation'
+        else:
+            type_of_exception = "regular"
     else:
         if arguments.count("=") > 1:
             type_of_exception = "multiple_variables"
-        elif arguments.count("rpe_var("):
-            type_of_exception = "already_fixed"
         elif arguments.count("(/"):
             type_of_exception = "array_initialization"
         elif arguments.count("RESHAPE(["):
             type_of_exception = "array_reshape"
+        elif re.search("= *\[.*\]", arguments):
+            type_of_exception = "array_reshape"
+        elif arguments.count("rpe_var("):
+            type_of_exception = "already_fixed"
         else:
             raise TypeError("Unexpected kind of exception")
     return type_of_exception
@@ -642,7 +685,7 @@ def type_of_contents(contents, routine=None, vault=None):
         try:
             return type_of_contents(contents, routine=routine, vault=vault)
         except RecursionError as rec:
-                    print('Recursion error: {}'.format(rec.args[0]))
+            print('Recursion error: {}'.format(rec.args[0]))
 
     contents = clean_contents(contents, vault)
 
@@ -652,7 +695,7 @@ def type_of_contents(contents, routine=None, vault=None):
             types = [type_of_contents(element, routine, vault) for element in split_elements]
             return combine_types(types)
         except RecursionError as rec:
-                    print('Recursion error: {}'.format(rec.args[0]))
+            print('Recursion error: {}'.format(rec.args[0]))
     else:
         if re.search("^[0-9\.]*e$", contents):
             return "real"
@@ -790,6 +833,9 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
     if not derived_type:
         derived_type = type_of_contents(struct, routine=routine, vault=vault)
 
+    if derived_type is None:
+        raise AssertionError("Did not type of %s" % contents)
+
     if var.count("%"):
 
         struct = var[:var.find("%")]
@@ -847,11 +893,10 @@ def load_intrinsics():
         return [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
 
 
-def load_list_of_files_to_keep_unmodified():
+def load_list_of_files_to_keep_unmodified(filename="AdditionalFiles/list_of_files_to_keep_unmodified.txt"):
     # Hardcoded path to file.
-    filename = "AdditionalFiles/list_of_files_to_keep_unmodified.txt"
     if isfile(filename):
-        print("Loading list of exceptions from %s\n\n" % filename )
+        print("Loading list of exceptions from %s\n\n" % filename)
         with open("AdditionalFiles/list_of_files_to_keep_unmodified.txt") as f:
             return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
     else:
@@ -889,19 +934,6 @@ def elements_are_equal(iterator):
     except StopIteration:
         return True
     return all(first == rest for rest in iterator)
-
-
-def split_declaration(declaration):
-    # Description: Given a declaration line, this function gives back the attributes and the declared arguments
-    # Input:
-    #       -declaration: string corresponding to a variable declaration
-    # Output:
-    #       _attributes: string corresponding to the declaration attributes
-    #       _arguments: string containing the declaration arguments
-    _attributes, _arguments = declaration.split("::")
-    _attributes = _attributes.strip()
-    _arguments = split_declaration_arguments(_arguments)
-    return _attributes, _arguments
 
 
 def split_attributes(attributes):
@@ -944,7 +976,7 @@ def which_type(attributes):
     return var_type.lower()
 
 
-def which_dimension(attributes):
+def which_dimension(attributes, variable):
     # Description: Given a list of attributes, this function returns the dimension of the variables
     # Input: List of attributes
     # Output: Integer with the number of dimensions
@@ -957,10 +989,11 @@ def which_dimension(attributes):
     dim = 0
     for att in attributes:
         if att.lower().count("dimension"):
-            dim = att
+            dim = 1 + att.count(",")
             break
-    if dim:
-        dim = 1 + dim.count(",")
+    if dim == 0:
+        dim = variable.count(":")
+
     return dim
 
 
@@ -1017,12 +1050,12 @@ def is_allocatable(attributes):
     return False
 
 
-def parse_attributes(attributes):
+def parse_attributes(attributes, variables):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
     var_type = which_type(attributes)
-    dimension = which_dimension(attributes)
+    dimension = which_dimension(attributes, variables)
     intent = which_intent(attributes)
     optional = is_optional(attributes)
     allocatable = is_allocatable(attributes)
@@ -1042,6 +1075,7 @@ def split_declaration_arguments(string):
     string = [l.strip().replace("#", ",") for l in string.split(",")]
     string = [el[:el.find("(")] if el.count("(") else el for el in string]
     string = [el[:el.find("=")].strip() if el.count("=") else el for el in string]
+    string = [item.replace(" ", "") for item in string]
     return string
 
 
@@ -1060,16 +1094,19 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
+    if string.count('e-') == string.count('-'):
+        operations.remove('-')
+    if string.count('e+') == string.count('+'):
+        operations.remove('+')
     return split_elements_by_symbols(string, operations)
 
 
 def split_elements_in_comparison(string):
     comparison_operators = [">", "<", "=="]
-    return split_elements_by_symbols(string,comparison_operators)
+    return split_elements_by_symbols(string, comparison_operators)
 
 
 def split_elements_by_symbols(string, symbols):
-
     functions = calls_to_functions(string)
     dictionary_of_replacements = {}
     if functions:
@@ -1103,9 +1140,26 @@ def has_operations(string):
     if string.count("'") or string.count('"'):
         return False
     # TODO: Does it break something else?
-    # if string.count("-"):
-    #     if string.count("-") == string.count("e-"):
-    #         return False
+    # Checking for exponential's definition
+    if string.count("-"):
+        if string.count("-") == string.lower().count("e-"):
+            operations.remove('-')
+            pass
+        if string.count("-") == string.lower().count("=-"):
+            operations.remove('-')
+            pass
+    if string.count("+"):
+        if string.count("+") == string.lower().count("e+"):
+            operations.remove('+')
+            pass
+    # if at least one slash  is present
+    if string.count("/"):
+        # if it is not an array declaration
+        if string.count("(/") + string.count("/)") == string.count("/"):
+            # Still some operation is present, this should not be the case
+            if re.match("[+-/*]", string, flags=re.IGNORECASE):
+                raise AssertionError("screeeewwwed!")
+            return False
     for op in operations:
         if op in string:
             return True
@@ -1147,16 +1201,35 @@ def match_arguments_and_interface(arguments, interface, current_block=None, vaul
 
 def function_type_from_header(header):
     pattern = "(.*)function"
-    match = re.search(pattern, header, re.IGNORECASE)
+    match = re.search(pattern, header.strip(), re.IGNORECASE)
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
+    ret_val = None
+    if header.count("result"):
+        ret_val = header.lower().split('result')[1]
+        ret_val = ret_val.replace('results', '')
+        ret_val = ret_val.replace('(', '')
+        ret_val = ret_val.replace(')', '')
     if fun_type:
-        return True, fun_type
+        fun_name = header.lower().split('function')[1]
+        fun_name = fun_name.split("(")[0]
+        fun_name = fun_name.replace("(", "")
+        fun_name = fun_name.strip()
+        if not ret_val:
+            if match.group(0).count('rpe_var'):
+                return 'rpe_var', fun_name
+            else:
+                return fun_type, fun_name
+        else:
+            if match.group(0).count('rpe_var'):
+                return 'rpe_var', ret_val
+            else:
+                return fun_type, ret_val
     else:
         if header.count("result"):
             pattern = "result *\((.*)\)"
             match = re.search(pattern, header, re.IGNORECASE)
             if match:
-                return False, remove_brackets_content(match.groups(0)[0].strip().lower())
+                return None, remove_brackets_content(match.groups(0)[0].strip().lower())
             else:
                 raise ValueError("Not finding function result")
 
@@ -1164,7 +1237,7 @@ def function_type_from_header(header):
             pattern = "function (.*)\("
             match = re.search(pattern, header, re.IGNORECASE)
             if match:
-                return False, remove_brackets_content(match.groups(0)[0].strip().lower())
+                return None, remove_brackets_content(match.groups(0)[0].strip().lower())
             else:
                 raise ValueError("Not finding function result")
 
@@ -1252,31 +1325,8 @@ def split_vars_by_main_or_routine(variables):
 
     return in_main, not_in_main
 
-
-def replace_workalloc_in_file(path_to_input_sources, path_to_output_sources, filename):
-    # This function loads a file and applies modifications to the file.
-    # TODO: Find an automatic way of selecting routines to blacklist based on calls to external routines
-    # Files to ignore
-    from .Classes import ImplementRPE
-    f = ImplementRPE(join(path_to_input_sources, filename), None)
-    f.pre_process(replace_reals=False, replace_wrk_alloc=True)
-    f.save_modified_file(join(path_to_output_sources, filename))
-
-
-def preprocess_file(path_to_input_sources, path_to_output_sources, filename):
-    # This function loads a file and applies modifications to the file.
-    # TODO: Find an automatic way of selecting routines to blacklist based on calls to external routines
-    # Files to ignore
-    from .Classes import ImplementRPE
-    f = ImplementRPE(join(path_to_input_sources, filename), None)
-    f.pre_process(replace_wrk_alloc=False)
-    f.save_modified_file(join(path_to_output_sources, filename))
-
-
+# This function loads a file and applies modifications to the file.
 def postprocess_file(path_to_input_sources, path_to_output_sources, filename, vault):
-    # This function loads a file and applies modifications to the file.
-    # TODO: Find an automatic way of selecting routines to blacklist based on calls to external routines
-    # Files to ignore
     from .Classes import ImplementRPE
     f = ImplementRPE(join(path_to_input_sources, filename), vault)
     f.post_process()
@@ -1315,7 +1365,7 @@ def find_file_and_line_of_allocation(variable, file_objects):
         return None, None
 
 
-def find_line_in_sourcefile(variable,sourcefile):
+def find_line_in_sourcefile(variable, sourcefile):
     pattern = "namelist.*[^\w]%s[^\w]" % variable.name
     namelist_name = None
     for line in sourcefile.lines:
@@ -1357,47 +1407,67 @@ def find_first_use(variable, file_objects):
 
     sourcefile = file_objects["%s.f90" % module.name]
 
-    pattern = "[^\w]%s[^\w]" % variable.name
+    # pattern = '(^|\W+)%s(\W+|$)' % variable.name
+    pattern = '\W*%s\W*' % variable.name
     searching = False
     loop_level = 0
     loop_start = None
     in_where_statement = False
     where_statement_start = None
+
+    # Scroll all the lines
     for line_index, line in enumerate(sourcefile.lines):
         line = line.strip().lower()
+        # Until it finds the subroutine to which the variables belongs (routine.name)
         if not searching:
-            if line.lower().count("subroutine"):
-                called_routine = re.search("subroutine *(\w*)", line, re.IGNORECASE).group(1)
+            match = re.search("(subroutine|function) *(\w*)", line, re.IGNORECASE)
+            if match:
+                called_routine = match.group(2)
                 if called_routine.lower() == routine.name.lower():
                     searching = True
+        # In the subroutine
         else:
+            # Scroll all the lines searching for the first use
             if re.search(pattern, line, re.IGNORECASE):
+                # skip declarations
                 if line.count("::"):
                     continue
+                # Skip the first line
                 elif line.count("subroutine"):
+                    # Reach the end: the variable has not been used
                     if line.count("end subroutine"):
                         break
                     continue
+                # Skip import statements
                 elif line.find("use ") == 0:
                     continue
+                # Other statement
                 elif line.find("data ") == 0:
                     continue
                 else:
+                    # The variable is found
                     if in_where_statement:
+                        # Inside a where statement
                         return sourcefile, where_statement_start
                     else:
+                        # In a (nested) loop
                         if loop_level > 0:
                             return sourcefile, loop_start
+                        # On a normal line
                         else:
                             return sourcefile, line_index
             elif line.count("end subroutine"):
                 break
+            # Whenever a 'do loop' starts increment nesting index
             elif re.search("^ *do *[\w]* *=", line, re.IGNORECASE):
                 if loop_level == 0:
                     loop_start = line_index
                 loop_level += 1
-            elif re.search("^ *end +do", line, re.IGNORECASE):
+            # Whenever a 'do loop' ends decrement nesting index
+            # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
+            elif re.search("^ *end\s*do", line, re.IGNORECASE):
                 loop_level -= 1
+            # Do the same for where statement
             elif line.find("where") == 0:
                 in_where_statement = True
                 where_statement_start = line_index
@@ -1473,7 +1543,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
         insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
     else:
-        warnings.warn("Variable %s not found" % variable.name)
+        warnings.warn("Variable %s not found %s in routine %s" % (variable.name, variable.routine.module.name, variable.routine.name))
 
 
 def add_after_call_routines(source_file, vault, counter):
@@ -1611,7 +1681,6 @@ def temporal_variable_declaration_line(variable_name, dimension):
 
 
 def temporal_variable_allocation_line(condition, temporal_variable_name, original_variable_name, dimension):
-
     assert isinstance(dimension, int)
     if dimension == 0:
         return ""
@@ -1640,10 +1709,10 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
         condition = ""
 
     # Temporal variable declaration
-    temporal_variable_declaration = temporal_variable_allocation_line(condition, tmp_var,argument, dummy.dimension)
+    temporal_variable_declaration = temporal_variable_allocation_line(condition, tmp_var, argument, dummy.dimension)
 
     # Allocation
-    allocation = temporal_variable_allocation_line(condition, tmp_var, argument,dummy.dimension)
+    allocation = temporal_variable_allocation_line(condition, tmp_var, argument, dummy.dimension)
 
     # Deallocation
     if dummy.dimension == 0:
@@ -1685,7 +1754,6 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
 
 
 def replace_argument(string, _field, new_argument):
-
     # Keep the condition if exists
     if string.lower().strip().find("if(") == 0:
         condition = close_brackets(string)

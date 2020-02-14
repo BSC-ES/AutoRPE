@@ -3,18 +3,9 @@ import re
 
 # Function only used in the case of NEMO to replace the wrkalloc calls with actual allocations.
 def replace_wrkalloc(text):
-    def remove_comments(_text):
-        # Function to remove the comments
-        _lines = _text.split("\n")
-        for _line in _lines:
-            comments = _line.find("!")
-            if comments > -1:
-                new_line = _line[:comments]
-                _text = _text.replace(_line, new_line)
-        return _text
 
+    # Find if the argument is a variable or a dimension
     def argument_type(_argument, _text):
-        # Find if the argument is a variable or a dimension
         try:
             int(_argument)
         except ValueError:
@@ -33,8 +24,8 @@ def replace_wrkalloc(text):
 
         return "u",
 
+    # Get the dimensions and the arguments of the wrk_alloc call"
     def strip_arguments(_line, _text):
-        # Get the dimensions and the arguments of the wrk_alloc call"
         comments = _line.find("!")
         if comments > -1:
             _line = _line[:comments]
@@ -44,7 +35,6 @@ def replace_wrkalloc(text):
         arguments = [x.strip() for x in new_line.split(",")]
         dimensions = []
         variables = []
-        _text = remove_comments(_text)
 
         for argument in arguments:
             type = argument_type(argument, _text)
@@ -70,6 +60,7 @@ def replace_wrkalloc(text):
     list_of_things_to_replace = [["dimension", "DIMENSION"], ["pointer", "POINTER"], ["wrk_alloc (", "wrk_alloc("],
                                  ["wrk_dealloc (", "wrk_dealloc("]]
 
+    text = text.replace("USE wrk_nemo", "")
     match = re.search('\n[^\!]*call *wrk_alloc *\(', text, flags=re.I)
     if match:
         # Replace some strings defined above to simplify the process
@@ -149,8 +140,5 @@ def replace_wrkalloc(text):
                 new_line += dealloc + "\n"
 
             text = text.replace(lines[n], new_line)
-        # Fix substituting pointers inside TYPE definition
-        # Divide the text by lines
-        lines = text.split("\n")
 
     return text
