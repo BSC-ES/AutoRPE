@@ -4,6 +4,9 @@ import warnings
 from os.path import isfile, join
 
 
+pattern_real_with_prec = "^[0-9\.]*_\w+$"
+pattern_exp_notation = '\d\.*\d*e[+|-]*\d+'
+
 
 # Functions
 def split_semicolon(string):
@@ -1118,13 +1121,11 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
-    if string.count('e-') == string.count('-'):
-        exp = re.search('\d\.*\d*e\-\d+', string)
-        if exp:
+    exp = re.search(pattern_exp_notation, string)
+    if exp:
+        if string.count('e-') == string.count('-'):
             operations.remove('-')
-    if string.count('e+') == string.count('+'):
-        exp = re.search('\d\.*\d*e\+\d+', string)
-        if exp:
+        if string.count('e+') == string.count('+'):
             operations.remove('+')
     return split_elements_by_symbols(string, operations)
 
@@ -1352,12 +1353,12 @@ def split_vars_by_main_or_routine(variables):
 
     return in_main, not_in_main
 
-# This function loads a file and applies modifications to the file.
-def postprocess_file(path_to_input_sources, path_to_output_sources, filename, vault):
-    from .Classes import ImplementRPE
-    f = ImplementRPE(join(path_to_input_sources, filename), vault)
-    f.post_process()
-    f.save_modified_file(join(path_to_output_sources, filename))
+# # This function loads a file and applies modifications to the file.
+# def postprocess_file(path_to_input_sources, path_to_output_sources, filename, vault):
+#     from .Classes import ImplementRPE
+#     f = ImplementRPE(join(path_to_input_sources, filename), vault)
+#     f.post_process()
+#     f.save_modified_file(join(path_to_output_sources, filename))
 
 
 def find_var_elsewhere(variable, file_objects):

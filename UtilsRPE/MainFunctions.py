@@ -7,7 +7,7 @@ from .Classes import Interface, Vault, Module, DerivedType, ObtainSourcefileInfo
 from .Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
-    split_by_appearance_in_namelist,  postprocess_file
+    split_by_appearance_in_namelist#,  postprocess_file
 
 def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
@@ -89,14 +89,14 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
 def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=[]):
     from .Classes import ImplementRPE
-    # read all files sources excluding hidden files ( like vim swp files)
+    # Read all files sources excluding hidden files ( like vim swp files)
     all_sources = [f for f in listdir_ord(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90") and f[0][0] != "."]
+    total = len(all_sources)
     if len(all_sources):
         # Load and format files
         for index, filename in enumerate(all_sources):
             f = ImplementRPE(join(path_to_input_sources, filename), None)
-            total = len(all_sources)
             # Remove comments, empty lines and old style declarations
             if filename in blacklist:
                 print("\rFormatting file %i/%i  %20s" % (index + 1, total, filename), end="")
@@ -112,13 +112,17 @@ def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=
 
 
 def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
-    # Find files in sources
+    from .Classes import ImplementRPE
+
+    # List files in source sexcluding hidden files ( like vim swp files)
     all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and f.count(".f90")]
+                   isfile(join(path_to_input_sources, f)) and f.count(".f90")and f[0][0] != "."]
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
+        f = ImplementRPE(join(path_to_input_sources, filename), vault)
+        f.post_process()
+        f.save_modified_file(join(path_to_output_sources, filename))
         print("\rFixing issues %i/%i  %20s" % (index + 1, total, filename), end="")
-        postprocess_file(path_to_input_sources, path_to_output_sources, filename=filename, vault=vault)
 
 
 def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
