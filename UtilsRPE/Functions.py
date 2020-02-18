@@ -334,20 +334,49 @@ def has_intrinsics(string, return_intrinsic_name=False):
             return True
     return False
 
+# Check if a string is a number and returns the type
+def is_a_number(string):
+    pattern_real_with_prec = "^[0-9\.]*_\w+$"
+    pattern_exp_notation = '\d\.*\d*e[+|-]*\d+'
+
+    if string.count("="):
+        string = string.split("=")[1]
+
+    # Check if is just white spaces
+    if not string.strip():
+        return False
+    else:
+        string = string.lower().strip()
+
+    # Remove unary operator if present
+    if string[0] == '-' or string[0] == '+':
+        string = string[1:]
+    # Checks for number in exponential notation
+    exp = re.search(pattern_exp_notation, string)
+    # Checks for number with precision specified
+    real_with_prec = re.search(pattern_real_with_prec, string)
+    if exp or real_with_prec:
+        return "real"
+    # Check for pure integer and real numbers
+    try:
+        float(string)
+        if string.isdigit():
+            return "integer"
+        else:
+            return "real"
+    except ValueError:
+        return False
 
 def find_kind_of_parameter_exception(arguments):
     if not arguments.count(","):
-        try:
-            float(arguments.split("=")[1])
-            return 'is_a_number'
-        except ValueError:
-            pass
-        if arguments.count("."):
-            type_of_exception = 'is_a_number'
-        elif has_intrinsics(arguments):
-            type_of_exception = 'has_intrinsics'
-        elif has_operations(arguments):
+        argument = arguments.split("=")[1]
+        num_type = is_a_number(arguments)
+        if num_type:
+            return "is_a_number"
+        if has_operations(argument):
             type_of_exception = 'has_operation'
+        elif has_intrinsics(argument):
+            type_of_exception = 'has_intrinsics'
         else:
             type_of_exception = "regular"
     else:
@@ -597,14 +626,6 @@ def clean_contents(contents, vault=None):
     return contents
 
 
-def is_integer_with_precision(string):
-    pattern = "^[0-9]*_\w+$"
-    if re.search(pattern, string):
-        return True
-    else:
-        return False
-
-
 def is_call_to_function(contents):
     pattern = "\w+ *\("
     m = re.match(pattern, contents)
@@ -723,16 +744,19 @@ def type_of_contents(contents, routine=None, vault=None):
 
         if contents.count(".false.") or contents.count(".true."):
             return "logical"
-        if contents.count("."):
-            return "real"
-        if contents.isdigit():
-            return "integer"
-        if is_integer_with_precision(contents):
-            return "integer"
+
+        # Checks if it is a number
+        num_type = is_a_number(contents)
+        if num_type:
+            return num_type
 
         if vault:
-            if re.search("^\w+$", contents):
-                coincidences = [v for v in vault.get_variable(contents)]
+            abs_content = contents
+            # in case a variable's name is preceded from unary operator
+            if contents[0] == '-' or contents[0] == '+':
+                abs_content = contents[1:]
+            if re.search("^\w+$", abs_content):
+                coincidences = [v for v in vault.get_variable(abs_content)]
                 if len(coincidences) == 1:
                     return coincidences[0].type
                 elif len(coincidences) > 1:
@@ -1095,9 +1119,13 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
     if string.count('e-') == string.count('-'):
-        operations.remove('-')
+        exp = re.search('\d\.*\d*e\-\d+', string)
+        if exp:
+            operations.remove('-')
     if string.count('e+') == string.count('+'):
-        operations.remove('+')
+        exp = re.search('\d\.*\d*e\+\d+', string)
+        if exp:
+            operations.remove('+')
     return split_elements_by_symbols(string, operations)
 
 
@@ -1135,31 +1163,30 @@ def split_elements_by_symbols(string, symbols):
 
 def has_operations(string):
     operations = ["+", "-", "*", "/"]
+
+    # Check if string is just white spaces
     if not string.strip():
         return False
+    else:
+        string = string.lower().replace(" ", "")
+
     if string.count("'") or string.count('"'):
         return False
-    # TODO: Does it break something else?
-    # Checking for exponential's definition
-    if string.count("-"):
-        if string.count("-") == string.lower().count("e-"):
-            operations.remove('-')
-            pass
-        if string.count("-") == string.lower().count("=-"):
-            operations.remove('-')
-            pass
-    if string.count("+"):
-        if string.count("+") == string.lower().count("e+"):
-            operations.remove('+')
-            pass
-    # if at least one slash  is present
-    if string.count("/"):
-        # if it is not an array declaration
-        if string.count("(/") + string.count("/)") == string.count("/"):
-            # Still some operation is present, this should not be the case
-            if re.match("[+-/*]", string, flags=re.IGNORECASE):
-                raise AssertionError("screeeewwwed!")
-            return False
+
+    # Remove the unary operators
+    if string[0] == '-' or string[0] == '+':
+        string = string[1:]
+
+    # Replace char that can cause false positive
+    string = string.replace("=-", 'EQUAL_MIN')
+    string.replace("(/", "BEGIN_VEC")
+    string.replace("/)", "END_VEC")
+
+    #Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
+    exp = re.search('\d\.*\d*e[+|-]\d+', string)
+    if exp:
+        string = string.replace(exp.group(), 'EXP_NOTATION')
+
     for op in operations:
         if op in string:
             return True
@@ -1535,7 +1562,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         variable.id = counter_object.count
         counter_object.up()
         _line = sourcefile.lines[first_use_line]
-        if _line.lower().strip().find("if(") == 0:
+        if re.search('^\s*if\s*\(', _line, re.I):
             condition = close_brackets(_line)
         else:
             condition = None
