@@ -1,7 +1,6 @@
 import re
 import warnings
 
-from .ReplaceWrkAllocFunction import replace_wrkalloc
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
@@ -856,13 +855,6 @@ class ImplementRPE(ReadSourceFile):
         lines = [line for line in self.lines if line.strip()]
         self.lines = lines
 
-    # Remove allocation of memory work alloc style
-    def replace_workalloc_in_file(self):
-        from .ReplaceWrkAllocFunction import replace_wrkalloc
-
-        self.text = replace_wrkalloc(self.text)
-        self.lines = self.text.split("\n")
-
     # If parameter declaration is made in Fortran 77 style
     def remove_F77_parameter_declaration(self):
 
@@ -1049,6 +1041,16 @@ class ImplementRPE(ReadSourceFile):
                 elif type_of_exception == "has_operation":
                     piece_to_replace = arguments.split("=")[1].strip()
                     split_elements = split_elements_in_operations(piece_to_replace)
+                    for element in split_elements:
+                        while has_operations(element):
+                            # If the element is the last of the list, will not be updated, and ends up in an infinite loop
+                            if element not in split_elements:
+                                break
+                            split_elements.remove(element.strip())
+                            # This is the case a operation is done btw parentheses ## DANGEROUS
+                            if element[0] == "(":
+                                element = element[1:-1]
+                            [split_elements.append(ele) for ele in split_elements_in_operations(element)]
                     replacement = " rpe_var(  52, %s ) " % piece_to_replace
                     for element in split_elements:
                         operand = element.strip()
