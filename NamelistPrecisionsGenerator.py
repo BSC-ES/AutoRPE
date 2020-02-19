@@ -1,5 +1,7 @@
 from UtilsRPE.Functions import load_vault
 import math
+import sys
+from os.path import realpath
 
 ceil = math.ceil
 
@@ -11,7 +13,8 @@ def set_precision_to(value, _vault):
 
 
 if __name__ == "__main__":
-        vault = load_vault()
+        filename = realpath(sys.argv[1])
+        vault = load_vault(filename)
 
         if not vault:
             print("vault.pkl not found!\nUnable to create namelist!")
