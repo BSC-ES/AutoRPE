@@ -4,7 +4,7 @@ import warnings
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
-    find_called_routine, \
+    find_called_routine, is_a_number, split_elements_in_comparison, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
@@ -314,7 +314,6 @@ class ReadSourceFile(object):
                 self.text = f.read()
                 self.lines = self.text.split("\n")
 
-
     def rebuild_text(self):
         self.text = "".join([l + "\n" for l in self.lines[:]])
 
@@ -452,6 +451,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         #     var_not_used = [var for var in _all_declaration if not _used_declaration.count(var)]
         #     warnings.warn("Routine not found in vault database %s" % var_not_used)
         return _used_declarations
+
     # Definition: Given the routine name, the name of the dummy arguments and the lines containing declarations,
     # this method finds the attributes of each dummy arguments and adds all the information
     # into the object variable "routines".
@@ -1429,67 +1429,61 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_intrinsic_calls(self):
-        # todo: this intrinsic calls only need to be corrected if there's a hardcoded real
+        list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan", "atanh",
+                              "erfc"]
 
-        list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan"]
         # these intrinsics need conversion even if they do not contain an harcoded real
-        list_of_intrinsics_wk = ["maxval", "maxloc", "minval", "minloc", "maxloc", "isnan"]
+        list_of_intrinsics_wk = ["maxval", "maxloc", "minval", "minloc", "maxloc"]
         list_of_key = ["dim", "mask", "kind", "back"]
 
         for intrinsic in list_of_intrinsics:
-            current_block = self.module.main()
             for _index, _line in enumerate(self.lines):
                 _line = self.lines[_index]
-                current_block = in_which_block(_line, current_block, vault=self.source_info)
-                # This may seem redundant but as we are modifying the lines multiple times
-                # The line can contain more than one intrinsic, from which the 
-                # necessity to modify a single line more than once.
 
                 # Search for the instrinsic 
                 fun = "[ ,(+-](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
-                matches = [m for m in matches]
+                matches_start = [m.start(0) for m in matches]
+                if not matches_start:
+                    continue
 
                 # Cycle through the matches, that can be more than one in a line
-                for _i in range(matches.__len__()):
-                    m = matches[_i]
+                replacements = []
+                pieces_to_replace = []
+                for i_match, start in enumerate(matches_start):
+                    # start = matches_start[i_match]
+                    pieces_to_replace.append(_line[start:].strip())
 
-                    start = m.start(0)
-                    piece_to_replace = _line[start:]
+                    if pieces_to_replace[i_match][0] == "(":
+                        pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
+                    pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
 
-                    # Bug fix: first char should'nt be a bracket
-                    start = piece_to_replace.lower().find(intrinsic)
+                    number_of_arguments, intervals = find_argument_intervals(pieces_to_replace[i_match])
+                    replacements.append(pieces_to_replace[i_match])
+                    for arg_id in range(number_of_arguments):
+                        argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
+                        if is_a_number(argument):
+                            continue
+                        if argument.count("="):
+                            [key, val] = argument.lower().split("=", 1)
 
-                    piece_to_replace = piece_to_replace[start:]
-                    piece_to_replace = close_brackets(piece_to_replace)
+                            if key.strip() == 'mask':
+                                # Why is not split_element_in_comparison working?
+                                comparison_op = [">=", "<=", "=="]
+                                for op in comparison_op:
+                                    if val.count(op):
+                                       compared_vec = val.split(op)
+                                       for vec in compared_vec:
+                                           if not is_a_number(vec):
+                                              real_vec = "real (" + vec + ")"
+                                              replacements[i_match] = replacements[i_match].replace(vec, real_vec)
+                            else:
+                                continue
 
-                    # if there's no point (dirty way to look for a hardcoded real) we can skip this transformation
-                    # Very ugly workaround, the workaround should be applied only if the arguments are rpe_vars
-                    if not piece_to_replace.count(".") and not intrinsic in list_of_intrinsics_wk:
-                        continue
+                        replacements[i_match] = add_real_to_argument(replacements[i_match], arg_id)
 
-                    number_of_arguments, intervals = find_argument_intervals(piece_to_replace)
-                    replacement = piece_to_replace
-                    if intrinsic == "cmplx":
-                        number_of_arguments = 2
-                    for __i in range(number_of_arguments):
-                        # need to check if there is an harcoded integer, and skip conversion
-                        intermediate_segment = piece_to_replace[intervals[__i][0]:intervals[__i][1]]
-                        if intrinsic in list_of_intrinsics_wk:
-                            is_a_key = 0
-                            # if the argument is a key no need to check the type
-                            for key in list_of_key:
-                                if intermediate_segment.lower().count(key):
-                                    is_a_key = 1
-                                    break
-                            if is_a_key == 0:
-                                ret_val = type_of_contents(intermediate_segment, routine=current_block,
-                                                           vault=self.source_info)
-                                if ret_val == "integer":
-                                    continue
-                        # add the cast to real
-                        replacement = add_real_to_argument(replacement, __i)
+                for piece_to_replace, replacement in zip(pieces_to_replace, replacements):
                     _line = _line.replace(piece_to_replace, replacement)
 
                 self.lines[_index] = _line
