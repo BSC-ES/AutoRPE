@@ -1513,6 +1513,7 @@ def insert_variable_precision_specification_to_allocatable(variable, file_object
     sourcefile, allocation_line = find_file_and_line_of_allocation(variable, file_objects)
     if sourcefile:
         variable.id = counter_object.count
+        variable.mutable = True
         counter_object.up()
         insert_variable_precision_specification(variable, sourcefile, allocation_line + 1)
         insert_variable_usage(variable, sourcefile, allocation_line + 1)
@@ -1522,6 +1523,7 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, file
     sourcefile, reading_line = find_file_and_line_of_namelist_reading(variable, file_objects)
     if sourcefile:
         variable.id = counter_object.count
+        variable.mutable = True
         counter_object.up()
         insert_variable_precision_specification(variable, sourcefile, reading_line + 1)
         insert_variable_usage(variable, sourcefile, reading_line + 1)
@@ -1533,6 +1535,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
     sourcefile, first_use_line = find_first_use(variable, file_objects)
     if sourcefile:
         variable.id = counter_object.count
+        variable.mutable = True
         counter_object.up()
         _line = sourcefile.lines[first_use_line]
         if _line.lower().strip().find("if(") == 0:
@@ -1658,6 +1661,7 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
     if var_object.id is None:
         var_object.id = counter.count
+        var_object.mutable = True
         counter.up()
 
     source_file.lines.insert(inner_index + 1, condition + sbits_assignation % (var, var_object.id))

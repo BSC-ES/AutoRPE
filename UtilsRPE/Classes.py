@@ -136,6 +136,18 @@ class Vault:
                 namelist.write(line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
             namelist.write("/\n")
 
+    def assign_ids_to_immutable_variables(self):
+        # Loop over rpe-variables and assign an id to those that don't have any, setting them to mutable=False
+        last_id = max([v.id for v in self.variables if v.mutable is True])
+
+        counter = last_id + 1
+        for variable in self.variables:
+            if variable.type == "rpe_var":
+                if variable.id is None:
+                    variable.id = counter
+                    variable.mutable = False
+                    counter += 1
+
 
 class Module:
     def __init__(self, _name):
@@ -287,6 +299,7 @@ class Variable:
         self.allocatable = False
         self.precision = None
         self.is_parameter = None
+        self.mutable = None
 
     def set_precision(self, precision):
         assert isinstance(precision, int), "Precision argument in set_precision must be an integer"

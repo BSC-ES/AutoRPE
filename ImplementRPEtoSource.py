@@ -32,6 +32,10 @@ if __name__ == "__main__":
     # Insert precision specification
     assign_sbits_to_rpe_variables(path_to_output_sources, vault=vault)
 
+    # Assign ids to variables that still don't have any (can't have it's precision changed online)
+    # and set them as mutable=False
+    vault.assign_ids_to_immutable_variables()
+
     # Add the read_precisions module into a file (should be accessible for all the other modules)
     file_to_add_read_precisions_module = None
     create_read_precisions_module_and_add_to_file(path_to_output_sources, file_to_add_read_precisions_module,
