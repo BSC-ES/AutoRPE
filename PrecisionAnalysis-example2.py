@@ -45,7 +45,7 @@ error_thresholds = {"var": 1.e-06}
 
 excluded_variables = []
 
-analysis_variables = [v.id for v in vault.variables if v.id is not None]
+analysis_variables = [v.id for v in vault.variables if v.mutable]
 analysis_variables = [v for v in analysis_variables if v not in excluded_variables]
 
 

@@ -73,7 +73,7 @@ def obtain_result(remote_rundir, communicator):
 
 
 def generate_namelist(variable_set, filename, _vault, reduced_precision_level=10):
-    variables = [v for v in _vault.variables if v.id is not None]
+    variables = [v for v in _vault.variables if v.mutable]
     for index, v in enumerate(variables):
         if v.id in variable_set:
             v.precision = reduced_precision_level

@@ -184,7 +184,7 @@ def create_read_precisions_module_and_add_to_file(path_to_sources, target_module
 
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
-    assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
+    assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
     ids = [var.id for var in assigned_rpe_vars]
     # Path to template is hardcoded
     with open("AdditionalFiles/read_precisions_template", "r") as input_file:

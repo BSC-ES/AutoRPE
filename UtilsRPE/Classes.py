@@ -125,7 +125,7 @@ class Vault:
 
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
-        assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
+        assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
         assigned_rpe_vars = sorted(assigned_rpe_vars, key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
         with open(filename, "w") as namelist:
