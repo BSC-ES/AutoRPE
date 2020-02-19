@@ -340,7 +340,7 @@ def has_intrinsics(string, return_intrinsic_name=False):
 # Check if a string is a number and returns the type
 def is_a_number(string):
     pattern_real_with_prec = "^[0-9\.]*_\w+$"
-    pattern_exp_notation = '\d\.*\d*e[+|-]*\d+'
+    pattern_exp_notation = '^\s*\d\.*\d*e[+|-]*\d+'
 
     if string.count("="):
         string = string.split("=")[1]
