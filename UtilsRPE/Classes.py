@@ -1432,16 +1432,12 @@ class ImplementRPE(ReadSourceFile):
         list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan", "atanh",
                               "erfc"]
 
-        # these intrinsics need conversion even if they do not contain an harcoded real
-        list_of_intrinsics_wk = ["maxval", "maxloc", "minval", "minloc", "maxloc"]
-        list_of_key = ["dim", "mask", "kind", "back"]
-
         for intrinsic in list_of_intrinsics:
             for _index, _line in enumerate(self.lines):
                 _line = self.lines[_index]
 
-                # Search for the instrinsic 
-                fun = "[ ,(+-](%s *)\(" % intrinsic
+                # Search for the instrinsic
+                fun = "[ ,(+-=](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches_start = [m.start(0) for m in matches]
@@ -1470,7 +1466,7 @@ class ImplementRPE(ReadSourceFile):
 
                             if key.strip() == 'mask':
                                 # Why is not split_element_in_comparison working?
-                                comparison_op = [">=", "<=", "=="]
+                                comparison_op = [">=", "<=", "==", ">", "<"]
                                 for op in comparison_op:
                                     if val.count(op):
                                        compared_vec = val.split(op)
@@ -1478,6 +1474,7 @@ class ImplementRPE(ReadSourceFile):
                                            if not is_a_number(vec):
                                               real_vec = "real (" + vec + ")"
                                               replacements[i_match] = replacements[i_match].replace(vec, real_vec)
+                                       break
                             else:
                                 continue
 
