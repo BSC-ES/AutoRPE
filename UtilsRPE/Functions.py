@@ -5,7 +5,7 @@ from os.path import isfile, join
 
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
-pattern_exp_notation = '\d\.*\d*e[+|-]*\d+'
+pattern_exp_notation = '^\s*\d\.*\d*e[+|-]*\d+'
 
 
 # Functions
@@ -339,8 +339,8 @@ def has_intrinsics(string, return_intrinsic_name=False):
 
 # Check if a string is a number and returns the type
 def is_a_number(string):
-    pattern_real_with_prec = "^[0-9\.]*_\w+$"
-    pattern_exp_notation = '^\s*\d\.*\d*e[+|-]*\d+'
+    # pattern_real_with_prec = "^[0-9\.]*_\w+$"
+    # pattern_exp_notation = '^\s*\d\.*\d*e[+|-]*\d+'
 
     if string.count("="):
         string = string.split("=")[1]
@@ -445,7 +445,7 @@ def separate_line_container_and_arguments(string):
         arguments = arguments[1:-1].strip()
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
-    arguments = split_read_arguments(arguments)
+    arguments = split_write_arguments(arguments)
     return line_container, arguments
 
     # Possibly useful in the future
@@ -465,8 +465,8 @@ def separate_line_container_and_arguments(string):
     #     return []
 
 
-def split_read_arguments(string):
-    # Given a line containing a call to a write function, it returns the list of the arguments
+def split_write_arguments(string):
+    # Given a line containing a call to a read function, it returns the list of the arguments
     # pattern = "^[^\!]* +read\([^()]*\) *(.*)"
     # matches = re.search(pattern, string, re.IGNORECASE)
     arguments = string
@@ -482,6 +482,34 @@ def split_read_arguments(string):
         for i, c in enumerate(splitted_text)]
     arguments = "".join(splitted_text)
     arguments = [a for a in arguments.split("#") if a.strip()]
+    return arguments
+
+def split_read_arguments(string):
+    arguments = []
+
+    # First check for vectors
+    pattern_vec = "\w+\s*\([\w,:]*\)[%\w+]*"
+    match_vec = re.findall(pattern_vec, string, re.I)
+    for vec in match_vec:
+        arguments.append(vec)
+        string = string.replace(vec, "")
+        if not string:
+            return arguments
+    # now that all vectors are pruned parenthesis can be deleted
+    string = string.replace("(", "")
+    string = string.replace(")", "")
+    # Check for lists
+    if string.count("="):
+        # remove index of lists, that are integers
+        indexes = re.findall("\w+=\d+", string)
+        for index in indexes:
+            string = string.replace(index, "")
+    # The rest is just scalar
+    for scalar in string.split(","):
+        # add just if is not empty
+        if not scalar:
+            continue
+        arguments.append(scalar)
     return arguments
 
 

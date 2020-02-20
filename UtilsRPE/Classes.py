@@ -1127,18 +1127,22 @@ class ImplementRPE(ReadSourceFile):
         for line_index, line in enumerate(self.lines):
             matches = re.search(pattern, line, re.IGNORECASE)
             if matches:
-
-                to_remove = close_brackets(matches.groups(1)[0])
-                read_arguments = line[matches.start(1):].replace(to_remove, "")
-
+                read_call = close_brackets(matches.groups(1)[0])
+                # Remove the read call
+                read_arguments = line[matches.start(1):].replace(read_call, "")
+                # Continue just if arguments follow the call
+                if not read_arguments:
+                    continue
+                read_arguments = read_arguments.replace(" ", "")
                 arguments = split_read_arguments(read_arguments)
 
+                # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
                     argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                     if argument_type == "rpe_var":
-                        arguments[argument_index] = "%s%%val" % argument
-                replacement = ",".join(arguments)
-                self.lines[line_index] = line.replace(read_arguments, replacement)
+                        read_arguments = read_arguments.replace(argument, "%s%%val" % argument)
+                # Rebuilt the line
+                self.lines[line_index] = read_call + " " + read_arguments
             else:
                 current_block = in_which_block(line, current_block, vault=self.source_info)
 
@@ -1469,12 +1473,12 @@ class ImplementRPE(ReadSourceFile):
                                 comparison_op = [">=", "<=", "==", ">", "<"]
                                 for op in comparison_op:
                                     if val.count(op):
-                                       compared_vec = val.split(op)
-                                       for vec in compared_vec:
-                                           if not is_a_number(vec):
-                                              real_vec = "real (" + vec + ")"
-                                              replacements[i_match] = replacements[i_match].replace(vec, real_vec)
-                                       break
+                                        compared_vec = val.split(op)
+                                        for vec in compared_vec:
+                                            if not is_a_number(vec):
+                                                real_vec = "real (" + vec + ")"
+                                                replacements[i_match] = replacements[i_match].replace(vec, real_vec)
+                                        break
                             else:
                                 continue
 
