@@ -1155,6 +1155,7 @@ def split_elements_in_operations(string):
             operations.remove('-')
         if string.count('e+') == string.count('+'):
             operations.remove('+')
+    raise ValueError("use pattern for vector, and then remove brakets... WORK IN PROGRESS")
     return split_elements_by_symbols(string, operations)
 
 

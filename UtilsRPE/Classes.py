@@ -1433,8 +1433,12 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_intrinsic_calls(self):
-        list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan", "atanh",
-                              "erfc"]
+        list_of_intrinsics = ["max",  "maxloc", "maxval", "min", "minloc", "minval", 
+                              "isnan", 
+                              "atanh", 
+                              "sum", 
+                              "erfc", 
+                              "dsqrt",  "cmplx"]
 
         for intrinsic in list_of_intrinsics:
             for _index, _line in enumerate(self.lines):
@@ -1465,6 +1469,12 @@ class ImplementRPE(ReadSourceFile):
                         argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
                         if is_a_number(argument):
                             continue
+                        if has_operations(argument):
+                            split_elements = split_elements_in_operations(argument)
+                            for element in split_elements:
+                                if not is_a_number(element):
+                                    real_element = "real (" + element + ")"
+                                    replacements[i_match] = replacements[i_match].replace(element, real_element)
                         if argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
 
