@@ -3,10 +3,9 @@ import re
 import warnings
 from os.path import isfile, join
 
-
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
-pattern_exp_notation = '^\s*\d\.*\d*e[+|-]*\d+'
-
+pattern_exp_notation = '\\b\s*\d+\.*\d*e[+|-]*\d+'
+pattern_vec="\w+\s*\(\s*[\w,:\d]+\s*\)[%\w+]*"
 
 # Functions
 def split_semicolon(string):
@@ -355,9 +354,9 @@ def is_a_number(string):
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
     # Checks for number in exponential notation
-    exp = re.search(pattern_exp_notation, string)
+    exp = re.match(pattern_exp_notation, string)
     # Checks for number with precision specified
-    real_with_prec = re.search(pattern_real_with_prec, string)
+    real_with_prec = re.match(pattern_real_with_prec, string)
     if exp or real_with_prec:
         return "real"
     # Check for pure integer and real numbers
@@ -488,7 +487,6 @@ def split_read_arguments(string):
     arguments = []
 
     # First check for vectors
-    pattern_vec = "\w+\s*\([\w,:]*\)[%\w+]*"
     match_vec = re.findall(pattern_vec, string, re.I)
     for vec in match_vec:
         arguments.append(vec)
@@ -1149,14 +1147,33 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
-    exp = re.search(pattern_exp_notation, string)
-    if exp:
-        if string.count('e-') == string.count('-'):
-            operations.remove('-')
-        if string.count('e+') == string.count('+'):
-            operations.remove('+')
-    raise ValueError("use pattern for vector, and then remove brakets... WORK IN PROGRESS")
-    return split_elements_by_symbols(string, operations)
+    exponentials = re.findall(pattern_exp_notation, string)
+    # Substitute exponential with string
+    for index, exponential in enumerate(exponentials):
+        string = string.replace(exponential, "EXPONENTIAL" + str(index))
+
+    arrays = re.findall(pattern_vec, string)
+    # Substitute arrays with string
+    for index, array in enumerate(arrays):
+        string = string.replace(array, "ARRAY" + str(index))
+
+    # Now it is safe to remove parenthesis
+    string = string.replace("(", " ")
+    string = string.replace(")", " ")
+
+    #raise ValueError("use pattern for vector, and then remove brakets... WORK IN PROGRESS")
+    # Substitute original arrays
+    for index, array in enumerate(arrays):
+        string = string.replace("ARRAY" + str(index), array)
+
+    split_elements = split_elements_by_symbols(string, operations)
+    # Substitute back expontenials.
+    for index, exponential in enumerate(exponentials):
+        sub = "EXPONENTIAL" + str(index)
+        for element in split_elements:
+            if element.count(sub):
+               split_elements[split_elements.index(element)] = element.replace(sub, exponential)
+    return split_elements
 
 
 def split_elements_in_comparison(string):

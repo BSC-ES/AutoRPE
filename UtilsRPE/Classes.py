@@ -1040,23 +1040,14 @@ class ImplementRPE(ReadSourceFile):
                     self.lines[_index] = line
                 elif type_of_exception == "has_operation":
                     piece_to_replace = arguments.split("=")[1].strip()
+                    # Get the elements in operation
                     split_elements = split_elements_in_operations(piece_to_replace)
-                    for element in split_elements:
-                        while has_operations(element):
-                            # If the element is the last of the list, will not be updated, and ends up in an infinite loop
-                            if element not in split_elements:
-                                break
-                            split_elements.remove(element.strip())
-                            # This is the case a operation is done btw parentheses ## DANGEROUS
-                            if element[0] == "(":
-                                element = element[1:-1]
-                            [split_elements.append(ele) for ele in split_elements_in_operations(element)]
                     replacement = " rpe_var(  52, %s ) " % piece_to_replace
                     for element in split_elements:
                         operand = element.strip()
 
-                        # Ugly way to skip hardcoded real
-                        if not operand.count("."):
+                        # If is a real
+                        if not is_a_number(operand):
                             operands_real_part = " %s%%val " % operand
                             replacement = replacement.replace(operand, operands_real_part)
 
@@ -1474,7 +1465,7 @@ class ImplementRPE(ReadSourceFile):
                             for element in split_elements:
                                 if not is_a_number(element):
                                     real_element = "real (" + element + ")"
-                                    replacements[i_match] = replacements[i_match].replace(element, real_element)
+                                    replacements[i_match] = re.sub("\\b%s\\b" % element, real_element, replacements[i_match])
                         if argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
 
