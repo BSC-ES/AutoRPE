@@ -1430,8 +1430,9 @@ class ImplementRPE(ReadSourceFile):
                               "sum", 
                               "erfc", 
                               "dsqrt",  "cmplx"]
-
+        raise AssertionError("Still work in progress: variables are sometimes correctly casted, but not substituted.")
         for intrinsic in list_of_intrinsics:
+            current_block = self.module.main()
             for _index, _line in enumerate(self.lines):
                 _line = self.lines[_index]
 
@@ -1441,31 +1442,39 @@ class ImplementRPE(ReadSourceFile):
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches_start = [m.start(0) for m in matches]
                 if not matches_start:
+                    current_block = in_which_block( _line, current_block, vault=self.source_info)
                     continue
 
                 # Cycle through the matches, that can be more than one in a line
                 replacements = []
                 pieces_to_replace = []
                 for i_match, start in enumerate(matches_start):
-                    # start = matches_start[i_match]
+                    # Save the piece that need change
                     pieces_to_replace.append(_line[start:].strip())
 
+                    # Remove brakets if they surrounds the argument
                     if pieces_to_replace[i_match][0] == "(":
                         pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
                     pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
 
+                   # Split the calls argument
                     number_of_arguments, intervals = find_argument_intervals(pieces_to_replace[i_match])
+                    # Vector that will contain the changed pieces
                     replacements.append(pieces_to_replace[i_match])
+
                     for arg_id in range(number_of_arguments):
                         argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
+                        # Just check for reals
                         if is_a_number(argument):
                             continue
+                        # Split the operation in the argument
                         if has_operations(argument):
                             split_elements = split_elements_in_operations(argument)
                             for element in split_elements:
-                                if not is_a_number(element):
-                                    real_element = "real (" + element + ")"
-                                    replacements[i_match] = re.sub("\\b%s\\b" % element, real_element, replacements[i_match])
+                                argument_type = type_of_contents(element, routine=current_block,
+                                                                 vault=self.source_info)
+                                if argument_type == 'rpe_var':
+                                    replacements[i_match] = re.sub("\\b%s\\b" % element, element+"%val", replacements[i_match])
                         if argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
 
@@ -1476,14 +1485,17 @@ class ImplementRPE(ReadSourceFile):
                                     if val.count(op):
                                         compared_vec = val.split(op)
                                         for vec in compared_vec:
-                                            if not is_a_number(vec):
-                                                real_vec = "real (" + vec + ")"
-                                                replacements[i_match] = replacements[i_match].replace(vec, real_vec)
+                                            argument_type = type_of_contents(vec, routine=current_block,
+                                                                             vault=self.source_info)
+                                            if argument_type == 'rpe_var':
+                                                replacements[i_match] = re.sub("\\b%s\\b" % vec,
+                                                                               vec + "%val",
+                                                                               replacements[i_match])
                                         break
                             else:
                                 continue
 
-                        replacements[i_match] = add_real_to_argument(replacements[i_match], arg_id)
+                        # replacements[i_match] = add_real_to_argument(replacements[i_match], arg_id)
 
                 for piece_to_replace, replacement in zip(pieces_to_replace, replacements):
                     _line = _line.replace(piece_to_replace, replacement)
