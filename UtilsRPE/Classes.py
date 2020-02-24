@@ -1425,7 +1425,7 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_intrinsic_calls(self):
         list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval",
-                              "isnan",
+                              "isnan", "count",
                               "atanh",
                               "sum",
                               "erfc",
@@ -1445,8 +1445,7 @@ class ImplementRPE(ReadSourceFile):
                     current_block = in_which_block(_line, current_block, vault=self.source_info)
                     continue
 
-                # Cycle through the matches, that can be more than one in a line
-                replacements = []
+                # Cycle through the matches, that can be more than one in a                 replacements = []
                 pieces_to_replace = []
                 for i_match, start in enumerate(matches_start):
                     # Save the piece that need change
@@ -1475,6 +1474,11 @@ class ImplementRPE(ReadSourceFile):
                                                                  vault=self.source_info)
                                 if argument_type == 'rpe_var':
                                     replacements[i_match] = replace_exact_match(element, element + "%val", replacements[i_match])
+                        else:
+                            argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                            if argument_type == 'rpe_var':
+                                replacements[i_match] = replace_exact_match(argument, argument + "%val",
+                                                                            replacements[i_match])
 
                         if argument.count("="):
                             [key, val] = argument.lower().split("=", 1)

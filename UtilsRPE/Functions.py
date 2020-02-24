@@ -6,8 +6,8 @@ from os.path import isfile, join
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
 pattern_exp_notation = '\\b\s*\d+\.*\d*e[+|-]*\d+'
 vec = "\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
-pattern_vec = vec + "[%\w+]*"
-pattern_struct = vec + "[%\w+]+\(\s*[\w,:\d]+\s*\)"
+pattern_vec = vec + "[%\w]*"
+pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
 
 # Functions
 def split_semicolon(string):
@@ -491,19 +491,21 @@ def split_write_arguments(string):
 def split_read_arguments(string):
     arguments = []
 
-    # First check for vectors
-    match_vec = re.findall(pattern_vec, string, re.I)
+    # First check for structure
     match_struct = re.findall(pattern_struct, string, re.I)
-    for vec in match_vec:
-        arguments.append(vec)
-        string = string.replace(vec, "")
-        if not string:
-            return arguments
     for struct in match_struct:
         arguments.append(struct)
         string = string.replace(struct, "")
         if not string:
             return arguments
+    # Now for vectors
+    match_vec = re.findall(pattern_vec, string, re.I)
+    for vec in match_vec:
+        arguments.append(vec)
+        string = string.replace(vec, "")
+        if not string:
+            return arguments
+
     # now that all vectors are pruned parenthesis can be deleted
     string = string.replace("(", "")
     string = string.replace(")", "")
@@ -1164,15 +1166,16 @@ def split_elements_in_operations(string):
     for index, exponential in enumerate(exponential):
         string = string.replace(exponential, "EXPONENTIAL" + str(index))
 
-    arrays = re.findall(pattern_vec, string)
     structures = re.findall(pattern_struct, string)
-
-    # Substitute arrays with string
-    for index, array in enumerate(arrays):
-        string = string.replace(array, "ARRAY" + str(index))
     # Substitute structures with string
     for index, struct in enumerate(structures):
         string = string.replace(struct, "STRUCT" + str(index))
+
+    arrays = re.findall(pattern_vec, string)
+    # Substitute arrays with string
+    for index, array in enumerate(arrays):
+        string = string.replace(array, "ARRAY" + str(index))
+
 
     # Now it is safe to remove parenthesis
     string = string.replace("(", " ")
@@ -1786,7 +1789,7 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
     return inner_index + 2
 
 def replace_exact_match(piece_to_replace, replacement, str):
-    piece_to_replace = "\\b" + piece_to_replace
+    piece_to_replace = "\\b" + piece_to_replace.strip()
     if piece_to_replace.count("("):
         piece_to_replace = piece_to_replace.replace("(", "\\b\(")
         piece_to_replace = piece_to_replace.replace(")", "\)")
