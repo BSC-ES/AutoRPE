@@ -4,7 +4,7 @@ import warnings
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
-    find_called_routine, is_a_number, split_elements_in_comparison, \
+    find_called_routine, is_a_number, my_split_elements_in_comparison, replace_exact_match, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
@@ -1424,13 +1424,13 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_intrinsic_calls(self):
-        list_of_intrinsics = ["max",  "maxloc", "maxval", "min", "minloc", "minval", 
-                              "isnan", 
-                              "atanh", 
-                              "sum", 
-                              "erfc", 
-                              "dsqrt",  "cmplx"]
-        raise AssertionError("Still work in progress: variables are sometimes correctly casted, but not substituted.")
+        list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval",
+                              "isnan",
+                              "atanh",
+                              "sum",
+                              "erfc",
+                              "dsqrt", "cmplx"]
+
         for intrinsic in list_of_intrinsics:
             current_block = self.module.main()
             for _index, _line in enumerate(self.lines):
@@ -1442,7 +1442,7 @@ class ImplementRPE(ReadSourceFile):
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches_start = [m.start(0) for m in matches]
                 if not matches_start:
-                    current_block = in_which_block( _line, current_block, vault=self.source_info)
+                    current_block = in_which_block(_line, current_block, vault=self.source_info)
                     continue
 
                 # Cycle through the matches, that can be more than one in a line
@@ -1452,19 +1452,19 @@ class ImplementRPE(ReadSourceFile):
                     # Save the piece that need change
                     pieces_to_replace.append(_line[start:].strip())
 
-                    # Remove brakets if they surrounds the argument
+                    # Remove brackets if they surrounds the argument
                     if pieces_to_replace[i_match][0] == "(":
                         pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
                     pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
 
-                   # Split the calls argument
+                    # Split the calls argument
                     number_of_arguments, intervals = find_argument_intervals(pieces_to_replace[i_match])
                     # Vector that will contain the changed pieces
                     replacements.append(pieces_to_replace[i_match])
 
                     for arg_id in range(number_of_arguments):
                         argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
-                        # Just check for reals
+                        # Check for real
                         if is_a_number(argument):
                             continue
                         # Split the operation in the argument
@@ -1474,31 +1474,28 @@ class ImplementRPE(ReadSourceFile):
                                 argument_type = type_of_contents(element, routine=current_block,
                                                                  vault=self.source_info)
                                 if argument_type == 'rpe_var':
-                                    replacements[i_match] = re.sub("\\b%s\\b" % element, element+"%val", replacements[i_match])
+                                    replacements[i_match] = replace_exact_match(element, element + "%val", replacements[i_match])
+
                         if argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
 
                             if key.strip() == 'mask':
                                 # Why is not split_element_in_comparison working?
-                                comparison_op = [">=", "<=", "==", ">", "<"]
-                                for op in comparison_op:
-                                    if val.count(op):
-                                        compared_vec = val.split(op)
-                                        for vec in compared_vec:
-                                            argument_type = type_of_contents(vec, routine=current_block,
-                                                                             vault=self.source_info)
-                                            if argument_type == 'rpe_var':
-                                                replacements[i_match] = re.sub("\\b%s\\b" % vec,
-                                                                               vec + "%val",
-                                                                               replacements[i_match])
-                                        break
+                                values = my_split_elements_in_comparison(val)
+                                for val in values:
+                                    argument_type = type_of_contents(val, routine=current_block,
+                                                                     vault=self.source_info)
+                                    if argument_type == 'rpe_var':
+
+                                        replacements[i_match] = replace_exact_match(val, val + "%val",
+                                                                                    replacements[i_match])
+                                break
                             else:
                                 continue
 
-                        # replacements[i_match] = add_real_to_argument(replacements[i_match], arg_id)
-
                 for piece_to_replace, replacement in zip(pieces_to_replace, replacements):
-                    _line = _line.replace(piece_to_replace, replacement)
+                    if not pieces_to_replace == replacements:
+                        _line = _line.replace(piece_to_replace, replacement)
 
                 self.lines[_index] = _line
 

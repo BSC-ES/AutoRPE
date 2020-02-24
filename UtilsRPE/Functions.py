@@ -5,7 +5,9 @@ from os.path import isfile, join
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
 pattern_exp_notation = '\\b\s*\d+\.*\d*e[+|-]*\d+'
-pattern_vec="\w+\s*\(\s*[\w,:\d]+\s*\)[%\w+]*"
+vec = "\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
+pattern_vec = vec + "[%\w+]*"
+pattern_struct = vec + "[%\w+]+\(\s*[\w,:\d]+\s*\)"
 
 # Functions
 def split_semicolon(string):
@@ -330,11 +332,12 @@ def has_intrinsics(string, return_intrinsic_name=False):
     #     list_of_intrinsics =  [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
     # list_of_intrinsics = ['exp', 'max', 'min']
     for intrinsic in list_of_intrinsics:
-        if re.search('\s*%s\s*\('%intrinsic , piece_to_check):
+        if re.search('\s*%s\s*\(' % intrinsic, piece_to_check):
             if return_intrinsic_name:
                 return intrinsic
             return True
     return False
+
 
 # Check if a string is a number and returns the type
 def is_a_number(string):
@@ -368,6 +371,7 @@ def is_a_number(string):
             return "real"
     except ValueError:
         return False
+
 
 def find_kind_of_parameter_exception(arguments):
     if not arguments.count(","):
@@ -483,14 +487,21 @@ def split_write_arguments(string):
     arguments = [a for a in arguments.split("#") if a.strip()]
     return arguments
 
+
 def split_read_arguments(string):
     arguments = []
 
     # First check for vectors
     match_vec = re.findall(pattern_vec, string, re.I)
+    match_struct = re.findall(pattern_struct, string, re.I)
     for vec in match_vec:
         arguments.append(vec)
         string = string.replace(vec, "")
+        if not string:
+            return arguments
+    for struct in match_struct:
+        arguments.append(struct)
+        string = string.replace(struct, "")
         if not string:
             return arguments
     # now that all vectors are pruned parenthesis can be deleted
@@ -1147,12 +1158,48 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
-    exponentials = re.findall(pattern_exp_notation, string)
+    exponential = re.findall(pattern_exp_notation, string)
+
     # Substitute exponential with string
-    for index, exponential in enumerate(exponentials):
+    for index, exponential in enumerate(exponential):
         string = string.replace(exponential, "EXPONENTIAL" + str(index))
 
     arrays = re.findall(pattern_vec, string)
+    structures = re.findall(pattern_struct, string)
+
+    # Substitute arrays with string
+    for index, array in enumerate(arrays):
+        string = string.replace(array, "ARRAY" + str(index))
+    # Substitute structures with string
+    for index, struct in enumerate(structures):
+        string = string.replace(struct, "STRUCT" + str(index))
+
+    # Now it is safe to remove parenthesis
+    string = string.replace("(", " ")
+    string = string.replace(")", " ")
+
+    # Substitute back the original arrays
+    for index, array in enumerate(arrays):
+        string = string.replace("ARRAY" + str(index), array)
+    # Substitute back the original arrays
+    for index, struct in enumerate(structures):
+        string = string.replace("STRUCT" + str(index), struct)
+
+    split_elements = split_elements_by_symbols(string, operations)
+
+    # Substitute back expontenials.
+    for index, exponential in enumerate(exponential):
+        sub = "EXPONENTIAL" + str(index)
+        for element in split_elements:
+            if element.count(sub):
+                split_elements[split_elements.index(element)] = element.replace(sub, exponential)
+    return split_elements
+
+def my_split_elements_in_comparison(string):
+    comparison_operators = [">=", "<=", "==", ">", "<"]
+    elements_in_comparison = []
+    arrays = re.findall(pattern_vec, string)
+
     # Substitute arrays with string
     for index, array in enumerate(arrays):
         string = string.replace(array, "ARRAY" + str(index))
@@ -1161,19 +1208,16 @@ def split_elements_in_operations(string):
     string = string.replace("(", " ")
     string = string.replace(")", " ")
 
-    #raise ValueError("use pattern for vector, and then remove brakets... WORK IN PROGRESS")
-    # Substitute original arrays
+    # Substitute back the original arrays
     for index, array in enumerate(arrays):
         string = string.replace("ARRAY" + str(index), array)
 
-    split_elements = split_elements_by_symbols(string, operations)
-    # Substitute back expontenials.
-    for index, exponential in enumerate(exponentials):
-        sub = "EXPONENTIAL" + str(index)
-        for element in split_elements:
-            if element.count(sub):
-               split_elements[split_elements.index(element)] = element.replace(sub, exponential)
-    return split_elements
+    for operators in comparison_operators:
+        if string.count(operators):
+            for el in string.split(operators):
+                elements_in_comparison.append(el.strip())
+            break
+    return elements_in_comparison
 
 
 def split_elements_in_comparison(string):
@@ -1229,7 +1273,7 @@ def has_operations(string):
     string.replace("(/", "BEGIN_VEC")
     string.replace("/)", "END_VEC")
 
-    #Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
+    # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
     exp = re.search('\d\.*\d*e[+|-]\d+', string)
     if exp:
         string = string.replace(exp.group(), 'EXP_NOTATION')
@@ -1398,6 +1442,7 @@ def split_vars_by_main_or_routine(variables):
     not_in_main = [var for var in variables if var.routine.name != "main"]
 
     return in_main, not_in_main
+
 
 # # This function loads a file and applies modifications to the file.
 # def postprocess_file(path_to_input_sources, path_to_output_sources, filename, vault):
@@ -1617,7 +1662,8 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
         insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
     else:
-        warnings.warn("Variable %s not found %s in routine %s" % (variable.name, variable.routine.module.name, variable.routine.name))
+        warnings.warn("Variable %s not found %s in routine %s" % (
+        variable.name, variable.routine.module.name, variable.routine.name))
 
 
 def add_after_call_routines(source_file, vault, counter):
@@ -1739,6 +1785,15 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
     return inner_index + 2
 
+def replace_exact_match(piece_to_replace, replacement, str):
+    piece_to_replace = "\\b" + piece_to_replace
+    if piece_to_replace.count("("):
+        piece_to_replace = piece_to_replace.replace("(", "\\b\(")
+        piece_to_replace = piece_to_replace.replace(")", "\)")
+    else:
+        piece_to_replace = piece_to_replace + "\\b"
+    str = re.sub(piece_to_replace,  replacement, str)
+    return  str
 
 def temporal_variable_declaration_line(variable_name, dimension):
     assert isinstance(dimension, int)
