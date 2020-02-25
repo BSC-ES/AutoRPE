@@ -4,7 +4,7 @@ import warnings
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
-    find_called_routine, is_a_number, my_split_elements_in_comparison, replace_exact_match, \
+    find_called_routine, is_a_number, my_split_elements_in_comparison, replace_variable_exact_match, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
@@ -1425,16 +1425,19 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_intrinsic_calls(self):
         list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval",
-                              "isnan", "count",
+                              "isnan","count","abs",
                               "atanh",
                               "sum",
                               "erfc",
                               "dsqrt", "cmplx"]
 
-        for intrinsic in list_of_intrinsics:
-            current_block = self.module.main()
-            for _index, _line in enumerate(self.lines):
-                _line = self.lines[_index]
+        current_block = self.module.main()
+        for _index, _line in enumerate(self.lines):
+
+            # Cycle through the matches, that can be more than one in a line
+            replacements = []
+            pieces_to_replace = []
+            for intrinsic in list_of_intrinsics:
 
                 # Search for the instrinsic
                 fun = "[ ,(+-=](%s *)\(" % intrinsic
@@ -1445,17 +1448,16 @@ class ImplementRPE(ReadSourceFile):
                     current_block = in_which_block(_line, current_block, vault=self.source_info)
                     continue
 
-                # Cycle through the matches, that can be more than one in a                 replacements = []
-                pieces_to_replace = []
-                for i_match, start in enumerate(matches_start):
+                for start in matches_start:
                     # Save the piece that need change
                     pieces_to_replace.append(_line[start:].strip())
 
                     # Remove brackets if they surrounds the argument
+                    i_match = len(pieces_to_replace) - 1
                     if pieces_to_replace[i_match][0] == "(":
                         pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
                     pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
-
+                    _line = _line.replace(pieces_to_replace[i_match], "ALREADY_FIXED_"+str(i_match), 1)
                     # Split the calls argument
                     number_of_arguments, intervals = find_argument_intervals(pieces_to_replace[i_match])
                     # Vector that will contain the changed pieces
@@ -1473,12 +1475,12 @@ class ImplementRPE(ReadSourceFile):
                                 argument_type = type_of_contents(element, routine=current_block,
                                                                  vault=self.source_info)
                                 if argument_type == 'rpe_var':
-                                    replacements[i_match] = replace_exact_match(element, element + "%val", replacements[i_match])
+                                    replacements[i_match] = replace_variable_exact_match(element, element + "%val", replacements[i_match])
                         else:
                             argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                             if argument_type == 'rpe_var':
-                                replacements[i_match] = replace_exact_match(argument, argument + "%val",
-                                                                            replacements[i_match])
+                                replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
+                                                                                     replacements[i_match])
 
                         if argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
@@ -1491,18 +1493,20 @@ class ImplementRPE(ReadSourceFile):
                                                                      vault=self.source_info)
                                     if argument_type == 'rpe_var':
 
-                                        replacements[i_match] = replace_exact_match(val, val + "%val",
-                                                                                    replacements[i_match])
+                                        replacements[i_match] = replace_variable_exact_match(val, val + "%val",
+                                                                                             replacements[i_match])
                                 break
                             else:
                                 continue
 
-                for piece_to_replace, replacement in zip(pieces_to_replace, replacements):
-                    if not pieces_to_replace == replacements:
-                        _line = _line.replace(piece_to_replace, replacement)
-
-                self.lines[_index] = _line
-
+            # for i_match, replacement in enumerate(replacements):
+            for i_match, (piece_to_replace, replacement) in reversed(list(enumerate(zip(pieces_to_replace, replacements)))):
+                _line = _line.replace("ALREADY_FIXED_" + str(i_match), piece_to_replace)
+                if not pieces_to_replace == replacements:
+                    _line = _line.replace(piece_to_replace, replacement)
+            if (_line.count("ALREADY_FIXED_")):
+                print(_line)
+            self.lines[_index] = _line
 
 # Miscellaneous Utils
 class Counter:

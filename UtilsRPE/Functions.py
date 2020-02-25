@@ -317,6 +317,14 @@ def add_real_to_argument(string, field_index, number_of_fields=None):
 
 
 def has_intrinsics(string, return_intrinsic_name=False):
+    # Hardcoded list, this should be solved
+    list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval",
+                          "isnan", "count", "abs",
+                          "atanh",
+                          "sum",
+                          "erfc",
+                          "dsqrt", "cmplx"]
+
     # We just need to check the assignation, not the variable name
     if string.count("="):
         string = string.split("=")[1].strip()
@@ -326,18 +334,12 @@ def has_intrinsics(string, return_intrinsic_name=False):
         return False
     piece_to_check = string.split("(")[0].strip()
 
-    # Hardcoded path to file.
-    list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan"]
-    # with open("AdditionalFiles/fortran_intrinsics") as f:
-    #     list_of_intrinsics =  [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
-    # list_of_intrinsics = ['exp', 'max', 'min']
     for intrinsic in list_of_intrinsics:
         if re.search('\s*%s\s*\(' % intrinsic, piece_to_check):
             if return_intrinsic_name:
                 return intrinsic
             return True
     return False
-
 
 # Check if a string is a number and returns the type
 def is_a_number(string):
@@ -712,7 +714,7 @@ def type_of_contents(contents, routine=None, vault=None):
     if is_call_to_function(contents):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
-            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt"]:
+            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "maxloc", "minloc"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
@@ -1162,6 +1164,8 @@ def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
     exponential = re.findall(pattern_exp_notation, string)
 
+    string.replace("(/", "BEGIN_VECTOR")
+    string.replace("/)", "END_VECTOR")
     # Substitute exponential with string
     for index, exponential in enumerate(exponential):
         string = string.replace(exponential, "EXPONENTIAL" + str(index))
@@ -1189,6 +1193,10 @@ def split_elements_in_operations(string):
         string = string.replace("STRUCT" + str(index), struct)
 
     split_elements = split_elements_by_symbols(string, operations)
+
+    for element in split_elements:
+        element.replace("BEGIN_VECTOR", "(/")
+        element.replace("END_VECTOR", "/)")
 
     # Substitute back expontenials.
     for index, exponential in enumerate(exponential):
@@ -1271,10 +1279,19 @@ def has_operations(string):
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
 
+
     # Replace char that can cause false positive
     string = string.replace("=-", 'EQUAL_MIN')
     string.replace("(/", "BEGIN_VEC")
     string.replace("/)", "END_VEC")
+    match_struct = re.findall(pattern_struct, string, re.I)
+    match_vec = re.findall(pattern_vec, string, re.I)
+
+    # Avoids index of array like array(j+1) to be identified as operations
+    for struct in match_struct:
+        string = string.replace(struct, "STRUCT")
+    for vec in match_vec:
+        string = string.replace(vec, "VEC")
 
     # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
     exp = re.search('\d\.*\d*e[+|-]\d+', string)
@@ -1788,11 +1805,15 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
     return inner_index + 2
 
-def replace_exact_match(piece_to_replace, replacement, str):
+def replace_variable_exact_match(piece_to_replace, replacement, str):
     piece_to_replace = "\\b" + piece_to_replace.strip()
     if piece_to_replace.count("("):
         piece_to_replace = piece_to_replace.replace("(", "\\b\(")
-        piece_to_replace = piece_to_replace.replace(")", "\)")
+        # Avoid matching structures
+        if not piece_to_replace.count("%"):
+            piece_to_replace = piece_to_replace.replace(")", "\)(?!%)")
+        else:
+            piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
         piece_to_replace = piece_to_replace + "\\b"
     str = re.sub(piece_to_replace,  replacement, str)
