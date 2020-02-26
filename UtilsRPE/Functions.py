@@ -606,7 +606,7 @@ def is_integer_with_precision(string):
 
 
 def is_call_to_function(contents):
-    pattern = "\w+ *\("
+    pattern = "[-+]* *\w+ *\("
     m = re.match(pattern, contents)
     if m:
         if contents == close_brackets(contents):
@@ -649,7 +649,7 @@ def type_of_contents(contents, routine=None, vault=None):
     if is_call_to_function(contents):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
-            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt"]:
+            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "huge"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
