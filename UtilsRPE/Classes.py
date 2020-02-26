@@ -1448,7 +1448,7 @@ class ImplementRPE(ReadSourceFile):
                     current_block = in_which_block(_line, current_block, vault=self.source_info)
                     continue
 
-                for start in matches_start:
+                for start in reversed(matches_start):
                     # Save the piece that need change
                     pieces_to_replace.append(_line[start:].strip())
 

@@ -1279,11 +1279,12 @@ def has_operations(string):
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
 
-
+    if string.count("(/"):
+        print(string)
     # Replace char that can cause false positive
     string = string.replace("=-", 'EQUAL_MIN')
-    string.replace("(/", "BEGIN_VEC")
-    string.replace("/)", "END_VEC")
+    string = string.replace("(/", "BEGIN_VEC(")
+    string = string.replace("/)", ")")
     match_struct = re.findall(pattern_struct, string, re.I)
     match_vec = re.findall(pattern_vec, string, re.I)
 
