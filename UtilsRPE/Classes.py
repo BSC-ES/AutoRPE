@@ -451,6 +451,14 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 variable = variable.split("(")[0]
             if variable.count("="):
                 variable = variable.split("=")[0]
+
+            # Small fix to account for a case where at this point we still have parentheses that crash the regex
+            # TODO: find a better solution
+            if variable.strip().count("(") or variable.strip().count(")"):
+                variable = variable.replace("(", "")
+                variable = variable.replace(")", "")
+                variable = variable.strip()
+
             pattern = "\W*%s\W*" % variable.strip()
             _found = False
             for _line_index, _line in enumerate(self.lines[_routine_start:_routine_end]):
