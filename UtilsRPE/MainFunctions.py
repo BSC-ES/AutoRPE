@@ -120,9 +120,9 @@ def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
         f = ImplementRPE(join(path_to_input_sources, filename), vault)
+        print("\rFixing issues %i/%i  %20s" % (index + 1, total, filename), end="")
         f.post_process()
         f.save_modified_file(join(path_to_output_sources, filename))
-        print("\rFixing issues %i/%i  %20s" % (index + 1, total, filename), end="")
 
 
 def assign_sbits_to_rpe_variables(path_to_sources, vault=None):

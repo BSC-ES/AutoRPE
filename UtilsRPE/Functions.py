@@ -5,9 +5,10 @@ from os.path import isfile, join
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
 pattern_exp_notation = '\\b\s*\d+\.*\d*e[+|-]*\d+'
-vec = "\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
+vec = "\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + "[%\w]*"
 pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
+pattern_array = "\(/\s*[\w\s,%.()\+\-*]*\s*/\)"
 
 # Functions
 def split_semicolon(string):
@@ -691,9 +692,20 @@ def type_of_contents(contents, routine=None, vault=None):
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
     if not vault:
         vault = load_vault()
+    if contents[0] == "-" or contents[0] == "+":
+        contents = contents[1:]
 
-    # if all_is_inside_parenthesis(contents):
-    #     contents = contents.strip()[1:-1]
+
+
+    match = re.search(pattern_array, contents)
+    if match:
+        contents = contents.replace("(/", "")
+        contents = contents.replace("/)", "")
+
+    if all_is_inside_parenthesis(contents):
+        raise AssertionError("Remove the first and last bracket")
+
+
 
     # Case with call to a function with array arguments after
     match = re.search("(\w* *\([^=]*\)) *(\(.*\))", contents)
@@ -721,7 +733,7 @@ def type_of_contents(contents, routine=None, vault=None):
                     print('Recursion error: {}'.format(rec.args[0]))
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim"]:
                 return "integer"
-            elif fun_name in ["real", "float"]:
+            elif fun_name in ["real", "float","sin"]:
                 return "real"
             elif fun_name in ["cmplx"]:
                 return "complex"
@@ -1162,12 +1174,12 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
-    exponential = re.findall(pattern_exp_notation, string)
+    exponentials = re.findall(pattern_exp_notation, string)
 
     string.replace("(/", "BEGIN_VECTOR")
     string.replace("/)", "END_VECTOR")
     # Substitute exponential with string
-    for index, exponential in enumerate(exponential):
+    for index, exponential in enumerate(exponentials):
         string = string.replace(exponential, "EXPONENTIAL" + str(index))
 
     structures = re.findall(pattern_struct, string)
@@ -1175,18 +1187,28 @@ def split_elements_in_operations(string):
     for index, struct in enumerate(structures):
         string = string.replace(struct, "STRUCT" + str(index))
 
-    arrays = re.findall(pattern_vec, string)
-    # Substitute arrays with string
-    for index, array in enumerate(arrays):
-        string = string.replace(array, "ARRAY" + str(index))
+    # arrays = re.findall(pattern_vec, string)
+    # # Substitute arrays with string
+    # for index, array in enumerate(arrays):
+    #     string = string.replace(array, "ARRAY" + str(index))
+    #
+    index = 0
+    arrays = True
+    arr_list = []
+    while arrays:
+        arrays = re.findall(pattern_vec, string)
+        for array in arrays:
+            string = string.replace(array, "ARRAY" + str(index), 1)
+            arr_list.append(array)
+            index += 1
 
-
-    # Now it is safe to remove parenthesis
+    # # Now it is safe to remove parenthesis
     string = string.replace("(", " ")
     string = string.replace(")", " ")
-
+    # if string.count("("):
+    #     print(string)
     # Substitute back the original arrays
-    for index, array in enumerate(arrays):
+    for index, array in enumerate(arr_list):
         string = string.replace("ARRAY" + str(index), array)
     # Substitute back the original arrays
     for index, struct in enumerate(structures):
@@ -1199,7 +1221,7 @@ def split_elements_in_operations(string):
         element.replace("END_VECTOR", "/)")
 
     # Substitute back expontenials.
-    for index, exponential in enumerate(exponential):
+    for index, exponential in enumerate(exponentials):
         sub = "EXPONENTIAL" + str(index)
         for element in split_elements:
             if element.count(sub):
@@ -1279,8 +1301,6 @@ def has_operations(string):
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
 
-    if string.count("(/"):
-        print(string)
     # Replace char that can cause false positive
     string = string.replace("=-", 'EQUAL_MIN')
     string = string.replace("(/", "BEGIN_VEC(")

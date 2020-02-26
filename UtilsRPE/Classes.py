@@ -1437,6 +1437,7 @@ class ImplementRPE(ReadSourceFile):
             # Cycle through the matches, that can be more than one in a line
             replacements = []
             pieces_to_replace = []
+            matches_start_list = []
             for intrinsic in list_of_intrinsics:
 
                 # Search for the instrinsic
@@ -1444,11 +1445,15 @@ class ImplementRPE(ReadSourceFile):
 
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches_start = [m.start(0) for m in matches]
-                if not matches_start:
-                    current_block = in_which_block(_line, current_block, vault=self.source_info)
-                    continue
 
-                for start in reversed(matches_start):
+                matches_start_list.extend(matches_start)
+
+            if not matches_start_list:
+                current_block = in_which_block(_line, current_block, vault=self.source_info)
+                continue
+            else:
+                matches_start_list.sort(reverse=True)
+                for start in matches_start_list:
                     # Save the piece that need change
                     pieces_to_replace.append(_line[start:].strip())
 
@@ -1465,6 +1470,8 @@ class ImplementRPE(ReadSourceFile):
 
                     for arg_id in range(number_of_arguments):
                         argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
+                        if argument.count("ALREADY_FIXED_"):
+                            continue
                         # Check for real
                         if is_a_number(argument):
                             continue
