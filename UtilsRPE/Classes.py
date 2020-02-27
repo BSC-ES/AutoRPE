@@ -1462,7 +1462,7 @@ class ImplementRPE(ReadSourceFile):
                     if pieces_to_replace[i_match][0] == "(":
                         pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
                     pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
-                    _line = _line.replace(pieces_to_replace[i_match], "ALREADY_FIXED_"+str(i_match), 1)
+                    _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match], "ALREADY_FIXED_"+str(i_match))
                     # Split the calls argument
                     number_of_arguments, intervals = find_argument_intervals(pieces_to_replace[i_match])
                     # Vector that will contain the changed pieces
@@ -1494,6 +1494,7 @@ class ImplementRPE(ReadSourceFile):
 
                             if key.strip() == 'mask':
                                 # Why is not split_element_in_comparison working?
+                                raise AssertionError("Check this is working")
                                 values = my_split_elements_in_comparison(val)
                                 for val in values:
                                     argument_type = type_of_contents(val, routine=current_block,
@@ -1510,7 +1511,8 @@ class ImplementRPE(ReadSourceFile):
             for i_match, (piece_to_replace, replacement) in reversed(list(enumerate(zip(pieces_to_replace, replacements)))):
                 _line = _line.replace("ALREADY_FIXED_" + str(i_match), piece_to_replace)
                 if not pieces_to_replace == replacements:
-                    _line = _line.replace(piece_to_replace, replacement)
+                    # Starting from the end of the line, and substituting just first match we avoid re-substituting matches
+                    _line = _line.replace(piece_to_replace, replacement, 1)
             if (_line.count("ALREADY_FIXED_")):
                 print(_line)
             self.lines[_index] = _line

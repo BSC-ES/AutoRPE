@@ -8,7 +8,7 @@ pattern_exp_notation = '\\b\s*\d+\.*\d*e[+|-]*\d+'
 vec = "\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + "[%\w]*"
 pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
-pattern_array = "\(/\s*[\w\s,%.()\+\-*]*\s*/\)"
+pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 
 # Functions
 def split_semicolon(string):
@@ -703,7 +703,8 @@ def type_of_contents(contents, routine=None, vault=None):
         contents = contents.replace("/)", "")
 
     if all_is_inside_parenthesis(contents):
-        raise AssertionError("Remove the first and last bracket")
+        contents = contents.strip()[1:-1]
+        # raise AssertionError("Remove the first and last bracket")
 
 
 
@@ -715,11 +716,10 @@ def type_of_contents(contents, routine=None, vault=None):
     if contents.strip()[0] in ["'", '"']:
         return "char"
 
-    comparison_operators = ["<", "==", ">"]
-    for comparison_operator in comparison_operators:
-        if contents.count(comparison_operator):
-            if len(split_elements_in_comparison(contents)) > 1:
-                return "logical"
+    comparison_operators = ["<", "==", ">", ".or.", ".and."]
+    is_a_comparison = my_split_elements_in_comparison(contents)
+    if is_a_comparison:
+        return "logical"
 
     contents = contents.replace(" ", "").lower().strip()
 
@@ -731,14 +731,16 @@ def type_of_contents(contents, routine=None, vault=None):
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
                     print('Recursion error: {}'.format(rec.args[0]))
-            elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim"]:
+            elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
                 return "integer"
-            elif fun_name in ["real", "float","sin"]:
+            elif fun_name in ["real", "float", "sin"]:
                 return "real"
             elif fun_name in ["cmplx"]:
                 return "complex"
             elif fun_name in ["trim", "ctime", "adjustl"]:
                 return "char"
+            elif fun_name in ["present"]:
+                return "logical"
             elif fun_name in ["null"]:
                 return "pointer"
 
@@ -1229,7 +1231,7 @@ def split_elements_in_operations(string):
     return split_elements
 
 def my_split_elements_in_comparison(string):
-    comparison_operators = [">=", "<=", "==", ">", "<"]
+    comparison_operators = [">=", "<=", "==", ">", "<", ".or.", ".and."]
     elements_in_comparison = []
     arrays = re.findall(pattern_vec, string)
 
@@ -1250,7 +1252,10 @@ def my_split_elements_in_comparison(string):
             for el in string.split(operators):
                 elements_in_comparison.append(el.strip())
             break
-    return elements_in_comparison
+    if elements_in_comparison:
+        return elements_in_comparison
+    else:
+        return  None
 
 
 def split_elements_in_comparison(string):
