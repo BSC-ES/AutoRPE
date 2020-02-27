@@ -1494,7 +1494,7 @@ class ImplementRPE(ReadSourceFile):
 
                             if key.strip() == 'mask':
                                 # Why is not split_element_in_comparison working?
-                                raise AssertionError("Check this is working")
+                                # raise AssertionError("Check this is working")
                                 values = my_split_elements_in_comparison(val)
                                 for val in values:
                                     argument_type = type_of_contents(val, routine=current_block,

@@ -719,7 +719,14 @@ def type_of_contents(contents, routine=None, vault=None):
     comparison_operators = ["<", "==", ">", ".or.", ".and."]
     is_a_comparison = my_split_elements_in_comparison(contents)
     if is_a_comparison:
-        return "logical"
+        ret_type = type_of_contents(is_a_comparison[0], routine=routine, vault=vault)
+        for var in is_a_comparison[1:]:
+            if ret_type == type_of_contents(var, routine= routine, vault=vault):
+                continue
+            else:
+                warnings.warn("Not able to find type! :(  |%s|" % contents)
+        return ret_type
+
 
     contents = contents.replace(" ", "").lower().strip()
 
