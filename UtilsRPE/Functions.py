@@ -713,22 +713,22 @@ def type_of_contents(contents, routine=None, vault=None):
     if match:
         contents = match.group(1)
 
-    if contents.strip()[0] in ["'", '"']:
+    contents = contents.lower().strip()
+    if contents[0] in ["'", '"'] or contents[:4] == 'trim':
         return "char"
 
-    comparison_operators = ["<", "==", ">", ".or.", ".and."]
     is_a_comparison = my_split_elements_in_comparison(contents)
     if is_a_comparison:
         ret_type = type_of_contents(is_a_comparison[0], routine=routine, vault=vault)
         for var in is_a_comparison[1:]:
-            if ret_type == type_of_contents(var, routine= routine, vault=vault):
+            if ret_type == type_of_contents(var, routine=routine, vault=vault):
                 continue
             else:
                 warnings.warn("Not able to find type! :(  |%s|" % contents)
+                break
         return ret_type
 
-
-    contents = contents.replace(" ", "").lower().strip()
+    contents = contents.replace(" ", "").strip()
 
     if is_call_to_function(contents):
         fun_name = find_called_function(contents)
@@ -1191,37 +1191,7 @@ def split_elements_in_operations(string):
     for index, exponential in enumerate(exponentials):
         string = string.replace(exponential, "EXPONENTIAL" + str(index))
 
-    structures = re.findall(pattern_struct, string)
-    # Substitute structures with string
-    for index, struct in enumerate(structures):
-        string = string.replace(struct, "STRUCT" + str(index))
-
-    # arrays = re.findall(pattern_vec, string)
-    # # Substitute arrays with string
-    # for index, array in enumerate(arrays):
-    #     string = string.replace(array, "ARRAY" + str(index))
-    #
-    index = 0
-    arrays = True
-    arr_list = []
-    while arrays:
-        arrays = re.findall(pattern_vec, string)
-        for array in arrays:
-            string = string.replace(array, "ARRAY" + str(index), 1)
-            arr_list.append(array)
-            index += 1
-
-    # # Now it is safe to remove parenthesis
-    string = string.replace("(", " ")
-    string = string.replace(")", " ")
-    # if string.count("("):
-    #     print(string)
-    # Substitute back the original arrays
-    for index, array in enumerate(arr_list):
-        string = string.replace("ARRAY" + str(index), array)
-    # Substitute back the original arrays
-    for index, struct in enumerate(structures):
-        string = string.replace("STRUCT" + str(index), struct)
+    string = purge_parenthsis(string)
 
     split_elements = split_elements_by_symbols(string, operations)
 
@@ -1240,19 +1210,9 @@ def split_elements_in_operations(string):
 def my_split_elements_in_comparison(string):
     comparison_operators = [">=", "<=", "==", ">", "<", ".or.", ".and."]
     elements_in_comparison = []
-    arrays = re.findall(pattern_vec, string)
+    string = string.lower()
 
-    # Substitute arrays with string
-    for index, array in enumerate(arrays):
-        string = string.replace(array, "ARRAY" + str(index))
-
-    # Now it is safe to remove parenthesis
-    string = string.replace("(", " ")
-    string = string.replace(")", " ")
-
-    # Substitute back the original arrays
-    for index, array in enumerate(arrays):
-        string = string.replace("ARRAY" + str(index), array)
+    string = new_purge_parenthesis(string)
 
     for operators in comparison_operators:
         if string.count(operators):
@@ -1262,8 +1222,69 @@ def my_split_elements_in_comparison(string):
     if elements_in_comparison:
         return elements_in_comparison
     else:
-        return  None
+        return None
 
+def purge_parenthsis(string):
+
+    # Substitute structures with string
+    structures = re.findall(pattern_struct, string)
+    for index, struct in enumerate(structures):
+        string = string.replace(struct, "STRUCT" + str(index))
+
+    index = 0
+    arrays = True
+    arr_list = []
+
+    # Checks for all array pattern, and substitute with string
+    while arrays:
+        arrays = re.findall(pattern_vec, string)
+        for array in arrays:
+            string = string.replace(array, "ARRAY" + str(index), 1)
+            arr_list.append(array)
+            index += 1
+
+    # Now is safe to discard brackets
+    string = string.replace("(", " ")
+    string = string.replace(")", " ")
+
+    # Substitute back the original arrays
+    for index, array in enumerate(arr_list):
+        string = string.replace("ARRAY" + str(index), array)
+
+    # Substitute back the original structures
+    for index, struct in enumerate(structures):
+        string = string.replace("STRUCT" + str(index), struct)
+    return string
+
+def new_purge_parenthesis(string):
+    replacement_index = 0
+    arrays = True
+    replacement_list = []
+    # Checks for all array pattern, and substitute with string
+    while arrays:
+        arrays = re.findall(vec, string)
+        for array in arrays:
+            string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
+            replacement_list.append(array)
+            replacement_index += 1
+
+        # Substitute structures with string
+        structures = re.findall("\w+%\w+", string)
+        for struct in structures:
+            string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
+            replacement_list.append(struct)
+            replacement_index += 1
+            arrays = True
+
+    # Now is safe to discard brackets
+    string = string.replace("(", " ")
+    string = string.replace(")", " ")
+
+    # Substitute back the original structures
+    for index, replacement in reversed(list(enumerate((replacement_list)))):
+        string = string.replace("REPLACEMENT" + str(index), replacement)
+
+    return string
 
 def split_elements_in_comparison(string):
     comparison_operators = [">", "<", "=="]
@@ -1794,7 +1815,12 @@ def add_after_call_routines(source_file, vault, counter):
                                 raise AssertionError("Variable not found in position: %i" % argument_index)
                             if dummy_argument.type != "rpe_var":
                                 if dummy_argument.type == "real" and argument.count("%val"):
-                                    variables_to_truncate.append(argument.replace("%val", "").strip())
+                                    actual_arg = re.search("\w+[\(\)\s,:\w+\-*]*\s*%val", argument, re.I)
+                                    raise AssertionError("this regex is not working")
+                                    if actual_arg:
+                                        variables_to_truncate.append(actual_arg.group().replace("%val", "").strip())
+                                    else:
+                                        raise AssertionError
                             elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
                                 variables_to_truncate.append(argument)
                 else:

@@ -1194,10 +1194,10 @@ class ImplementRPE(ReadSourceFile):
                     if not is_external:
                         for argument_index, argument in enumerate(called_arguments):
                             if is_keyword_argument(argument):
-                                keyword = argument.split("=")[0].strip()
-                                argument_type = type_of_contents(argument, routine=current_block,
+                                [keyword, val] = argument.lower().split("=", 1)
+                                argument_type = type_of_contents(val.strip(), routine=current_block,
                                                                  vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_name(keyword)
+                                dummy_argument = procedure.get_variable_by_name(keyword.strip())
                                 if not dummy_argument:
                                     raise AssertionError("Variable not found: %s" % keyword)
                                 if argument_type == dummy_argument.type:
@@ -1483,13 +1483,7 @@ class ImplementRPE(ReadSourceFile):
                                                                  vault=self.source_info)
                                 if argument_type == 'rpe_var':
                                     replacements[i_match] = replace_variable_exact_match(element, element + "%val", replacements[i_match])
-                        else:
-                            argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
-                            if argument_type == 'rpe_var':
-                                replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
-                                                                                     replacements[i_match])
-
-                        if argument.count("="):
+                        elif argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
 
                             if key.strip() == 'mask':
@@ -1503,9 +1497,12 @@ class ImplementRPE(ReadSourceFile):
 
                                         replacements[i_match] = replace_variable_exact_match(val, val + "%val",
                                                                                              replacements[i_match])
-                                break
-                            else:
                                 continue
+                        else:
+                            argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                            if argument_type == 'rpe_var':
+                                replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
+                                                                                     replacements[i_match])
 
             # for i_match, replacement in enumerate(replacements):
             for i_match, (piece_to_replace, replacement) in reversed(list(enumerate(zip(pieces_to_replace, replacements)))):
