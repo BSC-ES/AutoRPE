@@ -65,6 +65,13 @@ def add_val_to_argument(string, _field):
         first_segment = string[:start]
         intermediate_segment = string[start:end]
         last_segment = string[end:]
+        if intermediate_segment.strip()[:2] == "(/":
+            intermediate_segment = intermediate_segment.strip()[2:]
+            first_segment = first_segment + "(/"
+        if intermediate_segment.strip()[-2:] == "/)":
+            intermediate_segment = intermediate_segment.strip()[:-2]
+            last_segment = "/)" + last_segment
+
         string = "%s %s%%val %s" % (first_segment, intermediate_segment, last_segment)
     return string
 
