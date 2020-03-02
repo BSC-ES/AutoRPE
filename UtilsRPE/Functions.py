@@ -10,6 +10,7 @@ pattern_vec = vec + "[%\w]*"
 pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
 pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 
+
 # Functions
 def split_semicolon(string):
     # Trying to use a rarely used character ({) for the temporal replacement
@@ -325,7 +326,13 @@ def has_intrinsics(string, return_intrinsic_name=False):
                           "sum",
                           "erfc",
                           "dsqrt", "cmplx"]
+    list_of_key = ["dim", "mask", "kind", "back"]
 
+    string = string.lower()
+    for key in list_of_key:
+        if string.count(key):
+            key_match = ",\s*[ ,(+-]%s *= *\w" % key
+            string = re.sub(key_match, "", string)
     # We just need to check the assignation, not the variable name
     if string.count("="):
         string = string.split("=")[1].strip()
@@ -333,14 +340,15 @@ def has_intrinsics(string, return_intrinsic_name=False):
     # Split parenthesis opening
     if not string.count("("):
         return False
-    piece_to_check = string.split("(")[0].strip()
+    # piece_to_check = string.split("(")[0].strip()
 
     for intrinsic in list_of_intrinsics:
-        if re.search('\s*%s\s*\(' % intrinsic, piece_to_check):
+        if re.search('\s*%s\s*\(' % intrinsic, string):
             if return_intrinsic_name:
                 return intrinsic
             return True
     return False
+
 
 # Check if a string is a number and returns the type
 def is_a_number(string):
@@ -695,8 +703,6 @@ def type_of_contents(contents, routine=None, vault=None):
     if contents[0] == "-" or contents[0] == "+":
         contents = contents[1:]
 
-
-
     match = re.search(pattern_array, contents)
     if match:
         contents = contents.replace("(/", "")
@@ -705,8 +711,6 @@ def type_of_contents(contents, routine=None, vault=None):
     if all_is_inside_parenthesis(contents):
         contents = contents.strip()[1:-1]
         # raise AssertionError("Remove the first and last bracket")
-
-
 
     # Case with call to a function with array arguments after
     match = re.search("(\w* *\([^=]*\)) *(\(.*\))", contents)
@@ -733,7 +737,8 @@ def type_of_contents(contents, routine=None, vault=None):
     if is_call_to_function(contents):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
-            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "maxloc", "minloc"]:
+            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "maxloc",
+                            "minloc"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
@@ -1207,6 +1212,7 @@ def split_elements_in_operations(string):
                 split_elements[split_elements.index(element)] = element.replace(sub, exponential)
     return split_elements
 
+
 def my_split_elements_in_comparison(string):
     comparison_operators = [">=", "<=", "==", ">", "<", ".or.", ".and."]
     elements_in_comparison = []
@@ -1224,8 +1230,8 @@ def my_split_elements_in_comparison(string):
     else:
         return None
 
-def purge_parenthsis(string):
 
+def purge_parenthsis(string):
     # Substitute structures with string
     structures = re.findall(pattern_struct, string)
     for index, struct in enumerate(structures):
@@ -1256,6 +1262,7 @@ def purge_parenthsis(string):
         string = string.replace("STRUCT" + str(index), struct)
     return string
 
+
 def new_purge_parenthesis(string):
     replacement_index = 0
     arrays = True
@@ -1285,6 +1292,7 @@ def new_purge_parenthesis(string):
         string = string.replace("REPLACEMENT" + str(index), replacement)
 
     return string
+
 
 def split_elements_in_comparison(string):
     comparison_operators = [">", "<", "=="]
@@ -1737,7 +1745,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
     else:
         warnings.warn("Variable %s not found %s in routine %s" % (
-        variable.name, variable.routine.module.name, variable.routine.name))
+            variable.name, variable.routine.module.name, variable.routine.name))
 
 
 def add_after_call_routines(source_file, vault, counter):
@@ -1815,10 +1823,20 @@ def add_after_call_routines(source_file, vault, counter):
                                 raise AssertionError("Variable not found in position: %i" % argument_index)
                             if dummy_argument.type != "rpe_var":
                                 if dummy_argument.type == "real" and argument.count("%val"):
-                                    actual_arg = re.search("\w+[\(\)\s,:\w+\-*]*\s*%val", argument, re.I)
-                                    raise AssertionError("this regex is not working")
-                                    if actual_arg:
-                                        variables_to_truncate.append(actual_arg.group().replace("%val", "").strip())
+
+                                    argument = argument.lower()
+                                    intrisic_name = has_intrinsics(argument, True)
+                                    while intrisic_name:
+                                        all_args = find_call_arguments(argument)
+                                        for arg in all_args:
+                                            if arg.count("%val"):
+                                                intrisic_name = has_intrinsics(arg, True)
+                                                argument = arg
+                                                break
+
+                                    var = argument.split("%val", 1)[0]
+                                    if var:
+                                        variables_to_truncate.append(var.strip())
                                     else:
                                         raise AssertionError
                             elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
@@ -1864,6 +1882,7 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
     return inner_index + 2
 
+
 def replace_variable_exact_match(piece_to_replace, replacement, str):
     piece_to_replace = "\\b" + piece_to_replace.strip()
     if piece_to_replace.count("("):
@@ -1875,8 +1894,9 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
             piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
         piece_to_replace = piece_to_replace + "\\b"
-    str = re.sub(piece_to_replace,  replacement, str)
-    return  str
+    str = re.sub(piece_to_replace, replacement, str)
+    return str
+
 
 def temporal_variable_declaration_line(variable_name, dimension):
     assert isinstance(dimension, int)
