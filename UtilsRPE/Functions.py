@@ -1912,6 +1912,9 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
             piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
         piece_to_replace = piece_to_replace + "\\b(?!%val)"
+    piece_to_replace = piece_to_replace.replace("+","\+")
+    piece_to_replace = piece_to_replace.replace("-","\-")
+    piece_to_replace = piece_to_replace.replace("*","\*")
     str = re.sub(piece_to_replace, replacement, str)
     return str
 
