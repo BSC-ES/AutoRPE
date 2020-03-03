@@ -1900,7 +1900,7 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
         else:
             piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
-        piece_to_replace = piece_to_replace + "\\b"
+        piece_to_replace = piece_to_replace + "\\b(?!%val)"
     str = re.sub(piece_to_replace, replacement, str)
     return str
 
