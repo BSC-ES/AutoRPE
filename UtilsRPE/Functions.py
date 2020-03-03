@@ -4,12 +4,21 @@ import warnings
 from os.path import isfile, join
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
-pattern_exp_notation = '\\b\s*\d+\.*\d*e[+|-]*\d+'
+pattern_exp_notation = '\\b\s*\d+\.?\d*e[+|-]*\d+'
 vec = "\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + "[%\w]*"
 pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
 pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 
+# Hardcoded list, this should be solved
+list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
+                      "isnan", "count", "abs",
+                      "atanh",
+                      "sum",
+                      "erfc",
+                      "dsqrt", "cmplx"]
+
+list_of_key = ["dim", "mask", "kind", "back"]
 
 # Functions
 def split_semicolon(string):
@@ -326,16 +335,9 @@ def add_real_to_argument(string, field_index, number_of_fields=None):
 
 
 def has_intrinsics(string, return_intrinsic_name=False):
-    # Hardcoded list, this should be solved
-    list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval",
-                          "isnan", "count", "abs",
-                          "atanh",
-                          "sum",
-                          "erfc",
-                          "dsqrt", "cmplx"]
-    list_of_key = ["dim", "mask", "kind", "back"]
 
     string = string.lower()
+
     for key in list_of_key:
         if string.count(key):
             key_match = ",\s*[ ,(+-]%s *= *\w" % key
@@ -374,12 +376,21 @@ def is_a_number(string):
     # Remove unary operator if present
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
+
+    name_of_intrinsic = has_intrinsics(string, True)
+    if name_of_intrinsic:
+        string = string.replace(name_of_intrinsic, "")
+        string = string.strip()
+        string = string[1:-1]
+        string = string.strip()
+
     # Checks for number in exponential notation
     exp = re.match(pattern_exp_notation, string)
     # Checks for number with precision specified
     real_with_prec = re.match(pattern_real_with_prec, string)
     if exp or real_with_prec:
         return "real"
+
     # Check for pure integer and real numbers
     try:
         float(string)

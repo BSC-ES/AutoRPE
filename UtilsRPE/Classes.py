@@ -8,7 +8,7 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
-    remove_literals, has_intrinsics
+    remove_literals, has_intrinsics, list_of_intrinsics, list_of_key
 
 
 # Source Database Classes
@@ -1424,13 +1424,6 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_intrinsic_calls(self):
-        list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval",
-                              "isnan","count","abs",
-                              "atanh",
-                              "sum",
-                              "erfc",
-                              "dsqrt", "cmplx"]
-
         current_block = self.module.main()
         for _index, _line in enumerate(self.lines):
 
