@@ -13,7 +13,7 @@ pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
                       "isnan", "count", "abs", "mod",
-                      "atanh",
+                      "atanh", "sqrt",
                       "sum",
                       "erfc",
                       "dsqrt", "cmplx"]
@@ -332,7 +332,6 @@ def add_rpe_var_to_arguments(string):
 def add_real_to_argument(string, field_index, number_of_fields=None):
     string = add_function_to_argument(string, field_index, "real", number_of_fields)
     return string
-
 
 def has_intrinsics(string, return_intrinsic_name=False):
 
@@ -763,7 +762,7 @@ def type_of_contents(contents, routine=None, vault=None):
                     print('Recursion error: {}'.format(rec.args[0]))
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
                 return "integer"
-            elif fun_name in ["real", "float", "sin"]:
+            elif fun_name in ["real", "float", "sin", "cos"]:
                 return "real"
             elif fun_name in ["cmplx"]:
                 return "complex"
@@ -1842,21 +1841,14 @@ def add_after_call_routines(source_file, vault, counter):
                             if dummy_argument.type != "rpe_var":
                                 if dummy_argument.type == "real" and argument.count("%val"):
 
-                                    argument = argument.lower()
-                                    intrisic_name = has_intrinsics(argument, True)
-                                    while intrisic_name:
-                                        all_args = find_call_arguments(argument)
-                                        for arg in all_args:
-                                            if arg.count("%val"):
-                                                intrisic_name = has_intrinsics(arg, True)
-                                                argument = arg
-                                                break
-
-                                    var = argument.split("%val", 1)[0]
-                                    if var:
-                                        variables_to_truncate.append(var.strip())
-                                    else:
-                                        raise AssertionError
+                                    is_c2f = is_call_to_function(argument)
+                                    has_op = has_operations(argument)
+                                    if not is_c2f and not has_op:
+                                        argument = argument.split("%val", 1)[0]
+                                        if argument:
+                                            variables_to_truncate.append(argument.strip())
+                                        else:
+                                            raise AssertionError
                             elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
                                 variables_to_truncate.append(argument)
                 else:
