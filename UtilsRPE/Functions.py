@@ -4,7 +4,7 @@ import warnings
 from os.path import isfile, join
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
-pattern_exp_notation = '\\b\s*\d+\.?\d*e[+|-]*\d+'
+pattern_exp_notation = '\s*\d+\.?\d*e[+|-]*\d+[\w]*'
 vec = "\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + "[%\w]*"
 pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
@@ -385,7 +385,7 @@ def is_a_number(string):
         string = string.strip()
 
     # Checks for number in exponential notation
-    exp = re.match(pattern_exp_notation, string)
+    exp = re.match("^"+pattern_exp_notation+"$", string)
     # Checks for number with precision specified
     real_with_prec = re.match(pattern_real_with_prec, string)
     if exp or real_with_prec:
@@ -1903,8 +1903,11 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
     piece_to_replace = "\\b" + piece_to_replace.strip()
+    piece_to_replace = piece_to_replace.replace("+","\+")
+    piece_to_replace = piece_to_replace.replace("-","\-")
+    piece_to_replace = piece_to_replace.replace("*","\*")
     if piece_to_replace.count("("):
-        piece_to_replace = piece_to_replace.replace("(", "\\b\(")
+        piece_to_replace = piece_to_replace.replace("(", "\s*\(")
         # Avoid matching structures
         if not piece_to_replace.count("%"):
             piece_to_replace = piece_to_replace.replace(")", "\)(?!%)")
@@ -1912,9 +1915,6 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
             piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
         piece_to_replace = piece_to_replace + "\\b(?!%val)"
-    piece_to_replace = piece_to_replace.replace("+","\+")
-    piece_to_replace = piece_to_replace.replace("-","\-")
-    piece_to_replace = piece_to_replace.replace("*","\*")
     str = re.sub(piece_to_replace, replacement, str)
     return str
 

@@ -1463,15 +1463,14 @@ class ImplementRPE(ReadSourceFile):
 
                     for arg_id in range(number_of_arguments):
                         argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
-                        if argument.count("ALREADY_FIXED_"):
-                            continue
-                        # Check for real
                         if is_a_number(argument):
                             continue
                         # Split the operation in the argument
                         if has_operations(argument):
                             split_elements = split_elements_in_operations(argument)
                             for element in split_elements:
+                                if element.count("ALREADY_FIXED_"):
+                                    continue
                                 argument_type = type_of_contents(element, routine=current_block,
                                                                  vault=self.source_info)
                                 if argument_type == 'rpe_var':
