@@ -12,7 +12,7 @@ pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                      "isnan", "count", "abs",
+                      "isnan", "count", "abs", "mod",
                       "atanh",
                       "sum",
                       "erfc",
@@ -1271,8 +1271,8 @@ def purge_parenthsis(string):
     string = string.replace("(", " ")
     string = string.replace(")", " ")
 
-    # Substitute back the original arrays
-    for index, array in enumerate(arr_list):
+    # Substitute back the original arrays (reversed in case of arrays of array)
+    for index, array in reversed(list(enumerate(arr_list))):
         string = string.replace("ARRAY" + str(index), array)
 
     # Substitute back the original structures
