@@ -4,7 +4,7 @@ import warnings
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
-    find_called_routine, is_a_number, my_split_elements_in_comparison, replace_variable_exact_match, \
+    find_called_routine, is_a_number, split_elements_in_comparison, replace_variable_exact_match, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
@@ -1483,7 +1483,7 @@ class ImplementRPE(ReadSourceFile):
                             if key.strip() == 'mask':
                                 # Why is not split_element_in_comparison working?
                                 # raise AssertionError("Check this is working")
-                                values = my_split_elements_in_comparison(val)
+                                values = split_elements_in_comparison(val)
                                 for val in values:
                                     argument_type = type_of_contents(val, routine=current_block,
                                                                      vault=self.source_info)

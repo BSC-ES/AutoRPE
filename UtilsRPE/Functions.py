@@ -740,7 +740,7 @@ def type_of_contents(contents, routine=None, vault=None):
     if contents[0] in ["'", '"'] or contents[:4] == 'trim':
         return "char"
 
-    is_a_comparison = my_split_elements_in_comparison(contents)
+    is_a_comparison = split_elements_in_comparison(contents)
     if is_a_comparison:
         ret_type = type_of_contents(is_a_comparison[0], routine=routine, vault=vault)
         for var in is_a_comparison[1:]:
@@ -1232,7 +1232,7 @@ def split_elements_in_operations(string):
     return split_elements
 
 
-def my_split_elements_in_comparison(string):
+def split_elements_in_comparison(string):
     comparison_operators = [">=", "<=", "==", ">", "<", ".or.", ".and."]
     elements_in_comparison = []
     string = string.lower()
@@ -1311,12 +1311,6 @@ def new_purge_parenthesis(string):
         string = string.replace("REPLACEMENT" + str(index), replacement)
 
     return string
-
-
-def split_elements_in_comparison(string):
-    comparison_operators = [">", "<", "=="]
-    return split_elements_by_symbols(string, comparison_operators)
-
 
 def split_elements_by_symbols(string, symbols):
     functions = calls_to_functions(string)
