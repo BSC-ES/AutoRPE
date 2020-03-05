@@ -1101,11 +1101,15 @@ def which_dimension(attributes, variable):
         raise AssertionError("Not a string nor a list, what it is?")
     dim = 0
     for att in attributes:
+        if re.search("dimension\s*\(\*\)", att, re.I):
+            dim = None
+            break
         if att.lower().count("dimension"):
             dim = 1 + att.count(",")
             break
     if dim == 0:
         dim = variable.count(":")
+
 
     return dim
 
@@ -1907,33 +1911,20 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
     return str
 
 
-def temporal_variable_declaration_line(variable_name, dimension):
-    assert isinstance(dimension, int)
-    if dimension == 0:
-        return "type(rpe_var) :: %s" % (variable_name)
-    elif dimension == 1:
-        addition = ""
-        return "type(rpe_var), dimension(:%s), allocatable :: %s" % (addition, variable_name)
-    elif dimension < 0:
-        raise AssertionError("Dimension can not be negative!")
-    else:
-        addition = ",:" * (dimension - 1)
-        return "type(rpe_var), dimension(:%s), allocatable :: %s" % (addition, variable_name)
-
-
 def temporal_variable_allocation_line(condition, temporal_variable_name, original_variable_name, dimension):
-    assert isinstance(dimension, int)
-    if dimension == 0:
-        return ""
-    elif dimension == 1:
-        return condition + " allocate(%s( size(%s) ) )" % (temporal_variable_name, original_variable_name)
-    elif dimension < 0:
-        raise AssertionError("Dimension can not be negative!")
+    if not dimension:
+        assert isinstance(dimension, int)
+        if dimension == 1:
+            return condition + " allocate(%s( size(%s) ) )" % (temporal_variable_name, original_variable_name)
+        elif dimension < 0:
+            raise AssertionError("Dimension can not be negative!")
+        else:
+            addition = "size(%s,1)" % original_variable_name
+            for i in range(2, dimension + 1):
+                addition += ", size(%s,%i)" % (original_variable_name, i)
+            return condition + " allocate(%s( %s ) )" % (temporal_variable_name, addition)
     else:
-        addition = "size(%s,1)" % original_variable_name
-        for i in range(2, dimension + 1):
-            addition += ", size(%s,%i)" % (original_variable_name, i)
-        return condition + " allocate(%s( %s ) )" % (temporal_variable_name, addition)
+        return ""
 
 
 def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None, counter=None):
@@ -1956,10 +1947,10 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
     allocation = temporal_variable_allocation_line(condition, tmp_var, argument, dummy.dimension)
 
     # Deallocation
-    if dummy.dimension == 0:
-        deallocation = ""
-    else:
+    if not dummy.dimension:
         deallocation = condition + "deallocate(%s)" % tmp_var
+    else:
+        deallocation = ""
 
     # Pre assignation
     preassignation = condition + "%s = %s" % (tmp_var, argument)

@@ -132,7 +132,7 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
         return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
 
     source_files = load_source_files(path_to_sources)
-    rpe_variables = [var for var in vault.variables if condition(var)]
+    rpe_variables = [var for var in vault.variables if condition(var) and not var.dimension == None]
     allocatable, non_allocatable = split_vars_by_allocatable(rpe_variables)
     var_counter = Counter()
     # Allocatables:
