@@ -1049,8 +1049,7 @@ class ImplementRPE(ReadSourceFile):
                         # If is a real
                         if not is_a_number(operand):
                             operands_real_part = " %s%%val " % operand
-                            replacement = replacement.replace(operand, operands_real_part)
-
+                            replacement = replace_variable_exact_match(operand, operands_real_part, replacement)
                     line = line.replace(piece_to_replace, replacement)
                     self.lines[_index] = line
                 elif type_of_exception == 'has_intrinsics':
@@ -1117,6 +1116,8 @@ class ImplementRPE(ReadSourceFile):
         pattern = "[^\w](read *\(.*)"
         for line_index, line in enumerate(self.lines):
             matches = re.search(pattern, line, re.IGNORECASE)
+            if re.search("write *\(", line, re.I):
+                continue
             if matches:
                 read_call = close_brackets(matches.groups(1)[0])
                 # Remove the read call
@@ -1492,6 +1493,8 @@ class ImplementRPE(ReadSourceFile):
                                                                                              replacements[i_match])
                                 continue
                         else:
+                            if argument.count("ALREADY_FIXED_"):
+                                continue
                             argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                             if argument_type == 'rpe_var':
                                 replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
