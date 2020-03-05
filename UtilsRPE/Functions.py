@@ -13,7 +13,7 @@ pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
                       "isnan", "count", "abs", "mod",
-                      "atanh", "sqrt",
+                      "atanh", "sqrt", "log",
                       "sum",
                       "erfc",
                       "dsqrt", "cmplx"]
@@ -1840,7 +1840,7 @@ def add_after_call_routines(source_file, vault, counter):
                                 raise AssertionError("Variable not found in position: %i" % argument_index)
                             if dummy_argument.type != "rpe_var":
                                 if dummy_argument.type == "real" and argument.count("%val"):
-
+                                    # If the argument contains whichever operations, for sure is intent in
                                     is_c2f = is_call_to_function(argument)
                                     has_op = has_operations(argument)
                                     if not is_c2f and not has_op:

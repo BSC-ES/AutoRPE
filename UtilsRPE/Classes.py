@@ -1131,7 +1131,8 @@ class ImplementRPE(ReadSourceFile):
                 for argument_index, argument in enumerate(arguments):
                     argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                     if argument_type == "rpe_var":
-                        read_arguments = read_arguments.replace(argument, "%s%%val" % argument)
+                        read_arguments = replace_variable_exact_match(argument, argument + "%val", read_arguments)
+
                 # Rebuilt the line
                 self.lines[line_index] = read_call + " " + read_arguments
             else:
@@ -1434,10 +1435,10 @@ class ImplementRPE(ReadSourceFile):
             for intrinsic in list_of_intrinsics:
 
                 # Search for the instrinsic
-                fun = "[ ,(+-=](%s *)\(" % intrinsic
+                fun = "[ ,(+-=*](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
-                matches_start = [m.start(0) for m in matches]
+                matches_start = [m.start(1) for m in matches]
 
                 matches_start_list.extend(matches_start)
 
