@@ -362,8 +362,6 @@ def has_intrinsics(string, return_intrinsic_name=False):
 
 # Check if a string is a number and returns the type
 def is_a_number(string):
-    # pattern_real_with_prec = "^[0-9\.]*_\w+$"
-    # pattern_exp_notation = '^\s*\d\.*\d*e[+|-]*\d+'
 
     if string.count("="):
         string = string.split("=")[1]
@@ -1757,6 +1755,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
             condition = close_brackets(_line)
         else:
             condition = None
+        raise AssertionError("check here if we can just insert after all declaration")
         insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
         insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
         insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
