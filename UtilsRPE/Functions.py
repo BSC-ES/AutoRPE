@@ -807,7 +807,7 @@ def type_of_contents(contents, routine=None, vault=None):
         except RecursionError as rec:
             print('Recursion error: {}'.format(rec.args[0]))
     else:
-        if re.search("^[0-9\.]*e$", contents):
+        if re.match("^" + pattern_exp_DPE_notation + "$", contents):
             return "real"
 
         if contents.find("nf90_") == 0:
