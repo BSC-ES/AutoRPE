@@ -4,7 +4,9 @@ import warnings
 from os.path import isfile, join
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
-pattern_exp_notation = '\s*\d+\.?\d*e[+|-]*\d+[\w]*'
+
+# Pattern for numbers in exponential form, or numbers with double precision exponent
+pattern_exp_DPE_notation = '\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 vec = "\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + "[%\w]*"
 pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
@@ -384,7 +386,7 @@ def is_a_number(string):
         string = string.strip()
 
     # Checks for number in exponential notation
-    exp = re.match("^"+pattern_exp_notation+"$", string)
+    exp = re.match("^" + pattern_exp_DPE_notation + "$", string)
     # Checks for number with precision specified
     real_with_prec = re.match(pattern_real_with_prec, string)
     if exp or real_with_prec:
@@ -1205,13 +1207,13 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
-    exponentials = re.findall(pattern_exp_notation, string)
+    exponentials_DPE = re.findall(pattern_exp_DPE_notation, string)
 
     string.replace("(/", "BEGIN_VECTOR")
     string.replace("/)", "END_VECTOR")
     # Substitute exponential with string
-    for index, exponential in enumerate(exponentials):
-        string = string.replace(exponential, "EXPONENTIAL" + str(index))
+    for index, exponential_DPE in enumerate(exponentials_DPE):
+        string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
 
     string = purge_parenthsis(string)
 
@@ -1222,11 +1224,11 @@ def split_elements_in_operations(string):
         element.replace("END_VECTOR", "/)")
 
     # Substitute back expontenials.
-    for index, exponential in enumerate(exponentials):
-        sub = "EXPONENTIAL" + str(index)
+    for index, exponential_DPE in enumerate(exponentials_DPE):
+        sub = "EXPONENTIAL_DPE" + str(index)
         for element in split_elements:
             if element.count(sub):
-                split_elements[split_elements.index(element)] = element.replace(sub, exponential)
+                split_elements[split_elements.index(element)] = element.replace(sub, exponential_DPE)
     return split_elements
 
 
@@ -1373,9 +1375,9 @@ def has_operations(string):
         string = string.replace(vec, "VEC")
 
     # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
-    exp = re.search('\d\.*\d*e[+|-]\d+', string)
-    if exp:
-        string = string.replace(exp.group(), 'EXP_NOTATION')
+    exp_DPE = re.search(pattern_exp_DPE_notation, string)
+    if exp_DPE:
+        string = string.replace(exp_DPE.group(), 'EXPONENTIAL_DPE')
 
     for op in operations:
         if op in string:
