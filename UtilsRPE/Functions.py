@@ -1209,7 +1209,7 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
-    exponentials_DPE = re.findall(pattern_exp_DPE_notation, string)
+    exponentials_DPE = re.findall(pattern_exp_DPE_notation, string, re.I)
 
     string.replace("(/", "BEGIN_VECTOR")
     string.replace("/)", "END_VECTOR")
@@ -1645,8 +1645,8 @@ def find_first_use(variable, file_objects):
         else:
             # Scroll all the lines searching for the first use
             if re.search(pattern, line, re.IGNORECASE):
-                # skip declarations
-                if line.count("::"):
+                # skip declarations: this is a really bad workaround, but avoids false positive that will block compilation.
+                if line.count("::") or line.lower().count("implicit none"):
                     continue
                 # Skip the first line
                 elif line.count("subroutine"):
@@ -1755,7 +1755,6 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
             condition = close_brackets(_line)
         else:
             condition = None
-        raise AssertionError("check here if we can just insert after all declaration")
         insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
         insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
         insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
