@@ -3,7 +3,24 @@ import re
 import warnings
 from os.path import isfile, join
 
+pattern_real_with_prec = "^[0-9\.]*_\w+$"
 
+# Pattern for numbers in exponential form, or numbers with double precision exponent
+pattern_exp_DPE_notation = '\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
+vec = "\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
+pattern_vec = vec + "[%\w]*"
+pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
+pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
+
+# Hardcoded list, this should be solved
+list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
+                      "isnan", "count", "abs", "mod",
+                      "atanh", "sqrt", "log",
+                      "sum",
+                      "erfc",
+                      "dsqrt", "cmplx"]
+
+list_of_key = ["dim", "mask", "kind", "back"]
 
 # Functions
 def split_semicolon(string):
@@ -59,6 +76,13 @@ def add_val_to_argument(string, _field):
         first_segment = string[:start]
         intermediate_segment = string[start:end]
         last_segment = string[end:]
+        if intermediate_segment.strip()[:2] == "(/":
+            intermediate_segment = intermediate_segment.strip()[2:]
+            first_segment = first_segment + "(/"
+        if intermediate_segment.strip()[-2:] == "/)":
+            intermediate_segment = intermediate_segment.strip()[:-2]
+            last_segment = "/)" + last_segment
+
         string = "%s %s%%val %s" % (first_segment, intermediate_segment, last_segment)
     return string
 
@@ -311,8 +335,14 @@ def add_real_to_argument(string, field_index, number_of_fields=None):
     string = add_function_to_argument(string, field_index, "real", number_of_fields)
     return string
 
-
 def has_intrinsics(string, return_intrinsic_name=False):
+
+    string = string.lower()
+
+    for key in list_of_key:
+        if string.count(key):
+            key_match = ",\s*[ ,(+-]%s *= *\w" % key
+            string = re.sub(key_match, "", string)
     # We just need to check the assignation, not the variable name
     if string.count("="):
         string = string.split("=")[1].strip()
@@ -320,34 +350,67 @@ def has_intrinsics(string, return_intrinsic_name=False):
     # Split parenthesis opening
     if not string.count("("):
         return False
-    piece_to_check = string.split("(")[0].strip()
+    # piece_to_check = string.split("(")[0].strip()
 
-    # Hardcoded path to file.
-    list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan"]
-    # with open("AdditionalFiles/fortran_intrinsics") as f:
-    #     list_of_intrinsics =  [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
-    # list_of_intrinsics = ['exp', 'max', 'min']
     for intrinsic in list_of_intrinsics:
-        if re.search('\s*%s\s*\('%intrinsic , piece_to_check):
+        if re.search('\s*%s\s*\(' % intrinsic, string):
             if return_intrinsic_name:
                 return intrinsic
             return True
     return False
 
 
+# Check if a string is a number and returns the type
+def is_a_number(string):
+
+    if string.count("="):
+        string = string.split("=")[1]
+
+    # Check if is just white spaces
+    if not string.strip():
+        return False
+    else:
+        string = string.lower().strip()
+
+    # Remove unary operator if present
+    if string[0] == '-' or string[0] == '+':
+        string = string[1:]
+
+    name_of_intrinsic = has_intrinsics(string, True)
+    if name_of_intrinsic:
+        string = string.replace(name_of_intrinsic, "")
+        string = string.strip()
+        string = string[1:-1]
+        string = string.strip()
+
+    # Checks for number in exponential notation
+    exp = re.match("^" + pattern_exp_DPE_notation + "$", string)
+    # Checks for number with precision specified
+    real_with_prec = re.match(pattern_real_with_prec, string)
+    if exp or real_with_prec:
+        return "real"
+
+    # Check for pure integer and real numbers
+    try:
+        float(string)
+        if string.isdigit():
+            return "integer"
+        else:
+            return "real"
+    except ValueError:
+        return False
+
+
 def find_kind_of_parameter_exception(arguments):
     if not arguments.count(","):
-        try:
-            float(arguments.split("=")[1])
-            return 'is_a_number'
-        except ValueError:
-            pass
-        if arguments.count("."):
-            type_of_exception = 'is_a_number'
-        elif has_intrinsics(arguments):
-            type_of_exception = 'has_intrinsics'
-        elif has_operations(arguments):
+        argument = arguments.split("=")[1]
+        num_type = is_a_number(arguments)
+        if num_type:
+            return "is_a_number"
+        if has_operations(argument):
             type_of_exception = 'has_operation'
+        elif has_intrinsics(argument):
+            type_of_exception = 'has_intrinsics'
         else:
             type_of_exception = "regular"
     else:
@@ -413,7 +476,7 @@ def separate_line_container_and_arguments(string):
         arguments = arguments[1:-1].strip()
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
-    arguments = split_read_arguments(arguments)
+    arguments = split_write_arguments(arguments)
     return line_container, arguments
 
     # Possibly useful in the future
@@ -433,8 +496,8 @@ def separate_line_container_and_arguments(string):
     #     return []
 
 
-def split_read_arguments(string):
-    # Given a line containing a call to a write function, it returns the list of the arguments
+def split_write_arguments(string):
+    # Given a line containing a call to a read function, it returns the list of the arguments
     # pattern = "^[^\!]* +read\([^()]*\) *(.*)"
     # matches = re.search(pattern, string, re.IGNORECASE)
     arguments = string
@@ -450,6 +513,42 @@ def split_read_arguments(string):
         for i, c in enumerate(splitted_text)]
     arguments = "".join(splitted_text)
     arguments = [a for a in arguments.split("#") if a.strip()]
+    return arguments
+
+
+def split_read_arguments(string):
+    arguments = []
+
+    # First check for structure
+    match_struct = re.findall(pattern_struct, string, re.I)
+    for struct in match_struct:
+        arguments.append(struct)
+        string = string.replace(struct, "")
+        if not string:
+            return arguments
+    # Now for vectors
+    match_vec = re.findall(pattern_vec, string, re.I)
+    for vec in match_vec:
+        arguments.append(vec)
+        string = string.replace(vec, "")
+        if not string:
+            return arguments
+
+    # now that all vectors are pruned parenthesis can be deleted
+    string = string.replace("(", "")
+    string = string.replace(")", "")
+    # Check for lists
+    if string.count("="):
+        # remove index of lists, that are integers
+        indexes = re.findall("\w+=\d+", string)
+        for index in indexes:
+            string = string.replace(index, "")
+    # The rest is just scalar
+    for scalar in string.split(","):
+        # add just if is not empty
+        if not scalar:
+            continue
+        arguments.append(scalar)
     return arguments
 
 
@@ -597,14 +696,6 @@ def clean_contents(contents, vault=None):
     return contents
 
 
-def is_integer_with_precision(string):
-    pattern = "^[0-9]*_\w+$"
-    if re.search(pattern, string):
-        return True
-    else:
-        return False
-
-
 def is_call_to_function(contents):
     pattern = "[-+]* *\w+ *\("
     m = re.match(pattern, contents)
@@ -626,42 +717,59 @@ def type_of_contents(contents, routine=None, vault=None):
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
     if not vault:
         vault = load_vault()
+    if contents[0] == "-" or contents[0] == "+":
+        contents = contents[1:]
 
-    # if all_is_inside_parenthesis(contents):
-    #     contents = contents.strip()[1:-1]
+    match = re.search(pattern_array, contents)
+    if match:
+        contents = contents.replace("(/", "")
+        contents = contents.replace("/)", "")
+
+    if all_is_inside_parenthesis(contents):
+        contents = contents.strip()[1:-1]
+        # raise AssertionError("Remove the first and last bracket")
 
     # Case with call to a function with array arguments after
     match = re.search("(\w* *\([^=]*\)) *(\(.*\))", contents)
     if match:
         contents = match.group(1)
 
-    if contents.strip()[0] in ["'", '"']:
+    contents = contents.lower().strip()
+    if contents[0] in ["'", '"'] or contents[:4] == 'trim':
         return "char"
 
-    comparison_operators = ["<", "==", ">"]
-    for comparison_operator in comparison_operators:
-        if contents.count(comparison_operator):
-            if len(split_elements_in_comparison(contents)) > 1:
-                return "logical"
+    is_a_comparison = split_elements_in_comparison(contents)
+    if is_a_comparison:
+        ret_type = type_of_contents(is_a_comparison[0], routine=routine, vault=vault)
+        for var in is_a_comparison[1:]:
+            if ret_type == type_of_contents(var, routine=routine, vault=vault):
+                continue
+            else:
+                warnings.warn("Not able to find type! :(  |%s|" % contents)
+                break
+        return ret_type
 
-    contents = contents.replace(" ", "").lower().strip()
+    contents = contents.replace(" ", "").strip()
 
     if is_call_to_function(contents):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
-            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "huge"]:
+            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "maxloc",
+                            "minloc", "huge"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
                     print('Recursion error: {}'.format(rec.args[0]))
-            elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim"]:
+            elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
                 return "integer"
-            elif fun_name in ["real", "float"]:
+            elif fun_name in ["real", "float", "sin", "cos"]:
                 return "real"
             elif fun_name in ["cmplx"]:
                 return "complex"
             elif fun_name in ["trim", "ctime", "adjustl"]:
                 return "char"
+            elif fun_name in ["present"]:
+                return "logical"
             elif fun_name in ["null"]:
                 return "pointer"
 
@@ -697,7 +805,7 @@ def type_of_contents(contents, routine=None, vault=None):
         except RecursionError as rec:
             print('Recursion error: {}'.format(rec.args[0]))
     else:
-        if re.search("^[0-9\.]*e$", contents):
+        if re.match("^" + pattern_exp_DPE_notation + "$", contents):
             return "real"
 
         if contents.find("nf90_") == 0:
@@ -723,16 +831,19 @@ def type_of_contents(contents, routine=None, vault=None):
 
         if contents.count(".false.") or contents.count(".true."):
             return "logical"
-        if contents.count("."):
-            return "real"
-        if contents.isdigit():
-            return "integer"
-        if is_integer_with_precision(contents):
-            return "integer"
+
+        # Checks if it is a number
+        num_type = is_a_number(contents)
+        if num_type:
+            return num_type
 
         if vault:
-            if re.search("^\w+$", contents):
-                coincidences = [v for v in vault.get_variable(contents)]
+            abs_content = contents
+            # in case a variable's name is preceded from unary operator
+            if contents[0] == '-' or contents[0] == '+':
+                abs_content = contents[1:]
+            if re.search("^\w+$", abs_content):
+                coincidences = [v for v in vault.get_variable(abs_content)]
                 if len(coincidences) == 1:
                     return coincidences[0].type
                 elif len(coincidences) > 1:
@@ -988,11 +1099,15 @@ def which_dimension(attributes, variable):
         raise AssertionError("Not a string nor a list, what it is?")
     dim = 0
     for att in attributes:
+        if re.search("dimension\s*\(\*\)", att, re.I):
+            dim = None
+            break
         if att.lower().count("dimension"):
             dim = 1 + att.count(",")
             break
     if dim == 0:
         dim = variable.count(":")
+
 
     return dim
 
@@ -1094,17 +1209,110 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
-    if string.count('e-') == string.count('-'):
-        operations.remove('-')
-    if string.count('e+') == string.count('+'):
-        operations.remove('+')
-    return split_elements_by_symbols(string, operations)
+    exponentials_DPE = re.findall(pattern_exp_DPE_notation, string, re.I)
+
+    string.replace("(/", "BEGIN_VECTOR")
+    string.replace("/)", "END_VECTOR")
+    # Substitute exponential with string
+    for index, exponential_DPE in enumerate(exponentials_DPE):
+        string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
+
+    string = purge_parenthsis(string)
+
+    split_elements = split_elements_by_symbols(string, operations)
+
+    for element in split_elements:
+        element.replace("BEGIN_VECTOR", "(/")
+        element.replace("END_VECTOR", "/)")
+
+    # Substitute back expontenials.
+    for index, exponential_DPE in enumerate(exponentials_DPE):
+        sub = "EXPONENTIAL_DPE" + str(index)
+        for element in split_elements:
+            if element.count(sub):
+                split_elements[split_elements.index(element)] = element.replace(sub, exponential_DPE)
+    return split_elements
 
 
 def split_elements_in_comparison(string):
-    comparison_operators = [">", "<", "=="]
-    return split_elements_by_symbols(string, comparison_operators)
+    comparison_operators = [">=", "<=", "==", ">", "<", ".or.", ".and."]
+    elements_in_comparison = []
+    string = string.lower()
 
+    string = new_purge_parenthesis(string)
+
+    for operators in comparison_operators:
+        if string.count(operators):
+            for el in string.split(operators):
+                elements_in_comparison.append(el.strip())
+            break
+    if elements_in_comparison:
+        return elements_in_comparison
+    else:
+        return None
+
+
+def purge_parenthsis(string):
+    # Substitute structures with string
+    structures = re.findall(pattern_struct, string)
+    for index, struct in enumerate(structures):
+        string = string.replace(struct, "STRUCT" + str(index))
+
+    index = 0
+    arrays = True
+    arr_list = []
+
+    # Checks for all array pattern, and substitute with string
+    while arrays:
+        arrays = re.findall(pattern_vec, string)
+        for array in arrays:
+            string = string.replace(array, "ARRAY" + str(index), 1)
+            arr_list.append(array)
+            index += 1
+
+    # Now is safe to discard brackets
+    string = string.replace("(", " ")
+    string = string.replace(")", " ")
+
+    # Substitute back the original arrays (reversed in case of arrays of array)
+    for index, array in reversed(list(enumerate(arr_list))):
+        string = string.replace("ARRAY" + str(index), array)
+
+    # Substitute back the original structures
+    for index, struct in enumerate(structures):
+        string = string.replace("STRUCT" + str(index), struct)
+    return string
+
+
+def new_purge_parenthesis(string):
+    replacement_index = 0
+    arrays = True
+    replacement_list = []
+    # Checks for all array pattern, and substitute with string
+    while arrays:
+        arrays = re.findall(vec, string)
+        for array in arrays:
+            string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
+            replacement_list.append(array)
+            replacement_index += 1
+
+        # Substitute structures with string
+        structures = re.findall("\w+%\w+", string)
+        for struct in structures:
+            string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
+            replacement_list.append(struct)
+            replacement_index += 1
+            arrays = True
+
+    # Now is safe to discard brackets
+    string = string.replace("(", " ")
+    string = string.replace(")", " ")
+
+    # Substitute back the original structures
+    for index, replacement in reversed(list(enumerate((replacement_list)))):
+        string = string.replace("REPLACEMENT" + str(index), replacement)
+
+    return string
 
 def split_elements_by_symbols(string, symbols):
     functions = calls_to_functions(string)
@@ -1135,31 +1343,38 @@ def split_elements_by_symbols(string, symbols):
 
 def has_operations(string):
     operations = ["+", "-", "*", "/"]
+
+    # Check if string is just white spaces
     if not string.strip():
         return False
+    else:
+        string = string.lower().replace(" ", "")
+
     if string.count("'") or string.count('"'):
         return False
-    # TODO: Does it break something else?
-    # Checking for exponential's definition
-    if string.count("-"):
-        if string.count("-") == string.lower().count("e-"):
-            operations.remove('-')
-            pass
-        if string.count("-") == string.lower().count("=-"):
-            operations.remove('-')
-            pass
-    if string.count("+"):
-        if string.count("+") == string.lower().count("e+"):
-            operations.remove('+')
-            pass
-    # if at least one slash  is present
-    if string.count("/"):
-        # if it is not an array declaration
-        if string.count("(/") + string.count("/)") == string.count("/"):
-            # Still some operation is present, this should not be the case
-            if re.match("[+-/*]", string, flags=re.IGNORECASE):
-                raise AssertionError("screeeewwwed!")
-            return False
+
+    # Remove the unary operators
+    if string[0] == '-' or string[0] == '+':
+        string = string[1:]
+
+    # Replace char that can cause false positive
+    string = string.replace("=-", 'EQUAL_MIN')
+    string = string.replace("(/", "BEGIN_VEC(")
+    string = string.replace("/)", ")")
+    match_struct = re.findall(pattern_struct, string, re.I)
+    match_vec = re.findall(pattern_vec, string, re.I)
+
+    # Avoids index of array like array(j+1) to be identified as operations
+    for struct in match_struct:
+        string = string.replace(struct, "STRUCT")
+    for vec in match_vec:
+        string = string.replace(vec, "VEC")
+
+    # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
+    exp_DPE = re.search(pattern_exp_DPE_notation, string)
+    if exp_DPE:
+        string = string.replace(exp_DPE.group(), 'EXPONENTIAL_DPE')
+
     for op in operations:
         if op in string:
             return True
@@ -1325,12 +1540,13 @@ def split_vars_by_main_or_routine(variables):
 
     return in_main, not_in_main
 
-# This function loads a file and applies modifications to the file.
-def postprocess_file(path_to_input_sources, path_to_output_sources, filename, vault):
-    from .Classes import ImplementRPE
-    f = ImplementRPE(join(path_to_input_sources, filename), vault)
-    f.post_process()
-    f.save_modified_file(join(path_to_output_sources, filename))
+
+# # This function loads a file and applies modifications to the file.
+# def postprocess_file(path_to_input_sources, path_to_output_sources, filename, vault):
+#     from .Classes import ImplementRPE
+#     f = ImplementRPE(join(path_to_input_sources, filename), vault)
+#     f.post_process()
+#     f.save_modified_file(join(path_to_output_sources, filename))
 
 
 def find_var_elsewhere(variable, file_objects):
@@ -1429,8 +1645,8 @@ def find_first_use(variable, file_objects):
         else:
             # Scroll all the lines searching for the first use
             if re.search(pattern, line, re.IGNORECASE):
-                # skip declarations
-                if line.count("::"):
+                # skip declarations: this is a really bad workaround, but avoids false positive that will block compilation.
+                if line.count("::") or line.lower().count("implicit none"):
                     continue
                 # Skip the first line
                 elif line.count("subroutine"):
@@ -1538,7 +1754,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         variable.mutable = True
         counter_object.up()
         _line = sourcefile.lines[first_use_line]
-        if _line.lower().strip().find("if(") == 0:
+        if re.search('^\s*if\s*\(', _line, re.I):
             condition = close_brackets(_line)
         else:
             condition = None
@@ -1546,7 +1762,8 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
         insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
     else:
-        warnings.warn("Variable %s not found %s in routine %s" % (variable.name, variable.routine.module.name, variable.routine.name))
+        warnings.warn("Variable %s not found %s in routine %s" % (
+            variable.name, variable.routine.module.name, variable.routine.name))
 
 
 def add_after_call_routines(source_file, vault, counter):
@@ -1624,7 +1841,15 @@ def add_after_call_routines(source_file, vault, counter):
                                 raise AssertionError("Variable not found in position: %i" % argument_index)
                             if dummy_argument.type != "rpe_var":
                                 if dummy_argument.type == "real" and argument.count("%val"):
-                                    variables_to_truncate.append(argument.replace("%val", "").strip())
+                                    # If the argument contains whichever operations, for sure is intent in
+                                    is_c2f = is_call_to_function(argument)
+                                    has_op = has_operations(argument)
+                                    if not is_c2f and not has_op:
+                                        argument = argument.split("%val", 1)[0]
+                                        if argument:
+                                            variables_to_truncate.append(argument.strip())
+                                        else:
+                                            raise AssertionError
                             elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
                                 variables_to_truncate.append(argument)
                 else:
@@ -1670,33 +1895,38 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
     return inner_index + 2
 
 
-def temporal_variable_declaration_line(variable_name, dimension):
-    assert isinstance(dimension, int)
-    if dimension == 0:
-        return "type(rpe_var) :: %s" % (variable_name)
-    elif dimension == 1:
-        addition = ""
-        return "type(rpe_var), dimension(:%s), allocatable :: %s" % (addition, variable_name)
-    elif dimension < 0:
-        raise AssertionError("Dimension can not be negative!")
+def replace_variable_exact_match(piece_to_replace, replacement, str):
+    piece_to_replace = "\\b" + piece_to_replace.strip()
+    piece_to_replace = piece_to_replace.replace("+","\+")
+    piece_to_replace = piece_to_replace.replace("-","\-")
+    piece_to_replace = piece_to_replace.replace("*","\*")
+    if piece_to_replace.count("("):
+        piece_to_replace = piece_to_replace.replace("(", "\s*\(")
+        # Avoid matching structures
+        if not piece_to_replace.count("%"):
+            piece_to_replace = piece_to_replace.replace(")", "\)(?!%)")
+        else:
+            piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
-        addition = ",:" * (dimension - 1)
-        return "type(rpe_var), dimension(:%s), allocatable :: %s" % (addition, variable_name)
+        piece_to_replace = piece_to_replace + "\\b(?!%val)"
+    str = re.sub(piece_to_replace, replacement, str)
+    return str
 
 
 def temporal_variable_allocation_line(condition, temporal_variable_name, original_variable_name, dimension):
-    assert isinstance(dimension, int)
-    if dimension == 0:
-        return ""
-    elif dimension == 1:
-        return condition + " allocate(%s( size(%s) ) )" % (temporal_variable_name, original_variable_name)
-    elif dimension < 0:
-        raise AssertionError("Dimension can not be negative!")
+    if not dimension:
+        assert isinstance(dimension, int)
+        if dimension == 1:
+            return condition + " allocate(%s( size(%s) ) )" % (temporal_variable_name, original_variable_name)
+        elif dimension < 0:
+            raise AssertionError("Dimension can not be negative!")
+        else:
+            addition = "size(%s,1)" % original_variable_name
+            for i in range(2, dimension + 1):
+                addition += ", size(%s,%i)" % (original_variable_name, i)
+            return condition + " allocate(%s( %s ) )" % (temporal_variable_name, addition)
     else:
-        addition = "size(%s,1)" % original_variable_name
-        for i in range(2, dimension + 1):
-            addition += ", size(%s,%i)" % (original_variable_name, i)
-        return condition + " allocate(%s( %s ) )" % (temporal_variable_name, addition)
+        return ""
 
 
 def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None, counter=None):
@@ -1719,10 +1949,10 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
     allocation = temporal_variable_allocation_line(condition, tmp_var, argument, dummy.dimension)
 
     # Deallocation
-    if dummy.dimension == 0:
-        deallocation = ""
-    else:
+    if not dummy.dimension:
         deallocation = condition + "deallocate(%s)" % tmp_var
+    else:
+        deallocation = ""
 
     # Pre assignation
     preassignation = condition + "%s = %s" % (tmp_var, argument)

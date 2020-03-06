@@ -1,15 +1,14 @@
 import re
 import warnings
 
-from .ReplaceWrkAllocFunction import replace_wrkalloc
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
-    find_called_routine, \
+    find_called_routine, is_a_number, split_elements_in_comparison, replace_variable_exact_match, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
-    remove_literals, has_intrinsics
+    remove_literals, has_intrinsics, list_of_intrinsics, list_of_key
 
 
 # Source Database Classes
@@ -328,7 +327,6 @@ class ReadSourceFile(object):
                 self.text = f.read()
                 self.lines = self.text.split("\n")
 
-
     def rebuild_text(self):
         self.text = "".join([l + "\n" for l in self.lines[:]])
 
@@ -474,6 +472,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         #     var_not_used = [var for var in _all_declaration if not _used_declaration.count(var)]
         #     warnings.warn("Routine not found in vault database %s" % var_not_used)
         return _used_declarations
+
     # Definition: Given the routine name, the name of the dummy arguments and the lines containing declarations,
     # this method finds the attributes of each dummy arguments and adds all the information
     # into the object variable "routines".
@@ -877,13 +876,6 @@ class ImplementRPE(ReadSourceFile):
         lines = [line for line in self.lines if line.strip()]
         self.lines = lines
 
-    # Remove allocation of memory work alloc style
-    def replace_workalloc_in_file(self):
-        from .ReplaceWrkAllocFunction import replace_wrkalloc
-
-        self.text = replace_wrkalloc(self.text)
-        self.lines = self.text.split("\n")
-
     # If parameter declaration is made in Fortran 77 style
     def remove_F77_parameter_declaration(self):
 
@@ -1069,16 +1061,16 @@ class ImplementRPE(ReadSourceFile):
                     self.lines[_index] = line
                 elif type_of_exception == "has_operation":
                     piece_to_replace = arguments.split("=")[1].strip()
+                    # Get the elements in operation
                     split_elements = split_elements_in_operations(piece_to_replace)
                     replacement = " rpe_var(  52, %s ) " % piece_to_replace
                     for element in split_elements:
                         operand = element.strip()
 
-                        # Ugly way to skip hardcoded real
-                        if not operand.count("."):
+                        # If is a real
+                        if not is_a_number(operand):
                             operands_real_part = " %s%%val " % operand
-                            replacement = replacement.replace(operand, operands_real_part)
-
+                            replacement = replace_variable_exact_match(operand, operands_real_part, replacement)
                     line = line.replace(piece_to_replace, replacement)
                     self.lines[_index] = line
                 elif type_of_exception == 'has_intrinsics':
@@ -1145,19 +1137,26 @@ class ImplementRPE(ReadSourceFile):
         pattern = "[^\w](read *\(.*)"
         for line_index, line in enumerate(self.lines):
             matches = re.search(pattern, line, re.IGNORECASE)
+            if re.search("write *\(", line, re.I):
+                continue
             if matches:
-
-                to_remove = close_brackets(matches.groups(1)[0])
-                read_arguments = line[matches.start(1):].replace(to_remove, "")
-
+                read_call = close_brackets(matches.groups(1)[0])
+                # Remove the read call
+                read_arguments = line[matches.start(1):].replace(read_call, "")
+                # Continue just if arguments follow the call
+                if not read_arguments:
+                    continue
+                read_arguments = read_arguments.replace(" ", "")
                 arguments = split_read_arguments(read_arguments)
 
+                # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
                     argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                     if argument_type == "rpe_var":
-                        arguments[argument_index] = "%s%%val" % argument
-                replacement = ",".join(arguments)
-                self.lines[line_index] = line.replace(read_arguments, replacement)
+                        read_arguments = replace_variable_exact_match(argument, argument + "%val", read_arguments)
+
+                # Rebuilt the line
+                self.lines[line_index] = read_call + " " + read_arguments
             else:
                 current_block = in_which_block(line, current_block, vault=self.source_info)
 
@@ -1218,10 +1217,10 @@ class ImplementRPE(ReadSourceFile):
                     if not is_external:
                         for argument_index, argument in enumerate(called_arguments):
                             if is_keyword_argument(argument):
-                                keyword = argument.split("=")[0].strip()
-                                argument_type = type_of_contents(argument, routine=current_block,
+                                [keyword, val] = argument.lower().split("=", 1)
+                                argument_type = type_of_contents(val.strip(), routine=current_block,
                                                                  vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_name(keyword)
+                                dummy_argument = procedure.get_variable_by_name(keyword.strip())
                                 if not dummy_argument:
                                     raise AssertionError("Variable not found: %s" % keyword)
                                 if argument_type == dummy_argument.type:
@@ -1448,71 +1447,89 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_intrinsic_calls(self):
-        # todo: this intrinsic calls only need to be corrected if there's a hardcoded real
+        current_block = self.module.main()
+        for _index, _line in enumerate(self.lines):
 
-        list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan"]
-        # these intrinsics need conversion even if they do not contain an harcoded real
-        list_of_intrinsics_wk = ["maxval", "maxloc", "minval", "minloc", "maxloc", "isnan"]
-        list_of_key = ["dim", "mask", "kind", "back"]
+            # Cycle through the matches, that can be more than one in a line
+            replacements = []
+            pieces_to_replace = []
+            matches_start_list = []
+            for intrinsic in list_of_intrinsics:
 
-        for intrinsic in list_of_intrinsics:
-            current_block = self.module.main()
-            for _index, _line in enumerate(self.lines):
-                _line = self.lines[_index]
-                current_block = in_which_block(_line, current_block, vault=self.source_info)
-                # This may seem redundant but as we are modifying the lines multiple times
-                # The line can contain more than one intrinsic, from which the 
-                # necessity to modify a single line more than once.
-
-                # Search for the instrinsic 
-                fun = "[ ,(+-](%s *)\(" % intrinsic
+                # Search for the instrinsic
+                fun = "[ ,(+-=*](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
-                matches = [m for m in matches]
+                matches_start = [m.start(1) for m in matches]
 
-                # Cycle through the matches, that can be more than one in a line
-                for _i in range(matches.__len__()):
-                    m = matches[_i]
+                matches_start_list.extend(matches_start)
 
-                    start = m.start(0)
-                    piece_to_replace = _line[start:]
+            if not matches_start_list:
+                current_block = in_which_block(_line, current_block, vault=self.source_info)
+                continue
+            else:
+                matches_start_list.sort(reverse=True)
+                for start in matches_start_list:
+                    # Save the piece that need change
+                    pieces_to_replace.append(_line[start:].strip())
 
-                    # Bug fix: first char should'nt be a bracket
-                    start = piece_to_replace.lower().find(intrinsic)
+                    # Remove brackets if they surrounds the argument
+                    i_match = len(pieces_to_replace) - 1
+                    if pieces_to_replace[i_match][0] == "(":
+                        pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
+                    pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
+                    _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match], "ALREADY_FIXED_"+str(i_match))
+                    # Split the calls argument
+                    number_of_arguments, intervals = find_argument_intervals(pieces_to_replace[i_match])
+                    # Vector that will contain the changed pieces
+                    replacements.append(pieces_to_replace[i_match])
 
-                    piece_to_replace = piece_to_replace[start:]
-                    piece_to_replace = close_brackets(piece_to_replace)
-
-                    # if there's no point (dirty way to look for a hardcoded real) we can skip this transformation
-                    # Very ugly workaround, the workaround should be applied only if the arguments are rpe_vars
-                    if not piece_to_replace.count(".") and not intrinsic in list_of_intrinsics_wk:
-                        continue
-
-                    number_of_arguments, intervals = find_argument_intervals(piece_to_replace)
-                    replacement = piece_to_replace
-                    if intrinsic == "cmplx":
-                        number_of_arguments = 2
-                    for __i in range(number_of_arguments):
-                        # need to check if there is an harcoded integer, and skip conversion
-                        intermediate_segment = piece_to_replace[intervals[__i][0]:intervals[__i][1]]
-                        if intrinsic in list_of_intrinsics_wk:
-                            is_a_key = 0
-                            # if the argument is a key no need to check the type
-                            for key in list_of_key:
-                                if intermediate_segment.lower().count(key):
-                                    is_a_key = 1
-                                    break
-                            if is_a_key == 0:
-                                ret_val = type_of_contents(intermediate_segment, routine=current_block,
-                                                           vault=self.source_info)
-                                if ret_val == "integer":
+                    for arg_id in range(number_of_arguments):
+                        argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
+                        if is_a_number(argument):
+                            continue
+                        # Split the operation in the argument
+                        if has_operations(argument):
+                            split_elements = split_elements_in_operations(argument)
+                            for element in split_elements:
+                                if element.count("ALREADY_FIXED_"):
                                     continue
-                        # add the cast to real
-                        replacement = add_real_to_argument(replacement, __i)
-                    _line = _line.replace(piece_to_replace, replacement)
+                                argument_type = type_of_contents(element, routine=current_block,
+                                                                 vault=self.source_info)
+                                if argument_type == 'rpe_var':
+                                    replacements[i_match] = replace_variable_exact_match(element, element + "%val", replacements[i_match])
+                        elif argument.count("="):
+                            [key, val] = argument.lower().split("=", 1)
 
-                self.lines[_index] = _line
+                            if key.strip() == 'mask':
+                                # Why is not split_element_in_comparison working?
+                                # raise AssertionError("Check this is working")
+                                values = split_elements_in_comparison(val)
+                                for val in values:
+                                    argument_type = type_of_contents(val, routine=current_block,
+                                                                     vault=self.source_info)
+                                    if argument_type == 'rpe_var':
 
+                                        replacements[i_match] = replace_variable_exact_match(val, val + "%val",
+                                                                                             replacements[i_match])
+                                continue
+                        else:
+                            if argument.count("ALREADY_FIXED_"):
+                                continue
+                            argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                            if argument_type == 'rpe_var':
+                                replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
+                                                                                     replacements[i_match])
+
+            # for i_match, replacement in enumerate(replacements):
+            for i_match, (piece_to_replace, replacement) in reversed(list(enumerate(zip(pieces_to_replace, replacements)))):
+                _line = _line.replace("ALREADY_FIXED_" + str(i_match), piece_to_replace)
+                if not pieces_to_replace == replacements:
+                    # Starting from the end of the line, and substituting just first match we avoid re-substituting matches
+                    _line = _line.replace(piece_to_replace, replacement, 1)
+            if (_line.count("ALREADY_FIXED_")):
+                print(_line)
+            self.lines[_index] = _line
 
 # Miscellaneous Utils
 class Counter:
