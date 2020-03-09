@@ -18,7 +18,7 @@ list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "eps
                       "atanh", "sqrt", "log",
                       "sum",
                       "erfc",
-                      "dsqrt", "cmplx"]
+                      "dsqrt", "cmplx", "transfer"]
 
 list_of_key = ["dim", "mask", "kind", "back"]
 
