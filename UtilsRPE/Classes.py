@@ -1498,8 +1498,15 @@ class ImplementRPE(ReadSourceFile):
                                     continue
                                 argument_type = type_of_contents(element, routine=current_block,
                                                                  vault=self.source_info)
-                                if argument_type == 'rpe_var' and not is_call_to_function(element):
-                                    replacements[i_match] = replace_variable_exact_match(element, element + "%val", replacements[i_match])
+                                if argument_type == 'rpe_var' :
+                                    if is_call_to_function(element):
+                                        replacements[i_match] = replace_variable_exact_match(element,
+                                                                                             "real(" + element + ")",
+                                                                                             replacements[i_match])
+                                    else:
+                                        replacements[i_match] = replace_variable_exact_match(element,
+                                                                                             element + "%val",
+                                                                                             replacements[i_match])
                         elif argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
 
@@ -1510,9 +1517,13 @@ class ImplementRPE(ReadSourceFile):
                                 for val in values:
                                     argument_type = type_of_contents(val, routine=current_block,
                                                                      vault=self.source_info)
-                                    if argument_type == 'rpe_var'and not is_call_to_function(val):
-
-                                        replacements[i_match] = replace_variable_exact_match(val, val + "%val",
+                                    if argument_type == 'rpe_var':
+                                        if is_call_to_function(element):
+                                            replacements[i_match] = replace_variable_exact_match(val,
+                                                                                                 "real(" + val + ")",
+                                                                                                 replacements[i_match])
+                                        else:
+                                            replacements[i_match] = replace_variable_exact_match(val, val + "%val",
                                                                                              replacements[i_match])
                                 continue
                         else:
