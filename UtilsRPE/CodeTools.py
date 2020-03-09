@@ -277,7 +277,7 @@ def expand_vault(vault):
     # The purpose of this function is to assign ids to rpe_variables that didn't have any assigned.
     rpe_vars = [v for v in vault.variables if v.type == "rpe_var"]
     for var in rpe_vars:
-        var.untouchable = False
+        var.mutable = True
     rpe_vars_with_id = [v for v in rpe_vars if v.id is not None]
     rpe_vars_without_id = [v for v in rpe_vars if v.id is None]
 
@@ -286,7 +286,7 @@ def expand_vault(vault):
     counter = last_id + 1
     for v in rpe_vars_without_id:
         v.id = counter
-        v.untouchable = True
+        v.mutable = False
         counter += 1
 
 
