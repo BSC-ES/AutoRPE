@@ -133,6 +133,13 @@ class Vault:
             for var in assigned_rpe_vars:
                 if var.precision == 52 and exclude_double_precision:
                     continue
+                if var.precision is None:
+                    continue
+                try:
+                    if var.untouchable:
+                        continue
+                except AttributeError:
+                    pass
                 namelist.write(line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
             namelist.write("/")
 
