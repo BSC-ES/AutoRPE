@@ -755,14 +755,14 @@ def type_of_contents(contents, routine=None, vault=None):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
             if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "maxloc",
-                            "minloc", "huge"]:
+                            "minloc", "huge", "transfer"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
                     print('Recursion error: {}'.format(rec.args[0]))
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
                 return "integer"
-            elif fun_name in ["real", "float", "sin", "cos"]:
+            elif fun_name in ["real", "float", "sin", "cos", "acos"]:
                 return "real"
             elif fun_name in ["cmplx"]:
                 return "complex"
@@ -1283,6 +1283,28 @@ def purge_parenthsis(string):
         string = string.replace("STRUCT" + str(index), struct)
     return string
 
+def purge_arr_struc(string, ret_rep_list = False):
+    replacement_index = 0
+    arrays = True
+    replacement_list = []
+    # Checks for all array pattern, and substitute with string
+    while arrays:
+        arrays = re.findall(vec, string)
+        for array in arrays:
+            string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
+            replacement_list.append(array)
+            replacement_index += 1
+
+        # Substitute structures with string
+        structures = re.findall("\w+%\w+", string)
+        for struct in structures:
+            string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
+            replacement_list.append(struct)
+            replacement_index += 1
+            arrays = True
+    if ret_rep_list:
+        return string, replacement_list
+    return string
 
 def new_purge_parenthesis(string):
     replacement_index = 0
@@ -1361,14 +1383,9 @@ def has_operations(string):
     string = string.replace("=-", 'EQUAL_MIN')
     string = string.replace("(/", "BEGIN_VEC(")
     string = string.replace("/)", ")")
-    match_struct = re.findall(pattern_struct, string, re.I)
-    match_vec = re.findall(pattern_vec, string, re.I)
 
-    # Avoids index of array like array(j+1) to be identified as operations
-    for struct in match_struct:
-        string = string.replace(struct, "STRUCT")
-    for vec in match_vec:
-        string = string.replace(vec, "VEC")
+    # Substitutes arrays and structures, then deletes useless brackets
+    string = purge_arr_struc(string)
 
     # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
     exp_DPE = re.search(pattern_exp_DPE_notation, string)
@@ -1888,6 +1905,8 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
         var_object.id = counter.count
         var_object.mutable = True
         counter.up()
+    if var.count('='):
+        var = var.split('=')[1].strip()
 
     source_file.lines.insert(inner_index + 1, condition + sbits_assignation % (var, var_object.id))
     source_file.lines.insert(inner_index + 2, condition + apply_truncation % var)
