@@ -1146,17 +1146,19 @@ class ImplementRPE(ReadSourceFile):
                 # Continue just if arguments follow the call
                 if not read_arguments:
                     continue
-                read_arguments = read_arguments.replace(" ", "")
-                arguments = split_read_arguments(read_arguments)
+                replacement = read_arguments.replace(" ", "")
+                arguments = split_read_arguments(replacement)
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
                     argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                     if argument_type == "rpe_var":
-                        read_arguments = replace_variable_exact_match(argument, argument + "%val", read_arguments)
+                        replacement = replace_variable_exact_match(argument, argument + "%val", replacement)
+
 
                 # Rebuilt the line
-                self.lines[line_index] = read_call + " " + read_arguments
+                # self.lines[line_index] = read_call + " " + read_arguments
+                self.lines[line_index] = line.replace(read_arguments, replacement)
             else:
                 current_block = in_which_block(line, current_block, vault=self.source_info)
 
