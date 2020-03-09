@@ -8,7 +8,7 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
-    remove_literals, has_intrinsics, list_of_intrinsics, list_of_key
+    remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function
 
 
 # Source Database Classes
@@ -1498,7 +1498,7 @@ class ImplementRPE(ReadSourceFile):
                                     continue
                                 argument_type = type_of_contents(element, routine=current_block,
                                                                  vault=self.source_info)
-                                if argument_type == 'rpe_var':
+                                if argument_type == 'rpe_var' and not is_call_to_function(element):
                                     replacements[i_match] = replace_variable_exact_match(element, element + "%val", replacements[i_match])
                         elif argument.count("="):
                             [key, val] = argument.lower().split("=", 1)
@@ -1510,7 +1510,7 @@ class ImplementRPE(ReadSourceFile):
                                 for val in values:
                                     argument_type = type_of_contents(val, routine=current_block,
                                                                      vault=self.source_info)
-                                    if argument_type == 'rpe_var':
+                                    if argument_type == 'rpe_var'and not is_call_to_function(val):
 
                                         replacements[i_match] = replace_variable_exact_match(val, val + "%val",
                                                                                              replacements[i_match])
