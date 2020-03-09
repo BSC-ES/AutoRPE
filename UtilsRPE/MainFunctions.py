@@ -7,14 +7,13 @@ from .Classes import Interface, Vault, Module, DerivedType, ObtainSourcefileInfo
 from .Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
-    split_by_appearance_in_namelist, replace_workalloc_in_file, preprocess_file, postprocess_file
-
+    split_by_appearance_in_namelist,  postprocess_file
 
 def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
     # (Using the sources that already modified replacing real declarations by type(rpe_var) )
     sources = [f for f in listdir_ord(path_to_model_sources) if
-                    isfile(join(path_to_model_sources, f)) and f.count(".f90")]
+               isfile(join(path_to_model_sources, f)) and f.count(".f90")]
     # Initialize two empty dictionaries that will contain all the routines and all the functions
     object_oriented_dictionary = {"procedures": {}, "interfaces": {}, "variables": {}, "modules": {},
                                   "derivedtypes": {}}
@@ -88,26 +87,28 @@ def parse_sources(path_to_model_sources, save_vault=False):
     return vault
 
 
-def replace_wrkalloc(path_to_input_sources, path_to_output_sources):
-    # Find files in sources
-    all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and f.count(".f90")]
-    # Process Sources!
-    total = len(all_sources)
-    for index, filename in enumerate(all_sources):
-        print("\rReplacing wrkallocs %i/%i  %20s" % (index+1, total, filename), end="")
-        replace_workalloc_in_file(path_to_input_sources, path_to_output_sources, filename)
-
-
 def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=[]):
-    # Find files in sources
+    from .Classes import ImplementRPE
+    # read all files sources excluding hidden files ( like vim swp files)
     all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and f.count(".f90") and f not in blacklist]
-    # Process Sources!
-    for index, filename in enumerate(all_sources):
-        total = len(all_sources)
-        print("\rReplacing reals %i/%i  %20s" % (index+1, total, filename), end="")
-        preprocess_file(path_to_input_sources, path_to_output_sources, filename)
+                   isfile(join(path_to_input_sources, f)) and f.count(".f90") and f[0][0] != "."]
+    if len(all_sources):
+        # Load and format files
+        for index, filename in enumerate(all_sources):
+            f = ImplementRPE(join(path_to_input_sources, filename), None)
+            total = len(all_sources)
+            # Remove comments, empty lines and old style declarations
+            if filename in blacklist:
+                print("\rFormatting file %i/%i  %20s" % (index + 1, total, filename), end="")
+                f.pre_process()
+            # Additionally reals are replaced with rpe_var type
+            else:
+                print("\rFormatting file and replacing reals %i/%i  %20s" % (index + 1, total, filename), end="")
+                f.pre_process(replace_reals=True)
+            f.save_modified_file(join(path_to_output_sources, filename))
+    else:
+        # Sources is an empty folder
+        raise ValueError("No files found in %s folder", path_to_input_sources)
 
 
 def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
@@ -183,7 +184,7 @@ def create_read_precisions_module_and_add_to_file(path_to_sources, target_module
 
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
-    assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
+    assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
     ids = [var.id for var in assigned_rpe_vars]
     # Path to template is hardcoded
     with open("AdditionalFiles/read_precisions_template", "r") as input_file:

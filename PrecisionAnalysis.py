@@ -24,7 +24,7 @@ class PrecisionAnalysis:
 
         vault = self.vault
         # Keeping the variables that have an id (it's precision can be changed in the code)
-        variables = [v for v in vault.variables if v.id is not None]
+        variables = [v for v in vault.variables if v.mutable]
 
         # Original set including all the variables
         original_set = [v.id for v in variables]

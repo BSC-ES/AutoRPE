@@ -2,14 +2,14 @@ import re
 import warnings
 
 from .ReplaceWrkAllocFunction import replace_wrkalloc
-from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, split_declaration, \
-    which_type, which_dimension, which_intent, in_which_block, is_optional, is_parameter, is_allocatable, \
-    is_keyword_argument, function_type_from_header, type_of_contents, find_call_arguments, split_semicolon, \
-    find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, find_called_routine, \
+from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
+    is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
+    split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
+    find_called_routine, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
-    remove_literals
+    remove_literals, has_intrinsics
 
 
 # Source Database Classes
@@ -101,7 +101,7 @@ class Vault:
         # Purpose: Retrieve a derived type by name
         for dt in self.derived_types:
             if dt.name.lower() == item.lower():
-                    return dt
+                return dt
 
     def expand_used_modules(self):
         for module in self.modules:
@@ -125,7 +125,7 @@ class Vault:
 
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
-        assigned_rpe_vars = [var for var in rpe_vars if var.id is not None]
+        assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
         assigned_rpe_vars = sorted(assigned_rpe_vars, key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
         with open(filename, "w") as namelist:
@@ -141,7 +141,19 @@ class Vault:
                 except AttributeError:
                     pass
                 namelist.write(line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
-            namelist.write("/")
+            namelist.write("/\n")
+
+    def assign_ids_to_immutable_variables(self):
+        # Loop over rpe-variables and assign an id to those that don't have any, setting them to mutable=False
+        last_id = max([v.id for v in self.variables if v.mutable is True])
+
+        counter = last_id + 1
+        for variable in self.variables:
+            if variable.type == "rpe_var":
+                if variable.id is None:
+                    variable.id = counter
+                    variable.mutable = False
+                    counter += 1
 
 
 class Module:
@@ -179,7 +191,6 @@ class Module:
         for routine in self.procedures:
             routine.set_precision(precision)
         self.precision = precision
-
 
     def main(self):
         for procedure in self.procedures:
@@ -295,6 +306,7 @@ class Variable:
         self.allocatable = False
         self.precision = None
         self.is_parameter = None
+        self.mutable = None
 
     def set_precision(self, precision):
         assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
@@ -302,7 +314,6 @@ class Variable:
 
 
 # File manipulation Classes
-
 class ReadSourceFile(object):
     def __init__(self, _filename):
         # Init variables
@@ -314,14 +325,6 @@ class ReadSourceFile(object):
         # Read file
         self.read_file(_filename)
 
-        # Pre-Process file
-        self.remove_all_comments()
-        self.remove_empty_lines()
-        self.merge_all()
-        self.split_lines()
-        self.split_declarations()
-        self.rebuild_text()
-
     def read_file(self, _filename):
         try:
             with open(_filename) as f:
@@ -332,86 +335,6 @@ class ReadSourceFile(object):
                 self.text = f.read()
                 self.lines = self.text.split("\n")
 
-    def remove_comments_in_interval(self, start, end):
-        # Definition: The comments of the lines between start and end are removed
-        # Input:
-        #       -start: integer with the starting line number.
-        #       -end: integer with the ending line number.
-        for _index in range(start, end):
-            self.lines[_index] = remove_comments(self.lines[_index])
-
-    def merge_all(self):
-        self.merge_lines_in_interval(0, len(self.lines))
-
-    def merge_lines_in_interval(self, start, end):
-        # Definition: Given the number of the starting and ending lines of an interval,
-        # the split lines are merged.
-        # Input:
-        #       -r_start: integer with the starting line number.
-        #       -r_end: integer with the ending line number.
-        for _index in range(start, end):
-            line = self.lines[_index]
-            if line.count("&"):
-                i = 1
-                while line and line.strip()[-1] == "&":
-                    line1 = line
-                    line2 = self.lines[_index + i]
-                    line = line1.replace("&", "").rstrip() + line2
-
-                    i += 1
-                line = line.replace("&", "")
-                line = re.sub(", +", ", ", line)
-                line = re.sub(":  +", ":  ", line)
-                self.lines[_index] = line
-                for j in range(1, i):
-                    self.lines[_index + j] = ""
-
-    def split_lines(self):
-        # TODO: We should be sure that we are not spliting by characters in literals
-
-        _index = 0
-        length = len(self.lines)
-        while _index < length:
-            line = self.lines[_index]
-            if line.count(";"):
-                parts = split_semicolon(line)
-                self.lines[_index] = parts[0]
-                for i in range(1, len(parts)):
-                    self.lines.insert(_index + 1, parts[i])
-                    length += 1
-                    _index += 1
-            _index += 1
-        self.rebuild_text()
-
-    def split_declarations(self):
-        # This method should split declarations of variables putting a single variable in each line
-        _index = 0
-        length = len(self.lines)
-        while _index < length:
-            line = self.lines[_index]
-            line = remove_literals(line)
-            if line.count("::"):
-                attributes, arguments = line.split("::")
-                arguments = find_call_arguments("c(%s)" % arguments)
-                if len(arguments) > 1:
-                    new_line = "%s :: %s" % (attributes, arguments[0])
-                    self.lines[_index] = new_line
-                    for argument in arguments[1:]:
-                        new_line = "%s :: %s" % (attributes, argument)
-                        self.lines.insert(_index + 1, new_line)
-                        length += 1
-                        _index += 1
-
-            _index += 1
-        self.rebuild_text()
-
-    def remove_all_comments(self):
-        self.remove_comments_in_interval(0, len(self.lines))
-        self.remove_empty_lines()
-
-    def remove_empty_lines(self):
-        lines = [line for line in self.lines if line.strip()]
-        self.lines = lines
 
     def rebuild_text(self):
         self.text = "".join([l + "\n" for l in self.lines[:]])
@@ -434,43 +357,54 @@ class ObtainSourcefileInfo(ReadSourceFile):
         self.objects = []
         self.module = None
 
+    # Definition: Given a line number, looks for next line with "end subroutine"
+    # Input: integer with line number
+    # Output: integer with the line number of the next "end subroutine"
     def find_next_routine_end(self, _index):
-        # Definition: Given a line number, looks for next line with "end subroutine"
-        # Input: integer with line number
-        # Output: integer with the line number of the next "end subroutine"
         return self.find_next_end(_index, "end subroutine")
 
+    # Definition: Given a line number, looks for next line with "end function"
+    # Input: integer with line number
+    # Output: integer with the line number of the next "end function"
     def find_next_function_end(self, _index):
-        # Definition: Given a line number, looks for next line with "end function"
-        # Input: integer with line number
-        # Output: integer with the line number of the next "end function"
         return self.find_next_end(_index, "end function")
 
+    # Definition: Given a line number, looks for next line with "end interface"
+    # Input: integer with line number
+    # Output: integer with the line number of the next "end interface"
     def find_next_interface_end(self, _index):
-        # Definition: Given a line number, looks for next line with "end interface"
-        # Input: integer with line number
-        # Output: integer with the line number of the next "end interface"
         return self.find_next_end(_index, "end interface")
 
+    # Definition: Given a line number, looks for next line with the string contained in end_statement argument.
+    # Input:
+    #       _index: integer with line number
+    #       end_statement: string that indicates next end_statement
+    # Output: integer with the line number of the next line containing the end_statement
     def find_next_end(self, _index, end_statement):
-        # Definition: Given a line number, looks for next line with the string contained in end_statement argument.
-        # Input:
-        #       _index: integer with line number
-        #       end_statement: string that indicates next end_statement
-
-        # Output: integer with the line number of the next line containing the end_statement
-        _i = _index
+        # for _line_index, _line in enumerate(self.lines[_index:]):
+        #     if _line.lower().count(end_statement):
+        #         return _line_index
+        # return len(self.lines)
+        _i = _index + 1
+        begin_statement = end_statement.replace('end', '')
+        nested_declaration = 0
         while _i < len(self.lines):
             _l = self.lines[_i]
+            if re.match('^\s*(' + begin_statement + ')', _l, re.I):
+                nested_declaration += 1
             if _l.lower().count(end_statement):
-                return _i
+                if nested_declaration == 0:
+                    return _i
+                else:
+                    nested_declaration -= 1
             _i += 1
+
         return len(self.lines)
 
+    # Definition: Given a line number, returns the subroutine name and the dummy arguments (in case they exist)
+    # Input: integer with line number
+    # Output: tuple with routine name and list of dummy arguments
     def get_dummy_arguments(self, _index):
-        # Definition: Given a line number, returns the subroutine name and the dummy arguments (in case they exist)
-        # Input: integer with line number
-        # Output: tuple with routine name and list of dummy arguments
         _line = self.lines[_index]
         # Workaround to solve the problem that appears when there's a function declaration with (kind=...)
         if _line.lower().count("function"):
@@ -495,28 +429,66 @@ class ObtainSourcefileInfo(ReadSourceFile):
         _dummy_arguments = [_x for _x in _dummy_arguments if _x.strip()]
         return _name, _dummy_arguments
 
+    # Definition: Given the line numbers where a routine starts and ends,
+    # look for variable declarations.
+    # Input:
+    #       -_routine_start: integer with line number where the routine starts
+    #       -_routine_end: integer with line number where the routine ends
+    # Output: list of strings containing declarations
     def find_routine_declarations(self, _routine_start, _routine_end):
-        # Definition: Given the line numbers where a routine starts and ends,
-        # look for variable declarations.
-        # Input:
-        #       -_routine_start: integer with line number where the routine starts
-        #       -_routine_end: integer with line number where the routine ends
-        # Output: list of strings containing declarations
+
+        # Check if there is some statement inside
+        # TODO find a better way of parsing this: actually we can take advantage of the fact that
+        # in fortran all the declaration must precede whichever other statement and stop at first operation.
+        stop_index = [self.lines.index(line)
+                      for line in self.lines[_routine_start:_routine_end + 1]
+                      if line.count('contains')]
+        if stop_index:
+            _routine_end = stop_index[0] - 1
 
         # Lines inside the routine
         _routine_lines = self.lines[_routine_start:_routine_end + 1]
-        # Lines that are variable declarations
-        _declarations = [_l for _l in _routine_lines if _l.count("::")]
-        return _declarations
 
+        # Lines that are variable declarations
+        _all_declaration = [_l.strip() for _l in _routine_lines if _l.count("::")]
+        _declared_var = [_dec.split('::')[1].strip() for _dec in _all_declaration]
+        _used_declarations = []
+        for index, variable in enumerate(_declared_var):
+            if variable.count("("):
+                variable = variable.split("(")[0]
+            if variable.count("="):
+                variable = variable.split("=")[0]
+
+            # Small fix to account for a case where at this point we still have parentheses that crash the regex
+            # TODO: find a better solution
+            if variable.strip().count("(") or variable.strip().count(")"):
+                variable = variable.replace("(", "")
+                variable = variable.replace(")", "")
+                variable = variable.strip()
+
+            pattern = "\W*%s\W*" % variable.strip()
+            _found = False
+            for _line_index, _line in enumerate(self.lines[_routine_start:_routine_end]):
+                if not _found:
+                    if _line.count('::'):
+                        continue
+                    if re.search(pattern, _line, re.IGNORECASE):
+                        _used_declarations.append(_all_declaration[index].strip())
+                        _found = True
+                else:
+                    break
+        # if not _used_declarations == _all_declaration:
+        #     var_not_used = [var for var in _all_declaration if not _used_declaration.count(var)]
+        #     warnings.warn("Routine not found in vault database %s" % var_not_used)
+        return _used_declarations
+    # Definition: Given the routine name, the name of the dummy arguments and the lines containing declarations,
+    # this method finds the attributes of each dummy arguments and adds all the information
+    # into the object variable "routines".
+    # Input:
+    #       -routine_name: string with the routine name
+    #       -dummy_arguments: list of strings with argument names
+    #       -declarations: list of strings with variable declarations
     def find_procedure_variables(self, routine_name, dummy_arguments, declarations, header):
-        # Definition: Given the routine name, the name of the dummy arguments and the lines containing declarations,
-        # this method finds the attributes of each dummy arguments and adds all the information
-        # into the object variable "routines".
-        # Input:
-        #       -routine_name: string with the routine name
-        #       -dummy_arguments: list of strings with argument names
-        #       -declarations: list of strings with variable declarations
         if header.count("function"):
             routine_or_function = "function"
         elif header.count("subroutine"):
@@ -538,13 +510,14 @@ class ObtainSourcefileInfo(ReadSourceFile):
         for declaration in declarations:
             pattern = "(.*)::(.*)"
             m = re.search(pattern, declaration)
+            # In this case is not a variable declaration
+            if declaration.count("contiguous"):
+                continue
             _attributes, variable = m.groups()
             # Check if the dummy argument is inside the declaration arguments
             # If it is, take the type, dimension, intent and optional
-            _var_type, _dimension, _intent, _optional, _allocatable, _is_parameter = parse_attributes(_attributes)
-            # Workaround for variables that have the dimension implicitly specified.
-            if variable.count("("):
-                _dimension = 1 + variable.count(",")
+            _var_type, _dimension, _intent, _optional, _allocatable, _is_parameter = parse_attributes(_attributes,
+                                                                                                      variable)
 
             variable_name = split_declaration_arguments(variable)
 
@@ -564,6 +537,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
         # Save the position of the argument
         found_vars = [variable.name.lower() for variable in ob.variables]
+
         for index, dummy_argument in enumerate(dummy_arguments):
             if dummy_argument in found_vars:
                 # TODO: save position of already found vars
@@ -587,20 +561,23 @@ class ObtainSourcefileInfo(ReadSourceFile):
         # Save object
         if routine_or_function == "function":
 
-            type_found, type_or_var = function_type_from_header(header)
+            ret_type, ret_var = function_type_from_header(header)
 
-            if type_found:
-                ob.type = type_or_var
+            if ret_type:
+                ob.type = ret_type
+                if not ret_type == 'integer':
+                    _v = Variable(ob, ret_var, ret_type, 0)
+                    ob.add_variable(_v)
             else:
                 for variable in ob.variables:
-                    if variable.name.lower() == type_or_var.lower():
+                    if variable.name.lower() == ret_var.lower():
                         ob.type = variable.type
                         break
         self.objects.append(ob)
 
+    # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
+    # dimensions and optionality of the arguments.
     def find_routines(self):
-        # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-        # dimensions and optionality of the arguments.
 
         # Look into each line
         for _index, line in enumerate(self.lines):
@@ -620,9 +597,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 # Parse everything and store
                 self.find_procedure_variables(routine_name.lower(), dummy_arguments, declarations, header)
 
+    # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
+    # dimensions and optionality of the arguments.
     def find_types(self):
-        # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-        # dimensions and optionality of the arguments.
 
         # Look into each line
         in_type_declaration = False
@@ -651,10 +628,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     m = re.search(pattern, line)
                     if m:
                         attributes, variables = m.groups()
-                        var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes)
-                        # Workaround for variables that have the dimension implicitly specified.
-                        if variables.count("("):
-                            dimension = 1 + variables.count(",")
+                        var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes,
+                                                                                                            variables)
 
                         variables = split_declaration_arguments(variables)
                         for var in variables:
@@ -699,7 +674,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
             match = re.search(pattern, line)
             if match:
                 attributes, variables = match.groups()
-                var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes)
+                var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes,
+                                                                                                    variables)
                 variables = split_declaration_arguments(variables)
                 if var_type:
                     for variable in variables:
@@ -710,16 +686,16 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
     def is_start_of_function_definition(self, line_number):
         line = self.lines[line_number]
-        match = re.search("(^ *[a-z\(\)0-9=]* *function.*)", line, re.I)
+        match = re.search("(^\s*\w*\s*[a-z\(\)0-9=_]*\s*function.*)", line, re.I)
         if match:
             if match.group().lower().count("end function"):
                 return False
             return True
         return False
 
+    # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
+    # dimensions and optionality of the arguments.
     def find_functions(self):
-        # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-        # dimensions and optionality of the arguments.
 
         # Look into each line
         for _index, line in enumerate(self.lines):
@@ -773,8 +749,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
             else:
                 routine = in_which_block(line, _routine=routine, vault=vault)
 
+    # Definition: Looks into the sourcefile for interface declarations, storing the name.
     def find_interfaces(self, object_procedures):
-        # Definition: Looks into the sourcefile for interface declarations, storing the name.
         for _index, _line in enumerate(self.lines):
             if _line.strip().lower().find("interface") == 0:
                 interface_start = _index
@@ -837,11 +813,158 @@ class ImplementRPE(ReadSourceFile):
         else:
             self.module = None
 
-    def pre_process(self, replace_wrk_alloc=True, replace_reals=True):
-        # Replace wrk_alloc
-        # TODO: This is only useful with NEMO and probably for old versions
+    # Definition:  given a file, puts back on the same line commands split with a &
+    def merge_lines(self):
+        for _index, _line in enumerate(self.lines):
+            line = self.lines[_index]
+            if line.count("&"):
+                i = 1
+                while line and line.strip()[-1] == "&":
+                    line1 = line
+                    line2 = self.lines[_index + i]
+                    line = line1.replace("&", "").rstrip() + line2
+
+                    i += 1
+                line = line.replace("&", "")
+                line = re.sub(", +", ", ", line)
+                line = re.sub(":  +", ":  ", line)
+                self.lines[_index] = line
+                for j in range(1, i):
+                    self.lines[_index + j] = ""
+        # now the file is full of empty lines
+        self.remove_empty_lines()
+
+    # Split lines which contains more than one command
+    # TODO: We should be sure that we are not splitting by characters in literals
+    def split_lines(self):
+
+        _index = 0
+        length = len(self.lines)
+        while _index < length:
+            line = self.lines[_index]
+            if line.count(";"):
+                parts = split_semicolon(line)
+                self.lines[_index] = parts[0]
+                for i in range(1, len(parts)):
+                    self.lines.insert(_index + 1, parts[i])
+                    length += 1
+                    _index += 1
+            _index += 1
+        self.rebuild_text()
+
+    # Split declarations of variables putting a single variable in each line
+    def split_declarations(self):
+        _index = 0
+        length = len(self.lines)
+        while _index < length:
+            line = self.lines[_index]
+            line = remove_literals(line)
+            if line.count("::"):
+                attributes, arguments = line.split("::")
+                arguments = find_call_arguments("c(%s)" % arguments)
+                if len(arguments) > 1:
+                    new_line = "%s :: %s" % (attributes, arguments[0])
+                    self.lines[_index] = new_line
+                    for argument in arguments[1:]:
+                        new_line = "%s :: %s" % (attributes, argument)
+                        self.lines.insert(_index + 1, new_line)
+                        length += 1
+                        _index += 1
+
+            _index += 1
+        self.rebuild_text()
+
+    # Remove comments from a file
+    def remove_all_comments(self):
+        for _index, _line in enumerate(self.lines):
+            self.lines[_index] = remove_comments(_line)
+
+    # Remove empty lines from a file
+    def remove_empty_lines(self):
+        lines = [line for line in self.lines if line.strip()]
+        self.lines = lines
+
+    # Remove allocation of memory work alloc style
+    def replace_workalloc_in_file(self):
+        from .ReplaceWrkAllocFunction import replace_wrkalloc
+
+        self.text = replace_wrkalloc(self.text)
+        self.lines = self.text.split("\n")
+
+    # If parameter declaration is made in Fortran 77 style
+    def remove_F77_parameter_declaration(self):
+
+        pattern = '^\s*PARAMETER\s*\(\s*[\w+=\s*]'
+
+        for line_index, line in enumerate(self.lines):
+
+            # Search for lines with the 'PARAMETER' statement
+            match = re.match(pattern, line, re.I)
+            if match:
+                param_line = line.replace(")", "")
+
+                # Store parameter names
+                parameters_name = [parameter.split("=")[0].strip() for parameter in
+                                   param_line.split("(")[1].split(",")]
+
+                # Store parameter values
+                parameters_val = [parameter.split("=")[1].strip() for parameter in
+                                  param_line.split("(")[1].split(",")]
+
+                for parameter_name, parameter_value in zip(parameters_name, parameters_val):
+
+                    # Search for each parameter declaration backward in the file
+                    for dec_line_index, dec_line in enumerate(reversed((self.lines[:line_index]))):
+                        parameter_pattern = '.*::\s*' + parameter_name + '$'
+                        param_declaration = re.match(parameter_pattern, dec_line, re.I)
+                        if (line_index - dec_line_index - 1) == 0:
+                            raise AssertionError("declaration of parameter %s not found in file %s" % (
+                                parameter_name, self.filename))
+                        # Put back in place the parameter attribute and assign the parameter vale
+                        if param_declaration:
+                            # Add param statement
+                            piece_to_replace = dec_line.split('::')[0]
+                            replacement = "%s, parameter " % piece_to_replace
+                            dec_line = dec_line.replace(piece_to_replace, replacement)
+
+                            # Add param assignation
+                            dec_line = dec_line + "=" + parameter_value
+
+                            # Substitute the line
+                            self.lines[line_index - dec_line_index - 1] = dec_line
+
+                            break
+
+                # Delete parameter declaration
+                self.lines[line_index] = ""
+
+    def rebuild_text(self):
+        self.text = "".join([l + "\n" for l in self.lines[:]])
+
+    def save_modified_file(self, filepath):
+        with open(filepath, "w") as output_file:
+            output_file.write(self.text)
+
+    def pre_process(self, replace_reals=False, replace_wrk_alloc=False):
+        # Remove all comments from all the lines
+        self.remove_all_comments()
+        # Deletes all the empty lines
+        self.remove_empty_lines()
+        # Merges commands split on multiples lines
+        self.merge_lines()
+        # Split multiple command lines
+        self.split_lines()
+        # Split lines with more than one declaration
+        self.split_declarations()
+
+        # Just needed for old Nemo version
         if replace_wrk_alloc:
-            self.replace_wrk_alloc()
+            self.replace_workalloc_in_file()
+
+        # remove parameter assignation F77 style
+        self.remove_F77_parameter_declaration()
+        # Put text back together
+        self.rebuild_text()
         if replace_reals:
             # Replace real declarations with type(rpe_var)
             self.replace_real_declaration()
@@ -886,24 +1009,22 @@ class ImplementRPE(ReadSourceFile):
                 if pointer_type == "real" and target_type == "rpe_var":
                     self.lines[line_index] = line.replace(target, "%s%%val" % target)
 
-    def replace_wrk_alloc(self):
-        self.text = self.text.replace("USE wrk_nemo", "")
-        self.text = replace_wrkalloc(self.text)
-        self.lines = self.text.split("\n")
-
+    # Look at each line for REAL variable declarations and replace it with type(rpe_var)
     def replace_real_declaration(self):
-        # Look at each line for REAL variable declarations and replace it with type(rpe_var)
         for _index, line in enumerate(self.lines):
-            _match = re.search('[^\!]*real.*::', line, flags=re.I)
+            _match = re.search('[^\!]*(real).*(::|(function))', line, flags=re.I)
             if _match:
-                _match = re.search('[^\!]*(real *\([\w= ]*\)).*::', line, flags=re.I)
-                if _match:
-                    real_type = _match.groups(0)[0]
+                _match_real_with_prec = re.search('[^\!]*(real *\([\w= ]*\)).*(::|(function))', line, flags=re.I)
+                if _match_real_with_prec:
+                    real_type = _match_real_with_prec.groups(0)[0]
                     line = line.replace(real_type, "type(rpe_var)")
                     self.lines[_index] = line
                 else:
-                    _match = re.search('[^\!]*(real).*::', line, flags=re.I)
-                    real_type = _match.groups(0)[0]
+                    _match = re.search('^\s*\w?(real).*(::|(function))', line, flags=re.I)
+                    if _match:
+                        real_type = _match.groups(0)[0]
+                    else:
+                        raise Exception
                     line = line.replace(real_type, "type(rpe_var)")
                     self.lines[_index] = line
         self.rebuild_text()
@@ -916,10 +1037,17 @@ class ImplementRPE(ReadSourceFile):
 
                 type_of_exception = find_kind_of_parameter_exception(arguments)
 
-                if type_of_exception == "regular":
+                # The assignation is made through a real number
+                if type_of_exception == 'is_a_number':
                     piece_to_replace = arguments.split("=")[1].strip()
-
                     replacement = " rpe_var( 52, %s ) " % piece_to_replace
+                    self.lines[_index] = line.replace(piece_to_replace, replacement)
+                # The assignation is made with a RPE variable
+                elif type_of_exception == "regular":
+                    piece_to_replace = arguments.split("=")[1].strip()
+                    # take the real part of the RPE var
+                    piece_to_replace_real = " %s%%val " % piece_to_replace
+                    replacement = " rpe_var( 52, %s ) " % piece_to_replace_real
                     self.lines[_index] = line.replace(piece_to_replace, replacement)
                 elif type_of_exception == "multiple_variables":
                     for argument in arguments.split(","):
@@ -928,17 +1056,61 @@ class ImplementRPE(ReadSourceFile):
                         line = line.replace(piece_to_replace, replacement)
                     self.lines[_index] = line
                 elif type_of_exception == "array_initialization":
-                    piece_to_replace = arguments
-                    replacement = add_rpe_var_to_arguments(arguments)
+                    # Keep just the right part of  assignation avoid error when dimensions are specified
+                    piece_to_replace = arguments.split("=")[1].strip()
+                    replacement = add_rpe_var_to_arguments(piece_to_replace)
+
                     self.lines[_index] = line.replace(piece_to_replace, replacement)
                 elif type_of_exception == "array_reshape":
                     array = arguments.split("[")[1]
                     array = array.split("]")[0]
-                    for numbers in array.split(","):
-                        piece_to_replace = numbers.strip()
+
+                    # List the unique arguments inside the reshape function
+                    arguments_in_reshape = list(set([a.strip() for a in array.split(",")]))
+
+                    # Add the rpe_var cast into each one of them
+                    for arg in arguments_in_reshape:
+                        piece_to_replace = arg.strip()
                         replacement = " rpe_var(  52, %s ) " % piece_to_replace
                         line = line.replace(piece_to_replace, replacement)
                     self.lines[_index] = line
+                elif type_of_exception == "has_operation":
+                    piece_to_replace = arguments.split("=")[1].strip()
+                    split_elements = split_elements_in_operations(piece_to_replace)
+                    replacement = " rpe_var(  52, %s ) " % piece_to_replace
+                    for element in split_elements:
+                        operand = element.strip()
+
+                        # Ugly way to skip hardcoded real
+                        if not operand.count("."):
+                            operands_real_part = " %s%%val " % operand
+                            replacement = replacement.replace(operand, operands_real_part)
+
+                    line = line.replace(piece_to_replace, replacement)
+                    self.lines[_index] = line
+                elif type_of_exception == 'has_intrinsics':
+
+                    # Get the name of the intrinsic to split the line
+                    intrinsic_name = has_intrinsics(arguments, True)
+                    piece_to_replace = arguments.split(intrinsic_name)[1].strip()
+
+                    # Match the name of the RPE variable inside the parenthesis
+                    p = re.search('\((.*?)\)', piece_to_replace)
+                    piece_to_replace = p.group(1)
+
+                    # Get the real part of the RPE variable
+                    replacement = " %s%%val " % piece_to_replace
+
+                    # Substitute the mach back in the line
+                    line = line.replace(piece_to_replace, replacement)
+                    piece_to_replace = line.split("=")[1].strip()
+
+                    # Add the cast to RPE var
+                    replacement = " rpe_var( 52, %s ) " % piece_to_replace
+
+                    # Save changes
+                    self.lines[_index] = line.replace(piece_to_replace, replacement)
+                    # self.lines[_index] = line
                 elif type_of_exception == "already_fixed":
                     continue
         self.rebuild_text()
@@ -1086,9 +1258,11 @@ class ImplementRPE(ReadSourceFile):
                                         temporal_call = add_rpe_to_argument(temporal_call, argument_index)
                                     else:
                                         try:
-                                            exceptions[_index].append((argument, argument_index,dummy_argument, current_block))
+                                            exceptions[_index].append(
+                                                (argument, argument_index, dummy_argument, current_block))
                                         except KeyError:
-                                            exceptions[_index] = [(argument, argument_index,dummy_argument, current_block)]
+                                            exceptions[_index] = [
+                                                (argument, argument_index, dummy_argument, current_block)]
                                 elif argument_type == "rpe_var" and dummy_argument.type == "real":
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
@@ -1124,7 +1298,7 @@ class ImplementRPE(ReadSourceFile):
         added_lines = 0
         for line in sorted(exceptions):
             for argument, argument_index, dummy_argument, routine in exceptions[line]:
-                current_line = line+added_lines
+                current_line = line + added_lines
                 use_temporal_variable(self, current_line, argument, argument_index, routine=routine,
                                       dummy=dummy_argument, counter=temporal_variable_counter)
                 added_lines += 3
@@ -1280,31 +1454,30 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[line_index] = temporal_line
         self.rebuild_text()
 
-
     def fix_intrinsic_calls(self):
         # todo: this intrinsic calls only need to be corrected if there's a hardcoded real
-        
+
         list_of_intrinsics = ["max", "min", "cmplx", "sum", "maxval", "minval", "minloc", "maxloc", "isnan"]
         # these intrinsics need conversion even if they do not contain an harcoded real
-        list_of_intrinsics_wk = ["maxval",  "maxloc", "minval", "minloc", "maxloc", "isnan"]
+        list_of_intrinsics_wk = ["maxval", "maxloc", "minval", "minloc", "maxloc", "isnan"]
         list_of_key = ["dim", "mask", "kind", "back"]
 
         for intrinsic in list_of_intrinsics:
             current_block = self.module.main()
             for _index, _line in enumerate(self.lines):
-                _line = self.lines[_index] 
+                _line = self.lines[_index]
                 current_block = in_which_block(_line, current_block, vault=self.source_info)
                 # This may seem redundant but as we are modifying the lines multiple times
                 # The line can contain more than one intrinsic, from which the 
                 # necessity to modify a single line more than once.
-                                
+
                 # Search for the instrinsic 
                 fun = "[ ,(+-](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches = [m for m in matches]
 
-                #Cycle through the matches, that can be more than one in a line
+                # Cycle through the matches, that can be more than one in a line
                 for _i in range(matches.__len__()):
                     m = matches[_i]
 
@@ -1316,12 +1489,12 @@ class ImplementRPE(ReadSourceFile):
 
                     piece_to_replace = piece_to_replace[start:]
                     piece_to_replace = close_brackets(piece_to_replace)
-                    
+
                     # if there's no point (dirty way to look for a hardcoded real) we can skip this transformation
                     # Very ugly workaround, the workaround should be applied only if the arguments are rpe_vars
-                    if not piece_to_replace.count(".") and not intrinsic in list_of_intrinsics_wk :
+                    if not piece_to_replace.count(".") and not intrinsic in list_of_intrinsics_wk:
                         continue
-                    
+
                     number_of_arguments, intervals = find_argument_intervals(piece_to_replace)
                     replacement = piece_to_replace
                     if intrinsic == "cmplx":
@@ -1331,13 +1504,14 @@ class ImplementRPE(ReadSourceFile):
                         intermediate_segment = piece_to_replace[intervals[__i][0]:intervals[__i][1]]
                         if intrinsic in list_of_intrinsics_wk:
                             is_a_key = 0
-                            # if the argumnt is a key no need to check the type
+                            # if the argument is a key no need to check the type
                             for key in list_of_key:
                                 if intermediate_segment.lower().count(key):
                                     is_a_key = 1
                                     break
                             if is_a_key == 0:
-                                ret_val = type_of_contents(intermediate_segment, routine=current_block, vault=self.source_info)
+                                ret_val = type_of_contents(intermediate_segment, routine=current_block,
+                                                           vault=self.source_info)
                                 if ret_val == "integer":
                                     continue
                         # add the cast to real
