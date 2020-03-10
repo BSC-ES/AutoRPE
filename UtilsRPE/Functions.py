@@ -23,6 +23,25 @@ list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "eps
 list_of_key = ["dim", "mask", "kind", "back"]
 
 # Functions
+def load_variable_list(filename):
+# Load list of variables
+   if filename.count(".txt"):
+      from numpy import loadtxt
+      return loadtxt(filename, dtype=int)
+
+
+def save_variable_list(list_of_variables, filename, vault):
+# Save list of variables into a txt file
+   line_format = "%5i    # %20s %25s %20s\n"
+   with open(filename, "w") as output_file:
+      # Add header
+      output_file.write("#%5s     %20s %25s %20s\n%s\n" %( "ID","variable","routine","module", 100*"#"))
+      # Add variables
+      for var_id in list_of_variables:
+         v = vault.get_variable_by_id(var_id)
+         output_file.write(line_format % (v.id, v.name, v.routine.name, v.routine.module.name))
+
+
 def split_semicolon(string):
     # Trying to use a rarely used character ({) for the temporal replacement
     if string.count(";"):
