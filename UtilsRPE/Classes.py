@@ -1518,7 +1518,7 @@ class ImplementRPE(ReadSourceFile):
                                     argument_type = type_of_contents(val, routine=current_block,
                                                                      vault=self.source_info)
                                     if argument_type == 'rpe_var':
-                                        if is_call_to_function(element):
+                                        if is_call_to_function(val):
                                             replacements[i_match] = replace_variable_exact_match(val,
                                                                                                  "real(" + val + ")",
                                                                                                  replacements[i_match])
