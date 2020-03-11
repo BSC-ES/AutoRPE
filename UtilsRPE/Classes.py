@@ -3,7 +3,7 @@ import warnings
 
 from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
-    split_semicolon, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
+    split_semicolon, literal_mask, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
     find_called_routine, is_a_number, split_elements_in_comparison, replace_variable_exact_match, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
@@ -1463,6 +1463,7 @@ class ImplementRPE(ReadSourceFile):
             replacements = []
             pieces_to_replace = []
             matches_start_list = []
+            mask = literal_mask(_line)
             for intrinsic in list_of_intrinsics:
 
                 # Search for the instrinsic
@@ -1471,7 +1472,12 @@ class ImplementRPE(ReadSourceFile):
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches_start = [m.start(1) for m in matches]
 
-                matches_start_list.extend(matches_start)
+                if matches_start:
+                    for start in matches_start:
+                        if not mask[start]:
+                            matches_start_list.append(start)
+                        else:
+                            print(_line)
 
             if not matches_start_list:
                 current_block = in_which_block(_line, current_block, vault=self.source_info)
@@ -1505,7 +1511,7 @@ class ImplementRPE(ReadSourceFile):
                                     continue
                                 argument_type = type_of_contents(element, routine=current_block,
                                                                  vault=self.source_info)
-                                if argument_type == 'rpe_var' :
+                                if argument_type == 'rpe_var':
                                     if is_call_to_function(element):
                                         replacements[i_match] = replace_variable_exact_match(element,
                                                                                              "real(" + element + ")",

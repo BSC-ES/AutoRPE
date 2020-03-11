@@ -805,7 +805,13 @@ def type_of_contents(contents, routine=None, vault=None):
 
             # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
             # return type_of_contents(fun_name, routine=routine, vault=vault)
-
+    if has_operations(contents):
+        split_elements = split_elements_in_operations(contents)
+        try:
+            types = [type_of_contents(element, routine, vault) for element in split_elements]
+            return combine_types(types)
+        except RecursionError as rec:
+            print('Recursion error: {}'.format(rec.args[0]))
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
@@ -816,97 +822,90 @@ def type_of_contents(contents, routine=None, vault=None):
 
     contents = clean_contents(contents, vault)
 
-    if has_operations(contents):
-        split_elements = split_elements_in_operations(contents)
-        try:
-            types = [type_of_contents(element, routine, vault) for element in split_elements]
-            return combine_types(types)
-        except RecursionError as rec:
-            print('Recursion error: {}'.format(rec.args[0]))
-    else:
-        if re.match("^" + pattern_exp_DPE_notation + "$", contents):
-            return "real"
 
-        if contents.find("nf90_") == 0:
-            return "integer"
-        if contents.find("set_nf90_") == 0:
-            return "integer"
+    if re.match("^" + pattern_exp_DPE_notation + "$", contents):
+        return "real"
 
-        if contents.count("'") or contents.count("\""):
-            return "char"
-        if contents.count(","):
-            # If there are commas at this point, it must correspond with a temporal array
-            # Array elements should have the same type, so we will assume that all the elements
-            # have the same type than the first element
-            first_element = split_attributes(contents)[0]
-            return type_of_contents(first_element, vault=vault)
-        if contents.count(","):
-            raise ValueError("Argument should not contain commas at this point %s" % contents)
+    if contents.find("nf90_") == 0:
+        return "integer"
+    if contents.find("set_nf90_") == 0:
+        return "integer"
 
-        if contents.count("(") or contents.count(")"):
-            warnings.warn("WARNING: Argument should not contain brackets at this point % s" % contents)
-            contents = contents.replace("(", "")
-            contents = contents.replace(")", "")
+    if contents.count("'") or contents.count("\""):
+        return "char"
+    if contents.count(","):
+        # If there are commas at this point, it must correspond with a temporal array
+        # Array elements should have the same type, so we will assume that all the elements
+        # have the same type than the first element
+        first_element = split_attributes(contents)[0]
+        return type_of_contents(first_element, vault=vault)
+    if contents.count(","):
+        raise ValueError("Argument should not contain commas at this point %s" % contents)
 
-        if contents.count(".false.") or contents.count(".true."):
-            return "logical"
+    if contents.count("(") or contents.count(")"):
+        warnings.warn("WARNING: Argument should not contain brackets at this point % s" % contents)
+        contents = contents.replace("(", "")
+        contents = contents.replace(")", "")
 
-        # Checks if it is a number
-        num_type = is_a_number(contents)
-        if num_type:
-            return num_type
+    if contents.count(".false.") or contents.count(".true."):
+        return "logical"
 
-        if vault:
-            abs_content = contents
-            # in case a variable's name is preceded from unary operator
-            if contents[0] == '-' or contents[0] == '+':
-                abs_content = contents[1:]
-            if re.search("^\w+$", abs_content):
-                coincidences = [v for v in vault.get_variable(abs_content)]
-                if len(coincidences) == 1:
-                    return coincidences[0].type
-                elif len(coincidences) > 1:
-                    ctypes = [v.type for v in coincidences]
-                    if elements_are_equal(ctypes):
-                        return ctypes[0]
+    # Checks if it is a number
+    num_type = is_a_number(contents)
+    if num_type:
+        return num_type
 
-            if routine:
-                from .Classes import Routine, ModuleMain, Function
-                if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
-                    procedure = routine
-                else:
-                    procedure = vault.get_procedure(routine)
+    if vault:
+        abs_content = contents
+        # in case a variable's name is preceded from unary operator
+        if contents[0] == '-' or contents[0] == '+':
+            abs_content = contents[1:]
+        if re.search("^\w+$", abs_content):
+            coincidences = [v for v in vault.get_variable(abs_content)]
+            if len(coincidences) == 1:
+                return coincidences[0].type
+            elif len(coincidences) > 1:
+                ctypes = [v.type for v in coincidences]
+                if elements_are_equal(ctypes):
+                    return ctypes[0]
 
-                for variable in procedure.variables:
-                    if contents == variable.name.lower():
-                        return variable.type
-                for variable in procedure.accessible_variables():
-                    if contents == variable.name.lower():
-                        return variable.type
-
-                # Try if there's a function with this name
-                fun = vault.get_function(contents)
-                if fun:
-                    return fun.type
-
-        if contents.count("%"):
-            return type_of_derived_type_element(contents, routine=routine, vault=vault)
-
-        if contents.count(">") or contents.count("<") or contents.count("=="):
-            return "logical"
-
-        if vault:
-            if contents.count("mpi_"):
-                return "integer"
-            elif contents == "rpe":
-                return "rpe_var"
+        if routine:
+            from .Classes import Routine, ModuleMain, Function
+            if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
+                procedure = routine
             else:
-                warnings.warn("Not able to find type! :(  |%s|" % contents)
-        else:
-            pass
+                procedure = vault.get_procedure(routine)
 
-        warnings.warn("Did not find type of: %s" % contents)
-        # raise AssertionError("Did not find type of: %s" % contents)
+            for variable in procedure.variables:
+                if contents == variable.name.lower():
+                    return variable.type
+            for variable in procedure.accessible_variables():
+                if contents == variable.name.lower():
+                    return variable.type
+
+            # Try if there's a function with this name
+            fun = vault.get_function(contents)
+            if fun:
+                return fun.type
+
+    if contents.count("%"):
+        return type_of_derived_type_element(contents, routine=routine, vault=vault)
+
+    if contents.count(">") or contents.count("<") or contents.count("=="):
+        return "logical"
+
+    if vault:
+        if contents.count("mpi_"):
+            return "integer"
+        elif contents == "rpe":
+            return "rpe_var"
+        else:
+            warnings.warn("Not able to find type! :(  |%s|" % contents)
+    else:
+        pass
+
+    warnings.warn("Did not find type of: %s" % contents)
+    # raise AssertionError("Did not find type of: %s" % contents)
 
 
 def retrieve_variable(contents, routine=None, vault=None):
@@ -1229,14 +1228,17 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
     exponentials_DPE = re.findall(pattern_exp_DPE_notation, string, re.I)
-
+    pattern_pow = '\*\*\d+\.?'
+    # pows = re.findall(pattern_pow, string, re.I)
+    # for pow in pows:
+    #     string = string.replace(pow, "")
     string.replace("(/", "BEGIN_VECTOR")
     string.replace("/)", "END_VECTOR")
     # Substitute exponential with string
     for index, exponential_DPE in enumerate(exponentials_DPE):
         string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
 
-    string = purge_parenthsis(string)
+    string = new_purge_parenthesis(string)
 
     split_elements = split_elements_by_symbols(string, operations)
 
