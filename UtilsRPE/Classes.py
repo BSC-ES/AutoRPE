@@ -1171,27 +1171,29 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_write_calls(self):
         current_block = self.module.main()
-        pattern = "^[^\!]* +write\([^()]*\) (.*)"
+        pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
 
         for line_index, line in enumerate(self.lines):
             if re.search("WRITE *\(", line):
                 wc = close_brackets(line[line.find("WRITE"):])
 
                 line = line.replace(wc, "WRITE()")
-            matches = re.search(pattern, line, re.IGNORECASE)
+            else:
+                current_block = in_which_block(line, current_block, vault=self.source_info)
+            matches = re.search(pattern, line.strip(), re.IGNORECASE)
             if matches:
                 line_container, arguments = separate_line_container_and_arguments(self.lines[line_index])
                 if not arguments:
                     continue
-
+                mask = literal_mask(line)
                 for argument_index, argument in enumerate(arguments):
+                    if mask[line.index(argument) + 1]:
+                        continue
                     argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
                     if argument_type == "rpe_var":
                         arguments[argument_index] = "real( %s )" % argument
                 replacement = ",".join(arguments)
                 self.lines[line_index] = line_container.replace("###TOREPLACE###", replacement)
-            else:
-                current_block = in_which_block(line, current_block, vault=self.source_info)
 
     def fix_routines(self):
         current_block = self.module.main()
@@ -1476,8 +1478,6 @@ class ImplementRPE(ReadSourceFile):
                     for start in matches_start:
                         if not mask[start]:
                             matches_start_list.append(start)
-                        else:
-                            print(_line)
 
             if not matches_start_list:
                 current_block = in_which_block(_line, current_block, vault=self.source_info)
@@ -1553,8 +1553,6 @@ class ImplementRPE(ReadSourceFile):
                 if not pieces_to_replace == replacements:
                     # Starting from the end of the line, and substituting just first match we avoid re-substituting matches
                     _line = _line.replace(piece_to_replace, replacement, 1)
-            if (_line.count("ALREADY_FIXED_")):
-                print(_line)
             self.lines[_index] = _line
 
 # Miscellaneous Utils

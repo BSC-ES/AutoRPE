@@ -1346,7 +1346,8 @@ def new_purge_parenthesis(string):
             replacement_list.append(struct)
             replacement_index += 1
             arrays = True
-
+    functions = re.search("\w+\s*\(", string)
+    raise AssertionError("check for removing function")
     # Now is safe to discard brackets
     string = string.replace("(", " ")
     string = string.replace(")", " ")
@@ -1395,7 +1396,8 @@ def has_operations(string):
 
     if string.count("'") or string.count('"'):
         return False
-
+    if is_call_to_function(string):
+        return
     # Remove the unary operators
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
