@@ -150,6 +150,7 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
         if variable.intent != "in":
             insert_variable_precision_to_routine_variable(variable, source_files, var_counter)
 
+    raise AssertionError("RECURSION ERROR")
     # Adding sbits assignation and apply_truncation after routine calls
     insert_variable_precision_after_routine_call(source_files, vault=vault, counter=var_counter)
 
