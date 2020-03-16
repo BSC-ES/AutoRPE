@@ -467,7 +467,7 @@ def separate_line_container_and_arguments(string):
     if re.search("WRITE *\(", string):
         wc = close_brackets(string[string.find("WRITE"):])
 
-        line = string.replace(wc, "WRITE()")
+        line = string.replace(wc, " WRITE()")
     else:
         line = string
         pass
@@ -774,14 +774,14 @@ def type_of_contents(contents, routine=None, vault=None):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
             if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "maxloc",
-                            "minloc", "huge", "transfer"]:
+                            "minloc", "huge", "transfer", "sign"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
                     print('Recursion error: {}'.format(rec.args[0]))
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
                 return "integer"
-            elif fun_name in ["real", "float", "sin", "cos", "acos"]:
+            elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
                 return "real"
             elif fun_name in ["cmplx"]:
                 return "complex"
@@ -1347,7 +1347,15 @@ def new_purge_parenthesis(string):
             replacement_index += 1
             arrays = True
     functions = re.search("\w+\s*\(", string)
-    raise AssertionError("check for removing function")
+    if functions:
+        matches = re.finditer("\w+\s*\(", string, flags=re.I)
+        matches_start = [m.start(0) for m in matches]
+        for start in matches_start:
+            func = close_brackets(string[start:])
+            string = string.replace(func, "REPLACEMENT" + str(replacement_index))
+            replacement_list.append(func)
+            replacement_index += 1
+
     # Now is safe to discard brackets
     string = string.replace("(", " ")
     string = string.replace(")", " ")
