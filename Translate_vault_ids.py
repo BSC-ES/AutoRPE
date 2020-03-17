@@ -45,7 +45,6 @@ if __name__ == "__main__":
     parser.add_option("-v", "--verbose", dest="print_id_not_found", default=False, action="store_true",
                   help="print variables not found to list")
     (options, args) = parser.parse_args()
-    print(options.print_id_not_found)
 
     list1 = options.list1
     path1 = options.path1
