@@ -791,7 +791,8 @@ def type_of_contents(contents, routine=None, vault=None):
                 return "logical"
             elif fun_name in ["null"]:
                 return "pointer"
-
+            elif fun_name in ["rpe"]:
+                return "rpe_var"
             else:
                 raise ValueError("This intrinsic should be considered too: %s" % fun_name)
         else:
@@ -805,6 +806,7 @@ def type_of_contents(contents, routine=None, vault=None):
 
             # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
             # return type_of_contents(fun_name, routine=routine, vault=vault)
+            
     if has_operations(contents):
         split_elements = split_elements_in_operations(contents)
         try:
@@ -1395,7 +1397,9 @@ def split_elements_by_symbols(string, symbols):
 
 def has_operations(string):
     operations = ["+", "-", "*", "/"]
-
+    # Exclude key arguments
+    if string.count("="):
+        return False
     # Check if string is just white spaces
     if not string.strip():
         return False
@@ -1405,7 +1409,7 @@ def has_operations(string):
     if string.count("'") or string.count('"'):
         return False
     if is_call_to_function(string):
-        return
+        return False
     # Remove the unary operators
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
