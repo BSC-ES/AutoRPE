@@ -744,6 +744,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         var.intent = "in"
                         new_function.add_variable(var)
                     self.objects.append(new_function)
+                    # self.insert_function(new_function, _index)
 
             else:
                 routine = in_which_block(line, _routine=routine, vault=vault)
@@ -970,6 +971,8 @@ class ImplementRPE(ReadSourceFile):
 
         # Process intrinsic calls
         self.fix_intrinsic_calls()
+        # Prosess intrinsics function
+        self.fix_implicit_functions()
         # Process routine calls
         self.fix_routines()
         # Process function calls
@@ -1554,6 +1557,90 @@ class ImplementRPE(ReadSourceFile):
                     # Starting from the end of the line, and substituting just first match we avoid re-substituting matches
                     _line = _line.replace(piece_to_replace, replacement, 1)
             self.lines[_index] = _line
+
+    def fix_implicit_functions(self):
+        try:
+            routine = self.module.main()
+        except AttributeError:
+            return None
+        # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
+        # dimensions and optionality of the arguments.
+        pattern = "^ *(\w+) *\([\w, ]*\) *= *(.*)"
+        # Look into each line
+        for _index, line in enumerate(self.lines):
+            m = re.search(pattern, line)
+            if m:
+
+                call = close_brackets(line[m.start(1):])
+                call_arguments = find_call_arguments(call)
+                is_function = False
+                for argument in call_arguments:
+                    argument_type = type_of_contents(argument, routine=routine, vault=self.source_info)
+                    if argument_type != "integer":
+                        is_function = True
+                        break
+
+                if is_function:
+                    function_name = find_called_function(call)
+                    new_function = Function(function_name, module=self.module)
+                    new_function.type = type_of_contents(function_name, routine=routine, vault=self.source_info)
+                    for argument_index, argument in enumerate(call_arguments):
+                        var = routine.get_variable_by_name(argument)
+                        var.is_dummy_argument = True
+                        var.position = argument_index
+                        var.intent = "in"
+                        new_function.add_variable(var)
+
+                    self.insert_function(new_function, _index)
+
+            else:
+                routine = in_which_block(line, _routine=routine, vault=self.source_info)
+
+    # Transform an implicit function in a normal function
+    def insert_function(self, new_function, line_index):
+
+        function_declaration, function_definition = self.lines[line_index].split("=")
+
+        # Now that we stored the function we can delete its usage
+        self.lines[line_index] = ""
+
+        # Now we proceed to remove the variables declaration and the function declaration
+        n_var = len(new_function.variables) + 1
+        for _index, _line in enumerate(reversed((self.lines[:line_index]))):
+            if n_var == 0:
+                break
+            if _line.count("::"):
+                declared_var = _line.split("::")[1].strip()
+                for var in new_function.variables:
+                    if var.name == declared_var or new_function.name == declared_var:
+                        self.lines[line_index-_index-1] = ""
+                        n_var -= 1
+                        break
+        # Now remove these lines
+        ImplementRPE.remove_empty_lines(self)
+
+        # Search for a line to insert the new function definition
+        raise AssertionError(" missing 1 required positional argument: 'end_statement'")
+        fun_end = ObtainSourcefileInfo.find_next_end(self, "end subroutine")
+        sbr_ned = ObtainSourcefileInfo.find_next_end(self, "end function")
+        insertion_line = min(fun_end, sbr_ned)
+        # Insert the function
+
+        self.lines.insert(insertion_line, "END FUNCTION")
+        function_definition = "x =" + function_definition
+        self.lines.insert(insertion_line, function_definition)
+
+        for var in new_function.variables:
+            if var.type == "rpe_var":
+                var_declaration = "type(" + var.type + ") :: " + var.name
+            else:
+                var_declaration = var.type + " :: " + var.name
+            self.lines.insert(insertion_line, var_declaration)
+
+        function_declaration = "FUNCTION" + function_declaration + "result(x)"
+        self.lines.insert(insertion_line, function_declaration)
+
+        self.rebuild_text()
 
 # Miscellaneous Utils
 class Counter:

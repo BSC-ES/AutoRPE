@@ -378,7 +378,6 @@ def has_intrinsics(string, return_intrinsic_name=False):
             return True
     return False
 
-
 # Check if a string is a number and returns the type
 def is_a_number(string):
 
@@ -463,7 +462,6 @@ def separate_line_container_and_arguments(string):
     # Given a line containing a call to a write function, it returns the list of the arguments and the
     # remaining of the line without the arguments.
     pattern = "^[^\!]* +write\([^()]*\) (.*)"
-
     if re.search("WRITE *\(", string):
         wc = close_brackets(string[string.find("WRITE"):])
 
