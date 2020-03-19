@@ -1620,9 +1620,8 @@ class ImplementRPE(ReadSourceFile):
         ImplementRPE.remove_empty_lines(self)
 
         # Search for a line to insert the new function definition
-        raise AssertionError(" missing 1 required positional argument: 'end_statement'")
-        fun_end = ObtainSourcefileInfo.find_next_end(self, "end subroutine")
-        sbr_ned = ObtainSourcefileInfo.find_next_end(self, "end function")
+        fun_end = ObtainSourcefileInfo.find_next_end(self, line_index, "end subroutine")
+        sbr_ned = ObtainSourcefileInfo.find_next_end(self, line_index, "end function")
         insertion_line = min(fun_end, sbr_ned)
         # Insert the function
 
