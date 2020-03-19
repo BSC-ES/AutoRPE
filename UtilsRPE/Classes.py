@@ -744,8 +744,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         var.intent = "in"
                         new_function.add_variable(var)
                     self.objects.append(new_function)
-                    # self.insert_function(new_function, _index)
-
             else:
                 routine = in_which_block(line, _routine=routine, vault=vault)
 
@@ -1592,6 +1590,14 @@ class ImplementRPE(ReadSourceFile):
                         new_function.add_variable(var)
 
                     self.insert_function(new_function, _index)
+                    # Now remove var from vault mutable variables
+                    for var in self.source_info.variables:
+                        name = var.name
+                        module_name = var.routine.module.name
+                        routine_name = var.routine.name
+                        if name == function_name and module_name == new_function.module.name and routine_name == routine.name:
+                            self.source_info.variables.remove(var)
+                            break
 
             else:
                 routine = in_which_block(line, _routine=routine, vault=self.source_info)
@@ -1622,7 +1628,7 @@ class ImplementRPE(ReadSourceFile):
         # Search for a line to insert the new function definition
         fun_end = ObtainSourcefileInfo.find_next_end(self, line_index, "end subroutine")
         sbr_ned = ObtainSourcefileInfo.find_next_end(self, line_index, "end function")
-        insertion_line = min(fun_end, sbr_ned)
+        insertion_line = min(fun_end, sbr_ned) + 1
         # Insert the function
 
         self.lines.insert(insertion_line, "END FUNCTION")
