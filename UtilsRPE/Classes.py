@@ -1634,13 +1634,18 @@ class ImplementRPE(ReadSourceFile):
         self.lines.insert(insertion_line, "END FUNCTION")
         function_definition = "x =" + function_definition
         self.lines.insert(insertion_line, function_definition)
-
+        if new_function.type == "rpe_var":
+            ret_val_declaration = "type(" + new_function.type + ") :: " + var.name
+        else:
+            ret_val_declaration = new_function.type + " :: " + var.name
+        self.lines.insert(insertion_line, ret_val_declaration)
         for var in new_function.variables:
             if var.type == "rpe_var":
                 var_declaration = "type(" + var.type + ") :: " + var.name
             else:
                 var_declaration = var.type + " :: " + var.name
             self.lines.insert(insertion_line, var_declaration)
+
 
         function_declaration = "FUNCTION" + function_declaration + "result(x)"
         self.lines.insert(insertion_line, function_declaration)
