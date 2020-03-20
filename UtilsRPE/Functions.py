@@ -804,7 +804,7 @@ def type_of_contents(contents, routine=None, vault=None):
 
             # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
             # return type_of_contents(fun_name, routine=routine, vault=vault)
-            
+
     if has_operations(contents):
         split_elements = split_elements_in_operations(contents)
         try:
@@ -1618,14 +1618,14 @@ def find_file_and_line_of_allocation(variable, file_objects):
     if is_allocated_inside_declaration_scope(variable, file_objects):
         f = file_objects["%s.f90" % variable.routine.module.name]
         for line_index, line in enumerate(f.lines):
-            if re.search("allocate *\(.*[^\w]%s[^\w]" % variable.name, line, re.IGNORECASE):
+            if re.search("allocate.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]" , line, re.IGNORECASE):
                 return f, line_index
         raise ValueError("Allocation of variable %s not found" % variable.name)
     else:
         files_where_var_appears = find_var_elsewhere(variable, file_objects)
         for f in files_where_var_appears:
             for line_index, line in enumerate(f.lines):
-                if re.search("allocate *\(.*[^\w]%s[^\w]" % variable.name, line, re.IGNORECASE):
+                if re.search("allocate *\(.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
                     return f, line_index
         warnings.warn("Allocation of variable %s not found" % variable.name)
         return None, None
