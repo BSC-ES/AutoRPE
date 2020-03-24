@@ -51,4 +51,4 @@ print("#%5s     %20s %25s %20s\n%s\n" %( "ID","variable","routine","module", 100
 line_format = "%5i    # %20s %25s %20s"
 for v in variables:
    if v.id is not None:
-      print( line_format % (v.id, v.name, v.routine.name, v.routine.module.name) )
+      print( line_format % (v.id, v.name, v.routine.name, v.routine.module.name), "\tPrecision:", v.precision )
