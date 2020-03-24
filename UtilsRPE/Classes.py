@@ -580,8 +580,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
         # Look into each line
         for _index, line in enumerate(self.lines):
-            # Look if routine starts with subroutine
-            if re.search("subroutine", line, re.IGNORECASE):
+            # Look if routine starts with (recoursive) subroutine
+            if re.search("^\s*\w*\s*subroutine", line, re.IGNORECASE):
                 if line.lower().strip().find("end") == 0:
                     continue
                 routine_start = _index
