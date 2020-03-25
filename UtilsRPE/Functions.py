@@ -1,7 +1,7 @@
 import pickle
 import re
 import warnings
-from os.path import isfile, join
+from os.path import isfile, join, dirname, abspath
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
 
@@ -1017,8 +1017,9 @@ def load_vault(filename="vault.pkl"):
 
 
 def load_intrinsics():
+    package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
-    with open("AdditionalFiles/fortran_intrinsics") as f:
+    with open(package_directory+"/../AdditionalFiles/fortran_intrinsics") as f:
         return [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
 
 
