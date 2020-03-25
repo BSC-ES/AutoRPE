@@ -1,0 +1,109 @@
+# Import classes and functions from RPE_Utils
+from UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
+    create_read_precisions_module_and_add_to_file, preprocess_sources
+from UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified, in_which_block
+from os import listdir
+from os.path import join
+import re
+
+# Function to find the actual precision of a variable in the source file
+def find_precision(variable, source_path, vault, lookup_table):
+   filename = variable.routine.module.name+".f90"
+   filepath = join(source_path, filename)
+   pattern = r"real *\(([^\)]*)\).*::.*\b%s\b" % var.name
+   cases = ""
+   with open(filepath, "r") as f:
+      lines = [l for l in f]
+      current_block = variable.routine.module.main()
+      for index, line in enumerate(lines):
+         if current_block is not None:
+            condition1 = variable.routine.name == current_block.name 
+            condition2 = line.count("::")
+            condition3 = line.count(variable.name)
+            if condition1 and condition2:
+               m = re.search(pattern, line, re.I)
+               if m:
+                  precision_specificator = m.group(1)
+                  precision = lookup_table[precision_specificator]
+                  variable.precision = precision
+                  return True
+               elif condition3:
+                  cases+="%s -> %s\n" %  (line.strip(),variable.name)
+         current_block = in_which_block(line, current_block, vault=vault)
+      # In case tha variable hasn't been found we check if it is a function with inline type declaration
+      is_function = variable.name == variable.routine.name
+      if not is_function:
+         print("\r%s from routine %s in module %s not found!" \
+               % ( variable.name,variable.routine.name, variable.routine.module.name))
+         print("Instead we found:\n%s" % cases)
+      else:
+         pattern = r"function.*\b%s\b" % variable.name
+         real_pattern = r"real *\(([^\)]*)\) *function.*\b%s\b" % variable.name
+         for index, line in enumerate(lines):
+            m = re.search(pattern,line,re.I)
+            if m:
+               m2 = re.search(real_pattern,line,re.I)
+               if m2:
+                  variable.precision = lookup_table[m2.group(1)]
+                  return True
+         print("\r%s's is a function. Type not found!" % variable.name)
+         return False
+
+if __name__ == "__main__":
+    # Getting Command line options
+    from optparse import OptionParser
+    parser = OptionParser()
+    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
+    parser.add_option("-w", "--working-precision", dest="working_precision", default=23)
+    parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", metavar="FILE")
+
+    (options, args) = parser.parse_args()
+    vault_path = options.vault
+    wp = options.working_precision
+    output_vault=options.output_vault
+
+
+    # Paths to source folders ( Maybe this can be moved to command line arguments too)
+    path_to_input_sources = "./ModelSources/Input/"
+    path_to_preprocessed_sources = "./ModelSources/Processed/"
+    path_to_output_sources = "./ModelSources/Output/"
+
+    print("Creating a database from sources found in:\n   %s\n\n" % path_to_input_sources)
+    
+    # In case no vault has been provided it will create it from the sources in the input sources folder
+    if vault_path is None:
+        # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
+        preprocess_blacklist = listdir(path_to_input_sources)
+
+        # Format text + replace real declarations with type(rpe_var)
+        preprocess_sources(path_to_input_sources, path_to_preprocessed_sources, blacklist=preprocess_blacklist)
+
+        # Obtain source information
+        vault = parse_sources(path_to_preprocessed_sources, save_vault=False)
+    else:
+        vault = load_vault(vault_path)
+
+    # Lookup table with the significant bits value that correspond to each precision specifier
+    lookup_table = {'WP': wp, 'default': wp, '8': 52, 'dp': 52, 'sp': 23, 'fbsp': 23, 'wp': wp, 'KIND=dp':52,
+                    "KIND=wp":wp, 'kind=fbsp':23, "kind=sp":23, "kind=wp":wp}    
+
+    # Searching again through the sources to find the type (single or double) of each variable in the vault
+    print("Re-Finding variable types")
+    real_variables = [v for v in vault.variables if v.type == "real"]
+    length = len(real_variables)
+
+    # Although the performance of the script could be largely improved by looping through
+    # the files instead of looping through the variables, this process has to be done only
+    # once and therefore (for now) this implementation is not an issue.
+    for index, var in enumerate(real_variables):
+       var.id = index
+       find_precision(var, path_to_preprocessed_sources, vault, lookup_table)
+       print("\r%4i/%4i  %3.1f%%" % ( index, length, 100.0*index/(1.0*length)), end="")
+    print("")
+
+    # Save the vault with the variable precisions updated.
+    # This workaround is needed to allow pickle to write the vault file
+    import sys
+    import pickle
+    sys.setrecursionlimit(2000)
+    pickle.dump(vault, open(output_vault, "wb"))
