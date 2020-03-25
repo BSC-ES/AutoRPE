@@ -1027,7 +1027,7 @@ def load_list_of_files_to_keep_unmodified(filename="AdditionalFiles/list_of_file
     # Hardcoded path to file.
     if isfile(filename):
         print("Loading list of exceptions from %s\n\n" % filename)
-        with open("AdditionalFiles/list_of_files_to_keep_unmodified.txt") as f:
+        with open(filename) as f:
             return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
     else:
         return None
