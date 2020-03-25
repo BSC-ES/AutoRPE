@@ -3,6 +3,8 @@ from UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sb
     create_read_precisions_module_and_add_to_file, preprocess_sources
 from UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified
 
+from UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
+
 if __name__ == "__main__":
     # Paths to source folders
     path_to_input_sources = "./ModelSources/Input/"
@@ -25,6 +27,9 @@ if __name__ == "__main__":
         vault
     except NameError:
         vault = load_vault()
+
+    track_dependencies(path_to_preprocessed_sources, vault)
+    propagate_dependencies(vault)
 
     # Process the sources to fix call to functions, read/write, ...
     postprocess_sources(path_to_preprocessed_sources, path_to_output_sources, vault=vault)
