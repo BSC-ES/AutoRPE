@@ -415,7 +415,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _dummy_arguments = []
         # If otherwise it has dummy arguments, find them
         elif _line.lower().count("result") or _line.lower().count("bind("):
-            _name = _line[:_line.find("(")].split()[1]
+            _name = _line[:_line.find("(")].split()[-1]
             _dummy_arguments = []
             _dummy_arguments += strip_call_arguments(close_brackets(_line))
             # I don't know if we should record the result variable with the other variables
