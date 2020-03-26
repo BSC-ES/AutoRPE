@@ -1,9 +1,10 @@
 # Import classes and functions from RPE_Utils
-from UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
+from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
     create_read_precisions_module_and_add_to_file, preprocess_sources
-from UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified, in_which_block
-from os import listdir
-from os.path import join
+from AutoRPE.UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified, in_which_block
+from os import listdir, mkdir
+from os.path import join, isdir
+from shutil import rmtree
 import re
 
 # Function to find the actual precision of a variable in the source file
@@ -56,22 +57,32 @@ if __name__ == "__main__":
     parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
     parser.add_option("-w", "--working-precision", dest="working_precision", default=23)
     parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", metavar="FILE")
+    parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
     wp = options.working_precision
     output_vault=options.output_vault
+    path_to_input_sources = options.input_source
 
 
-    # Paths to source folders ( Maybe this can be moved to command line arguments too)
-    path_to_input_sources = "./ModelSources/Input/"
-    path_to_preprocessed_sources = "./ModelSources/Processed/"
-    path_to_output_sources = "./ModelSources/Output/"
+    if path_to_input_sources is None and vault_path is None:
+       print("\nOne of the arguments -s/--input-source or -v/--vault is mandatory\n")
+       parser.print_help()
+       exit(1)
 
     print("Creating a database from sources found in:\n   %s\n\n" % path_to_input_sources)
     
     # In case no vault has been provided it will create it from the sources in the input sources folder
     if vault_path is None:
+        # Paths to source folders
+        # Path_to_input_sources
+        path_to_preprocessed_sources = "./tmp_processedsources/"
+        path_to_output_sources = "./tmp_outputsources/"
+        if not isdir(path_to_preprocessed_sources):
+           mkdir(path_to_preprocessed_sources)
+        if not isdir(path_to_output_sources):
+           mkdir(path_to_output_sources)
         # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
         preprocess_blacklist = listdir(path_to_input_sources)
 
@@ -107,3 +118,9 @@ if __name__ == "__main__":
     import pickle
     sys.setrecursionlimit(2000)
     pickle.dump(vault, open(output_vault, "wb"))
+
+    # Deleting temporary folders
+    if isdir(path_to_preprocessed_sources):
+       rmtree(path_to_preprocessed_sources)
+    if isdir(path_to_output_sources):
+       rmtree(path_to_output_sources)
