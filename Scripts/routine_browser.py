@@ -1,5 +1,6 @@
-from AutoRPE.UtilsRPE.Functions import load_vault
-from UtilsRPE.Classes import Interface, Routine, Function
+from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list
+from AutoRPE.UtilsRPE.Classes import Interface, Routine, Function
+
 # Getting Command line options
 from optparse import OptionParser
 parser = OptionParser()
@@ -19,13 +20,10 @@ interface_name = options.interface_name
 module_name = options.module_name
 
 # Loading vault (source database)
-print("Loading Vault from: %s" % vault_path)
 vault = load_vault(vault_path)
 
 procedures = vault.procedures
-
 prec = {23: "single",52: "double"}
-
 if interface_name is not None:
    interfaces = [ p for p in procedures if isinstance(p, Interface)]
    try:
@@ -33,13 +31,14 @@ if interface_name is not None:
    except IndexError:
       print("Inferface not found!")
       exit(0)
+   variables = []
    for p in my_interface.procedures:
       print(p.name)
       for v in p.variables:
          if v.is_dummy_argument:
             if v.type == "real":
-               print("\t",v.name, prec[v.precision].upper(), "\tID:", v.id)
-            else:
-               print("\t",v.name, v.type)
+               variables.append(v.id)
+   if variables:
+      save_variable_list(variables, False, vault)
                
    
