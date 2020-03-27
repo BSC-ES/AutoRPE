@@ -24,10 +24,9 @@ list_of_key = ["dim", "mask", "kind", "back"]
 
 # Functions
 def load_variable_list(filename):
-# Load list of variables
-   if filename.count(".txt"):
-      from numpy import loadtxt
-      return loadtxt(filename, dtype=int)
+   # Load list of variables
+   from numpy import loadtxt
+   return loadtxt(filename, dtype=int)
 
 
 def save_variable_list(list_of_variables, filename, vault):
