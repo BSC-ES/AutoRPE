@@ -1,4 +1,4 @@
-from UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
+from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
 from optparse import OptionParser
 
 
@@ -32,23 +32,28 @@ def translate_vault(list1, path1, path2, print_id_not_found=False):
                 if name02 == name01:
                     list_of_jon_doe.append(id02)
 
-
     save_variable_list(list_of_equivalent_id, 'equivalent_ids', vault02)
     if print_id_not_found:
         save_variable_list(list_of_jon_doe, 'ids_not_found', vault02)
 
+
 if __name__ == "__main__":
     parser = OptionParser()
-    parser.add_option("--list", dest="list1")
-    parser.add_option("--origin-vault",  dest="path1")
-    parser.add_option("--destination-vault",  dest="path2")
+    parser.add_option("-i", "--list", dest="list1")
+    parser.add_option("-o", "--origin-vault", dest="path1")
+    parser.add_option("-d", "--destination-vault", dest="path2")
     parser.add_option("-v", "--verbose", dest="print_id_not_found", default=False, action="store_true",
-                  help="print variables not found to list")
+                      help="print variables not found to list")
     (options, args) = parser.parse_args()
 
     list1 = options.list1
     path1 = options.path1
     path2 = options.path2
+
+    if not list1 or not path1 or not path2:
+        print("\nAll these arguments are mandatory\n")
+        parser.print_help()
+        exit(1)
     print_id_not_found = options.print_id_not_found
 
     translate_vault(list1, path1, path2, print_id_not_found)
