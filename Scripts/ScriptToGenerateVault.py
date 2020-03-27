@@ -3,7 +3,8 @@ from AutoRPE.UtilsRPE.Functions import load_vault
 from UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
 from os import listdir, mkdir
 from os.path import isdir
-from shutil import rmtree
+import pickle
+import sys
 
 import re
 
@@ -57,6 +58,8 @@ if __name__ == "__main__":
     propagate_dependencies(vault)
 
 
-    # Deleting temporary folders
-    if isdir(path_to_preprocessed_sources):
-       rmtree(path_to_preprocessed_sources)
+    sys.setrecursionlimit(9000)
+    pickle.dump(vault, open("vault_same_as.pkl", "wb"))
+    # # Deleting temporary folders
+    # if isdir(path_to_preprocessed_sources):
+    #    rmtree(path_to_preprocessed_sources)
