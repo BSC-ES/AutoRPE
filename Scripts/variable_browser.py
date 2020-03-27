@@ -17,14 +17,13 @@ routine_name = options.routine_name
 module_name = options.module_name
 
 # Loading vault (source database)
-print("Loading Vault from: %s" % vault_path)
 vault = load_vault(vault_path)
 
 
 # Load all the variables in the vault and start filtering by the command line parameters provided.
-variables = [v for v in vault.variables if v.id is not None]
+variables = [v for v in vault.variables if v.type in ["real", "rpe_var"]]
 # Sort by id
-variables = list(sorted(variables, key=lambda x: x.id))
+#variables = list(sorted(variables, key=lambda x: x.id))
 
 # Filter by exact name coincidence
 if var_name is not None:
@@ -52,3 +51,5 @@ line_format = "%5i    # %20s %25s %20s"
 for v in variables:
    if v.id is not None:
       print( line_format % (v.id, v.name, v.routine.name, v.routine.module.name), "\tPrecision:", v.precision )
+   else:
+      print( line_format % (-1, v.name, v.routine.name, v.routine.module.name), "\tPrecision:", v.precision )
