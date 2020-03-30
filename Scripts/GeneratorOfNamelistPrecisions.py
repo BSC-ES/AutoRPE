@@ -13,16 +13,31 @@ def set_precision_to(value, _vault):
 
 
 if __name__ == "__main__":
-        filename = realpath(sys.argv[1])
-        vault = load_vault(filename)
+    from optparse import OptionParser
+    parser = OptionParser()
+    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE",
+                      help="Path to the vault database")
+    parser.add_option("-o", "--output-namelist", dest="output", default="namelist_precisions", metavar="FILE",
+                      help="Filename for the output namelist. Default=namelist_precisions")
 
-        if not vault:
-            print("vault.pkl not found!\nUnable to create namelist!")
-            exit(1)
+    (options, args) = parser.parse_args()
+    vault_path = options.vault
+    output_filename = options.output
 
-        variables = sorted([var for var in vault.variables if var.mutable], key=lambda x: x.id)
+    if vault_path is None:
+        print("\nArgument -v/--vault is mandatory\n")
+        parser.print_help()
+        exit(1)
 
-        set_precision_to(52, vault)
 
-        filename = "namelist_precisions"
-        vault.generate_namelist_precisions(filename=filename, exclude_double_precision=False)
+    vault = load_vault(vault_path)
+
+    if not vault:
+        print("Not able to load %s !\nUnable to create namelist!" % vault_path)
+        exit(1)
+
+    variables = sorted([var for var in vault.variables if var.mutable], key=lambda x: x.id)
+
+    set_precision_to(52, vault)
+
+    vault.generate_namelist_precisions(filename=output_filename, exclude_double_precision=False)
