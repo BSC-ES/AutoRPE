@@ -1,9 +1,9 @@
 from os import listdir
 from os.path import isfile, join
-from .Functions import calls_to_routines, calls_to_functions, \
+from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
                        find_called_routine, find_call_arguments, find_called_function, \
                        match_arguments_and_interface, type_of_contents, retrieve_variable, in_which_block
-from .Classes import ReadSourceFile, Function, Interface
+from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Function, Interface
 import warnings
 
 
