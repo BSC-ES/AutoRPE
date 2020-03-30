@@ -1022,7 +1022,10 @@ def load_intrinsics():
         return [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
 
 
-def load_list_of_files_to_keep_unmodified(filename="AdditionalFiles/list_of_files_to_keep_unmodified.txt"):
+def load_list_of_files_to_keep_unmodified(filename=None):
+    if filename is None:
+       package_directory = dirname(abspath(__file__))
+       filename = package_directory + "/../AdditionalFiles/list_of_files_to_keep_unmodified.txt"
     # Hardcoded path to file.
     if isfile(filename):
         print("Loading list of exceptions from %s\n\n" % filename)
