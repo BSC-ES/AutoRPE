@@ -1,6 +1,6 @@
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault
-from UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
+from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
 from os import listdir, mkdir
 from os.path import isdir
 import pickle
@@ -12,9 +12,9 @@ if __name__ == "__main__":
     # Getting Command line options
     from optparse import OptionParser
     parser = OptionParser()
-    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
-    parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
-    parser.add_option("-p", "--preprocessed-source", dest="path_to_preprocessed_sources", default=None, metavar="FILE")
+    parser.add_option("-v", "--vault", dest="vault", default="../vault.pkl", metavar="FILE")
+    parser.add_option("-s", "--input-source", dest="input_source", default="../ModelSources/Input", metavar="FILE")
+    parser.add_option("-p", "--preprocessed-source", dest="path_to_preprocessed_sources", default="../ModelSources/Processed", metavar="FILE")
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
@@ -27,7 +27,7 @@ if __name__ == "__main__":
        parser.print_help()
        exit(1)
 
-    print("Creating a database from sources foun path_to_preprocessed_sourcesd in:\n   %s\n\n" % path_to_input_sources)
+    print("Creating a database from sources from path_to_preprocessed_sourcesd in:\n   %s\n\n" % path_to_input_sources)
     
     # In case no vault has been provided it will create it from the sources in the input sources folder
     # path_to_preprocessed_sources = "./tmp_processedsources/"

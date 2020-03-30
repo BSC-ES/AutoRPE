@@ -9,8 +9,8 @@ if __name__ == "__main__":
     from optparse import OptionParser
     parser = OptionParser()
     parser.add_option("-v", "--vault", dest="vault_path", default="./vault_same_as.pkl", metavar="FILE")
-    parser.add_option("-i", "--input-list", dest="path_input_list", default="/home/Earth/sparonuz/DATA/VaultTranslateFiles/variables_from_vault_01.txt", metavar="FILE")
-    parser.add_option("-p", "--path-to-out", dest="path_to_output_list", default="list_of_additional_var.txt", metavar="FILE")
+    parser.add_option("-i", "--input-list", dest="path_input_list", default="./list_for_G.txt", metavar="FILE")
+    parser.add_option("-p", "--output-list", dest="path_to_output_list", default="list_of_additional_var.txt", metavar="FILE")
 
     (options, args) = parser.parse_args()
     vault_path = options.vault_path
