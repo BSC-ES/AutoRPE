@@ -42,7 +42,7 @@ def replace_routine_name(old_name, new_name, code_text):
 
 def find_declaration_line(variable, routine_code):
     import re
-    from UtilsRPE.Functions import in_which_block, remove_comments
+    from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments
     import warnings
     # Declaration pattern
     # TODO: This might have issues with split lines
