@@ -1,22 +1,30 @@
 from AutoRPE.UtilsRPE.Functions import load_vault
+from AutoRPE.UtilsRPE.Classes import Interface
 
 # Getting Command line options
 from optparse import OptionParser
 parser = OptionParser()
-parser.add_option("-v", "--vault", dest="vault", default="./vault.pkl", metavar="FILE")
+parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
 parser.add_option("-n","--name",  dest="var_name", default=None)
 parser.add_option("--name-contains",  dest="var_name_contains", default=None)
 parser.add_option("-r","--routine",  dest="routine_name", default=None)
+parser.add_option("-i","--interface",  dest="interface_name", default=None)
 parser.add_option("-m","--module",  dest="module_name", default=None)
 (options, args) = parser.parse_args()
+
 
 vault_path = options.vault
 var_name = options.var_name
 var_name_contains = options.var_name_contains
 routine_name = options.routine_name
 module_name = options.module_name
+interface_name = options.interface_name
 
 # Loading vault (source database)
+if vault_path is None:
+   print("\n\nArgument -v/--vault is required\n")
+   parser.print_help()
+   exit(1)
 vault = load_vault(vault_path)
 
 
@@ -41,6 +49,17 @@ if routine_name is not None:
 if module_name is not None:
    variables = [ v for v in variables if v.routine.module.name == module_name ]
 
+# Filter by interface name
+if interface_name is not None:
+   interfaces = [ p for p in vault.procedures if isinstance(p, Interface)]
+   try:
+      my_interface = [ i for i in interfaces if i.name == interface_name][0]
+   except IndexError:
+      print("Inferface not found!")
+      exit(0)
+   routine_names = [p.name for p in my_interface.procedures]
+   variables = [ v for v in variables if v.routine.name in routine_names ]
+   
 
 if len(variables) == 0:
    print("No results found")
