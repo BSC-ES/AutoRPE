@@ -306,7 +306,6 @@ class Variable:
         self.precision = None
         self.is_parameter = None
         self.mutable = None
-        self.same_as = []
 
     def set_precision(self, precision):
         assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
