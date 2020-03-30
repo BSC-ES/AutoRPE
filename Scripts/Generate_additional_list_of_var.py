@@ -37,8 +37,10 @@ if __name__ == "__main__":
     list_of_additional_var_id = []
     for id in id_in_list:
         var = vault.get_variable_by_id(id)
-        # list_of_additional_var_id.append()
+        for additional_var in var.same_as:
+            if additional_var.id:
+                list_of_additional_var_id.append(additional_var.id)
 
 
 
-    # save_variable_list(list_of_additional_var_id, 'equivalent_ids', vault)
+    save_variable_list(list_of_additional_var_id, 'equivalent_ids', vault)
