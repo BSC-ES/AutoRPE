@@ -1,3 +1,5 @@
+# Script that automatically creates different versions of a routine with different precisions
+
 # Import classes and functions from RPE_Utils
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
     create_read_precisions_module_and_add_to_file, preprocess_sources
@@ -10,6 +12,7 @@ import re
 from math import factorial
 import itertools
 
+# Few functions
 def merge_declaration_lines(code_text):
     lines = [ l for l in code_text.split("\n")]
     for _index, _line in enumerate(lines):
@@ -81,7 +84,14 @@ def obtain_rotine_source(routine, sources_path):
 if __name__ == "__main__":
     # Getting Command line options
     from optparse import OptionParser
-    parser = OptionParser()
+    help_text = """
+    This script takes as arguments the input source (-s/--input-source)
+    and the name of a routine (-r/--routine) and creates different versions
+    of this routine accouting for all different precision combinations that can happen.
+    An additional argument for the vault (-v/--vault) allows to skip the
+    creation of the vault if this is provided.
+    """
+    parser = OptionParser(usage=help_text)
     parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
     parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
     parser.add_option("-r", "--routine", dest="routine_name", default=None)
@@ -93,7 +103,7 @@ if __name__ == "__main__":
 
 
     if path_to_input_sources is None:
-       print("\nArgument -s/--input-source is mandatory\n")
+       print("\nArgument -s/--input-source and -r/--routine are mandatory\n")
        parser.print_help()
        exit(1)
 
