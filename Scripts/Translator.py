@@ -1,4 +1,4 @@
-from UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
+from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
 from optparse import OptionParser
 
 
@@ -41,7 +41,12 @@ def translate_vault(list1, path1, path2, output_filename, print_id_not_found=Fal
         save_variable_list(list_of_jon_doe, not_found_filename, vault02)
 
 if __name__ == "__main__":
-    parser = OptionParser()
+    # Usage message
+    help_text = """
+    This script is intended to allow to translate a list of variables from one vault to another.
+    It requires the arguments --list, --origin-vault and --destination-vault.
+    """
+    parser = OptionParser(usage=help_text)
     parser.add_option("--list", dest="list1")
     parser.add_option("-o", "--output-list", dest="output_filename", default=False, metavar="FILE")
     parser.add_option("--origin-vault",  dest="path1")
@@ -53,6 +58,9 @@ if __name__ == "__main__":
     list1 = options.list1
     path1 = options.path1
     path2 = options.path2
+    if not list1 or not path1 or not path2:
+       parser.print_help()
+       exit(1)
     print_id_not_found = options.print_id_not_found
     output_filename = options.output_filename
 
