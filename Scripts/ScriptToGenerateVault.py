@@ -12,7 +12,7 @@ if __name__ == "__main__":
     # Getting Command line options
     from optparse import OptionParser
     parser = OptionParser()
-    parser.add_option("-v", "--vault", dest="vault", default="../vault.pkl", metavar="FILE")
+    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
     parser.add_option("-s", "--input-source", dest="input_source", default="../ModelSources/Input", metavar="FILE")
     parser.add_option("-p", "--preprocessed-source", dest="path_to_preprocessed_sources", default="../ModelSources/Processed", metavar="FILE")
 
@@ -47,11 +47,12 @@ if __name__ == "__main__":
         vault = parse_sources(path_to_preprocessed_sources, save_vault=True)
     else:
         vault = load_vault(vault_path)
-        try:
-            same_as = vault.variables[0].same_as
-        except AttributeError:
-            for var in vault.variables:
-                var.same_as = []
+
+    try:
+        same_as = vault.variables[0].same_as
+    except AttributeError:
+        for var in vault.variables:
+            var.same_as = []
 
     # Aquí puedes hacer lo del tracking
     track_dependencies(path_to_preprocessed_sources, vault)

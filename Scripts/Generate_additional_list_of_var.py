@@ -1,8 +1,5 @@
 from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
-import pickle
-import sys
 
-import re
 
 if __name__ == "__main__":
     # Getting Command line options
