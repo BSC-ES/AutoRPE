@@ -42,6 +42,7 @@ if __name__ == "__main__":
     if vault_path is None:
         from AutoRPE.Scrips import ImplementRPEtoSource
         # execute ImplementRPEtoSource
+        raise ValueError("this case is not implemented yet")
 
     else:
         vault = load_vault(vault_path)
