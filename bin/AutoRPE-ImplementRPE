@@ -1,0 +1,14 @@
+#!/bin/bash
+
+
+bin_path=$( dirname $0)
+# Launch python script
+script=${bin_path}/../Scripts/ImplementRPEtoSource.py
+
+if ! python -V 2>&1 | grep -q "Python 3" ; then
+   echo "Must use Python3"
+   exit 1
+fi
+
+
+python ${script} $@

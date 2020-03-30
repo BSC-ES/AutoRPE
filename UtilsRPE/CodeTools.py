@@ -22,25 +22,65 @@ def match_module_and_filename(module, filenames):
 
 def find_declaration_line(variable, filepath, vault):
     # Finds line at which the variable is declared
+    # WARNING: if the line of the declaration is split, it merges the line in the file
+    #          and therefore this variable can modify the file 
     import re
-    from UtilsRPE.Functions import in_which_block
+    from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments
     import warnings
     # Declaration pattern
     # TODO: This might have issues with split lines
-    pattern = "::.*\W%s\W" % variable.name
+    pattern = r"::.*\b%s\b" % variable.name
+    exception_pattern = r"&*\b%s\b" % variable.name
+    real_pattern = r"real.*::"
     with open(filepath, "r") as f:
         lines = [l for l in f]
 
         current_block = vault[variable.routine.module.name].main()
 
         for _index, _line in enumerate(lines):
+            _line = remove_comments(_line).strip()
             if re.search(pattern, _line):
                 if current_block == variable.routine:
                     return _index
             else:
                 current_block = in_which_block(_line, current_block, vault=vault)
-    warnings.warn("Declaration of variable %s not found in module %s" % (variable.name, variable.routine.module.name))
+    current_block = vault[variable.routine.module.name].main()
+    for index, line in enumerate(lines):
+       line = remove_comments(line).strip()
+       if current_block == variable.routine:
+          m = re.search(exception_pattern, line)
+          if m:
+             if re.search(real_pattern, lines[index-1], re.I):
+                merge_lines(filepath, index-1)
+                return find_declaration_line(variable,filepath,vault)
+       current_block = in_which_block(line, current_block, vault=vault)
+    print("Declaration of variable %s with id %i not found in module %s" % (variable.name,variable.id, variable.routine.module.name))
     return None
+
+def merge_lines(filepath, start):
+   import re
+   from AutoRPE.UtilsRPE.Functions import remove_comments
+   with open(filepath, "r") as f:
+      lines = [ l for l in f] 
+      for _index in range(start, len(lines)):
+          line = remove_comments(lines[_index]).strip()
+          if line.count("&"):
+              i = 1
+              while line and line.strip()[-1] == "&":
+                  line1 = line
+                  line2 = lines[_index + i]
+                  line = line1.replace("&", "").rstrip() + line2
+                  i += 1
+              line = line.replace("&", "")
+              line = re.sub(", +", ", ", line)
+              line = re.sub(":  +", ":  ", line)
+              lines[_index] = line
+              for j in range(1, i):
+                  lines[_index + j] = ""
+          break
+   with open(filepath, "w") as f:
+      text = "".join(lines)
+      f.write(text)
 
 
 def replace_declaration(variable, file_paths, vault, target_precision="dp"):
@@ -54,22 +94,24 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
         with open(filepath, "r") as f:
             data = [l for l in f]
             declaration_line = data[declaration_line_index]
-            new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision)
+            new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision, filename=filepath)
             data[declaration_line_index] = new_line
             updated_text = "".join(data)
         with open(filepath, "w") as output:
             output.write(updated_text)
 
 
-def replace_real_declaration(variable, declaration_line, target_precision="dp"):
+def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
     # This function takes a declaration line (string) and updates it with the new type
     # If the declaration contains more variables it keeps the other variables with the original attributes.
-    from AutoRPE.UtilsRPE.Functions import remove_comments, split_declaration
+    from AutoRPE.UtilsRPE.Functions import remove_comments, split_declaration_arguments # , split_declaration
     import re
     import warnings
     declaration_line_without_comments = remove_comments(declaration_line).strip()
 
-    attributes, arguments = split_declaration(declaration_line_without_comments)
+    attributes, arguments = declaration_line_without_comments.split("::")
+    #attributes = split_attributes(attributes)
+    arguments = split_declaration_arguments(arguments)
 
     # Real statement pattern
     pattern = "real *\(([^\)]*)\)"
@@ -78,6 +120,7 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp"):
         if declaration_line_without_comments[-1] == "&":
             new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
                                    declaration_line
+            print("WARNING!! the declaration of %s in %s hasn't been properly fixed!" % ( variable.name, filename) )
         else:
             m = re.search(pattern, declaration_line_without_comments, re.I)
             if m:
@@ -137,7 +180,7 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp"):
         return new_declaration_line
 
 
-def change_code(list_filename, source_path, vault_path):
+def change_code(list_filename, source_path, vault_path, target_precision="dp"):
     # The purpose of this function is to modify the declarations of several variables in a source-code.
     # As inputs it takes the path to the file with the list of variables, the path to the sources that will be modified
     # and the path to the vault database containing information about the code.
@@ -146,16 +189,16 @@ def change_code(list_filename, source_path, vault_path):
     # - list_filename: Path to a file that contains a list of variables that will be modified in the code
     # - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
     # - vault_path: Path to a vault database.
-    from UtilsRPE.Functions import load_vault, load_variable_list
+    from AutoRPE.UtilsRPE.Functions import load_vault, load_variable_list
 
     vault = load_vault(vault_path)
     variable_ids = load_variable_list(list_filename)
     file_paths = expand_sources(source_path=source_path)
-
+    
     variables = [vault.get_variable_by_id(_id) for _id in variable_ids]
 
     for variable in variables:
-        replace_declaration(variable, file_paths, vault)
+        replace_declaration(variable, file_paths, vault, target_precision=target_precision)
 
     pass
 
@@ -172,8 +215,8 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
     #                 its number of significant bits. i.e.  lookup_table = {"dp": 52, "sp":23}
     # If any lookup table is provided,the function will print a list of the different real type specifications
     # that appear in the code, that should make possible to create the lookup table.
-    from UtilsRPE.Functions import load_vault, in_which_block, split_declaration, split_attributes
-    from UtilsRPE.Classes import ReadSourceFile
+    from AutoRPE.UtilsRPE.Functions import load_vault, in_which_block, split_declaration, split_attributes
+    from AutoRPE.UtilsRPE.Classes import ReadSourceFile
     import re
     file_paths = expand_sources(source_path=source_path)
     vault = load_vault(vault_path)
@@ -305,7 +348,7 @@ def case_update_vault_with_precision_from_source():
 
 
 def case_expand_vault():
-    from UtilsRPE.Functions import load_vault
+    from AutoRPE.UtilsRPE.Functions import load_vault
     vault_path = "/esarchive/scratch/otinto/ExperimentAutoRPE_45days/ConfigurationFiles/vault-NEMO4.0.1.pkl"
 
     vault = load_vault(vault_path)
@@ -316,7 +359,7 @@ def case_expand_vault():
 
 
 def case_expand_plus_update_vault_with_precision():
-    from UtilsRPE.Functions import save_variable_list
+    from AutoRPE.UtilsRPE.Functions import save_variable_list
     source_path = "/home/Earth/otintopr/Workspace/test_codechange/src/OCE"
     vault_path = "/esarchive/scratch/otinto/ExperimentAutoRPE_45days/ConfigurationFiles/vault-NEMO4.0.1.pkl"
 

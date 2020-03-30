@@ -176,6 +176,7 @@ def insert_variable_precision_after_routine_call(source_files, vault=None, count
 
 
 def create_read_precisions_module_and_add_to_file(path_to_sources, target_module=None, vault=None):
+    from os.path import dirname, abspath
     print("\n\nCreating module to read precision namelist...")
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
@@ -191,7 +192,10 @@ def create_read_precisions_module_and_add_to_file(path_to_sources, target_module
     assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
     ids = [var.id for var in assigned_rpe_vars]
     # Path to template is hardcoded
-    with open("AdditionalFiles/read_precisions_template", "r") as input_file:
+    package_directory = dirname(abspath(__file__))
+    filename = package_directory + "/../AdditionalFiles/read_precisions_template"
+
+    with open(filename, "r") as input_file:
         template = input_file.read()
     module = template.replace("%NUMBER_OF_RPE_VARS%", "%i" % max(ids))
     with open(join(path_to_sources, "read_precisions.f90"), "w") as output_file:

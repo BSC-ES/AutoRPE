@@ -24,10 +24,9 @@ list_of_key = ["dim", "mask", "kind", "back"]
 
 # Functions
 def load_variable_list(filename):
-# Load list of variables
-   if filename.count(".txt"):
-      from numpy import loadtxt
-      return loadtxt(filename, dtype=int)
+   # Load list of variables
+   from numpy import loadtxt
+   return loadtxt(filename, dtype=int)
 
 
 def save_variable_list(list_of_variables, filename, vault):
@@ -1023,7 +1022,10 @@ def load_intrinsics():
         return [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
 
 
-def load_list_of_files_to_keep_unmodified(filename="AdditionalFiles/list_of_files_to_keep_unmodified.txt"):
+def load_list_of_files_to_keep_unmodified(filename=None):
+    if filename is None:
+       package_directory = dirname(abspath(__file__))
+       filename = package_directory + "/../AdditionalFiles/list_of_files_to_keep_unmodified.txt"
     # Hardcoded path to file.
     if isfile(filename):
         print("Loading list of exceptions from %s\n\n" % filename)
