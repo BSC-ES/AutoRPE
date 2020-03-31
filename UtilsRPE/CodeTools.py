@@ -33,7 +33,11 @@ def find_declaration_line(variable, filepath, vault):
     exception_pattern = r"&*\b%s\b" % variable.name
     real_pattern = r"real.*::"
     with open(filepath, "r") as f:
-        lines = [l for l in f]
+        # Fix for strange error UnicodeDecodeError
+        try:
+           lines = [l for l in f]
+        except UnicodeDecodeError:
+           lines = [l+"\n" for l in f.read().split("\n")]
 
         current_block = vault[variable.routine.module.name].main()
 
@@ -68,13 +72,13 @@ def merge_lines(filepath, start):
               i = 1
               while line and line.strip()[-1] == "&":
                   line1 = line
-                  line2 = lines[_index + i]
+                  line2 = remove_comments(lines[_index + i])
                   line = line1.replace("&", "").rstrip() + line2
                   i += 1
               line = line.replace("&", "")
               line = re.sub(", +", ", ", line)
               line = re.sub(":  +", ":  ", line)
-              lines[_index] = line
+              lines[_index] = line + "\n"
               for j in range(1, i):
                   lines[_index + j] = ""
           break
@@ -92,7 +96,12 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     declaration_line_index = find_declaration_line(variable, filepath, vault)
     if declaration_line_index is not None:
         with open(filepath, "r") as f:
-            data = [l for l in f]
+            # Fix for strange error UnicodeDecodeError
+            try:
+               data = [l for l in f]
+            except UnicodeDecodeError:
+               data = [l+"\n" for l in f.read().split("\n")]
+
             declaration_line = data[declaration_line_index]
             new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision, filename=filepath)
             data[declaration_line_index] = new_line
