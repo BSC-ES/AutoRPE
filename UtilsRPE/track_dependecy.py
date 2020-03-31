@@ -53,7 +53,7 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
-                    if type_of_contents(argument, routine=current_block, vault=vault) != "rpe_var":
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["real", "rpe_var"]:
                         continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
