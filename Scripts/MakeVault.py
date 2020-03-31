@@ -2,6 +2,7 @@
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
     create_read_precisions_module_and_add_to_file, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified, in_which_block
+from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
 from os import listdir, mkdir
 from os.path import join, isdir
 from shutil import rmtree
@@ -112,11 +113,15 @@ if __name__ == "__main__":
        print("\r%4i/%4i  %3.1f%%" % ( index, length, 100.0*index/(1.0*length)), end="")
     print("")
 
+    track_dependencies(path_to_preprocessed_sources, vault)
+    propagate_dependencies(vault)
+
+
     # Save the vault with the variable precisions updated.
     # This workaround is needed to allow pickle to write the vault file
     import sys
     import pickle
-    sys.setrecursionlimit(2000)
+    sys.setrecursionlimit(9000)
     pickle.dump(vault, open(output_vault, "wb"))
 
     # Deleting temporary folders

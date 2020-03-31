@@ -25,19 +25,17 @@ if __name__ == "__main__":
     # In case no vault has been provided it will create it from the sources in the input sources folder
     # path_to_preprocessed_sources = "./tmp_processedsources/"
     vault = load_vault(vault_path)
-    try:
-        same_as = vault.variables[0].same_as
-    except AttributeError:
-        print("this vault has not been created with the script ScriptToGenerateVault.py")
-        exit(1)
     id_in_list = load_variable_list(path_to_input_list)
     list_of_additional_var_id = []
-    for id in id_in_list:
-        var = vault.get_variable_by_id(id)
+    for _id in id_in_list:
+        var = vault.get_variable_by_id(_id)
         for additional_var in var.same_as:
+            print(additional_var.name)
             if additional_var.id:
                 list_of_additional_var_id.append(additional_var.id)
 
 
 
+
+    all_variables = list(set(list_of_additional_var_id+id_in_list))
     save_variable_list(list_of_additional_var_id, 'equivalent_ids', vault)

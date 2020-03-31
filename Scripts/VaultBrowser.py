@@ -10,6 +10,7 @@ parser.add_option("--name-contains",  dest="var_name_contains", default=None)
 parser.add_option("-r","--routine",  dest="routine_name", default=None)
 parser.add_option("-i","--interface",  dest="interface_name", default=None)
 parser.add_option("-m","--module",  dest="module_name", default=None)
+parser.add_option("-e","--expand",  dest="expand", default=False,action="store_true")
 (options, args) = parser.parse_args()
 
 
@@ -19,6 +20,7 @@ var_name_contains = options.var_name_contains
 routine_name = options.routine_name
 module_name = options.module_name
 interface_name = options.interface_name
+expand = options.expand
 
 # Loading vault (source database)
 if vault_path is None:
@@ -72,3 +74,6 @@ for v in variables:
       print( line_format % (v.id, v.name, v.routine.name, v.routine.module.name), "\tPrecision:", v.precision )
    else:
       print( line_format % (-1, v.name, v.routine.name, v.routine.module.name), "\tPrecision:", v.precision )
+   if expand:
+      for v2 in v.same_as:
+         print("\t",v2.name)
