@@ -1,9 +1,5 @@
-from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
 from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
-from os import listdir, mkdir
-from os.path import isdir
-
 
 
 if __name__ == "__main__":
@@ -53,7 +49,7 @@ if __name__ == "__main__":
         for var in vault.variables:
             var.same_as = []
 
-    # Here tracks variables dependecies
+    # Here tracks variables dependencies
     track_dependencies(path_to_preprocessed_sources, vault)
     propagate_dependencies(vault)
 
