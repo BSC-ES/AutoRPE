@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# Define paths
+bin_path=$( dirname $0)
+script=${bin_path}/../Scripts/CastFix.py
+
+# Check python version is 3
+if ! python -V 2>&1 | grep -q "Python 3" ; then
+   echo "Must use Python3"
+   exit 1
+fi
+
+
+# Launch python script
+python ${script} $@
