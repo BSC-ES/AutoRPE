@@ -1,6 +1,6 @@
 from os import listdir
 from os.path import isfile, join
-from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
+from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, is_call_to_function, \
                        find_called_routine, find_call_arguments, find_called_function, \
                        match_arguments_and_interface, type_of_contents, retrieve_variable, in_which_block
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Function, Interface
@@ -83,7 +83,9 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
-                    if type_of_contents(argument, routine=current_block, vault=vault) != "rpe_var":
+                    if is_call_to_function(argument):
+                        continue
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["real", "rpe_var"]:
                         continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
