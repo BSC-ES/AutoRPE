@@ -209,7 +209,74 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
     for variable in variables:
         replace_declaration(variable, file_paths, vault, target_precision=target_precision)
 
-    pass
+
+def fix_casts(source_path, vault_path):
+    from AutoRPE.UtilsRPE.Functions import load_vault, calls_to_routines, find_call_arguments, \
+                                           is_keyword_argument, close_brackets,\
+                                           match_arguments_and_interface
+    from AutoRPE.UtilsRPE.Classes import Interface
+    from os.path import basename
+    import re
+    vault = load_vault(vault_path)
+    pattern = r"call.*\b(real\(.*)"
+    cast_pattern = r"\b(real\(.*)"
+    pattern_precision = r"\b([wds]p) *\)"
+    precision_replacement = r".*\b([wds]p) *\)"
+    call_pattern = r"call *\b(\w*)\b"
+
+    lookup_table = {52: "dp", 23: "sp"}
+
+    file_paths = expand_sources(source_path=source_path)
+    for file_path in file_paths.values():
+       if not ( file_path.count(".F90") or file_path.count(".f90") or file_path.count(".h90")) :
+          continue
+       file_modified = False
+       module_name = basename(file_path).split(".")[0]
+       module = vault[module_name]
+       with open(file_path, "r", encoding="latin-1") as f:
+          lines = [l for l in f ]
+          for line_index, line in enumerate(lines):
+             # Check if there's a routine call with a cast to real
+             if re.search(pattern, line, re.I):
+                try:
+                   calls = calls_to_routines(line)
+                except ValueError:
+                   continue
+                for call in calls:
+                   arguments = find_call_arguments(call)
+                   routine_name = re.search(call_pattern, call,re.I).group(1)
+                   routine = vault.get_procedure(routine_name)
+                   # If it is an interface, find the specific routine being used
+                   if isinstance(routine, Interface):
+                      try:
+                         routine = match_arguments_and_interface(arguments,interface=routine,vault=vault)
+                      except AssertionError:
+                         routine = None
+                   for index, argument in enumerate(arguments):
+                      if re.search(cast_pattern, argument, re.I):
+                         if routine is not None:
+                            if not is_keyword_argument(argument):
+                               target_precision = routine.get_variable_by_position(index).precision
+                            else:
+                               key = argument.split("=")[0].strip()
+                               target_precision = routine.get_variable_by_name(key).precision
+                         else:
+                            target_precision = 52
+                         target_precision = lookup_table[target_precision]
+   
+                         cast = close_brackets(re.search(cast_pattern, argument, re.I).group(1))
+                         precision = re.search(pattern_precision, cast, re.I).group(1)
+                         if precision.strip() == target_precision:
+                            continue
+                         else:
+                            cast_replacement = re.sub(r"(.*\b)[wds]p( *\).*)", r"\1%s\2" % target_precision,cast, re.I)
+                            line = line.replace(cast,cast_replacement)
+                            lines[line_index] = line
+                            file_modified = True
+       if file_modified:
+          text = "".join(lines).strip()
+          with open(file_path, "w") as f:
+             f.write(text)
 
 
 def update_vault_with_precision_from_source(source_path, vault_path, lookup_table=None):
