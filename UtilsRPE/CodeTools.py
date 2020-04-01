@@ -210,10 +210,10 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
         replace_declaration(variable, file_paths, vault, target_precision=target_precision)
 
 
-def fix_casts(source_path, vault_path):
+def fix_casts(source_path, vault_path,list_filename=None):
     from AutoRPE.UtilsRPE.Functions import load_vault, calls_to_routines, find_call_arguments, \
                                            is_keyword_argument, close_brackets,\
-                                           match_arguments_and_interface
+                                           match_arguments_and_interface, load_variable_list
     from AutoRPE.UtilsRPE.Classes import Interface
     from os.path import basename
     import re
@@ -225,6 +225,14 @@ def fix_casts(source_path, vault_path):
     call_pattern = r"call *\b(\w*)\b"
 
     lookup_table = {52: "dp", 23: "sp"}
+
+    if list_filename is not None:
+       # Update vault precisions with variable list
+       variables_to_update = load_variable_list(list_filename)
+       for variable in vault.variables:
+          if variable.id in variables_to_update:
+             variable.precision = 52
+
 
     file_paths = expand_sources(source_path=source_path)
     for file_path in file_paths.values():
