@@ -207,6 +207,7 @@ class Procedure(object):
         self.interface = None
         self.dummy_arguments = None
         self.uses = []
+        self._accessible_variables = None
 
     def add_variable(self, _variable):
         try:
@@ -228,14 +229,16 @@ class Procedure(object):
                 return variable
 
     def accessible_variables(self):
-        variables = self.variables
-        if self.module:
-            variables += self.module.main().variables
-            if self.module.uses:
-                for module in self.module.uses:
-                    variables += module.main().variables
-
-        return variables
+        if self._accessible_variables is None:
+           variables = self.variables
+           if self.module:
+               variables += self.module.main().variables
+               if self.module.uses:
+                   for module in self.module.uses:
+                       variables += module.main().variables
+           self._accessible_variables = variables
+            
+        return self._accessible_variables
 
     def get_dummy_arguments(self):
         if self.dummy_arguments is None:
