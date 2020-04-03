@@ -121,7 +121,7 @@ if __name__ == "__main__":
     # This workaround is needed to allow pickle to write the vault file
     import sys
     import pickle
-    sys.setrecursionlimit(9000)
+    sys.setrecursionlimit(20000)
     pickle.dump(vault, open(output_vault, "wb"))
 
     # Deleting temporary folders
