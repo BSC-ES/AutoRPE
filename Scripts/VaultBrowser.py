@@ -31,7 +31,8 @@ vault = load_vault(vault_path)
 
 
 # Load all the variables in the vault and start filtering by the command line parameters provided.
-variables = [v for v in vault.variables if v.type in ["real", "rpe_var"]]
+#variables = [v for v in vault.variables if v.type in ["real", "rpe_var"]]
+variables = vault.variables
 # Sort by id
 #variables = list(sorted(variables, key=lambda x: x.id))
 
