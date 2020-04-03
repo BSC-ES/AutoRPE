@@ -19,9 +19,7 @@ def track_dependencies(path_to_model_sources, vault=None, routines=[], functions
 
 
 def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
-    routine_exceptions = ["lbc_lnk", "lbc_lnk_multi", "mpp_global_max", "mpp_sum", "mpp_min", "mpp_max", "mpp_maxloc",
-                          "mpp_minloc", "mpp_max_multiple", "iom_put", "allocate", "iom_get", "iom_rstput", "prt_ctl",
-                          "load_ptr_2d", "load_ptr_3d", "load_ptr_4d", "lbc_lnk_ptr"]
+    routine_exceptions = ["iom_put", "iom_get"]
     try:
         current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
     except AttributeError:
@@ -133,6 +131,7 @@ def propagate_dependencies(vault):
     for group in groups.values():
         for var in group:
             var.same_as = [v for v in group if v != var]
+            var.same_as = list(set(var.same_as))
 
 
 def var_identifier(var):
