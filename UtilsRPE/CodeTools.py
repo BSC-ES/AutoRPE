@@ -3,21 +3,19 @@ def expand_sources(source_path):
     # Get all files contained in a source path (recursive)
     from os import walk
     from os.path import join
+    import re
+    pattern = ".*\.[fFh90]" 
     files = [join(dp, f) for dp, dn, fn in walk(source_path) for f in fn]
-    file_paths = {}
-    for f in files:
-        name = f.split("/")[-1]
-        file_paths[name] = f
-    return file_paths
+    files = [f for f in files if re.search(pattern,f)]
+    return files
 
 
 def match_module_and_filename(module, filenames):
     # Gets the filepath of the corresponding module
     import re
-    pattern = "%s\.[fFh90]" % module
+    pattern = ".*/%s\.[fFh90]" % module
     matches = [fn for fn in filenames if re.match(pattern, fn)]
-    assert len(matches) == 1, "Multiple file match for module %s" % module
-    return matches[0]
+    return matches
 
 
 def find_declaration_line(variable, filepath, vault):
@@ -90,24 +88,25 @@ def merge_lines(filepath, start):
 def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     # This function will find the file where a variable is declared and will replace the declaration
     # with a new one using the new precision spec.
-    files = file_paths.keys()
+    files = file_paths
     module = variable.routine.module.name
-    filepath = file_paths[match_module_and_filename(module, files)]
-    declaration_line_index = find_declaration_line(variable, filepath, vault)
-    if declaration_line_index is not None:
-        with open(filepath, "r") as f:
-            # Fix for strange error UnicodeDecodeError
-            try:
-               data = [l for l in f]
-            except UnicodeDecodeError:
-               data = [l+"\n" for l in f.read().split("\n")]
-
-            declaration_line = data[declaration_line_index]
-            new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision, filename=filepath)
-            data[declaration_line_index] = new_line
-            updated_text = "".join(data)
-        with open(filepath, "w") as output:
-            output.write(updated_text)
+    module_file_paths = match_module_and_filename(module, files)
+    for filepath in module_file_paths:
+       declaration_line_index = find_declaration_line(variable, filepath, vault)
+       if declaration_line_index is not None:
+           with open(filepath, "r") as f:
+               # Fix for strange error UnicodeDecodeError
+               try:
+                  data = [l for l in f]
+               except UnicodeDecodeError:
+                  data = [l+"\n" for l in f.read().split("\n")]
+   
+               declaration_line = data[declaration_line_index]
+               new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision, filename=filepath)
+               data[declaration_line_index] = new_line
+               updated_text = "".join(data)
+           with open(filepath, "w") as output:
+               output.write(updated_text)
 
 
 def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
@@ -205,7 +204,6 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
     file_paths = expand_sources(source_path=source_path)
     
     variables = [vault.get_variable_by_id(_id) for _id in variable_ids]
-
     for variable in variables:
         replace_declaration(variable, file_paths, vault, target_precision=target_precision)
 
@@ -235,7 +233,7 @@ def fix_casts(source_path, vault_path,list_filename=None):
 
 
     file_paths = expand_sources(source_path=source_path)
-    for file_path in file_paths.values():
+    for file_path in file_paths:
        if not ( file_path.count(".F90") or file_path.count(".f90") or file_path.count(".h90")) :
           continue
        file_modified = False
@@ -269,7 +267,9 @@ def fix_casts(source_path, vault_path,list_filename=None):
                                key = argument.split("=")[0].strip()
                                target_precision = routine.get_variable_by_name(key).precision
                          else:
+                           # Problematic to assume that the precision of an external routine is either double or single
                             target_precision = 52
+                           #target_precision = 23
                          target_precision = lookup_table[target_precision]
    
                          cast = close_brackets(re.search(cast_pattern, argument, re.I).group(1))
