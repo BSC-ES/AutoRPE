@@ -26,7 +26,10 @@ list_of_key = ["dim", "mask", "kind", "back"]
 def load_variable_list(filename):
    # Load list of variables
    from numpy import loadtxt
-   return loadtxt(filename, dtype=int)
+   variables = loadtxt(filename, dtype=int).tolist()
+   if not isinstance(variables, list):
+      variables = [variables]
+   return variables
 
 
 def save_variable_list(list_of_variables, filename, vault):
@@ -918,33 +921,32 @@ def retrieve_variable(contents, routine=None, vault=None):
 
     contents = clean_contents(contents, vault)
 
-    if is_keyword_argument(contents):
-        # Removing before first =
-        contents = contents[contents.find("=") + 1:].strip()
-        return retrieve_variable(contents, routine=routine, vault=vault)
-
     if re.search("^\w+$", contents):
         coincidences = [v for v in vault.get_variable(contents)]
         if len(coincidences) == 1:
             return coincidences[0]
+    if contents.count("%"):
+        contents = contents.split("%")[0]
+        return retrieve_variable(contents, routine=routine, vault=vault)
 
+
+    if is_keyword_argument(contents):
+        # Removing before first =
+        contents = contents[contents.find("=") + 1:].strip()
+        return retrieve_variable(contents, routine=routine, vault=vault)
     if routine:
         from .Classes import Routine, ModuleMain, Function
         if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
             procedure = routine
         else:
             procedure = vault.get_procedure(routine)
-
+        
         for variable in procedure.variables:
             if contents == variable.name.lower():
                 return variable
         for variable in procedure.accessible_variables():
             if contents == variable.name.lower():
                 return variable
-
-    if contents.count("%"):
-        contents = contents.split("%")[0]
-        return retrieve_variable(contents, routine=routine, vault=vault)
 
     raise AssertionError("Did not find this variable: %s" % contents)
 
