@@ -26,11 +26,12 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
     # Going over all the nemo source-files loading the files,
     # parsing the routines and storing both things in dictionaries.
+
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         sourcefiles[module_name] = ObtainSourcefileInfo(join(path_to_model_sources, filename))
-        module = Module(module_name)
         f = sourcefiles[module_name]
+        module = Module(module_name)
         f.module = module
         f.find_routines()
         f.find_functions()
@@ -61,6 +62,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if isinstance(derived_type, DerivedType):
                 object_oriented_dictionary["derivedtypes"][derived_type.name] = derived_type
                 vault[module_name].procedures.append(derived_type)
+                f.add_struct_members(f, derived_type)
 
     vault.process_variables()
 

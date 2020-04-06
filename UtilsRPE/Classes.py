@@ -316,6 +316,7 @@ class Variable:
         self.allocatable = False
         self.precision = None
         self.is_parameter = None
+        self.is_member_of = None
         self.mutable = None
         self.same_as = []
 
@@ -499,6 +500,20 @@ class ObtainSourcefileInfo(ReadSourceFile):
     #       -routine_name: string with the routine name
     #       -dummy_arguments: list of strings with argument names
     #       -declarations: list of strings with variable declarations
+    def add_struct_members(self, file, structure):
+        try:
+            for obj in file.objects:
+                if obj.name =="main":
+                    main = obj
+                    break
+            for member in structure.variables:
+                _v_member = Variable(obj, member.name, member.type, member.dimension)
+                _v_member.is_member_of = structure.name
+                main.add_variable(_v_member)
+
+        except UnboundLocalError:
+            print("Main not found for structure %s", structure.name)
+
     def find_procedure_variables(self, routine_name, dummy_arguments, declarations, header):
         if header.count("function"):
             routine_or_function = "function"
@@ -545,6 +560,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 _v.is_optional = _optional
                 _v.is_dummy_argument = True
             ob.add_variable(_v)
+
 
         # Save the position of the argument
         found_vars = [variable.name.lower() for variable in ob.variables]
@@ -625,7 +641,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 if m:
                     in_type_declaration = True
                     variable_counter = 0
-                    type_name = m.groups(0)[0]
+                    type_name = m.groups(0)[0].lower()
                     types[type_name] = {}
                     ob = DerivedType(type_name, self.module)
                     self.objects.append(ob)
@@ -694,6 +710,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         v.allocatable = allocatable
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
+
 
     def is_start_of_function_definition(self, line_number):
         line = self.lines[line_number]

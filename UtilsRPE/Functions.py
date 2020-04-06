@@ -947,8 +947,11 @@ def retrieve_variable(contents, routine=None, vault=None):
         if len(coincidences) == 1:
             return coincidences[0]
     if contents.count("%"):
-        contents = contents.split("%")[0]
-        return retrieve_variable(contents, routine=routine, vault=vault)
+        contents = contents.split("%")[1]
+        try:
+            return retrieve_variable(contents, routine=routine, vault=vault)
+        except RecursionError:
+            print("Impossible to retrieve variable %s", contents)
 
 
     if is_keyword_argument(contents):
@@ -1468,8 +1471,15 @@ def match_arguments_and_interface(arguments, interface, current_block=None, vaul
     argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
     for procedure in interface.procedures:
-        dummy_arguments = procedure.get_dummy_arguments()
-        mandatory_arguments = [argument for argument in dummy_arguments if not argument.is_optional]
+        if not vault:
+            dummy_arguments = procedure.get_dummy_arguments()
+        else:
+            dummy_arguments = [var for var in procedure.variables if var.is_dummy_argument and not var.is_member_of]
+       
+        try:
+            mandatory_arguments = [argument for argument in dummy_arguments if not argument.is_optional]
+        except AttributeError:
+            print("A problem with dummy argument in procedure %s", procedure.name)
         if len(dummy_arguments) < number_of_arguments:
             continue
         if len(mandatory_arguments) > number_of_arguments:
