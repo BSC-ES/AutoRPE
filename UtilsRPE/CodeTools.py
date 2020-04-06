@@ -267,9 +267,11 @@ def fix_casts(source_path, vault_path,list_filename=None):
                                key = argument.split("=")[0].strip()
                                target_precision = routine.get_variable_by_name(key).precision
                          else:
+                           # For now we will assume that in this case it is not necessary to change the cast
+                            continue
                            # Problematic to assume that the precision of an external routine is either double or single
-                            target_precision = 52
-                           #target_precision = 23
+                           #target_precision = 52
+                            target_precision = 23
                          target_precision = lookup_table[target_precision]
    
                          cast = close_brackets(re.search(cast_pattern, argument, re.I).group(1))

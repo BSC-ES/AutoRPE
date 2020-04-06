@@ -11,6 +11,12 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function
 
 
+single = "single"
+double = "double"
+working = single
+real_types = [single, double]
+
+
 # Source Database Classes
 class Vault:
     def __init__(self):
@@ -300,6 +306,8 @@ class Variable:
         self.routine = _routine
         self.name = _name
         self.type = _type
+        if self.type == "real":
+           print("A real has been declared: %s" % _name)
         self.dimension = _dimension
         self.is_dummy_argument = False
         self.intent = None
@@ -525,7 +533,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             variable_name = split_declaration_arguments(variable)
 
             if len(variable_name) != 1:
-                raise AssertionError("WTF?")
+                raise AssertionError("Problem identifying variable declaration.")
             variable_name = variable_name[0]
 
             _v = Variable(ob, variable_name, _var_type, _dimension)
@@ -550,7 +558,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if dummy_argument[0] in "ijklmn":
                 var_type = "integer"
             else:
-                var_type = "real"
+                var_type = working
             dimension = 0
             intent = None
             optional = None
@@ -1003,7 +1011,7 @@ class ImplementRPE(ReadSourceFile):
                 pointer, target = m.groups(0)
                 pointer_type = type_of_contents(pointer, routine=current_block, vault=self.source_info)
                 target_type = type_of_contents(target, routine=current_block, vault=self.source_info)
-                if pointer_type == "real" and target_type == "rpe_var":
+                if pointer_type in real_types and target_type == "rpe_var":
                     self.lines[line_index] = line.replace(target, "%s%%val" % target)
 
     # Look at each line for REAL variable declarations and replace it with type(rpe_var)
@@ -1241,12 +1249,12 @@ class ImplementRPE(ReadSourceFile):
                                     raise AssertionError("Variable not found: %s" % keyword)
                                 if argument_type == dummy_argument.type:
                                     continue
-                                elif argument_type == "real" and dummy_argument.type == "rpe_var":
+                                elif argument_type in real_types and dummy_argument.type == "rpe_var":
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_rpe_to_argument(temporal_call, argument_index)
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type == "real":
+                                elif argument_type == "rpe_var" and dummy_argument.type in real_types:
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
                                     elif dummy_argument.intent == "out":
@@ -1261,7 +1269,7 @@ class ImplementRPE(ReadSourceFile):
                                     raise AssertionError("Variable not found in position: %i" % argument_index)
                                 if argument_type == dummy_argument.type:
                                     continue
-                                elif argument_type == "real" and dummy_argument.type == "rpe_var":
+                                elif argument_type in real_types and dummy_argument.type == "rpe_var":
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_rpe_to_argument(temporal_call, argument_index)
                                     else:
@@ -1271,7 +1279,7 @@ class ImplementRPE(ReadSourceFile):
                                         except KeyError:
                                             exceptions[_index] = [
                                                 (argument, argument_index, dummy_argument, current_block)]
-                                elif argument_type == "rpe_var" and dummy_argument.type == "real":
+                                elif argument_type == "rpe_var" and dummy_argument.type in real_types:
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
                                     elif dummy_argument.intent == "out":
@@ -1368,12 +1376,12 @@ class ImplementRPE(ReadSourceFile):
                                     raise AssertionError("Variable not found: %s" % keyword)
                                 if argument_type == dummy_argument.type:
                                     continue
-                                elif argument_type == "real" and dummy_argument.type == "rpe_var":
+                                elif argument_type in real_types and dummy_argument.type == "rpe_var":
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_rpe_to_argument(temporal_call, argument_index)
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type == "real":
+                                elif argument_type == "rpe_var" and dummy_argument.type in real_types:
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
                                     elif dummy_argument.intent == "out":
@@ -1388,12 +1396,12 @@ class ImplementRPE(ReadSourceFile):
                                     raise AssertionError("Variable not found in position: %i" % argument_index)
                                 if argument_type == dummy_argument.type:
                                     continue
-                                elif argument_type == "real" and dummy_argument.type == "rpe_var":
+                                elif argument_type in real_types and dummy_argument.type == "rpe_var":
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_rpe_to_argument(temporal_call, argument_index)
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type == "real":
+                                elif argument_type == "rpe_var" and dummy_argument.type in real_types:
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
                                     elif dummy_argument.intent == "out":
@@ -1453,7 +1461,7 @@ class ImplementRPE(ReadSourceFile):
                             raise AssertionError("Variable not found in position: %i" % argument_index)
                         if argument_type == dummy_argument.type:
                             continue
-                        elif argument_type == "real" and dummy_argument.type == "rpe_var":
+                        elif argument_type in ["single", "double"] and dummy_argument.type == "rpe_var":
                             temporal_call = add_rpe_to_argument(temporal_call, argument_index)
                         else:
                             raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
