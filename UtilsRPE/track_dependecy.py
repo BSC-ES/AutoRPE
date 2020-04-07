@@ -1,8 +1,9 @@
 from os import listdir
 from os.path import isfile, join
-from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, is_call_to_function, is_keyword_argument,\
-                       find_called_routine, find_call_arguments, find_called_function, \
-                       match_arguments_and_interface, type_of_contents, retrieve_variable, in_which_block
+from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
+    is_call_to_function, is_keyword_argument, is_a_number, \
+    find_called_routine, find_call_arguments, find_called_function, \
+    match_arguments_and_interface, type_of_contents, retrieve_variable, in_which_block
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Function, Interface
 import warnings
 
@@ -46,8 +47,10 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single","double", "rpe_var"]:
-                        continue
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
+                                                                                              "rpe_var"]:
+                        if is_a_number(argument):
+                            continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
                     except AssertionError:
@@ -79,9 +82,10 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
-                    if is_call_to_function(argument):
+                    if is_call_to_function(argument) or is_a_number(argument):
                         continue
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single","double", "rpe_var"]:
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
+                                                                                              "rpe_var"]:
                         continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
@@ -131,4 +135,3 @@ def propagate_dependencies(vault):
 
 def var_identifier(var):
     return "%s%s%s" % (var.name, var.routine.name, var.routine.module.name)
-

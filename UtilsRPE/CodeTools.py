@@ -1,30 +1,31 @@
 # This file includes tools to modify the code and make the implementation easier
+
+
+# Get all files contained in a source path (recursive)
 def expand_sources(source_path):
-    # Get all files contained in a source path (recursive)
     from os import walk
     from os.path import join
     import re
-    pattern = ".*\.[fFh90]" 
+    pattern = ".*\.[fFh90]"
     files = [join(dp, f) for dp, dn, fn in walk(source_path) for f in fn]
-    files = [f for f in files if re.search(pattern,f)]
+    files = [f for f in files if re.search(pattern, f)]
     return files
 
 
+# Gets the filepath of the corresponding module
 def match_module_and_filename(module, filenames):
-    # Gets the filepath of the corresponding module
     import re
     pattern = ".*/%s\.[fFh90]" % module
     matches = [fn for fn in filenames if re.match(pattern, fn)]
     return matches
 
 
+# Finds line at which the variable is declared
+# WARNING: if the line of the declaration is split, it merges the line in the file
+#          and therefore this variable can modify the file
 def find_declaration_line(variable, filepath, vault):
-    # Finds line at which the variable is declared
-    # WARNING: if the line of the declaration is split, it merges the line in the file
-    #          and therefore this variable can modify the file 
     import re
     from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments
-    import warnings
     # Declaration pattern
     # TODO: This might have issues with split lines
     pattern = r"::.*\b%s\b" % variable.name
@@ -33,9 +34,9 @@ def find_declaration_line(variable, filepath, vault):
     with open(filepath, "r") as f:
         # Fix for strange error UnicodeDecodeError
         try:
-           lines = [l for l in f]
+            lines = [l for l in f]
         except UnicodeDecodeError:
-           lines = [l+"\n" for l in f.read().split("\n")]
+            lines = [l + "\n" for l in f.read().split("\n")]
 
         current_block = vault[variable.routine.module.name].main()
 
@@ -48,77 +49,80 @@ def find_declaration_line(variable, filepath, vault):
                 current_block = in_which_block(_line, current_block, vault=vault)
     current_block = vault[variable.routine.module.name].main()
     for index, line in enumerate(lines):
-       line = remove_comments(line).strip()
-       if current_block == variable.routine:
-          m = re.search(exception_pattern, line)
-          if m:
-             if re.search(real_pattern, lines[index-1], re.I):
-                merge_lines(filepath, index-1)
-                return find_declaration_line(variable,filepath,vault)
-       current_block = in_which_block(line, current_block, vault=vault)
-    print("Declaration of variable %s with id %i not found in module %s" % (variable.name,variable.id, variable.routine.module.name))
+        line = remove_comments(line).strip()
+        if current_block == variable.routine:
+            m = re.search(exception_pattern, line)
+            if m:
+                if re.search(real_pattern, lines[index - 1], re.I):
+                    merge_lines(filepath, index - 1)
+                    return find_declaration_line(variable, filepath, vault)
+        current_block = in_which_block(line, current_block, vault=vault)
+    print("Declaration of variable %s with id %i not found in module %s" % (
+        variable.name, variable.id, variable.routine.module.name))
     return None
 
+
 def merge_lines(filepath, start):
-   import re
-   from AutoRPE.UtilsRPE.Functions import remove_comments
-   with open(filepath, "r") as f:
-      lines = [ l for l in f] 
-      for _index in range(start, len(lines)):
-          line = remove_comments(lines[_index]).strip()
-          if line.count("&"):
-              i = 1
-              while line and line.strip()[-1] == "&":
-                  line1 = line
-                  line2 = remove_comments(lines[_index + i])
-                  line = line1.replace("&", "").rstrip() + line2
-                  i += 1
-              line = line.replace("&", "")
-              line = re.sub(", +", ", ", line)
-              line = re.sub(":  +", ":  ", line)
-              lines[_index] = line + "\n"
-              for j in range(1, i):
-                  lines[_index + j] = ""
-          break
-   with open(filepath, "w") as f:
-      text = "".join(lines)
-      f.write(text)
+    import re
+    from AutoRPE.UtilsRPE.Functions import remove_comments
+    with open(filepath, "r") as f:
+        lines = [l for l in f]
+        for _index in range(start, len(lines)):
+            line = remove_comments(lines[_index]).strip()
+            if line.count("&"):
+                i = 1
+                while line and line.strip()[-1] == "&":
+                    line1 = line
+                    line2 = remove_comments(lines[_index + i])
+                    line = line1.replace("&", "").rstrip() + line2
+                    i += 1
+                line = line.replace("&", "")
+                line = re.sub(", +", ", ", line)
+                line = re.sub(":  +", ":  ", line)
+                lines[_index] = line + "\n"
+                for j in range(1, i):
+                    lines[_index + j] = ""
+            break
+    with open(filepath, "w") as f:
+        text = "".join(lines)
+        f.write(text)
 
 
+# This function will find the file where a variable is declared and will replace the declaration
+# with a new one using the new precision spec.
 def replace_declaration(variable, file_paths, vault, target_precision="dp"):
-    # This function will find the file where a variable is declared and will replace the declaration
-    # with a new one using the new precision spec.
     files = file_paths
     module = variable.routine.module.name
     module_file_paths = match_module_and_filename(module, files)
     for filepath in module_file_paths:
-       declaration_line_index = find_declaration_line(variable, filepath, vault)
-       if declaration_line_index is not None:
-           with open(filepath, "r") as f:
-               # Fix for strange error UnicodeDecodeError
-               try:
-                  data = [l for l in f]
-               except UnicodeDecodeError:
-                  data = [l+"\n" for l in f.read().split("\n")]
-   
-               declaration_line = data[declaration_line_index]
-               new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision, filename=filepath)
-               data[declaration_line_index] = new_line
-               updated_text = "".join(data)
-           with open(filepath, "w") as output:
-               output.write(updated_text)
+        declaration_line_index = find_declaration_line(variable, filepath, vault)
+        if declaration_line_index is not None:
+            with open(filepath, "r") as f:
+                # Fix for strange error UnicodeDecodeError
+                try:
+                    data = [l for l in f]
+                except UnicodeDecodeError:
+                    data = [l + "\n" for l in f.read().split("\n")]
+
+                declaration_line = data[declaration_line_index]
+                new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
+                                                    filename=filepath)
+                data[declaration_line_index] = new_line
+                updated_text = "".join(data)
+            with open(filepath, "w") as output:
+                output.write(updated_text)
 
 
+# This function takes a declaration line (string) and updates it with the new type
+# If the declaration contains more variables it keeps the other variables with the original attributes.
 def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
-    # This function takes a declaration line (string) and updates it with the new type
-    # If the declaration contains more variables it keeps the other variables with the original attributes.
-    from AutoRPE.UtilsRPE.Functions import remove_comments, split_declaration_arguments # , split_declaration
+    from AutoRPE.UtilsRPE.Functions import remove_comments, split_declaration_arguments  # , split_declaration
     import re
     import warnings
     declaration_line_without_comments = remove_comments(declaration_line).strip()
 
     attributes, arguments = declaration_line_without_comments.split("::")
-    #attributes = split_attributes(attributes)
+    # attributes = split_attributes(attributes)
     arguments = split_declaration_arguments(arguments)
 
     # Real statement pattern
@@ -128,7 +132,7 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp", 
         if declaration_line_without_comments[-1] == "&":
             new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
                                    declaration_line
-            print("WARNING!! the declaration of %s in %s hasn't been properly fixed!" % ( variable.name, filename) )
+            print("WARNING!! the declaration of %s in %s hasn't been properly fixed!" % (variable.name, filename))
         else:
             m = re.search(pattern, declaration_line_without_comments, re.I)
             if m:
@@ -202,105 +206,103 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
     vault = load_vault(vault_path)
     variable_ids = load_variable_list(list_filename)
     file_paths = expand_sources(source_path=source_path)
-    
+
     variables = [vault.get_variable_by_id(_id) for _id in variable_ids]
     for variable in variables:
         replace_declaration(variable, file_paths, vault, target_precision=target_precision)
 
 
-def fix_casts(source_path, vault_path,list_filename=None):
+def fix_casts(source_path, vault_path, list_filename=None):
     from AutoRPE.UtilsRPE.Functions import load_vault, calls_to_routines, find_call_arguments, \
-                                           is_keyword_argument, close_brackets,\
-                                           match_arguments_and_interface, load_variable_list
+        is_keyword_argument, close_brackets, \
+        match_arguments_and_interface, load_variable_list
     from AutoRPE.UtilsRPE.Classes import Interface
     from os.path import basename
     import re
     vault = load_vault(vault_path)
     pattern = r"call.*\b(real\(.*)"
     cast_pattern = r"\b(real\(.*)"
-    pattern_precision = r"\b([wds]p) *\)"
-    precision_replacement = r".*\b([wds]p) *\)"
+    pattern_precision = r"\b([wds]p|[8]) *\)"
     call_pattern = r"call *\b(\w*)\b"
 
     lookup_table = {52: "dp", 23: "sp"}
 
     if list_filename is not None:
-       # Update vault precisions with variable list
-       variables_to_update = load_variable_list(list_filename)
-       for variable in vault.variables:
-          if variable.id in variables_to_update:
-             variable.precision = 52
-
+        # Update vault precisions with variable list
+        variables_to_update = load_variable_list(list_filename)
+        for variable in vault.variables:
+            if variable.id in variables_to_update:
+                variable.precision = 52
 
     file_paths = expand_sources(source_path=source_path)
     for file_path in file_paths:
-       if not ( file_path.count(".F90") or file_path.count(".f90") or file_path.count(".h90")) :
-          continue
-       file_modified = False
-       module_name = basename(file_path).split(".")[0]
-       module = vault[module_name]
-       with open(file_path, "r", encoding="latin-1") as f:
-          lines = [l for l in f ]
-          for line_index, line in enumerate(lines):
-             # Check if there's a routine call with a cast to real
-             if re.search(pattern, line, re.I):
-                try:
-                   calls = calls_to_routines(line)
-                except ValueError:
-                   continue
-                for call in calls:
-                   arguments = find_call_arguments(call)
-                   routine_name = re.search(call_pattern, call,re.I).group(1)
-                   routine = vault.get_procedure(routine_name)
-                   # If it is an interface, find the specific routine being used
-                   if isinstance(routine, Interface):
-                      try:
-                         routine = match_arguments_and_interface(arguments,interface=routine,vault=vault)
-                      except AssertionError:
-                         routine = None
-                   for index, argument in enumerate(arguments):
-                      if re.search(cast_pattern, argument, re.I):
-                         if routine is not None:
-                            if not is_keyword_argument(argument):
-                               target_precision = routine.get_variable_by_position(index).precision
-                            else:
-                               key = argument.split("=")[0].strip()
-                               target_precision = routine.get_variable_by_name(key).precision
-                         else:
-                           # For now we will assume that in this case it is not necessary to change the cast
-                            continue
-                           # Problematic to assume that the precision of an external routine is either double or single
-                           #target_precision = 52
-                            target_precision = 23
-                         target_precision = lookup_table[target_precision]
-   
-                         cast = close_brackets(re.search(cast_pattern, argument, re.I).group(1))
-                         precision = re.search(pattern_precision, cast, re.I).group(1)
-                         if precision.strip() == target_precision:
-                            continue
-                         else:
-                            cast_replacement = re.sub(r"(.*\b)[wds]p( *\).*)", r"\1%s\2" % target_precision,cast, re.I)
-                            line = line.replace(cast,cast_replacement)
-                            lines[line_index] = line
-                            file_modified = True
-       if file_modified:
-          text = "".join(lines).strip()
-          with open(file_path, "w") as f:
-             f.write(text)
+        if not (file_path.count(".F90") or file_path.count(".f90") or file_path.count(".h90")):
+            continue
+        file_modified = False
+        module_name = basename(file_path).split(".")[0]
+        with open(file_path, "r", encoding="latin-1") as f:
+            lines = [l for l in f]
+            for line_index, line in enumerate(lines):
+                # Check if there's a routine call with a cast to real
+                if re.search(pattern, line, re.I):
+                    try:
+                        calls = calls_to_routines(line)
+                    except ValueError:
+                        continue
+                    for call in calls:
+                        arguments = find_call_arguments(call)
+                        routine_name = re.search(call_pattern, call, re.I).group(1)
+                        routine = vault.get_procedure(routine_name)
+                        # If it is an interface, find the specific routine being used
+                        if isinstance(routine, Interface):
+                            try:
+                                routine = match_arguments_and_interface(arguments, interface=routine, vault=vault)
+                            except AssertionError:
+                                routine = None
+                        for index, argument in enumerate(arguments):
+                            if re.search(cast_pattern, argument, re.I):
+                                if routine is not None:
+                                    if not is_keyword_argument(argument):
+                                        target_precision = routine.get_variable_by_position(index).precision
+                                    else:
+                                        key = argument.split("=")[0].strip()
+                                        target_precision = routine.get_variable_by_name(key).precision
+                                else:
+                                    # For now we will assume that in this case it is not necessary to change the cast
+                                    continue
+                                    # Problematic to assume that the precision of an external routine is either double or single
+                                    # target_precision = 52
+                                    target_precision = 23
+                                target_precision = lookup_table[target_precision]
+
+                                cast = close_brackets(re.search(cast_pattern, argument, re.I).group(1))
+                                precision = re.search(pattern_precision, cast, re.I).group(1)
+                                if precision.strip() == target_precision:
+                                    continue
+                                else:
+                                    cast_replacement = re.sub(r"(.*\b)[wds]p( *\).*)", r"\1%s\2" % target_precision,
+                                                              cast, re.I)
+                                    line = line.replace(cast, cast_replacement)
+                                    lines[line_index] = line
+                                    file_modified = True
+        if file_modified:
+            text = "".join(lines).strip()
+            with open(file_path, "w") as f:
+                f.write(text)
 
 
+# The purpose of this function is to read a specific repository of sources and update the precision of the vault
+# variables accordingly.
+# It can be useful to reproduce the results of a specific code implementation using the emulator.
+#
+# This function takes the following inputs:
+# - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
+# - vault_path: Path to a vault database.
+# - lookup_table: dictionary that contains the equivalence between the real types that appear in the code and
+#                 its number of significant bits. i.e.  lookup_table = {"dp": 52, "sp":23}
+# If any lookup table is provided,the function will print a list of the different real type specifications
+# that appear in the code, that should make possible to create the lookup table.
 def update_vault_with_precision_from_source(source_path, vault_path, lookup_table=None):
-    # The purpose of this function is to read a specific repository of sources and update the precision of the vault
-    # variables accordingly.
-    # It can be useful to reproduce the results of a specific code implementation using the emulator.
-    #
-    # This function takes the following inputs:
-    # - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
-    # - vault_path: Path to a vault database.
-    # - lookup_table: dictionary that contains the equivalence between the real types that appear in the code and
-    #                 its number of significant bits. i.e.  lookup_table = {"dp": 52, "sp":23}
-    # If any lookup table is provided,the function will print a list of the different real type specifications
-    # that appear in the code, that should make possible to create the lookup table.
     from AutoRPE.UtilsRPE.Functions import load_vault, in_which_block, split_declaration, split_attributes
     from AutoRPE.UtilsRPE.Classes import ReadSourceFile
     import re
@@ -308,7 +310,6 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
     vault = load_vault(vault_path)
 
     pattern = ".*REAL.*:: *([^\W]*)\W*"
-    real_pat = ".*REAL.*::.*"
     if not lookup_table:
         used_types = []
     # We will loop through the modules
@@ -382,8 +383,8 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
     return vault
 
 
+# Small function created to easily find the id of variables that appear in the code
 def get_variable_id(vault, variable_name, routine_name=None, module_name=None, ):
-    # Small function created to easily find the id of variables that appear in the code
     vs = [v for v in vault.variables if v.name == variable_name]
 
     if module_name is not None:
@@ -402,8 +403,8 @@ def get_variable_id(vault, variable_name, routine_name=None, module_name=None, )
         return None
 
 
+# The purpose of this function is to assign ids to rpe_variables that didn't have any assigned.
 def expand_vault(vault):
-    # The purpose of this function is to assign ids to rpe_variables that didn't have any assigned.
     rpe_vars = [v for v in vault.variables if v.type == "rpe_var"]
     for var in rpe_vars:
         var.mutable = True
@@ -420,7 +421,6 @@ def expand_vault(vault):
 
 
 # Few test cases
-
 def case_update_vault_with_precision_from_source():
     source_path = "/home/Earth/otintopr/Workspace/test_codechange/src/OCE"
     vault_path = "/esarchive/scratch/otinto/ExperimentAutoRPE_45days/ConfigurationFiles/vault-NEMO4.0.1.pkl"
@@ -466,7 +466,8 @@ def case_expand_plus_update_vault_with_precision():
     # Save a list with these variables
     save_variable_list(list_of_variables=variable_ids, filename="/home/Earth/otintopr/test_dp_vars.txt", vault=vault)
 
-    vault.generate_namelist_precisions(filename="/home/Earth/otintopr/test_dp_vars_namelist.txt", exclude_double_precision=False)
+    vault.generate_namelist_precisions(filename="/home/Earth/otintopr/test_dp_vars_namelist.txt",
+                                       exclude_double_precision=False)
 
 
 if __name__ == "__main__":
