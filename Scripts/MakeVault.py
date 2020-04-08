@@ -1,7 +1,6 @@
 # Import classes and functions from RPE_Utils
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, in_which_block
-from AutoRPE.UtilsRPE.Classes import Variable
 from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
 from os import listdir, mkdir
 from os.path import join, isdir

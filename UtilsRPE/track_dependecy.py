@@ -20,7 +20,7 @@ def track_dependencies(path_to_model_sources, vault=None, routines=[], functions
 
 
 def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
-    routine_exceptions = ["iom_put", "iom_get"]
+    routine_exceptions = ["iom_put", "iom_get","iom_rstput" ]
     try:
         current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
     except AttributeError:
@@ -75,7 +75,8 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 if isinstance(procedure, Function):
                     pass
                 elif isinstance(procedure, Interface):
-                    continue
+                    procedure = match_arguments_and_interface(called_arguments, procedure, current_block=current_block,
+                                                              vault=vault)
                 else:
                     warnings.warn(
                         "Function not found in vault database %s\nWill be treated as external." % called_function)
