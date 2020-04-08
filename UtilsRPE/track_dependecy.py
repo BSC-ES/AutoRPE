@@ -41,17 +41,12 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                     continue
                 procedure = vault.get_procedure(called_routine)
                 if isinstance(procedure, Interface):
-                    try:
-                        procedure = match_arguments_and_interface(called_arguments, procedure,
-                                                                  current_block=current_block, vault=vault)
-                    except AssertionError:
-                        print("INTERFACE MATCHING: New approach failed, old one used!\n Routine: %20s from %20s" %
-                              (procedure.name, procedure.module.name))
-                        raise AssertionError("you should lool at match_arguments_and_interface_old")
+                    procedure = match_arguments_and_interface(called_arguments, procedure,
+                                                              current_block=current_block, vault=vault)
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["real", "rpe_var"]:
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single","double", "rpe_var"]:
                         continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
@@ -86,7 +81,7 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 for index, argument in enumerate(called_arguments):
                     if is_call_to_function(argument):
                         continue
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["real", "rpe_var"]:
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single","double", "rpe_var"]:
                         continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)

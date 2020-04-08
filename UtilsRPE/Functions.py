@@ -3,6 +3,18 @@ import re
 import warnings
 from os.path import isfile, join, dirname, abspath
 
+
+single = "single"
+double = "double"
+working = "single"
+real_types = [single, double]
+
+sp = single
+dp = double
+wp = sp
+lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp':dp,
+                "KIND=wp":wp, 'kind=fbsp':sp, "kind=sp":sp, "kind=wp":wp, "KIND=fbdp":dp, "KIND=fbsp":sp}
+
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
 
 # Pattern for numbers in exponential form, or numbers with double precision exponent
@@ -408,7 +420,10 @@ def is_a_number(string):
     # Checks for number with precision specified
     real_with_prec = re.match(pattern_real_with_prec, string)
     if exp or real_with_prec:
-        return "real"
+        # In case the number is a hardcoded real with a type specification,
+        # check the lookup table to know to which type it corresponds and return it
+        new_type = lookup_table[string.split("_")[1]]
+        return new_type
 
     # Check for pure integer and real numbers
     try:
@@ -416,7 +431,7 @@ def is_a_number(string):
         if string.isdigit():
             return "integer"
         else:
-            return "real"
+            return working
     except ValueError:
         return False
 
@@ -572,7 +587,7 @@ def split_read_arguments(string):
 
 
 def resulting_type(type_a, type_b):
-    types = ["rpe_var", "complex", "real", "integer", "char", "logical"]
+    types = ["rpe_var", "complex", single, double, working, "integer", "char", "logical"]
     for t in types:
         if type_a == t:
             return t
@@ -782,7 +797,13 @@ def type_of_contents(contents, routine=None, vault=None):
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
                 return "integer"
             elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
-                return "real"
+                if fun_name == "real":
+                   pattern = "real\((.*),(.*)\)"
+                   m = re.match(pattern, contents)
+                   if m:
+                      type_spec = m.group(2)
+                      return lookup_table[type_spec]
+                return working
             elif fun_name in ["cmplx"]:
                 return "complex"
             elif fun_name in ["trim", "ctime", "adjustl"]:
@@ -826,7 +847,7 @@ def type_of_contents(contents, routine=None, vault=None):
 
 
     if re.match("^" + pattern_exp_DPE_notation + "$", contents):
-        return "real"
+        return working
 
     if contents.find("nf90_") == 0:
         return "integer"
@@ -958,7 +979,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
     struct = contents[:contents.find("%")]
     var = contents[contents.find("%") + 1:]
     if var == "val":
-        return "real"
+        return working
 
     if not derived_type:
         derived_type = type_of_contents(struct, routine=routine, vault=vault)
@@ -972,7 +993,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
         derived_type = type_of_derived_type_element(struct, routine=routine, derived_type=derived_type, vault=vault)
         var = var[var.find("%") + 1:]
         if var == "val":
-            return "real"
+            return working
         dt = vault.get_derived_type(derived_type)
         try:
             v = dt.get_variable(var)
@@ -1089,7 +1110,7 @@ def which_type(attributes):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
-    possible_types = ["real", "integer", "type", "char", "logical", "complex", "double precision", "useintrinsic",
+    possible_types = [ "real", "integer", "type", "char", "logical", "complex", "double precision", "useintrinsic",
                       "public"]
     t0 = attributes[0]
     var_type = None
@@ -1106,7 +1127,13 @@ def which_type(attributes):
         var_type = t0[t0.find("(") + 1:-1].strip()
     if var_type == "public":
         return None
-
+    if var_type == "real":
+       pattern = "real *\(([^\)]*)\)"
+       if re.search(pattern, t0, re.I):
+          type_specifier = re.search(pattern, t0, re.I).group(1).strip()
+          return lookup_table[type_specifier]
+       else:
+          AssertionError("Type specifier not found in real variable declaration")
     return var_type.lower()
 
 
@@ -1459,8 +1486,8 @@ def match_arguments_and_interface(arguments, interface, current_block=None, vaul
             else:
                 dummy_type = procedure.get_variable_by_position(index).type
             if dummy_type != argument_type:
-                if (dummy_type == "real" and argument_type == "rpe_var") or (
-                        dummy_type == "rpe_var" and argument_type == "real"):
+                if (dummy_type in real_types and argument_type == "rpe_var") or (
+                        dummy_type == "rpe_var" and argument_type in real_types):
                     pass
                 else:
                     match = False
@@ -1471,8 +1498,17 @@ def match_arguments_and_interface(arguments, interface, current_block=None, vaul
 
 def function_type_from_header(header):
     pattern = "(.*)function"
+    real_type_pattern = "real\((.*)\)"
     match = re.search(pattern, header.strip(), re.IGNORECASE)
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
+    if fun_type == "real":
+       real_declaration = match.group(1)
+       nt = re.match(real_type_pattern, real_declaration, re.I)
+       try:
+          fun_type = lookup_table[nt.group(1)]
+       except AttributeError:
+          fun_type = wp
+      
     ret_val = None
     if header.count("result"):
         ret_val = header.lower().split('result')[1]
@@ -1886,7 +1922,7 @@ def add_after_call_routines(source_file, vault, counter):
                             if dummy_argument.type != "rpe_var":
                                 # If the argument is not an rpe_var because it's passing the %val element of the struct
                                 # it should be truncated anyway.
-                                if dummy_argument.type == "real" and argument.count("%val"):
+                                if dummy_argument.type in real_types and argument.count("%val"):
                                     variables_to_truncate.append(argument.replace("%val", "").strip())
                             elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
                                 variables_to_truncate.append(argument)
@@ -1895,7 +1931,7 @@ def add_after_call_routines(source_file, vault, counter):
                             if not dummy_argument:
                                 raise AssertionError("Variable not found in position: %i" % argument_index)
                             if dummy_argument.type != "rpe_var":
-                                if dummy_argument.type == "real" and argument.count("%val"):
+                                if dummy_argument.type == real_types and argument.count("%val"):
                                     # If the argument contains whichever operations, for sure is intent in
                                     is_c2f = is_call_to_function(argument)
                                     has_op = has_operations(argument)
@@ -1915,7 +1951,7 @@ def add_after_call_routines(source_file, vault, counter):
                         argument_type = type_of_contents(argument, routine=current_block, vault=vault)
                         if argument_type == "rpe_var":
                             variables_to_truncate.append(argument)
-                        elif argument_type == "real" and argument.count("%val"):
+                        elif argument_type in real_types and argument.count("%val"):
                             variables_to_truncate.append(argument.replace("%val", "").strip())
         i = _index
         for variable in variables_to_truncate:
