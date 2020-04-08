@@ -4,6 +4,8 @@ from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_
 from os.path import basename
 import re
 
+
+real_types = ["single","double"]
 def get_command_line_arguments():
    from optparse import OptionParser
    from os.path import isfile, isdir
@@ -98,7 +100,7 @@ for filepath in files:
                       except ValueError:
                          continue
                       if variable is not None:
-                         if variable.type == "real":
+                         if variable.type in real_types:
                             variables.append(variable.id)
       else:
          current_block = in_which_block(line, current_block, vault=vault)
