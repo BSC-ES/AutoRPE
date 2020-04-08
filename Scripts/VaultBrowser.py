@@ -11,6 +11,7 @@ parser.add_option("-r","--routine",  dest="routine_name", default=None)
 parser.add_option("-i","--interface",  dest="interface_name", default=None)
 parser.add_option("-m","--module",  dest="module_name", default=None)
 parser.add_option("-e","--expand",  dest="expand", default=False,action="store_true")
+parser.add_option("--id",  dest="var_id", default=None )
 (options, args) = parser.parse_args()
 
 
@@ -21,6 +22,7 @@ routine_name = options.routine_name
 module_name = options.module_name
 interface_name = options.interface_name
 expand = options.expand
+var_id = options.var_id
 
 # Loading vault (source database)
 if vault_path is None:
@@ -35,6 +37,11 @@ vault = load_vault(vault_path)
 variables = vault.variables
 # Sort by id
 #variables = list(sorted(variables, key=lambda x: x.id))
+
+# Filter by var id
+if var_id is not None:
+   var_id = int(var_id)
+   variables = [ v for v in variables if v.id == var_id ]
 
 # Filter by exact name coincidence
 if var_name is not None:
@@ -69,12 +76,14 @@ if len(variables) == 0:
    exit(0)
 
 print("#%5s     %20s %25s %20s\n%s\n" %( "ID","variable","routine","module", 100*"#") )
-line_format = "%5i    # %20s %25s %20s"
+line_format = "%5i    # %20s %25s %20s %10s, Same_as:%i"
 for v in variables:
-   if v.id is not None:
-      print( line_format % (v.id, v.name, v.routine.name, v.routine.module.name), "\tPrecision:", v.precision )
-   else:
-      print( line_format % (-1, v.name, v.routine.name, v.routine.module.name), "\tPrecision:", v.precision )
+   if v.id is None:
+      v.id = -1
+   if v.same_as is None:
+      v.same_as = []
+
+   print( line_format % (v.id, v.name, v.routine.name, v.routine.module.name, v.type, len(v.same_as)) )
    if expand:
       for v2 in v.same_as:
          print("\t",v2.name)
