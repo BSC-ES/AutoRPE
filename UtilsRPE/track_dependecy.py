@@ -19,9 +19,7 @@ def track_dependencies(path_to_model_sources, vault=None, routines=[], functions
 
 
 def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
-    routine_exceptions = ["iom_put", "iom_get", "mpp_minloc","lbc_lnk","lbc_lnk_multi", "iom_rstput", "mpp_sum",
-                          "mpp_min", "mpp_max", "prt_ctl", "crs_dom_ope", "mppsend_dp", "mppsend_sp", "mpprecv_dp",
-                          "mpprecv_sp", "lbc_nfd"]
+    routine_exceptions = ["iom_put", "iom_get"]
     try:
         current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
     except AttributeError:
