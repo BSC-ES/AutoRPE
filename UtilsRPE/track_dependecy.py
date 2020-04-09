@@ -39,7 +39,7 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 if not called_arguments:
                     continue
                 procedure = vault.get_procedure(called_routine)
-                
+
                 # Interface matching  
                 indices_to_ignore = []
                 if isinstance(procedure, Interface):
@@ -56,7 +56,7 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                        else:
                           continue
                        try:
-                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault) 
+                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
                           indices_to_ignore.append(_in)
                        except AssertionError as err:
                           continue
@@ -68,7 +68,8 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 for index, argument in enumerate(called_arguments):
                     if index in indices_to_ignore:
                        continue
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double","rpe_var"]:
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double","rpe_var"] \
+                            or is_a_number(argument):
                        continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
@@ -107,7 +108,7 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                        else:
                           continue
                        try:
-                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault) 
+                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
                           indices_to_ignore.append(_in)
                        except AssertionError as err:
                           continue

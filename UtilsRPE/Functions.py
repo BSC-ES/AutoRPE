@@ -13,7 +13,9 @@ sp = single
 dp = double
 wp = sp
 lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp':dp,
-                "KIND=wp":wp, 'kind=fbsp':sp, "kind=sp":sp, "kind=wp":wp, "KIND=fbdp":dp, "KIND=fbsp":sp}
+                "KIND=wp": wp, 'kind=fbsp': sp, "kind=sp": sp, "kind=wp": wp, "KIND=fbdp": dp,
+                "KIND=fbsp": sp, "KIND=8": dp}
+
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
 
@@ -118,7 +120,6 @@ def add_val_to_argument(string, _field):
 
         string = "%s %s%%val %s" % (first_segment, intermediate_segment, last_segment)
     return string
-
 
 # Routine to know if we are entering or exiting a routine
 # If the line corresponds to the start of a routine, returns the name of this routine
@@ -1134,7 +1135,10 @@ def which_type(attributes):
        pattern = "real *\(([^\)]*)\)"
        if re.search(pattern, t0, re.I):
           type_specifier = re.search(pattern, t0, re.I).group(1).strip()
-          return lookup_table[type_specifier]
+          try:
+              return lookup_table[type_specifier]
+          except KeyError:
+              print("Key %s not found in lookup table.", type_specifier)
        else:
           AssertionError("Type specifier not found in real variable declaration")
     return var_type.lower()

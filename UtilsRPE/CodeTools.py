@@ -1,3 +1,4 @@
+from AutoRPE.UtilsRPE.Error import LineNotFound
 # This file includes tools to modify the code and make the implementation easier
 
 
@@ -23,7 +24,7 @@ def match_module_and_filename(module, filenames):
 # Finds line at which the variable is declared
 # WARNING: if the line of the declaration is split, it merges the line in the file
 #          and therefore this variable can modify the file
-def find_declaration_line(variable, filepath, vault):
+def find_declaration_line(variable, filepath, vault, additional_files=None):
     import re
     from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments
     # Declaration pattern
@@ -39,7 +40,7 @@ def find_declaration_line(variable, filepath, vault):
             lines = [l + "\n" for l in f.read().split("\n")]
 
         current_block = vault[variable.routine.module.name].main()
-
+        include_declaration = [line for line in lines if line.count("#include")]
         for _index, _line in enumerate(lines):
             _line = remove_comments(_line).strip()
             if re.search(pattern, _line):
@@ -57,9 +58,15 @@ def find_declaration_line(variable, filepath, vault):
                     merge_lines(filepath, index - 1)
                     return find_declaration_line(variable, filepath, vault)
         current_block = in_which_block(line, current_block, vault=vault)
-    print("Declaration of variable %s with id %i not found in module %s" % (
-        variable.name, variable.id, variable.routine.module.name))
-    return None
+
+    # If no line has been found in this file searches for possible additional files
+    if additional_files is not None:
+        for declaration in include_declaration:
+            h90_file = declaration.split("#include")[1]
+            if h90_file.lower().count("h90"):
+                h90_file = h90_file.strip().replace("\"", "")
+                additional_files.append(h90_file)
+    raise LineNotFound
 
 
 def merge_lines(filepath, start):
@@ -95,22 +102,33 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     module = variable.routine.module.name
     module_file_paths = match_module_and_filename(module, files)
     for filepath in module_file_paths:
-        declaration_line_index = find_declaration_line(variable, filepath, vault)
-        if declaration_line_index is not None:
-            with open(filepath, "r") as f:
-                # Fix for strange error UnicodeDecodeError
-                try:
-                    data = [l for l in f]
-                except UnicodeDecodeError:
-                    data = [l + "\n" for l in f.read().split("\n")]
+        try:
+            additional_files = []
+            declaration_line_index = find_declaration_line(variable, filepath, vault, additional_files)
+        except LineNotFound:
+            if len(additional_files):
+                for h90_file in additional_files:
+                    h90_file_path = [file for file in file_paths if file.count(h90_file)]
+                    module_file_paths.extend(h90_file_path)
+            else:
+                print("Declaration of variable %s with id %i not found in module %s" % (
+                    variable.name, variable.id, variable.routine.module.name))
+            continue
 
-                declaration_line = data[declaration_line_index]
-                new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
-                                                    filename=filepath)
-                data[declaration_line_index] = new_line
-                updated_text = "".join(data)
-            with open(filepath, "w") as output:
-                output.write(updated_text)
+        with open(filepath, "r") as f:
+            # Fix for strange error UnicodeDecodeError
+            try:
+                data = [l for l in f]
+            except UnicodeDecodeError:
+                data = [l + "\n" for l in f.read().split("\n")]
+
+            declaration_line = data[declaration_line_index]
+            new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
+                                                filename=filepath)
+            data[declaration_line_index] = new_line
+            updated_text = "".join(data)
+        with open(filepath, "w") as output:
+            output.write(updated_text)
 
 
 # This function takes a declaration line (string) and updates it with the new type
@@ -273,8 +291,10 @@ def fix_casts(source_path, vault_path, list_filename=None):
                                     # Problematic to assume that the precision of an external routine is either double or single
                                     # target_precision = 52
                                     target_precision = 23
-                                target_precision = lookup_table[target_precision]
-
+                                try:
+                                    target_precision = lookup_table[target_precision]
+                                except KeyError:
+                                    raise KeyError("target_precision %s not found in lookup_table", target_precision)
                                 cast = close_brackets(re.search(cast_pattern, argument, re.I).group(1))
                                 precision = re.search(pattern_precision, cast, re.I).group(1)
                                 if precision.strip() == target_precision:
