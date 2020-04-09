@@ -88,8 +88,7 @@ if __name__ == "__main__":
     parser.add_option("-w", "--working-precision", dest="working_precision", default=23)
     parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", metavar="FILE")
     parser.add_option("-s", "--input-source", dest="input_source",
-                      default="/home/Earth/sparonuz/Documents/Codes/analysiscookbook/reference_workdir/cfgs/OCE_Reference/BLD/ppsrc/nemo",
-                      metavar="FILE")
+                      default=None,metavar="FILE")
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
