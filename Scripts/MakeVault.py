@@ -131,7 +131,8 @@ if __name__ == "__main__":
     # Searching again through the sources to find the type (single or double) of each variable in the vault
     print("Re-Finding variable types")
 
-    real_variables = [v for v in vault.variables if v.type == "real"]
+    real_types = ["single", "double"]
+    real_variables = [v for v in vault.variables if v.type in real_types]
     length = len(real_variables)
 
     # Although the performance of the script could be largely improved by looping through
@@ -139,10 +140,8 @@ if __name__ == "__main__":
     # once and therefore (for now) this implementation is not an issue.
     for index, var in enumerate(real_variables):
         var.id = index
-        find_precision(var, path_to_preprocessed_sources, vault, lookup_table)
-        print("\r%4i/%4i  %3.1f%%" % (index, length, 100.0 * index / (1.0 * length)), end="")
-    print("")
 
+    # Track dependencies and propagate it (will be modified with the graph approach)
     track_dependencies(path_to_preprocessed_sources, vault)
     propagate_dependencies(vault)
 

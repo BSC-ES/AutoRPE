@@ -1470,6 +1470,12 @@ def match_arguments_and_interface(arguments, interface, current_block=None, vaul
     number_of_arguments = len(arguments)
     argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
+    return match_argument_types_and_interface(argument_types, interface, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
+
+def match_argument_types_and_interface(argument_types, interface, keyword_arguments=None, current_block=None, vault=None):
+    number_of_arguments = len(argument_types)
+    if keyword_arguments is None:
+       keyword_arguments = [ False for _x in argument_types]
     for procedure in interface.procedures:
         if not vault:
             dummy_arguments = procedure.get_dummy_arguments()

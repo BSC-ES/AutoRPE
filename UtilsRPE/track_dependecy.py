@@ -3,7 +3,8 @@ from os.path import isfile, join
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     is_call_to_function, is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
-    match_arguments_and_interface, type_of_contents, retrieve_variable, in_which_block
+    match_arguments_and_interface, type_of_contents, retrieve_variable, in_which_block , \
+    match_argument_types_and_interface
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Function, Interface
 import warnings
 
@@ -20,7 +21,6 @@ def track_dependencies(path_to_model_sources, vault=None, routines=[], functions
 
 
 def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
-    routine_exceptions = ["iom_put", "iom_get", "iom_rstput"]
     try:
         current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
     except AttributeError:
@@ -35,22 +35,41 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 called_routine = find_called_routine(call)
                 if called_routine == "date_and_time":
                     continue
-                if called_routine in routine_exceptions:
-                    continue
                 called_arguments = find_call_arguments(call)
                 if not called_arguments:
                     continue
                 procedure = vault.get_procedure(called_routine)
+                
+                # Interface matching  
+                indices_to_ignore = []
                 if isinstance(procedure, Interface):
-                    procedure = match_arguments_and_interface(called_arguments, procedure,
-                                                              current_block=current_block, vault=vault)
+                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in called_arguments]
+                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in called_arguments]
+                    # Checking if some of the arguments does not necessarily need to be bounded to the dummy
+                    # because there's already an existing version within the same interface with a different precision
+                    for _in, _type in enumerate(argument_types):
+                       new_argument_types = argument_types[:]
+                       if _type == "single":
+                          new_argument_types[_in] = "double"
+                       elif _type == "double":
+                          new_argument_types[_in] = "single"
+                       else:
+                          continue
+                       try:
+                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault) 
+                          indices_to_ignore.append(_in)
+                       except AssertionError as err:
+                          continue
+                    # Classical match
+                    procedure = match_argument_types_and_interface(argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
+
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
-                                                                                              "rpe_var"]:
-                        if is_a_number(argument):
-                            continue
+                    if index in indices_to_ignore:
+                       continue
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double","rpe_var"]:
+                       continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
                     except AssertionError:
@@ -62,6 +81,7 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                     var.same_as.append(dummy_var)
                     dummy_var.same_as.append(var)
                     routines.append(called_routine)
+
         function_calls = calls_to_functions(line, vault)
         if function_calls:
             for call in function_calls:
@@ -69,20 +89,39 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 called_arguments = find_call_arguments(call)
                 if not called_arguments:
                     continue
-                if called_function in routine_exceptions:
-                    continue
                 procedure = vault.get_procedure(called_function)
+                indices_to_ignore = []
                 if isinstance(procedure, Function):
                     pass
                 elif isinstance(procedure, Interface):
-                    procedure = match_arguments_and_interface(called_arguments, procedure, current_block=current_block,
-                                                              vault=vault)
+                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in called_arguments]
+                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in called_arguments]
+                    # Checking if some of the arguments does not necessarily need to be bounded to the dummy
+                    # because there's already an existing version within the same interface with a different precision
+                    for _in, _type in enumerate(argument_types):
+                       new_argument_types = argument_types[:]
+                       if _type == "single":
+                          new_argument_types[_in] = "double"
+                       elif _type == "double":
+                          new_argument_types[_in] = "single"
+                       else:
+                          continue
+                       try:
+                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault) 
+                          indices_to_ignore.append(_in)
+                       except AssertionError as err:
+                          continue
+                    # Classical match
+                    procedure = match_argument_types_and_interface(argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
+
                 else:
                     warnings.warn(
                         "Function not found in vault database %s\nWill be treated as external." % called_function)
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
+                    if index in indices_to_ignore:
+                       continue
                     if is_call_to_function(argument) or is_a_number(argument):
                         continue
                     if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
