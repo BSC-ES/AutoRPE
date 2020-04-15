@@ -135,11 +135,11 @@ if __name__ == "__main__":
     real_variables = [v for v in vault.variables if v.type in real_types]
     length = len(real_variables)
 
-    # Although the performance of the script could be largely improved by looping through
-    # the files instead of looping through the variables, this process has to be done only
-    # once and therefore (for now) this implementation is not an issue.
+    # Assigning id and precision
+    type_to_precision = {"single": 23, "double":52}
     for index, var in enumerate(real_variables):
         var.id = index
+        var.precision = type_to_precision[var.type]
 
     # Track dependencies and propagate it (will be modified with the graph approach)
     track_dependencies(path_to_preprocessed_sources, vault)
