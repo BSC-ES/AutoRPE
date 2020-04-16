@@ -3,7 +3,6 @@ import re
 import warnings
 from os.path import isfile, join, dirname, abspath
 
-
 single = "single"
 double = "double"
 working = "single"
@@ -12,10 +11,9 @@ real_types = [single, double]
 sp = single
 dp = double
 wp = sp
-lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp':dp,
+lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp': dp,
                 "KIND=wp": wp, 'kind=fbsp': sp, "kind=sp": sp, "kind=wp": wp, "KIND=fbdp": dp,
                 "KIND=fbsp": sp, "KIND=8": dp}
-
 
 pattern_real_with_prec = "^[0-9\.]*_\w+$"
 
@@ -36,26 +34,27 @@ list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "eps
 
 list_of_key = ["dim", "mask", "kind", "back"]
 
+
 # Functions
 def load_variable_list(filename):
-   # Load list of variables
-   from numpy import loadtxt
-   variables = loadtxt(filename, dtype=int).tolist()
-   if not isinstance(variables, list):
-      variables = [variables]
-   return variables
+    # Load list of variables
+    from numpy import loadtxt
+    variables = loadtxt(filename, dtype=int).tolist()
+    if not isinstance(variables, list):
+        variables = [variables]
+    return variables
 
 
 def save_variable_list(list_of_variables, filename, vault):
-# Save list of variables into a txt file
-   line_format = "%5i    # %20s %25s %20s\n"
-   with open(filename, "w") as output_file:
-      # Add header
-      output_file.write("#%5s     %20s %25s %20s\n%s\n" %( "ID","variable","routine","module", 100*"#"))
-      # Add variables
-      for var_id in list_of_variables:
-         v = vault.get_variable_by_id(var_id)
-         output_file.write(line_format % (v.id, v.name, v.routine.name, v.routine.module.name))
+    # Save list of variables into a txt file
+    line_format = "%5i    # %20s %25s %20s\n"
+    with open(filename, "w") as output_file:
+        # Add header
+        output_file.write("#%5s     %20s %25s %20s\n%s\n" % ("ID", "variable", "routine", "module", 100 * "#"))
+        # Add variables
+        for var_id in list_of_variables:
+            v = vault.get_variable_by_id(var_id)
+            output_file.write(line_format % (v.id, v.name, v.routine.name, v.routine.module.name))
 
 
 def split_semicolon(string):
@@ -120,6 +119,7 @@ def add_val_to_argument(string, _field):
 
         string = "%s %s%%val %s" % (first_segment, intermediate_segment, last_segment)
     return string
+
 
 # Routine to know if we are entering or exiting a routine
 # If the line corresponds to the start of a routine, returns the name of this routine
@@ -369,8 +369,8 @@ def add_real_to_argument(string, field_index, number_of_fields=None):
     string = add_function_to_argument(string, field_index, "real", number_of_fields)
     return string
 
-def has_intrinsics(string, return_intrinsic_name=False):
 
+def has_intrinsics(string, return_intrinsic_name=False):
     string = string.lower()
 
     for key in list_of_key:
@@ -393,9 +393,9 @@ def has_intrinsics(string, return_intrinsic_name=False):
             return True
     return False
 
+
 # Check if a string is a number and returns the type
 def is_a_number(string):
-
     if string.count("="):
         string = string.split("=")[1]
 
@@ -620,6 +620,15 @@ def remove_literals(string):
     return modified_string
 
 
+def is_pointer_assignment(string):
+    pattern = ".* => .*"
+    mask = literal_mask(string)
+    match = re.search(pattern, string, flags=re.I)
+    if match and not mask[string.index("=>")]:
+        return True
+    return False
+
+
 def calls_to_functions(string, vault=None):
     from .Classes import Function, Interface
     to_return = calls_to_procedure(string, procedure_type=Function, vault=vault)
@@ -731,6 +740,13 @@ def clean_contents(contents, vault=None):
     return contents
 
 
+def remove_if_condition(_line):
+    if _line.replace(" ", "").lower().strip().find("if(") == 0:
+        condition = close_brackets(_line)
+        _line = _line.replace(condition, "")
+    return _line
+
+
 def is_call_to_function(contents):
     pattern = "[-+]* *\w+ *\("
     m = re.match(pattern, contents)
@@ -799,11 +815,11 @@ def type_of_contents(contents, routine=None, vault=None):
                 return "integer"
             elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
                 if fun_name == "real":
-                   pattern = "real\((.*),(.*)\)"
-                   m = re.match(pattern, contents)
-                   if m:
-                      type_spec = m.group(2)
-                      return lookup_table[type_spec]
+                    pattern = "real\((.*),(.*)\)"
+                    m = re.match(pattern, contents)
+                    if m:
+                        type_spec = m.group(2)
+                        return lookup_table[type_spec]
                 return working
             elif fun_name in ["cmplx"]:
                 return "complex"
@@ -845,7 +861,6 @@ def type_of_contents(contents, routine=None, vault=None):
             print('Recursion error: {}'.format(rec.args[0]))
 
     contents = clean_contents(contents, vault)
-
 
     if re.match("^" + pattern_exp_DPE_notation + "$", contents):
         return working
@@ -932,6 +947,46 @@ def type_of_contents(contents, routine=None, vault=None):
     # raise AssertionError("Did not find type of: %s" % contents)
 
 
+# Retrieve variable corresponding to a structure member
+def get_structure_member(contents, routine, vault):
+    member = contents.split("%")[-1]
+    coincidences = [v for v in vault.get_variable(member) if v.is_member_of is not None]
+    if len(coincidences) == 1:
+        # Just one structure has such a member
+        return coincidences[0]
+    else:
+        # More than one structure has such a member
+        for match in coincidences:
+            index = 2
+            member_of = match.is_member_of
+            # Checks the different member going backward, and looks at the compatibility with available structures
+            while index <= len(contents.split("%")):
+                members = contents.split("%")[-index]
+                # Structures which has member of the same type
+                struct = [v for v in vault.get_variable(members) if v.type == member_of]
+                # No structures correspond to this match, go to the next
+                if len(struct) == 0:
+                    break
+                if len(struct) == 1:
+                    # Just one structure matches, but we need to check that the parent structure type coincides
+                    if struct[0].is_member_of is not None:
+                        member_of = struct[0].is_member_of
+                        index = index + 1
+                    # One match is found and there is no parent structure
+                    else:
+                        return match
+                # More than one struct is found, check parent
+                if len(struct) > 1:
+                    # Reached the root member we still have more than a match: check if the routine coincide
+                    if index == len(contents.split("%")):
+                        struct_filter = [s for s in struct if s.routine == routine]
+                        if len(struct_filter) == 1:
+                            return match
+                    index = index + 1
+        # Something went wrong in the search
+        raise AssertionError
+
+
 def retrieve_variable(contents, routine=None, vault=None):
     # TODO: Simplify this function
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
@@ -948,12 +1003,10 @@ def retrieve_variable(contents, routine=None, vault=None):
         if len(coincidences) == 1:
             return coincidences[0]
     if contents.count("%"):
-        contents = contents.split("%")[1]
         try:
-            return retrieve_variable(contents, routine=routine, vault=vault)
-        except RecursionError:
-            print("Impossible to retrieve variable %s", contents)
-
+            return get_structure_member(contents, routine, vault=vault)
+        except AssertionError:
+            raise AssertionError("Could not retrieve variable %s of structure", contents)
 
     if is_keyword_argument(contents):
         # Removing before first =
@@ -965,7 +1018,7 @@ def retrieve_variable(contents, routine=None, vault=None):
             procedure = routine
         else:
             procedure = vault.get_procedure(routine)
-        
+
         for variable in procedure.variables:
             if contents == variable.name.lower():
                 return variable
@@ -1045,14 +1098,14 @@ def load_vault(filename="vault.pkl"):
 def load_intrinsics():
     package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
-    with open(package_directory+"/../AdditionalFiles/fortran_intrinsics") as f:
+    with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
         return [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
 
 
 def load_list_of_files_to_keep_unmodified(filename=None):
     if filename is None:
-       package_directory = dirname(abspath(__file__))
-       filename = package_directory + "/../AdditionalFiles/list_of_files_to_keep_unmodified.txt"
+        package_directory = dirname(abspath(__file__))
+        filename = package_directory + "/../AdditionalFiles/list_of_files_to_keep_unmodified.txt"
     # Hardcoded path to file.
     if isfile(filename):
         print("Loading list of exceptions from %s\n\n" % filename)
@@ -1114,7 +1167,7 @@ def which_type(attributes):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
-    possible_types = [ "real", "integer", "type", "char", "logical", "complex", "double precision", "useintrinsic",
+    possible_types = ["real", "integer", "type", "char", "logical", "complex", "double precision", "useintrinsic",
                       "public"]
     t0 = attributes[0]
     var_type = None
@@ -1132,15 +1185,15 @@ def which_type(attributes):
     if var_type == "public":
         return None
     if var_type == "real":
-       pattern = "real *\(([^\)]*)\)"
-       if re.search(pattern, t0, re.I):
-          type_specifier = re.search(pattern, t0, re.I).group(1).strip()
-          try:
-              return lookup_table[type_specifier]
-          except KeyError:
-              print("Key %s not found in lookup table.", type_specifier)
-       else:
-          AssertionError("Type specifier not found in real variable declaration")
+        pattern = "real *\(([^\)]*)\)"
+        if re.search(pattern, t0, re.I):
+            type_specifier = re.search(pattern, t0, re.I).group(1).strip()
+            try:
+                return lookup_table[type_specifier]
+            except KeyError:
+                print("Key %s not found in lookup table.", type_specifier)
+        else:
+            AssertionError("Type specifier not found in real variable declaration")
     return var_type.lower()
 
 
@@ -1164,7 +1217,6 @@ def which_dimension(attributes, variable):
             break
     if dim == 0:
         dim = variable.count(":")
-
 
     return dim
 
@@ -1343,7 +1395,8 @@ def purge_parenthsis(string):
         string = string.replace("STRUCT" + str(index), struct)
     return string
 
-def purge_arr_struc(string, ret_rep_list = False):
+
+def purge_arr_struc(string, ret_rep_list=False):
     replacement_index = 0
     arrays = True
     replacement_list = []
@@ -1365,6 +1418,7 @@ def purge_arr_struc(string, ret_rep_list = False):
     if ret_rep_list:
         return string, replacement_list
     return string
+
 
 def new_purge_parenthesis(string):
     replacement_index = 0
@@ -1404,6 +1458,7 @@ def new_purge_parenthesis(string):
         string = string.replace("REPLACEMENT" + str(index), replacement)
 
     return string
+
 
 def split_elements_by_symbols(string, symbols):
     functions = calls_to_functions(string)
@@ -1474,18 +1529,21 @@ def match_arguments_and_interface(arguments, interface, current_block=None, vaul
     number_of_arguments = len(arguments)
     argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
-    return match_argument_types_and_interface(argument_types, interface, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
+    return match_argument_types_and_interface(argument_types, interface, keyword_arguments=keyword_arguments,
+                                              current_block=current_block, vault=vault)
 
-def match_argument_types_and_interface(argument_types, interface, keyword_arguments=None, current_block=None, vault=None):
+
+def match_argument_types_and_interface(argument_types, interface, keyword_arguments=None, current_block=None,
+                                       vault=None):
     number_of_arguments = len(argument_types)
     if keyword_arguments is None:
-       keyword_arguments = [ False for _x in argument_types]
+        keyword_arguments = [False for _x in argument_types]
     for procedure in interface.procedures:
         if not vault:
             dummy_arguments = procedure.get_dummy_arguments()
         else:
             dummy_arguments = [var for var in procedure.variables if var.is_dummy_argument and not var.is_member_of]
-       
+
         try:
             mandatory_arguments = [argument for argument in dummy_arguments if not argument.is_optional]
         except AttributeError:
@@ -1522,13 +1580,13 @@ def function_type_from_header(header):
     match = re.search(pattern, header.strip(), re.IGNORECASE)
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
     if fun_type == "real":
-       real_declaration = match.group(1)
-       nt = re.match(real_type_pattern, real_declaration, re.I)
-       try:
-          fun_type = lookup_table[nt.group(1)]
-       except AttributeError:
-          fun_type = wp
-      
+        real_declaration = match.group(1)
+        nt = re.match(real_type_pattern, real_declaration, re.I)
+        try:
+            fun_type = lookup_table[nt.group(1)]
+        except AttributeError:
+            fun_type = wp
+
     ret_val = None
     if header.count("result"):
         ret_val = header.lower().split('result')[1]
@@ -1679,7 +1737,7 @@ def find_file_and_line_of_allocation(variable, file_objects):
     if is_allocated_inside_declaration_scope(variable, file_objects):
         f = file_objects["%s.f90" % variable.routine.module.name]
         for line_index, line in enumerate(f.lines):
-            if re.search("allocate.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]" , line, re.IGNORECASE):
+            if re.search("allocate.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
                 return f, line_index
         raise ValueError("Allocation of variable %s not found" % variable.name)
     else:
@@ -2010,9 +2068,9 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
     piece_to_replace = "\\b" + piece_to_replace.strip()
-    piece_to_replace = piece_to_replace.replace("+","\+")
-    piece_to_replace = piece_to_replace.replace("-","\-")
-    piece_to_replace = piece_to_replace.replace("*","\*")
+    piece_to_replace = piece_to_replace.replace("+", "\+")
+    piece_to_replace = piece_to_replace.replace("-", "\-")
+    piece_to_replace = piece_to_replace.replace("*", "\*")
     if piece_to_replace.count("("):
         piece_to_replace = piece_to_replace.replace("(", "\s*\(")
         # Avoid matching structures

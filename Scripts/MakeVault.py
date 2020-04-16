@@ -137,7 +137,7 @@ if __name__ == "__main__":
     length = len(real_variables)
 
     # Assigning id and precision
-    type_to_precision = {"single": 23, "double":52}
+    type_to_precision = {"single": 23, "double": 52}
     for index, var in enumerate(real_variables):
         var.id = index
         var.precision = type_to_precision[var.type]

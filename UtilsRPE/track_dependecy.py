@@ -1,9 +1,9 @@
 from os import listdir
 from os.path import isfile, join
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
-    is_call_to_function, is_keyword_argument, is_a_number, \
+    is_call_to_function, is_pointer_assignment, is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
-    match_arguments_and_interface, type_of_contents, retrieve_variable, in_which_block , \
+    type_of_contents, retrieve_variable, in_which_block, remove_if_condition,\
     match_argument_types_and_interface
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Function, Interface
 import warnings
@@ -43,34 +43,41 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 # Interface matching  
                 indices_to_ignore = []
                 if isinstance(procedure, Interface):
-                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in called_arguments]
-                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in called_arguments]
+                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
+                                      called_arguments]
+                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
+                                         called_arguments]
                     # Checking if some of the arguments does not necessarily need to be bounded to the dummy
                     # because there's already an existing version within the same interface with a different precision
                     for _in, _type in enumerate(argument_types):
-                       new_argument_types = argument_types[:]
-                       if _type == "single":
-                          new_argument_types[_in] = "double"
-                       elif _type == "double":
-                          new_argument_types[_in] = "single"
-                       else:
-                          continue
-                       try:
-                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
-                          indices_to_ignore.append(_in)
-                       except AssertionError as err:
-                          continue
+                        new_argument_types = argument_types[:]
+                        if _type == "single":
+                            new_argument_types[_in] = "double"
+                        elif _type == "double":
+                            new_argument_types[_in] = "single"
+                        else:
+                            continue
+                        try:
+                            pp = match_argument_types_and_interface(new_argument_types, procedure,
+                                                                    keyword_arguments=keyword_arguments,
+                                                                    current_block=current_block, vault=vault)
+                            indices_to_ignore.append(_in)
+                        except AssertionError as err:
+                            continue
                     # Classical match
-                    procedure = match_argument_types_and_interface(argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
+                    procedure = match_argument_types_and_interface(argument_types, procedure,
+                                                                   keyword_arguments=keyword_arguments,
+                                                                   current_block=current_block, vault=vault)
 
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
                     if index in indices_to_ignore:
-                       continue
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double","rpe_var"] \
+                        continue
+                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
+                                                                                              "rpe_var"] \
                             or is_a_number(argument):
-                       continue
+                        continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
                     except AssertionError:
@@ -95,25 +102,31 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 if isinstance(procedure, Function):
                     pass
                 elif isinstance(procedure, Interface):
-                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in called_arguments]
-                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in called_arguments]
+                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
+                                      called_arguments]
+                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
+                                         called_arguments]
                     # Checking if some of the arguments does not necessarily need to be bounded to the dummy
                     # because there's already an existing version within the same interface with a different precision
                     for _in, _type in enumerate(argument_types):
-                       new_argument_types = argument_types[:]
-                       if _type == "single":
-                          new_argument_types[_in] = "double"
-                       elif _type == "double":
-                          new_argument_types[_in] = "single"
-                       else:
-                          continue
-                       try:
-                          pp = match_argument_types_and_interface(new_argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
-                          indices_to_ignore.append(_in)
-                       except AssertionError as err:
-                          continue
+                        new_argument_types = argument_types[:]
+                        if _type == "single":
+                            new_argument_types[_in] = "double"
+                        elif _type == "double":
+                            new_argument_types[_in] = "single"
+                        else:
+                            continue
+                        try:
+                            pp = match_argument_types_and_interface(new_argument_types, procedure,
+                                                                    keyword_arguments=keyword_arguments,
+                                                                    current_block=current_block, vault=vault)
+                            indices_to_ignore.append(_in)
+                        except AssertionError as err:
+                            continue
                     # Classical match
-                    procedure = match_argument_types_and_interface(argument_types, procedure, keyword_arguments=keyword_arguments, current_block=current_block, vault=vault)
+                    procedure = match_argument_types_and_interface(argument_types, procedure,
+                                                                   keyword_arguments=keyword_arguments,
+                                                                   current_block=current_block, vault=vault)
 
                 else:
                     warnings.warn(
@@ -122,7 +135,7 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                     continue
                 for index, argument in enumerate(called_arguments):
                     if index in indices_to_ignore:
-                       continue
+                        continue
                     if is_call_to_function(argument) or is_a_number(argument):
                         continue
                     if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
@@ -136,6 +149,25 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                     var.same_as.append(dummy_var)
                     dummy_var.same_as.append(var)
                     functions.append(called_function)
+        # Checks if there is a pointer assignement on the line
+        if is_pointer_assignment(line):
+            try:
+                # Ignore the if condition. This is not an ideal solution, but the easier for the moment
+                line = remove_if_condition(line)
+                if line.count("::"):
+                    line = line.split("::")[1]
+                pointers = line.strip().split("=>")
+                ptr = retrieve_variable(pointers[0], current_block, vault=vault)
+                target = retrieve_variable(pointers[1], current_block, vault=vault)
+            except AssertionError:
+                # case in which the pointer is assigned to NULL()
+                continue
+            if ptr.type != target.type:
+                raise AssertionError("Pointer and target should have the same type, something went wrong.")
+            if ptr.type not in ["single", "double", "rpe_var"]:
+                continue
+            ptr.same_as.append(target)
+            target.same_as.append(ptr)
         # If not, look if the code is entering or exiting a routine block
         current_block = in_which_block(line, current_block, vault=vault)
 
