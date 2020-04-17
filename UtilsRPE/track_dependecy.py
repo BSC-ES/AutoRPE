@@ -39,8 +39,8 @@ def create_edges(argument, dummy, graph):
     v1, v2 = argument, dummy
     dim = v1.dimension if v1.dimension is not None else 0
     graph.add_edge(var_identifier(v1), var_identifier(v2),
-                   routine=v2.routine.name,
-                   kind=v2.intent,
+                   routine=str(v2.routine.name),
+                   kind=str(v2.intent),
                    weight=1+dim/4.
                    )
 
