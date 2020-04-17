@@ -7,9 +7,10 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     match_argument_types_and_interface
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Function, Interface
 import warnings
+import networkx as nx
 
 
-def track_dependencies(path_to_model_sources, vault=None, routines=[], functions=[]):
+def track_dependencies(path_to_model_sources, vault, graph):
     # Find files in sources
     all_sources = [f for f in listdir(path_to_model_sources) if
                    isfile(join(path_to_model_sources, f)) and f.count(".f90")]
@@ -17,10 +18,34 @@ def track_dependencies(path_to_model_sources, vault=None, routines=[], functions
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
         print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, filename), end="")
-        track_dependencies_in_file(join(path_to_model_sources, filename), vault, routines, functions)
+        track_dependencies_in_file(join(path_to_model_sources, filename), vault, graph)
 
 
-def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
+def create_nodes(variables, graph):
+    for v in variables:
+        try:
+            graph[var_identifier(v)]
+        except KeyError:
+            dim = v.dimension if v.dimension is not None else 0
+            graph.add_node(var_identifier(v),
+                           dimension=dim,
+                           routine=str(v.routine.name),
+                           module=str(v.routine.module.name),
+                           intent=str(v.intent),
+                           type=str(v.type))
+
+
+def create_edges(argument, dummy, graph):
+    v1, v2 = argument, dummy
+    dim = v1.dimension if v1.dimension is not None else 0
+    graph.add_edge(var_identifier(v1), var_identifier(v2),
+                   routine=v2.routine.name,
+                   kind=v2.intent,
+                   weight=1+dim/4.
+                   )
+
+
+def track_dependencies_in_file(filename, vault, graph):
     try:
         current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
     except AttributeError:
@@ -86,9 +111,12 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                         dummy_var = procedure.get_variable_by_name(argument.split("=")[0].strip())
                     else:
                         dummy_var = procedure.get_variable_by_position(index)
-                    var.same_as.append(dummy_var)
-                    dummy_var.same_as.append(var)
-                    routines.append(called_routine)
+
+                    # Graph related stuff
+                    # Create nodes
+                    create_nodes([var, dummy_var], graph)
+                    # Add edges
+                    create_edges(var, dummy_var, graph)
 
         function_calls = calls_to_functions(line, vault)
         if function_calls:
@@ -145,10 +173,14 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                         var = retrieve_variable(argument, current_block, vault=vault)
                     except AssertionError:
                         continue
+
                     dummy_var = procedure.get_variable_by_position(index)
-                    var.same_as.append(dummy_var)
-                    dummy_var.same_as.append(var)
-                    functions.append(called_function)
+
+                    # Graph related stuff
+                    # Create nodes
+                    create_nodes([var, dummy_var], graph)
+                    # Add edges
+                    create_edges(var, dummy_var, graph)
         # Checks if there is a pointer assignement on the line
         if is_pointer_assignment(line):
             try:
@@ -166,45 +198,25 @@ def track_dependencies_in_file(filename, vault=None, routines=[], functions=[]):
                 raise AssertionError("Pointer and target should have the same type, something went wrong.")
             if ptr.type not in ["single", "double", "rpe_var"]:
                 continue
-            ptr.same_as.append(target)
-            target.same_as.append(ptr)
+            # Graph related stuff
+            # Create nodes
+            create_nodes([ptr, target], graph)
+            # Add edges
+            create_edges(ptr, target, graph)
         # If not, look if the code is entering or exiting a routine block
         current_block = in_which_block(line, current_block, vault=vault)
 
 
-def propagate_dependencies(vault):
-    for var in vault.variables:
-        var.group_name = None
-
-    variables = [variable for variable in vault.variables]
-
-    groups = {}
-
-    for var in variables:
-        groups_found = []
-        for v in var.same_as:
-            if v.group_name is not None:
-                groups_found.append(v.group_name)
-        if not groups_found:
-            groups[var_identifier(var)] = [var]
-            var.group_name = var_identifier(var)
-        else:
-            selected_group = groups_found[0]
-            var.group_name = selected_group
-            groups[selected_group].append(var)
-            for group in groups_found:
-                if group != selected_group:
-                    while len(groups[group]):
-                        v = groups[group].pop(0)
-                        v.group_name = selected_group
-                        groups[selected_group].append(v)
-                    # del groups[group]
-
-    for group in groups.values():
-        for var in group:
-            var.same_as = [v for v in group if v != var]
-            var.same_as = list(set(var.same_as))
+def propagate_dependencies(vault, graph=None):
+    variables_in_graph = [v for v in vault.variables if var_identifier(v) in graph.nodes]
+    var_dict = {}
+    for v in variables_in_graph:
+        var_dict[var_identifier(v)] = v
+    undirected_graph = graph.to_undirected()
+    for v in variables_in_graph:
+        cc = nx.node_connected_component(undirected_graph, var_identifier(v))
+        v.same_as = [var_dict[n] for n in cc]
 
 
 def var_identifier(var):
-    return "%s%s%s" % (var.name, var.routine.name, var.routine.module.name)
+    return "%s#%s#%s#%s" % (var.name, var.routine.name, var.routine.module.name, str(var.id))

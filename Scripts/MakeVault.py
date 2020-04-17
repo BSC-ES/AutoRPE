@@ -6,6 +6,7 @@ from os import listdir, mkdir
 from os.path import join, isdir
 from shutil import rmtree
 import re
+import networkx as nx
 
 
 # Function to find the actual precision of a variable in the source file
@@ -87,6 +88,7 @@ if __name__ == "__main__":
     parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
     parser.add_option("-w", "--working-precision", dest="working_precision", default=23)
     parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", metavar="FILE")
+    parser.add_option("-g", "--export-graph", dest="export_graph", default=False, action="store_true")
     parser.add_option("-s", "--input-source", dest="input_source",
                       default=None,metavar="FILE")
 
@@ -95,6 +97,7 @@ if __name__ == "__main__":
     wp = options.working_precision
     output_vault = options.output_vault
     path_to_input_sources = options.input_source
+    export_graph = options.export_graph
 
     if path_to_input_sources is None and vault_path is None:
         print("\nOne of the arguments -s/--input-source or -v/--vault is mandatory\n")
@@ -129,7 +132,6 @@ if __name__ == "__main__":
                     "KIND=wp": wp,  'kind=fbsp': 23, "kind=sp": 23, "kind=wp": wp, "KIND=8": 52}
 
     # Searching again through the sources to find the type (single or double) of each variable in the vault
-    print("Re-Finding variable types")
 
     real_types = ["single", "double"]
     real_variables = [v for v in vault.variables if v.type in real_types]
@@ -142,9 +144,13 @@ if __name__ == "__main__":
         var.id = index
         var.precision = type_to_precision[var.type]
 
-    # Track dependencies and propagate it (will be modified with the graph approach)
-    track_dependencies(path_to_preprocessed_sources, vault)
-    propagate_dependencies(vault)
+    # Track dependencies and propagate it
+    # Create empty graph
+    graph = nx.DiGraph()
+    track_dependencies(path_to_preprocessed_sources, vault, graph=graph)
+    if export_graph:
+        nx.readwrite.gexf.write_gexf(graph, "./graph.gexf")
+    propagate_dependencies(vault, graph=graph)
 
     # Save the vault with the variable precisions updated.
     # This workaround is needed to allow pickle to write the vault file
