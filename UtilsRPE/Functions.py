@@ -928,7 +928,12 @@ def type_of_contents(contents, routine=None, vault=None):
                 return fun.type
 
     if contents.count("%"):
-        return type_of_derived_type_element(contents, routine=routine, vault=vault)
+        try:
+            member = get_structure_member(contents, routine, vault=vault)
+        except AssertionError:
+            raise AssertionError("Could not retrieve variable %s of structure", contents)
+        return member.type
+        # return type_of_derived_type_element(contents, routine=routine, vault=vault)
 
     if contents.count(">") or contents.count("<") or contents.count("=="):
         return "logical"
