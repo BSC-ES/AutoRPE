@@ -54,19 +54,42 @@ def track_dependencies_in_file(filename, vault, graph):
     f = ReadSourceFile(filename)
 
     for line in f.lines:
+
+        # To store calls
+        procedure_calls = []
+
+        # To store called procedures names
+        called_procedures = []
+
+        # Search for calls to subroutines
         routine_calls = calls_to_routines(line)
+        function_calls = calls_to_functions(line, vault)
         if routine_calls:
-            for call in routine_calls:
-                called_routine = find_called_routine(call)
+            for routine_call in routine_calls:
+                called_routine = find_called_routine(routine_call)
                 if called_routine == "date_and_time":
                     continue
-                called_arguments = find_call_arguments(call)
+                procedure_calls.append(routine_call)
+                called_procedures.append(called_routine)
+        # Search for calls to functions
+        elif function_calls:
+            for function_call in function_calls:
+                procedure_calls.append(function_call)
+                called_procedures.append(find_called_function(function_call))
+        # Look if the code is entering or exiting a routine block
+        else:
+            current_block = in_which_block(line, current_block, vault=vault)
+
+        # If are there calls to procedures
+        if called_procedures:
+            for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
+                called_arguments = find_call_arguments(procedure_call)
                 if not called_arguments:
                     continue
-                procedure = vault.get_procedure(called_routine)
 
-                # Interface matching  
+                procedure = vault.get_procedure(called_procedure)
                 indices_to_ignore = []
+
                 if isinstance(procedure, Interface):
                     argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
                                       called_arguments]
@@ -83,32 +106,39 @@ def track_dependencies_in_file(filename, vault, graph):
                         else:
                             continue
                         try:
-                            pp = match_argument_types_and_interface(new_argument_types, procedure,
-                                                                    keyword_arguments=keyword_arguments,
-                                                                    current_block=current_block, vault=vault)
+                            match_argument_types_and_interface(new_argument_types, procedure,
+                                                               keyword_arguments=keyword_arguments,
+                                                               current_block=current_block, vault=vault)
                             indices_to_ignore.append(_in)
-                        except AssertionError as err:
+                        except AssertionError:
                             continue
                     # Classical match
                     procedure = match_argument_types_and_interface(argument_types, procedure,
                                                                    keyword_arguments=keyword_arguments,
                                                                    current_block=current_block, vault=vault)
-
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
                     if index in indices_to_ignore:
                         continue
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
-                                                                                              "rpe_var"] \
-                            or is_a_number(argument):
+                    key = None
+                    if is_keyword_argument(argument):
+                        [key, argument] = argument.split("=", 1)
+                        key = key.strip()
+                        argument = argument.strip()
+                        var_type = type_of_contents(argument, routine=current_block, vault=vault)
+                    else:
+                        var_type = type_of_contents(argument, routine=current_block, vault=vault)
+
+                    if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
                         continue
                     try:
                         var = retrieve_variable(argument, current_block, vault=vault)
                     except AssertionError:
                         continue
-                    if is_keyword_argument(argument):
-                        dummy_var = procedure.get_variable_by_name(argument.split("=")[0].strip())
+
+                    if key is not None:
+                        dummy_var = procedure.get_variable_by_name(key)
                     else:
                         dummy_var = procedure.get_variable_by_position(index)
 
@@ -118,70 +148,7 @@ def track_dependencies_in_file(filename, vault, graph):
                     # Add edges
                     create_edges(var, dummy_var, graph)
 
-        function_calls = calls_to_functions(line, vault)
-        if function_calls:
-            for call in function_calls:
-                called_function = find_called_function(call)
-                called_arguments = find_call_arguments(call)
-                if not called_arguments:
-                    continue
-                procedure = vault.get_procedure(called_function)
-                indices_to_ignore = []
-                if isinstance(procedure, Function):
-                    pass
-                elif isinstance(procedure, Interface):
-                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
-                                      called_arguments]
-                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
-                                         called_arguments]
-                    # Checking if some of the arguments does not necessarily need to be bounded to the dummy
-                    # because there's already an existing version within the same interface with a different precision
-                    for _in, _type in enumerate(argument_types):
-                        new_argument_types = argument_types[:]
-                        if _type == "single":
-                            new_argument_types[_in] = "double"
-                        elif _type == "double":
-                            new_argument_types[_in] = "single"
-                        else:
-                            continue
-                        try:
-                            pp = match_argument_types_and_interface(new_argument_types, procedure,
-                                                                    keyword_arguments=keyword_arguments,
-                                                                    current_block=current_block, vault=vault)
-                            indices_to_ignore.append(_in)
-                        except AssertionError as err:
-                            continue
-                    # Classical match
-                    procedure = match_argument_types_and_interface(argument_types, procedure,
-                                                                   keyword_arguments=keyword_arguments,
-                                                                   current_block=current_block, vault=vault)
-
-                else:
-                    warnings.warn(
-                        "Function not found in vault database %s\nWill be treated as external." % called_function)
-                if procedure is None:
-                    continue
-                for index, argument in enumerate(called_arguments):
-                    if index in indices_to_ignore:
-                        continue
-                    if is_call_to_function(argument) or is_a_number(argument):
-                        continue
-                    if type_of_contents(argument, routine=current_block, vault=vault) not in ["single", "double",
-                                                                                              "rpe_var"]:
-                        continue
-                    try:
-                        var = retrieve_variable(argument, current_block, vault=vault)
-                    except AssertionError:
-                        continue
-
-                    dummy_var = procedure.get_variable_by_position(index)
-
-                    # Graph related stuff
-                    # Create nodes
-                    create_nodes([var, dummy_var], graph)
-                    # Add edges
-                    create_edges(var, dummy_var, graph)
-        # Checks if there is a pointer assignement on the line
+        # If there is a pointer assignment on the line
         if is_pointer_assignment(line):
             try:
                 # Ignore the if condition. This is not an ideal solution, but the easier for the moment
@@ -203,8 +170,6 @@ def track_dependencies_in_file(filename, vault, graph):
             create_nodes([ptr, target], graph)
             # Add edges
             create_edges(ptr, target, graph)
-        # If not, look if the code is entering or exiting a routine block
-        current_block = in_which_block(line, current_block, vault=vault)
 
 
 def propagate_dependencies(vault, graph=None):

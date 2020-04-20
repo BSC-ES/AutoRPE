@@ -23,6 +23,7 @@ def code_check_file(file, vault):
         called_procedures = []
         procedure_calls = []
         routine_calls = calls_to_routines(line)
+        function_calls = calls_to_functions(line, vault)
         if routine_calls:
             for routine_call in routine_calls:
                 called_routine = find_called_routine(routine_call)
@@ -30,12 +31,11 @@ def code_check_file(file, vault):
                     continue
                 procedure_calls.append(routine_call)
                 called_procedures.append(called_routine)
-        else:
-            function_calls = calls_to_functions(line, vault)
-            if function_calls:
-                for function_call in function_calls:
-                    procedure_calls.append(function_call)
-                    called_procedures.append(find_called_function(function_call))
+
+        if function_calls:
+            for function_call in function_calls:
+                procedure_calls.append(function_call)
+                called_procedures.append(find_called_function(function_call))
 
         if called_procedures:
             for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
@@ -62,6 +62,9 @@ def code_check_file(file, vault):
                         else:
                             continue
                         try:
+                            match_argument_types_and_interface(new_argument_types, procedure,
+                                                               keyword_arguments=keyword_arguments,
+                                                               current_block=current_block, vault=vault)
                             indices_to_ignore.append(_in)
                         except AssertionError:
                             continue
@@ -71,20 +74,21 @@ def code_check_file(file, vault):
                                                                        keyword_arguments=keyword_arguments,
                                                                        current_block=current_block, vault=vault)
                     except AssertionError:
-                        print("INTERFACE: ", current_block.name, procedure.name, [at for at in argument_types],
+                        print("INTERFACE: ", procedure.name, [at for at in argument_types], current_block.name,
                               "file: ", file.split("/")[-1])
+                        continue
 
                 if procedure is None:
                     continue
                 for index, argument in enumerate(called_arguments):
                     if index in indices_to_ignore:
                         continue
-
+                    key = None
                     if is_keyword_argument(argument):
-                        [key, value] = argument.split("=", 1)
+                        [key, argument] = argument.split("=", 1)
                         key = key.strip()
-                        value = value.strip()
-                        var_type = type_of_contents(value, routine=current_block, vault=vault)
+                        argument = argument.strip()
+                        var_type = type_of_contents(argument, routine=current_block, vault=vault)
                     else:
                         var_type = type_of_contents(argument, routine=current_block, vault=vault)
 
@@ -92,7 +96,7 @@ def code_check_file(file, vault):
                         continue
 
                     # in case is Key, using index will retrieve the wrong variable
-                    if is_keyword_argument(argument):
+                    if key is not None:
                         dummy_var = procedure.get_variable_by_name(key)
                     else:
                         dummy_var = procedure.get_variable_by_position(index)
@@ -100,10 +104,8 @@ def code_check_file(file, vault):
                     if var_type == dummy_var.type:
                         continue
                     else:
-                        var_name = clean_contents(argument)
-                        #if not dummy_var.intent == "in":
-                        print("ARGUMENT => ", var_name, " is ", var_type, "instead of  ", dummy_var.type,
-                                  "in ", called_procedure, "file: ", file.split("/")[-1])
+                        print("ARGUMENT => ", argument, " is ", var_type, "instead of  ", dummy_var.type,
+                                  "in", called_procedure, "file: ", file.split("/")[-1])
 
         # If not, look if the code is entering or exiting a routine block
         current_block = in_which_block(line, current_block, vault=vault)

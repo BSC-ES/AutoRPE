@@ -26,7 +26,7 @@ pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                      "isnan", "count", "abs", "mod",
+                      "isnan", "count", "abs", "mod", "reshape",
                       "atanh", "sqrt", "log",
                       "sum",
                       "erfc",
@@ -702,11 +702,50 @@ def all_is_inside_parenthesis(string):
         return False
 
 
+# Try and remove intrinsics from around a variable
+def clean_from_intrinsics(contents, vault=None):
+    if vault:
+        intrinsics = vault.intrinsics
+    else:
+        intrinsics = list_of_intrinsics
+    pattern = "(\w+) *\("
+    m = [_m for _m in re.finditer(pattern, contents)]
+    ret_val = contents
+    if m:
+        for mat in reversed(m):
+            function = contents[mat.start(1):mat.end(1)]
+            if function in intrinsics:
+                if function == "null":
+                    continue
+                arg_of_func = contents[mat.end(0):]
+
+                try:
+                    arg_of_intrinsic = close_brackets(arg_of_func)
+                    # Bad workaround to fix the case in which the argument is not a vector
+                    if arg_of_intrinsic.count(",("):
+                        arg_of_intrinsic = arg_of_intrinsic.split(",")[0]
+                    intrinsic_call = close_brackets(contents[mat.start(1):])
+                except ValueError:
+                    return contents
+                ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
+                if has_intrinsics(ret_val):
+                    try:
+                        ret_val = clean_from_intrinsics(ret_val)
+                    except RecursionError:
+                        return contents
+                else:
+                    return ret_val
+    return ret_val
+
+
 def clean_contents(contents, vault=None):
     if vault:
         intrinsics = vault.intrinsics
     else:
         intrinsics = ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "size", "nint"]
+
+    if contents[0] == "-" or contents[0] == "+":
+        contents = contents[1:]
 
     if re.match("\(/(.*)/\)", contents):
         contents = re.match("\(/(.*)/\)", contents).groups(1)[0]
@@ -747,7 +786,7 @@ def remove_if_condition(_line):
     return _line
 
 
-def is_call_to_function(contents):
+def is_call_to_function(contents, routine=None,  vault=None):
     pattern = "[-+]* *\w+ *\("
     m = re.match(pattern, contents)
     if m:
@@ -755,10 +794,25 @@ def is_call_to_function(contents):
             arguments = find_call_arguments(contents)
             # This thing above is only a bad workaround that can work to identify an array instead of a function.
             # Not general enough TODO: Make it general.
-            for argument in arguments:
-                if argument == ":":
-                    return False
-            return True
+            function = []
+            if not vault:
+                for argument in arguments:
+                    if argument == ":":
+                        return False
+                return True
+            else:
+                # function = [var for var in vault.functions if var.name == clean_contents(contents)]
+                # # if function:
+                # #     print(function)
+                for argument in arguments:
+                    if argument == ":":
+                        return False
+                    type_of = type_of_contents(argument, routine=routine, vault=vault)
+                    # Will give a false negative in case of a function which arguments are all INT
+                    if type_of != "integer":
+                        return True
+            # if function:
+            #     print(function)
     return False
 
 
@@ -790,15 +844,16 @@ def type_of_contents(contents, routine=None, vault=None):
         return "char"
 
     is_a_comparison = split_elements_in_comparison(contents)
-    if is_a_comparison:
-        ret_type = type_of_contents(is_a_comparison[0], routine=routine, vault=vault)
-        for var in is_a_comparison[1:]:
-            if ret_type == type_of_contents(var, routine=routine, vault=vault):
-                continue
-            else:
-                warnings.warn("Not able to find type! :(  |%s|" % contents)
-                break
-        return ret_type
+    if is_a_comparison is not None:
+        return "logical"
+        # ret_type = type_of_contents(is_a_comparison[0], routine=routine, vault=vault)
+        # for var in is_a_comparison[1:]:
+        #     if ret_type == type_of_contents(var, routine=routine, vault=vault):
+        #         continue
+        #     else:
+        #         warnings.warn("Not able to find type! :(  |%s|" % contents)
+        #         break
+        # return ret_type
 
     contents = contents.replace(" ", "").strip()
 
@@ -1000,6 +1055,12 @@ def retrieve_variable(contents, routine=None, vault=None):
         vault = load_vault()
 
     contents = contents.replace(" ", "").lower().strip()
+
+    try:
+        purged_contents = clean_from_intrinsics(contents)
+        contents = purged_contents
+    except ValueError:
+        print("Not able to clean content ", contents, " from intrinsics")
 
     contents = clean_contents(contents, vault)
 
@@ -1352,7 +1413,7 @@ def split_elements_in_operations(string):
 
 
 def split_elements_in_comparison(string):
-    comparison_operators = [">=", "<=", "==", ">", "<", ".or.", ".and."]
+    comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".or.", ".and."]
     elements_in_comparison = []
     string = string.lower()
 
