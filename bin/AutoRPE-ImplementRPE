@@ -1,14 +1,20 @@
 #!/bin/bash
+script_name=ImplementRPEtoSource.py
 
-
+# Define paths
 bin_path=$( dirname $0)
-# Launch python script
-script=${bin_path}/../Scripts/ImplementRPEtoSource.py
+script=${bin_path}/../Scripts/${script_name}
 
-if ! python -V 2>&1 | grep -q "Python 3" ; then
-   echo "Must use Python3"
-   exit 1
+wrapper=python
+# Check python version is 3
+if ! ${wrapper} -V 2>&1 | grep -q "Python 3" ; then
+   wrapper=python3
+   if ! ${wrapper} -V 2>&1 | grep -q "Python 3" ; then
+      echo "Must use Python3"
+      exit 1
+   fi
 fi
 
 
-python ${script} $@
+# Launch python script
+${wrapper} ${script} $@
