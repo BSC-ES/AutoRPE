@@ -17,4 +17,4 @@ fi
 
 
 # Launch python script
-${wrapper} ${script} $@
+${wrapper} -W ignore ${script} $@
