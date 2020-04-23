@@ -5,16 +5,59 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, is
     type_of_contents, in_which_block, clean_contents, \
     match_argument_types_and_interface, load_vault, load_variable_list
 from AutoRPE.UtilsRPE.Classes import ImplementRPE, Interface
+from AutoRPE.UtilsRPE.CodeTools import expand_sources
 import warnings
+import glob
+from os.path import basename
+import re
 
 
-def code_check_file(file, vault):
+def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=False):
+    # original_file = glob.glob("/home/oriol/NemoWorkspace/tmpnonpre/**/"+basename(file).replace(".f90", ".F90"),
+    #                           recursive=True)[0]
+
+    # Add a cast to the proper type
+    new_argument = "REAL(%s, %s)" % (argument, target_type)
+    # Fix the pattern to account for regex rules
+    pattern = "%s####%s" % (routine, argument)
+    pattern = pattern.replace("(", "\(")
+    pattern = pattern.replace(")", "\)")
+    pattern = pattern.replace("+", "\+")
+    pattern = pattern.replace("*", "\*")
+    pattern = pattern.replace("####", ".*")
+
+    # Initialize found to False
+    found = False
+
+    # Open file
+    with open(_file, "r") as f:
+        lines = [l for l in f]
+        for line_index, line in enumerate(lines):
+            m = re.search(pattern, line, re.I)
+            if m:
+                found = True
+                new_line = line.replace(argument, new_argument)
+                lines[line_index] = new_line
+
+    # In case we found the call overwrite the file with the fix
+    # Otherwise return False
+    if found:
+        if fix:
+            code = "\n".join(lines).strip()
+            with open(_file, "w") as output:
+                output.write(code)
+        return True
+    else:
+        return False
+
+
+def code_check_file(filename, vault, fix=False):
     try:
-        current_block = vault[file.split("/")[-1].replace(".f90", "")].main()
+        current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
     except AttributeError:
-        warnings.warn("No module %s" % file)
+        warnings.warn("No module %s" % filename)
         return
-    f = ImplementRPE(file, None)
+    f = ImplementRPE(filename, None)
 
     f.pre_process()
     # Loop through lines
@@ -74,9 +117,8 @@ def code_check_file(file, vault):
                                                                        keyword_arguments=keyword_arguments,
                                                                        current_block=current_block, vault=vault)
                     except AssertionError:
-                        print("INTERFACE: ", procedure.name, [at for at in argument_types], current_block.name,
-                              "file: ", file.split("/")[-1])
-                        continue
+                        print("INTERFACE: ", current_block.name, procedure.name, [at for at in argument_types],
+                              "file: ", filename.split("/")[-1])
 
                 if procedure is None:
                     continue
@@ -104,8 +146,24 @@ def code_check_file(file, vault):
                     if var_type == dummy_var.type:
                         continue
                     else:
-                        print("ARGUMENT => ", argument, " is ", var_type, "instead of  ", dummy_var.type,
-                                  "in", called_procedure, "file: ", file.split("/")[-1])
+                        var_name = clean_contents(argument)
+                        print("ARGUMENT => ", var_name, " is ", var_type, "instead of  ", dummy_var.type,
+                              "in ", called_procedure, "file: ", filename.split("/")[-1])
+
+                        types = {"single": "sp", "double": "dp"}
+                        try:
+                            target_type = types[dummy_var.type]
+                        except KeyError:
+                            continue
+                        fixed = find_call_in_original_file(called_procedure, argument, filename,
+                                                           target_type=target_type, fix=fix)
+                        if fixed:
+                            if fix:
+                                print("Was fixed!")
+                            else:
+                                print("Can be fixed!")
+                        else:
+                            print("Couldn't be fixed")
 
         # If not, look if the code is entering or exiting a routine block
         current_block = in_which_block(line, current_block, vault=vault)
@@ -121,6 +179,7 @@ if __name__ == "__main__":
     parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
     parser.add_option("-w", "--working-precision", dest="working_precision", default="single")
     parser.add_option("-t", "--target-precision", dest="target_precision", default="double")
+    parser.add_option("-f", "--fix-dependencies", dest="fix_dependencies", default=False)
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
@@ -128,6 +187,8 @@ if __name__ == "__main__":
     target_precision = options.target_precision
     path_to_input_sources = options.input_source
     variable_list_filename = options.variable_list_filename
+    fix_dependencies = options.fix_dependencies
+
 
     if path_to_input_sources is None or vault_path is None or variable_list_filename is None:
         print("\nOne of the arguments -s/--input-source, -v/--vault is mandatory and -l/--list are mandatory\n")
@@ -149,9 +210,8 @@ if __name__ == "__main__":
         var.type = target_precision
 
         # Find files in sources
-    all_sources = [f for f in listdir(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and f.count(".f90")]
+    all_sources = expand_sources(path_to_input_sources)
     # Process Sources!
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
-        code_check_file(join(path_to_input_sources, filename), vault)
+        code_check_file(join(path_to_input_sources, filename), vault, fix=fix_dependencies)
