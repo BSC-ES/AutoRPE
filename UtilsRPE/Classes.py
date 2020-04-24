@@ -9,7 +9,7 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
     remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function
-
+from .Error import ProcedureNotFound
 
 single = "single"
 double = "double"
@@ -24,6 +24,7 @@ class Vault:
         self.variables = []
         self.dictionary_of_variables = {}
         self.procedures = []
+        self.procedures_dictionary = None
         self.routines = []
         self.functions = []
         self.interfaces = []
@@ -52,6 +53,30 @@ class Vault:
                 self.interfaces.append(procedure)
             elif isinstance(procedure, DerivedType):
                 self.derived_types.append(procedure)
+
+        self.procedures_dictionary = {"all": {}, "functions": {}, "subroutines": {}, "interfaces": {}, "types": {}}
+        for procedure in self.procedures:
+            if not isinstance(procedure, ModuleMain):
+                # Determine which kind of procedure are we dealing with
+                if isinstance(procedure, Function):
+                    procedure_group = "functions"
+                elif isinstance(procedure, Routine):
+                    procedure_group = "subroutines"
+                elif isinstance(procedure, Interface):
+                    procedure_group = "interfaces"
+                elif isinstance(procedure, DerivedType):
+                    procedure_group = "types"
+                else:
+                    raise AssertionError("Procedure type not found")
+
+                # Add procedure to dictionary, in its own section and in the dictionary with all elements
+                try:
+                    self.procedures_dictionary[procedure_group][procedure.name]
+                    self.procedures_dictionary["all"][procedure.name]
+                    print("Procedure %s defined more than once" % procedure.name)
+                except KeyError:
+                    self.procedures_dictionary[procedure_group][procedure.name] = procedure
+                    self.procedures_dictionary["all"][procedure.name] = procedure
 
     def process_variables(self):
         # Purpose: Add the variables defined in the modules to the list of variables.
@@ -91,16 +116,39 @@ class Vault:
     def get_procedure(self, item, procedure_type=None):
         # Purpose: Retrieve a procedure by name
         # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
-        if not self.procedures:
+        if not self.procedures or not self.procedures_dictionary:
             self.process_procedures()
 
-        for procedure in self.procedures:
-            if procedure_type:
-                if procedure.name == item:
-                    if isinstance(procedure, procedure_type):
-                        return procedure
-            elif procedure.name == item:
-                return procedure
+        new_approach = True
+
+        if new_approach:
+            if procedure_type is None:
+                procedure_group = "all"
+            elif procedure_type == Function:
+                procedure_group = "functions"
+            elif procedure_type == Routine:
+                procedure_group = "subroutines"
+            elif procedure_type == Interface:
+                procedure_group = "interfaces"
+            elif procedure_type == DerivedType:
+                procedure_group = "types"
+            else:
+                raise AssertionError("Procedure type not found")
+
+            try:
+                return self.procedures_dictionary[procedure_group][item]
+            except KeyError:
+                raise ProcedureNotFound("Procedure with name %s not found" % item)
+
+        else:
+            for procedure in self.procedures:
+                if procedure_type:
+                    if procedure.name == item:
+                        if isinstance(procedure, procedure_type):
+                            return procedure
+                elif procedure.name == item:
+                    return procedure
+            raise ProcedureNotFound("Procedure with name %s not found" % item)
 
     def get_derived_type(self, item):
         # Purpose: Retrieve a derived type by name

@@ -6,7 +6,7 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     type_of_contents, retrieve_variable, in_which_block, clean_contents, \
     match_argument_types_and_interface
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
-from AutoRPE.UtilsRPE.Error import PointerTarged
+from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
 import warnings
 import networkx as nx
 
@@ -105,8 +105,10 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             called_arguments = find_call_arguments(procedure_call)
             if not called_arguments:
                 continue
-
-            procedure = vault.get_procedure(called_procedure)
+            try:
+                procedure = vault.get_procedure(called_procedure)
+            except ProcedureNotFound:
+                continue
             indices_to_ignore = []
 
             if isinstance(procedure, Interface):

@@ -22,3 +22,9 @@ class LineNotFound(Error):
 class PointerTarged(Error):
     """Pointer and corresponding target types do not coincide"""
     pass
+
+
+class ProcedureNotFound(Error):
+    """The procedure you were searching for in vault could not be found"""
+    pass
+

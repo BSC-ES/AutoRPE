@@ -3,7 +3,7 @@ from AutoRPE.UtilsRPE.Functions import in_which_block, load_variable_list, load_
 from AutoRPE.UtilsRPE.Classes import ImplementRPE
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
 from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
-
+from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 import warnings
 import re
 
@@ -91,7 +91,6 @@ if __name__ == "__main__":
 
     parser = OptionParser()
     parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
-    parser.add_option("-l", "--list", dest="variable_list_filename", default=None, metavar="FILE")
     parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
     parser.add_option("-w", "--working-precision", dest="working_precision", default="single")
     parser.add_option("-t", "--target-precision", dest="target_precision", default="double")
@@ -102,31 +101,19 @@ if __name__ == "__main__":
     wp = options.working_precision
     target_precision = options.target_precision
     path_to_input_sources = options.input_source
-    variable_list_filename = options.variable_list_filename
     fix_dependencies = options.fix_dependencies
 
-    if path_to_input_sources is None or vault_path is None or variable_list_filename is None:
-        print("\nOne of the arguments -s/--input-source, -v/--vault is mandatory and -l/--list are mandatory\n")
+    if path_to_input_sources is None or vault_path is None :
+        print("\nArguments -s/--input-source and -v/--vault are mandatory\n")
         parser.print_help()
         exit(1)
-
-    print("Checking coherency between list in %s and code in:\n   %s\n\n" % (
-        variable_list_filename, path_to_input_sources))
 
     # Loading vault
     vault = load_vault(vault_path)
 
-    # Getting variables
-    variable_ids = load_variable_list(variable_list_filename)
-
-    # Modify the type of the variables selected through the filename
-    variables = [vault.get_variable_by_id(_id) for _id in variable_ids]
-    for var in variables:
-        var.type = target_precision
-
-        # Find files in sources
+    # Find all files in sources
     all_sources = expand_sources(path_to_input_sources)
     # Process Sources!
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
-        code_check_file(join(path_to_input_sources, filename), vault, fix=fix_dependencies)
+        code_check_file(filename, vault, fix=fix_dependencies)
