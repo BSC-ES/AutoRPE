@@ -95,9 +95,11 @@ class Vault:
             self.process_procedures()
 
         for procedure in self.procedures:
-            if procedure.name == item:
-                if procedure_type and isinstance(procedure, procedure_type):
-                    return procedure
+            if procedure_type:
+                if procedure.name == item:
+                    if isinstance(procedure, procedure_type):
+                        return procedure
+            elif procedure.name == item:
                 return procedure
 
     def get_derived_type(self, item):
