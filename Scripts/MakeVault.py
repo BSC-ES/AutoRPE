@@ -9,77 +9,6 @@ import re
 import networkx as nx
 
 
-# Function to find the actual precision of a variable in the source file
-def find_precision(variable, source_path, vault, lookup_table):
-    filename = variable.routine.module.name + ".f90"
-    var_name = var.name
-    filepath = join(source_path, filename)
-    pattern = r"real *\(([^\)]*)\).*::.*\b%s\b" % var_name
-    cases = ""
-    with open(filepath, "r") as f:
-        lines = [l for l in f]
-        current_block = variable.routine.module.main()
-        condition1 = False
-        for index, line in enumerate(lines):
-            if variable.is_member_of:
-                if line.lower().count("type") == 1 and line.lower().split()[-1] == variable.is_member_of:
-                    condition1 = True
-                condition2 = line.count("::")
-                if condition1 and condition2:
-                    m = re.search(pattern, line, re.I)
-                    if m:
-                        precision_specificator = m.group(1)
-                        if precision_specificator.count("="):
-                            precision_specificator = precision_specificator.split("=")[1]
-                        try:
-                            precision = lookup_table[precision_specificator.strip()]
-                        except KeyError:
-                            print("Error, you need to add %s to lookup table",precision_specificator)
-
-                        variable.precision = precision
-                        return True
-
-                if line.lower().count("end type") and condition1:
-                    raise AssertionError("Member %s not found in structure %s", variable, variable.is_member_of.name)
-            else:
-                if current_block is not None:
-                    condition1 = variable.routine.name == current_block.name
-                    condition2 = line.count("::")
-                    condition3 = line.count(variable.name)
-                    if condition1 and condition2:
-                        m = re.search(pattern, line, re.I)
-                        if m:
-                            precision_specificator = m.group(1)
-                            try:
-                                precision = lookup_table[precision_specificator]
-                            except KeyError:
-                                print("Error, you probably need to add %s to lookup table", precision_specificator)
-
-                            variable.precision = precision
-                            return True
-                        elif condition3:
-                            cases += "%s -> %s\n" % (line.strip(), variable.name)
-                current_block = in_which_block(line, current_block, vault=vault)
-        # In case tha variable hasn't been found we check if it is a function with inline type declaration
-        is_function = variable.name == variable.routine.name
-        if not is_function:
-            print("\r%s from routine %s in module %s not found!" \
-                  % (variable.name, variable.routine.name, variable.routine.module.name))
-            print("Instead we found:\n%s" % cases)
-        else:
-            pattern = r"function.*\b%s\b" % variable.name
-            real_pattern = r"real *\(([^\)]*)\) *function.*\b%s\b" % variable.name
-            for index, line in enumerate(lines):
-                m = re.search(pattern, line, re.I)
-                if m:
-                    m2 = re.search(real_pattern, line, re.I)
-                    if m2:
-                        variable.precision = lookup_table[m2.group(1)]
-                        return True
-            print("\r%s's is a function. Type not found!" % variable.name)
-            return False
-
-
 if __name__ == "__main__":
     # Getting Command line options
     from optparse import OptionParser
@@ -88,6 +17,7 @@ if __name__ == "__main__":
     parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
     parser.add_option("-w", "--working-precision", dest="working_precision", default=23)
     parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", metavar="FILE")
+    parser.add_option("-t", "--omit-tracking", dest="track", default=True, action="store_false")
     parser.add_option("-g", "--export-graph", dest="export_graph", default=False, action="store_true")
     parser.add_option("-s", "--input-source", dest="input_source",
                       default=None,metavar="FILE")
@@ -98,6 +28,7 @@ if __name__ == "__main__":
     output_vault = options.output_vault
     path_to_input_sources = options.input_source
     export_graph = options.export_graph
+    track = options.track
 
     if path_to_input_sources is None and vault_path is None:
         print("\nOne of the arguments -s/--input-source or -v/--vault is mandatory\n")
@@ -144,13 +75,14 @@ if __name__ == "__main__":
         var.id = index
         var.precision = type_to_precision[var.type]
 
-    # Track dependencies and propagate it
-    # Create empty graph
-    graph = nx.DiGraph()
-    track_dependencies(path_to_preprocessed_sources, vault, graph=graph)
-    if export_graph:
-        nx.readwrite.gexf.write_gexf(graph, "./graph.gexf")
-    propagate_dependencies(vault, graph=graph)
+    if track:
+        # Track dependencies and propagate it
+        # Create empty graph
+        graph = nx.DiGraph()
+        track_dependencies(path_to_preprocessed_sources, vault, graph=graph)
+        if export_graph:
+            nx.readwrite.gexf.write_gexf(graph, "./graph.gexf")
+        propagate_dependencies(vault, graph=graph)
 
     # Save the vault with the variable precisions updated.
     # This workaround is needed to allow pickle to write the vault file
