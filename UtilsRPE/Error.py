@@ -13,6 +13,12 @@ class ValueTooLargeError(Error):
     """Raised when the input value is too large"""
     pass
 
+
 class LineNotFound(Error):
     """Line you were searching for in file could not be found"""
+    pass
+
+
+class PointerTarged(Error):
+    """Pointer and corresponding target types do not coincide"""
     pass

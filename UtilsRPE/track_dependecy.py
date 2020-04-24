@@ -6,6 +6,7 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     type_of_contents, retrieve_variable, in_which_block, clean_contents, \
     match_argument_types_and_interface
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
+from AutoRPE.UtilsRPE.Error import PointerTarged
 import warnings
 import networkx as nx
 
@@ -82,9 +83,14 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             called_procedures.append(find_called_function(function_call))
     # Search for pointer assignment and returns if found
     elif is_pointer_assignment(line):
-        [ptr, target] = get_pointer_target(line, current_block, vault)
-        # if [ptr, target] == [None, None]:
-        #     return [ptr, target]
+        try:
+            [ptr, target] = get_pointer_target(line, current_block, vault, check)
+        except PointerTarged:
+            if check:
+                print("POINTER => ", ptr.name, " is ", ptr.type, " instead of  ", target.type,
+                      "in procedure", current_block.name, "in file: ", current_block.module.name, "f90")
+            else:
+                raise PointerTarged
         if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
             return null_return_val
         all_var.append(ptr)
@@ -172,7 +178,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     if var_type != dummy_var.type:
                         var_name = clean_contents(argument)
                         print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
-                              "in ", called_procedure, "file: ", current_block.name)
+                              "in call to", called_procedure, "file: ", current_block.module.name, ".f90")
                         procedure_tf.append(called_procedure)
                         arguments_proc_tf.append(argument)
                         dummy_var_type_tf.append(dummy_var.type)

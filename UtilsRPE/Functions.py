@@ -2,6 +2,7 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
+from AutoRPE.UtilsRPE.Error import PointerTarged
 
 single = "single"
 double = "double"
@@ -629,7 +630,7 @@ def is_pointer_assignment(string):
     return False
 
 
-def get_pointer_target(line, current_block, vault):
+def get_pointer_target(line, current_block, vault, check):
     try:
         # Ignore the if condition. This is not an ideal solution, but the easier for the moment
         line = remove_if_condition(line)
@@ -639,7 +640,7 @@ def get_pointer_target(line, current_block, vault):
         ptr = retrieve_variable(pointers[0], current_block, vault=vault)
         target = retrieve_variable(pointers[1], current_block, vault=vault)
         if ptr.type != target.type:
-            raise AssertionError("Pointer and target should have the same type, something went wrong.")
+            raise PointerTarged("Pointer and target should have the same type, something went wrong.")
         return [ptr, target]
     except AssertionError:
         # case in which the pointer is assigned to NULL()
