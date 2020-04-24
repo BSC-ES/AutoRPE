@@ -629,6 +629,24 @@ def is_pointer_assignment(string):
     return False
 
 
+def get_pointer_target(line, current_block, vault):
+    try:
+        # Ignore the if condition. This is not an ideal solution, but the easier for the moment
+        line = remove_if_condition(line)
+        if line.count("::"):
+            line = line.split("::")[1]
+        pointers = line.strip().split("=>")
+        ptr = retrieve_variable(pointers[0], current_block, vault=vault)
+        target = retrieve_variable(pointers[1], current_block, vault=vault)
+        if ptr.type != target.type:
+            raise AssertionError("Pointer and target should have the same type, something went wrong.")
+        return [ptr, target]
+    except AssertionError:
+        # case in which the pointer is assigned to NULL()
+        return [None, None]
+        # return [Ptr, None]
+
+
 def calls_to_functions(string, vault=None):
     from .Classes import Function, Interface
     to_return = calls_to_procedure(string, procedure_type=Function, vault=vault)

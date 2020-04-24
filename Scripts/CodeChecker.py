@@ -1,14 +1,10 @@
-from os import listdir
-from os.path import isfile, join
-from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, is_keyword_argument, is_a_number, \
-    find_called_routine, find_call_arguments, find_called_function, \
-    type_of_contents, in_which_block, clean_contents, \
-    match_argument_types_and_interface, load_vault, load_variable_list
-from AutoRPE.UtilsRPE.Classes import ImplementRPE, Interface
+from os.path import join
+from AutoRPE.UtilsRPE.Functions import in_which_block, load_variable_list, load_vault
+from AutoRPE.UtilsRPE.Classes import ImplementRPE
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
+from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
+
 import warnings
-import glob
-from os.path import basename
 import re
 
 
@@ -61,112 +57,32 @@ def code_check_file(filename, vault, fix=False):
 
     f.pre_process()
     # Loop through lines
-    for line_n, line in enumerate(f.lines):
-        # Check if there are routine/function calls
-        called_procedures = []
-        procedure_calls = []
-        routine_calls = calls_to_routines(line)
-        function_calls = calls_to_functions(line, vault)
-        if routine_calls:
-            for routine_call in routine_calls:
-                called_routine = find_called_routine(routine_call)
-                if called_routine == "date_and_time":
+    for line in f.lines:
+        # Returns all REAL var on the line which corresponding dummy argument has different type
+        procedure_tf, arguments_proc_tf, dummy_var_type_tf = retrieve_real_in_line(line, vault, current_block,
+                                                                                   check=True)
+        # If something was found check if can be fixed
+        if [procedure_tf, arguments_proc_tf, dummy_var_type_tf] != [None, None, None]:
+            for p_tf, ap_tf, dv_tf in zip(procedure_tf, arguments_proc_tf, dummy_var_type_tf):
+
+                types = {"single": "sp", "double": "dp"}
+                try:
+                    target_type = types[dv_tf]
+                except KeyError:
                     continue
-                procedure_calls.append(routine_call)
-                called_procedures.append(called_routine)
-
-        if function_calls:
-            for function_call in function_calls:
-                procedure_calls.append(function_call)
-                called_procedures.append(find_called_function(function_call))
-
-        if called_procedures:
-            for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
-                called_arguments = find_call_arguments(procedure_call)
-                if not called_arguments:
-                    continue
-
-                procedure = vault.get_procedure(called_procedure)
-                indices_to_ignore = []
-
-                if isinstance(procedure, Interface):
-                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
-                                      called_arguments]
-                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
-                                         called_arguments]
-                    # Checking if some of the arguments does not necessarily need to be bounded to the dummy
-                    # because there's already an existing version within the same interface with a different precision
-                    for _in, _type in enumerate(argument_types):
-                        new_argument_types = argument_types[:]
-                        if _type == "single":
-                            new_argument_types[_in] = "double"
-                        elif _type == "double":
-                            new_argument_types[_in] = "single"
-                        else:
-                            continue
-                        try:
-                            match_argument_types_and_interface(new_argument_types, procedure,
-                                                               keyword_arguments=keyword_arguments,
-                                                               current_block=current_block, vault=vault)
-                            indices_to_ignore.append(_in)
-                        except AssertionError:
-                            continue
-                    # Classical match
-                    try:
-                        procedure = match_argument_types_and_interface(argument_types, procedure,
-                                                                       keyword_arguments=keyword_arguments,
-                                                                       current_block=current_block, vault=vault)
-                    except AssertionError:
-                        print("INTERFACE: ", current_block.name, procedure.name, [at for at in argument_types],
-                              "file: ", filename.split("/")[-1])
-
-                if procedure is None:
-                    continue
-                for index, argument in enumerate(called_arguments):
-                    if index in indices_to_ignore:
-                        continue
-                    key = None
-                    if is_keyword_argument(argument):
-                        [key, argument] = argument.split("=", 1)
-                        key = key.strip()
-                        argument = argument.strip()
-                        var_type = type_of_contents(argument, routine=current_block, vault=vault)
+                fixed = find_call_in_original_file(p_tf, ap_tf, filename,
+                                                   target_type=target_type, fix=fix)
+                if fixed:
+                    if fix:
+                        print("Was fixed!")
                     else:
-                        var_type = type_of_contents(argument, routine=current_block, vault=vault)
+                        print("Can be fixed!")
+                else:
+                    print("Couldn't be fixed")
 
-                    if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
-                        continue
-
-                    # in case is Key, using index will retrieve the wrong variable
-                    if key is not None:
-                        dummy_var = procedure.get_variable_by_name(key)
-                    else:
-                        dummy_var = procedure.get_variable_by_position(index)
-
-                    if var_type == dummy_var.type:
-                        continue
-                    else:
-                        var_name = clean_contents(argument)
-                        print("ARGUMENT => ", var_name, " is ", var_type, "instead of  ", dummy_var.type,
-                              "in ", called_procedure, "file: ", filename.split("/")[-1])
-
-                        types = {"single": "sp", "double": "dp"}
-                        try:
-                            target_type = types[dummy_var.type]
-                        except KeyError:
-                            continue
-                        fixed = find_call_in_original_file(called_procedure, argument, filename,
-                                                           target_type=target_type, fix=fix)
-                        if fixed:
-                            if fix:
-                                print("Was fixed!")
-                            else:
-                                print("Can be fixed!")
-                        else:
-                            print("Couldn't be fixed")
-
-        # If not, look if the code is entering or exiting a routine block
-        current_block = in_which_block(line, current_block, vault=vault)
+        else:
+            # If not, look if the code is entering or exiting a routine block
+            current_block = in_which_block(line, current_block, vault=vault)
 
 
 if __name__ == "__main__":
@@ -188,7 +104,6 @@ if __name__ == "__main__":
     path_to_input_sources = options.input_source
     variable_list_filename = options.variable_list_filename
     fix_dependencies = options.fix_dependencies
-
 
     if path_to_input_sources is None or vault_path is None or variable_list_filename is None:
         print("\nOne of the arguments -s/--input-source, -v/--vault is mandatory and -l/--list are mandatory\n")

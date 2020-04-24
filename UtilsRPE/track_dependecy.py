@@ -1,11 +1,11 @@
 from os import listdir
 from os.path import isfile, join
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
-    is_call_to_function, is_pointer_assignment, is_keyword_argument, is_a_number, \
+    is_pointer_assignment, get_pointer_target, is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
-    type_of_contents, retrieve_variable, in_which_block, remove_if_condition,\
+    type_of_contents, retrieve_variable, in_which_block, clean_contents, \
     match_argument_types_and_interface
-from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Function, Interface
+from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
 import warnings
 import networkx as nx
 
@@ -41,8 +41,146 @@ def create_edges(argument, dummy, graph):
     graph.add_edge(var_identifier(v1), var_identifier(v2),
                    routine=str(v2.routine.name),
                    kind=str(v2.intent),
-                   weight=1+dim/4.
+                   weight=1 + dim / 4.
                    )
+
+
+# Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
+def retrieve_real_in_line(line, vault, current_block, check=False):
+    # Vectors to store return values
+    all_var = []
+    all_dummy_var = []
+
+    # If check mode, returns procedures to fix and their arguments
+    procedure_tf = []
+    arguments_proc_tf = []
+    dummy_var_type_tf = []
+
+    # To store calls and called procedures names
+    procedure_calls = []
+    called_procedures = []
+
+    # Search for calls to subroutines
+    routine_calls = calls_to_routines(line)
+    function_calls = calls_to_functions(line, vault)
+
+    if check:
+        null_return_val = [None, None, None]
+    else:
+        null_return_val = [None, None]
+
+    if routine_calls:
+        for routine_call in routine_calls:
+            called_routine = find_called_routine(routine_call)
+            if called_routine == "date_and_time":
+                continue
+            procedure_calls.append(routine_call)
+            called_procedures.append(called_routine)
+    elif function_calls:
+        for function_call in function_calls:
+            procedure_calls.append(function_call)
+            called_procedures.append(find_called_function(function_call))
+    # Search for pointer assignment and returns if found
+    elif is_pointer_assignment(line):
+        [ptr, target] = get_pointer_target(line, current_block, vault)
+        # if [ptr, target] == [None, None]:
+        #     return [ptr, target]
+        if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
+            return null_return_val
+        all_var.append(ptr)
+        all_dummy_var.append(target)
+    # Nothing found
+    else:
+        return null_return_val
+
+    # If are there calls to procedures
+    if called_procedures:
+        for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
+            called_arguments = find_call_arguments(procedure_call)
+            if not called_arguments:
+                continue
+
+            procedure = vault.get_procedure(called_procedure)
+            indices_to_ignore = []
+
+            if isinstance(procedure, Interface):
+                argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
+                                  called_arguments]
+                keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
+                                     called_arguments]
+                # Checking if some of the arguments does not necessarily need to be bounded to the dummy
+                # because there's already an existing version within the same interface with a different precision
+                for _in, _type in enumerate(argument_types):
+                    new_argument_types = argument_types[:]
+                    if _type == "single":
+                        new_argument_types[_in] = "double"
+                    elif _type == "double":
+                        new_argument_types[_in] = "single"
+                    else:
+                        continue
+                    try:
+                        match_argument_types_and_interface(new_argument_types, procedure,
+                                                           keyword_arguments=keyword_arguments,
+                                                           current_block=current_block, vault=vault)
+                        if not check:
+                            indices_to_ignore.append(_in)
+                    except AssertionError:
+                        continue
+                # Classical match
+                try:
+                    procedure = match_argument_types_and_interface(argument_types, procedure,
+                                                                   keyword_arguments=keyword_arguments,
+                                                                   current_block=current_block, vault=vault)
+                except AssertionError:
+                    if check:
+                        print("INTERFACE: ", current_block.name, procedure.name, [at for at in argument_types],
+                              "file: ")
+                        continue
+                    else:
+                        raise AssertionError
+            if procedure is None:
+                continue
+            for index, argument in enumerate(called_arguments):
+                if not check:
+                    if index in indices_to_ignore:
+                        continue
+                key = None
+                if is_keyword_argument(argument):
+                    [key, argument] = argument.split("=", 1)
+                    key = key.strip()
+                    argument = argument.strip()
+                    var_type = type_of_contents(argument, routine=current_block, vault=vault)
+                else:
+                    var_type = type_of_contents(argument, routine=current_block, vault=vault)
+
+                if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
+                    continue
+
+                if key is not None:
+                    dummy_var = procedure.get_variable_by_name(key)
+                else:
+                    dummy_var = procedure.get_variable_by_position(index)
+
+                if not check:
+                    try:
+                        var = retrieve_variable(argument, current_block, vault=vault)
+                        all_var.append(var)
+                        all_dummy_var.append(dummy_var)
+                    except AssertionError:
+                        continue
+                else:
+                    if var_type != dummy_var.type:
+                        var_name = clean_contents(argument)
+                        print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
+                              "in ", called_procedure, "file: ", current_block.name)
+                        procedure_tf.append(called_procedure)
+                        arguments_proc_tf.append(argument)
+                        dummy_var_type_tf.append(dummy_var.type)
+
+    if check:
+        return [procedure_tf, arguments_proc_tf, dummy_var_type_tf]
+    else:
+        return [all_var, all_dummy_var]
 
 
 def track_dependencies_in_file(filename, vault, graph):
@@ -54,122 +192,16 @@ def track_dependencies_in_file(filename, vault, graph):
     f = ReadSourceFile(filename)
 
     for line in f.lines:
-
-        # To store calls
-        procedure_calls = []
-
-        # To store called procedures names
-        called_procedures = []
-
-        # Search for calls to subroutines
-        routine_calls = calls_to_routines(line)
-        function_calls = calls_to_functions(line, vault)
-        if routine_calls:
-            for routine_call in routine_calls:
-                called_routine = find_called_routine(routine_call)
-                if called_routine == "date_and_time":
-                    continue
-                procedure_calls.append(routine_call)
-                called_procedures.append(called_routine)
-        # Search for calls to functions
-        elif function_calls:
-            for function_call in function_calls:
-                procedure_calls.append(function_call)
-                called_procedures.append(find_called_function(function_call))
-        # Look if the code is entering or exiting a routine block
+        # Returns all REAL var on the line and corresponding dummy argument
+        var, dummy_var = retrieve_real_in_line(line, vault, current_block)
+        if [var, dummy_var] != [None, None]:
+            for v, dv in zip(var, dummy_var):
+                # Create nodes
+                create_nodes([v, dv], graph)
+                # Add edges
+                create_edges(v, dv, graph)
         else:
             current_block = in_which_block(line, current_block, vault=vault)
-
-        # If are there calls to procedures
-        if called_procedures:
-            for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
-                called_arguments = find_call_arguments(procedure_call)
-                if not called_arguments:
-                    continue
-
-                procedure = vault.get_procedure(called_procedure)
-                indices_to_ignore = []
-
-                if isinstance(procedure, Interface):
-                    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
-                                      called_arguments]
-                    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
-                                         called_arguments]
-                    # Checking if some of the arguments does not necessarily need to be bounded to the dummy
-                    # because there's already an existing version within the same interface with a different precision
-                    for _in, _type in enumerate(argument_types):
-                        new_argument_types = argument_types[:]
-                        if _type == "single":
-                            new_argument_types[_in] = "double"
-                        elif _type == "double":
-                            new_argument_types[_in] = "single"
-                        else:
-                            continue
-                        try:
-                            match_argument_types_and_interface(new_argument_types, procedure,
-                                                               keyword_arguments=keyword_arguments,
-                                                               current_block=current_block, vault=vault)
-                            indices_to_ignore.append(_in)
-                        except AssertionError:
-                            continue
-                    # Classical match
-                    procedure = match_argument_types_and_interface(argument_types, procedure,
-                                                                   keyword_arguments=keyword_arguments,
-                                                                   current_block=current_block, vault=vault)
-                if procedure is None:
-                    continue
-                for index, argument in enumerate(called_arguments):
-                    if index in indices_to_ignore:
-                        continue
-                    key = None
-                    if is_keyword_argument(argument):
-                        [key, argument] = argument.split("=", 1)
-                        key = key.strip()
-                        argument = argument.strip()
-                        var_type = type_of_contents(argument, routine=current_block, vault=vault)
-                    else:
-                        var_type = type_of_contents(argument, routine=current_block, vault=vault)
-
-                    if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
-                        continue
-                    try:
-                        var = retrieve_variable(argument, current_block, vault=vault)
-                    except AssertionError:
-                        continue
-
-                    if key is not None:
-                        dummy_var = procedure.get_variable_by_name(key)
-                    else:
-                        dummy_var = procedure.get_variable_by_position(index)
-
-                    # Graph related stuff
-                    # Create nodes
-                    create_nodes([var, dummy_var], graph)
-                    # Add edges
-                    create_edges(var, dummy_var, graph)
-
-        # If there is a pointer assignment on the line
-        if is_pointer_assignment(line):
-            try:
-                # Ignore the if condition. This is not an ideal solution, but the easier for the moment
-                line = remove_if_condition(line)
-                if line.count("::"):
-                    line = line.split("::")[1]
-                pointers = line.strip().split("=>")
-                ptr = retrieve_variable(pointers[0], current_block, vault=vault)
-                target = retrieve_variable(pointers[1], current_block, vault=vault)
-            except AssertionError:
-                # case in which the pointer is assigned to NULL()
-                continue
-            if ptr.type != target.type:
-                raise AssertionError("Pointer and target should have the same type, something went wrong.")
-            if ptr.type not in ["single", "double", "rpe_var"]:
-                continue
-            # Graph related stuff
-            # Create nodes
-            create_nodes([ptr, target], graph)
-            # Add edges
-            create_edges(ptr, target, graph)
 
 
 def propagate_dependencies(vault, graph=None):
@@ -180,7 +212,10 @@ def propagate_dependencies(vault, graph=None):
     undirected_graph = graph.to_undirected()
     for v in variables_in_graph:
         cc = nx.node_connected_component(undirected_graph, var_identifier(v))
-        v.same_as = [var_dict[n] for n in cc]
+        try:
+            v.same_as = [var_dict[n] for n in cc]
+        except KeyError:
+            raise KeyError
 
 
 def var_identifier(var):
