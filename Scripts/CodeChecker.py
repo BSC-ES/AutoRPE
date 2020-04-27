@@ -39,7 +39,7 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
     # Otherwise return False
     if found:
         if fix:
-            code = "\n".join(lines).strip()
+            code = "".join(lines).strip()
             with open(_file, "w") as output:
                 output.write(code)
         return True
@@ -94,7 +94,7 @@ if __name__ == "__main__":
     parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
     parser.add_option("-w", "--working-precision", dest="working_precision", default="single")
     parser.add_option("-t", "--target-precision", dest="target_precision", default="double")
-    parser.add_option("-f", "--fix-dependencies", dest="fix_dependencies", default=False)
+    parser.add_option("-f", "--fix-dependencies", dest="fix_dependencies", default=False, action="store_true")
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
@@ -103,7 +103,7 @@ if __name__ == "__main__":
     path_to_input_sources = options.input_source
     fix_dependencies = options.fix_dependencies
 
-    if path_to_input_sources is None or vault_path is None :
+    if path_to_input_sources is None or vault_path is None:
         print("\nArguments -s/--input-source and -v/--vault are mandatory\n")
         parser.print_help()
         exit(1)

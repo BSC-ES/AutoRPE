@@ -1,6 +1,7 @@
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
 from AutoRPE.UtilsRPE.Classes import ImplementRPE, Routine, Interface
 from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_routines, in_which_block, find_called_routine, find_call_arguments, retrieve_variable, save_variable_list
+from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 from os.path import basename
 import re
 
@@ -69,7 +70,10 @@ for filepath in files:
             called_routine = find_called_routine(call)
 
             # Find the procedure called (object)
-            procedure = vault.get_procedure(called_routine)
+            try:
+               procedure = vault.get_procedure(called_routine)
+            except ProcedureNotFound:
+               pass
 
             if isinstance(procedure, Routine):
                 continue
