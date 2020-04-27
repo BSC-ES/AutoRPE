@@ -46,6 +46,24 @@ def create_edges(argument, dummy, graph):
                    )
 
 
+def manage_loc_exception(called_arguments, vault, current_block):
+    # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
+    called_vars = []
+    for arg in called_arguments:
+        try:
+            var = retrieve_variable(arg, routine=current_block, vault=vault)
+            called_vars.append(var)
+        except AssertionError:
+            continue
+    argument_variables = []
+    dummies = []
+    for index1 in range(len(called_vars)):
+        for index2 in range(index1 + 1, len(called_vars)):
+            argument_variables.append(called_vars[index1])
+            dummies.append(called_vars[index2])
+    return argument_variables, dummies
+
+
 # Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
 def retrieve_real_in_line(line, vault, current_block, check=False):
     # Vectors to store return values
@@ -103,6 +121,11 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     if called_procedures:
         for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
             called_arguments = find_call_arguments(procedure_call)
+            if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
+                v, av = manage_loc_exception(called_arguments, vault, current_block)
+                all_var += v
+                all_dummy_var += av
+                continue
             if not called_arguments:
                 continue
             try:
@@ -118,6 +141,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                                      called_arguments]
                 # Checking if some of the arguments does not necessarily need to be bounded to the dummy
                 # because there's already an existing version within the same interface with a different precision
+                alternative_procedures = []
                 for _in, _type in enumerate(argument_types):
                     new_argument_types = argument_types[:]
                     if _type == "single":
@@ -127,9 +151,10 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     else:
                         continue
                     try:
-                        match_argument_types_and_interface(new_argument_types, procedure,
+                        pp = match_argument_types_and_interface(new_argument_types, procedure,
                                                            keyword_arguments=keyword_arguments,
                                                            current_block=current_block, vault=vault)
+                        alternative_procedures.append(pp)
                         if not check:
                             indices_to_ignore.append(_in)
                     except AssertionError:
@@ -140,10 +165,12 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                                                                    keyword_arguments=keyword_arguments,
                                                                    current_block=current_block, vault=vault)
                 except AssertionError:
-                    if check:
+                    if check and not alternative_procedures:
                         print("INTERFACE: ", current_block.name, procedure.name, [at for at in argument_types],
                               "file: ")
                         continue
+                    elif check and alternative_procedures:
+                        procedure = alternative_procedures[0]
                     else:
                         raise AssertionError
             if procedure is None:
