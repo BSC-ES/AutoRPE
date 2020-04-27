@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Error import LineNotFound
+from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
 # This file includes tools to modify the code and make the implementation easier
 
 
@@ -270,7 +270,10 @@ def fix_casts(source_path, vault_path, list_filename=None):
                     for call in calls:
                         arguments = find_call_arguments(call)
                         routine_name = re.search(call_pattern, call, re.I).group(1)
-                        routine = vault.get_procedure(routine_name)
+                        try:
+                            routine = vault.get_procedure(routine_name)
+                        except ProcedureNotFound:
+                            continue
                         # If it is an interface, find the specific routine being used
                         if isinstance(routine, Interface):
                             try:
