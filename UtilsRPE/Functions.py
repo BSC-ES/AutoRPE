@@ -2,7 +2,7 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
-from AutoRPE.UtilsRPE.Error import PointerTarged
+from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
 
 single = "single"
 double = "double"
@@ -136,8 +136,11 @@ def in_which_block(_line, _routine, vault=None):
             match = re.search("subroutine *(\w*) *\(*", _line, flags=re.IGNORECASE)
             block_name = match.groups(0)[0].strip()
             if vault:
-                procedure = vault.get_procedure(block_name)
-                return procedure
+                try:
+                    procedure = vault.get_procedure(block_name)
+                    return procedure
+                except ProcedureNotFound:
+                    return None
             else:
                 return block_name
     elif _line.count("function"):
@@ -149,8 +152,11 @@ def in_which_block(_line, _routine, vault=None):
                 return _routine
             block_name = match.groups(0)[0].strip()
             if vault:
-                procedure = vault.get_procedure(block_name)
-                return procedure
+                try:
+                    procedure = vault.get_procedure(block_name)
+                    return procedure
+                except ProcedureNotFound:
+                    return None
             else:
                 return block_name
     return _routine
@@ -671,7 +677,10 @@ def calls_to_procedure(string, procedure_type, vault=None):
         if vault:
             for m in matches:
                 fun_name = m.groups(0)[0]
-                fun = vault.get_procedure(fun_name, procedure_type=procedure_type)
+                try:
+                    fun = vault.get_procedure(fun_name, procedure_type=procedure_type)
+                except ProcedureNotFound:
+                    fun = None
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
                 if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
                     function_call = close_brackets(string[m.start(1):])
@@ -826,7 +835,11 @@ def is_call_to_function(contents, routine=None,  vault=None):
                 for argument in arguments:
                     if argument == ":":
                         return False
-                    type_of = type_of_contents(argument, routine=routine, vault=vault)
+                    # TODO: Refactor type_of_contents and better handle errors
+                    try:
+                        type_of = type_of_contents(argument, routine=routine, vault=vault)
+                    except AssertionError:
+                        continue
                     # Will give a false negative in case of a function which arguments are all INT
                     if type_of != "integer":
                         return True
@@ -839,6 +852,9 @@ def type_of_contents(contents, routine=None, vault=None):
     # TODO: Simplify this function
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
+
+    if contents == "*":
+        return None
     if not vault:
         vault = load_vault()
     if contents[0] == "-" or contents[0] == "+":
@@ -909,13 +925,14 @@ def type_of_contents(contents, routine=None, vault=None):
                 raise ValueError("This intrinsic should be considered too: %s" % fun_name)
         else:
             from .Classes import Interface
-            fun = vault.get_function(fun_name)
-            if fun:
-                return fun.type
-            fun = vault.get_procedure(fun_name, Interface)
-            if fun:
-                return fun.procedures[0].type
-
+            try:
+                fun = vault.get_procedure(fun_name)
+                if isinstance(fun, Interface):
+                    return fun.procedures[0].type
+                else:
+                    return fun.type
+            except ProcedureNotFound:
+                pass
             # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
             # return type_of_contents(fun_name, routine=routine, vault=vault)
 
@@ -997,9 +1014,11 @@ def type_of_contents(contents, routine=None, vault=None):
                     return variable.type
 
             # Try if there's a function with this name
-            fun = vault.get_function(contents)
-            if fun:
+            try:
+                fun = vault.get_function(contents)
                 return fun.type
+            except ProcedureNotFound:
+                pass
 
     if contents.count("%"):
         try:
