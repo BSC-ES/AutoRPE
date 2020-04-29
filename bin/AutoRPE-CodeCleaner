@@ -1,0 +1,20 @@
+#!/bin/bash
+script_name=CodeCleaner.py
+
+# Define paths
+bin_path=$( dirname $0)
+script=${bin_path}/../Scripts/${script_name}
+
+wrapper=python
+# Check python version is 3
+if ! ${wrapper} -V 2>&1 | grep -q "Python 3" ; then
+   wrapper=python3
+   if ! ${wrapper} -V 2>&1 | grep -q "Python 3" ; then
+      echo "Must use Python3"
+      exit 1
+   fi
+fi
+
+
+# Launch python script
+${wrapper} -W ignore ${script} $@
