@@ -2,7 +2,7 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
-from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
+from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound, DimensionNotFound
 
 single = "single"
 double = "double"
@@ -1045,6 +1045,23 @@ def type_of_contents(contents, routine=None, vault=None):
     # raise AssertionError("Did not find type of: %s" % contents)
 
 
+def dimension_of_contents(contents, routine=None, vault=None):
+    # TODO: Improve this function to work properly in all cases.
+    contents = remove_literals(contents)
+    if contents.count(":"):
+        return contents.count(":")
+        # Case with call to a function with array arguments after
+    match = re.search("\(/.*/\)", contents)
+    if match:
+        return 1
+    if re.search("\w *\([0-9\w]+\)", contents):
+        return 0
+    try:
+        return retrieve_variable(contents, routine=routine, vault=vault).dimension
+    except AssertionError:
+        return None
+
+
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, routine, vault):
     member = contents.split("%")[-1]
@@ -1632,13 +1649,18 @@ def has_operations(string):
 def match_arguments_and_interface(arguments, interface, current_block=None, vault=None):
     number_of_arguments = len(arguments)
     argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in arguments]
+    argument_dimensions = [dimension_of_contents(argument, routine=current_block, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
-    return match_argument_types_and_interface(argument_types, interface, keyword_arguments=keyword_arguments,
-                                              current_block=current_block, vault=vault)
+    return match_argument_info_and_interface(argument_types, interface=interface,
+                                             argument_dimensions=argument_dimensions,
+                                             keyword_arguments=keyword_arguments, current_block=current_block,
+                                             vault=vault)
 
 
-def match_argument_types_and_interface(argument_types, interface, keyword_arguments=None, current_block=None,
-                                       vault=None):
+def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None,  keyword_arguments=None, current_block=None,
+                                      vault=None):
+    # This function is intended to take the argument info (types and dimensions) and return the subroutine
+    # inside the interface that matches it.
     number_of_arguments = len(argument_types)
     if keyword_arguments is None:
         keyword_arguments = [False for _x in argument_types]
@@ -1663,16 +1685,28 @@ def match_argument_types_and_interface(argument_types, interface, keyword_argume
                 var = procedure.get_variable_by_name(keyword)
                 if var:
                     dummy_type = var.type
+                    dummy_dimension = var.dimension
                 else:
+                    dummy_type = None
+                    dummy_dimension = None
                     match = False
             else:
                 dummy_type = procedure.get_variable_by_position(index).type
+                dummy_dimension = procedure.get_variable_by_position(index).dimension
             if dummy_type != argument_type:
                 if (dummy_type in real_types and argument_type == "rpe_var") or (
                         dummy_type == "rpe_var" and argument_type in real_types):
                     pass
                 else:
                     match = False
+            if argument_dimensions is not None:
+                # At this point we'll just ignore char variables.
+                if argument_type == "char":
+                    continue
+                argument_dimension = argument_dimensions[index]
+                if argument_dimension is not None and argument_dimension != dummy_dimension:
+                    match = False
+
         if match:
             return procedure
     raise AssertionError("No matching routine found for interface : %s" % interface.name)
