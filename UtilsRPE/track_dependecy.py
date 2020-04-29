@@ -3,8 +3,8 @@ from os.path import isfile, join
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     is_pointer_assignment, get_pointer_target, is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
-    type_of_contents, retrieve_variable, in_which_block, clean_contents, \
-    match_argument_types_and_interface
+    type_of_contents, dimension_of_contents, retrieve_variable, in_which_block, clean_contents, \
+    match_argument_info_and_interface
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
 from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
 import warnings
@@ -74,6 +74,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     procedure_tf = []
     arguments_proc_tf = []
     dummy_var_type_tf = []
+    dummy_var_intent_tf = []
 
     # To store calls and called procedures names
     procedure_calls = []
@@ -84,7 +85,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     function_calls = calls_to_functions(line, vault)
 
     if check:
-        null_return_val = [None, None, None]
+        null_return_val = [None, None, None, None]
     else:
         null_return_val = [None, None]
 
@@ -137,6 +138,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             if isinstance(procedure, Interface):
                 argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
                                   called_arguments]
+                argument_dimensions = [dimension_of_contents(argument, routine=current_block, vault=vault) for argument
+                                       in called_arguments]
                 keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
                                      called_arguments]
                 # Checking if some of the arguments does not necessarily need to be bounded to the dummy
@@ -151,9 +154,10 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     else:
                         continue
                     try:
-                        pp = match_argument_types_and_interface(new_argument_types, procedure,
-                                                           keyword_arguments=keyword_arguments,
-                                                           current_block=current_block, vault=vault)
+                        pp = match_argument_info_and_interface(new_argument_types, procedure,
+                                                               argument_dimensions=argument_dimensions,
+                                                               keyword_arguments=keyword_arguments,
+                                                               current_block=current_block, vault=vault)
                         alternative_procedures.append(pp)
                         if not check:
                             indices_to_ignore.append(_in)
@@ -161,9 +165,10 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                         continue
                 # Classical match
                 try:
-                    procedure = match_argument_types_and_interface(argument_types, procedure,
-                                                                   keyword_arguments=keyword_arguments,
-                                                                   current_block=current_block, vault=vault)
+                    procedure = match_argument_info_and_interface(argument_types, procedure,
+                                                                  argument_dimensions=argument_dimensions,
+                                                                  keyword_arguments=keyword_arguments,
+                                                                  current_block=current_block, vault=vault)
                 except AssertionError:
                     if check and not alternative_procedures:
                         print("INTERFACE: ", current_block.name, procedure.name, [at for at in argument_types],
@@ -172,7 +177,15 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     elif check and alternative_procedures:
                         procedure = alternative_procedures[0]
                     else:
-                        raise AssertionError
+                        # TODO: This workaround here was required because the function dimension_of_contents still
+                        # does not work properly.
+                        try:
+                            procedure = match_argument_info_and_interface(argument_types, procedure,
+                                                                          argument_dimensions=None,
+                                                                          keyword_arguments=keyword_arguments,
+                                                                          current_block=current_block, vault=vault)
+                        except AssertionError:
+                            raise AssertionError
             if procedure is None:
                 continue
             for index, argument in enumerate(called_arguments):
@@ -211,9 +224,10 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                         procedure_tf.append(called_procedure)
                         arguments_proc_tf.append(argument)
                         dummy_var_type_tf.append(dummy_var.type)
+                        dummy_var_intent_tf.append(dummy_var.intent)
 
     if check:
-        return [procedure_tf, arguments_proc_tf, dummy_var_type_tf]
+        return [procedure_tf, arguments_proc_tf, dummy_var_type_tf, dummy_var_intent_tf]
     else:
         return [all_var, all_dummy_var]
 
