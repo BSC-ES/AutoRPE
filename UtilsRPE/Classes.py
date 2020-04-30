@@ -115,6 +115,7 @@ class Vault:
 
     def get_procedure(self, item, procedure_type=None):
         # Purpose: Retrieve a procedure by name
+        item = item.lower()
         # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
         if not self.procedures or not self.procedures_dictionary:
             self.process_procedures()
