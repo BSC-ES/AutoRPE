@@ -73,6 +73,7 @@ for filepath in files:
             try:
                procedure = vault.get_procedure(called_routine)
             except ProcedureNotFound:
+               procedure = None
                pass
 
             if isinstance(procedure, Routine):

@@ -34,8 +34,8 @@ def merge_lines(_lines):
                 line = line1.replace("&", "").rstrip() + line2
                 i += 1
             line = line.replace("&", "")
-            # A commands to delete unnecessary spaces
-            line = re.sub(" +", " ", line)
+            # A commands to delete unnecessary spaces (gives some problems right now)
+            #line = re.sub(" +", " ", line)
             _lines[_index] = line
             for j in range(1, i):
                 _lines[_index + j] = ""

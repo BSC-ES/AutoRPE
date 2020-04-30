@@ -1057,7 +1057,12 @@ def dimension_of_contents(contents, routine=None, vault=None):
     if re.search("\w *\([0-9\w]+\)", contents):
         return 0
     try:
-        return retrieve_variable(contents, routine=routine, vault=vault).dimension
+        var = retrieve_variable(contents, routine=routine, vault=vault)
+        # Checking if we have the var + slice specification... if it is an slice and does not have any colon
+        # then it must be an scalar
+        if re.search("%s *\(.*\)" % var.name, contents):
+            return 0
+        return var.dimension
     except AssertionError:
         return None
 
