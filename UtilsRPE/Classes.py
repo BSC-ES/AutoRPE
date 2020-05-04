@@ -75,8 +75,8 @@ class Vault:
                     self.procedures_dictionary["all"][procedure.name]
                     print("Procedure %s defined more than once" % procedure.name)
                 except KeyError:
-                    self.procedures_dictionary[procedure_group][procedure.name] = procedure
-                    self.procedures_dictionary["all"][procedure.name] = procedure
+                    self.procedures_dictionary[procedure_group][procedure.name.lower()] = procedure
+                    self.procedures_dictionary["all"][procedure.name.lower()] = procedure
 
     def process_variables(self):
         # Purpose: Add the variables defined in the modules to the list of variables.
