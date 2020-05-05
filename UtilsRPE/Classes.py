@@ -71,12 +71,19 @@ class Vault:
 
                 # Add procedure to dictionary, in its own section and in the dictionary with all elements
                 try:
-                    self.procedures_dictionary[procedure_group][procedure.name]
-                    self.procedures_dictionary["all"][procedure.name]
-                    print("Procedure %s defined more than once" % procedure.name)
+                    self.procedures_dictionary[procedure_group][procedure.name.lower()]
+                    self.procedures_dictionary["all"][procedure.name.lower()]
+                    procedure_arr = self.procedures_dictionary[procedure_group][procedure.name.lower()]
+                    if procedure not in procedure_arr:
+                        procedure_arr.append(procedure)
+                        self.procedures_dictionary[procedure_group][procedure.name.lower()] = procedure_arr
+                        self.procedures_dictionary["all"][procedure.name.lower()] = procedure_arr
+                    else:
+                        print("Procedure %s defined more than once" % procedure.name)
+
                 except KeyError:
-                    self.procedures_dictionary[procedure_group][procedure.name.lower()] = procedure
-                    self.procedures_dictionary["all"][procedure.name.lower()] = procedure
+                    self.procedures_dictionary[procedure_group][procedure.name.lower()] = [procedure]
+                    self.procedures_dictionary["all"][procedure.name.lower()] = [procedure]
 
     def process_variables(self):
         # Purpose: Add the variables defined in the modules to the list of variables.
@@ -113,7 +120,7 @@ class Vault:
         # Purpose: Retrieve a function by name
         return self.get_procedure(item, Function)
 
-    def get_procedure(self, item, procedure_type=None):
+    def get_procedure(self, item, procedure_type=None, current_block=None):
         # Purpose: Retrieve a procedure by name
         item = item.lower()
         # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
@@ -137,7 +144,13 @@ class Vault:
                 raise AssertionError("Procedure type not found")
 
             try:
-                return self.procedures_dictionary[procedure_group][item]
+                procedure = self.procedures_dictionary[procedure_group][item]
+                if len(procedure) > 1 and current_block is not None:
+                    # this is safe until they start to define functions inside functions
+                    return [proc for proc in procedure if proc.module.name == current_block.module.name][0]
+                    # return [proc for proc in procedure if proc.module.name == module]
+
+                return self.procedures_dictionary[procedure_group][item][0]
             except KeyError:
                 raise ProcedureNotFound("Procedure with name %s not found" % item)
 

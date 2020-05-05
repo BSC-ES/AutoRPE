@@ -130,7 +130,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             if not called_arguments:
                 continue
             try:
-                procedure = vault.get_procedure(called_procedure)
+                procedure = vault.get_procedure(called_procedure, current_block=current_block)
             except ProcedureNotFound:
                 continue
             indices_to_ignore = []

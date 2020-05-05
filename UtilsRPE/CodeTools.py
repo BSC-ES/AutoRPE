@@ -47,7 +47,11 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
                 if current_block == variable.routine:
                     return _index
             else:
+                current_block_old = current_block
                 current_block = in_which_block(_line, current_block, vault=vault)
+                if current_block == None:
+                    current_block = current_block_old
+
     current_block = vault[variable.routine.module.name].main()
     for index, line in enumerate(lines):
         line = remove_comments(line).strip()

@@ -153,7 +153,7 @@ def in_which_block(_line, _routine, vault=None):
             block_name = match.groups(0)[0].strip()
             if vault:
                 try:
-                    procedure = vault.get_procedure(block_name)
+                    procedure = vault.get_procedure(block_name, current_block=_routine)
                     return procedure
                 except ProcedureNotFound:
                     return None
