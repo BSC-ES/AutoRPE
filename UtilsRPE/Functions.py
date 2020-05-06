@@ -595,7 +595,7 @@ def split_read_arguments(string):
 
 
 def resulting_type(type_a, type_b):
-    types = ["rpe_var", "complex", single, double, working, "integer", "char", "logical"]
+    types = ["rpe_var", "complex", double, single, working, "integer", "char", "logical"]
     for t in types:
         if type_a == t:
             return t
