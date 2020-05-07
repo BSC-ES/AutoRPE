@@ -5,7 +5,7 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     find_called_routine, find_call_arguments, find_called_function, \
     type_of_contents, dimension_of_contents, retrieve_variable, in_which_block, clean_contents, \
     match_argument_info_and_interface
-from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
+from AutoRPE.UtilsRPE.Classes import Current_block, ReadSourceFile, Interface
 from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
 import warnings
 import networkx as nx
@@ -46,12 +46,12 @@ def create_edges(argument, dummy, graph):
                    )
 
 
-def manage_loc_exception(called_arguments, vault, current_block):
+def manage_loc_exception(called_arguments, vault, routine):
     # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
     called_vars = []
     for arg in called_arguments:
         try:
-            var = retrieve_variable(arg, routine=current_block, vault=vault)
+            var = retrieve_variable(arg, routine=routine, vault=vault)
             called_vars.append(var)
         except AssertionError:
             continue
@@ -103,11 +103,11 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     # Search for pointer assignment and returns if found
     elif is_pointer_assignment(line):
         try:
-            [ptr, target] = get_pointer_target(line, current_block, vault, check)
+            [ptr, target] = get_pointer_target(line, current_block.routine, vault, check)
         except PointerTarged:
             if check:
                 print("POINTER => ", ptr.name, " is ", ptr.type, " instead of  ", target.type,
-                      "in procedure", current_block.name, "in file: ", current_block.module.name, "f90")
+                      "in procedure", current_block.routine.name, "in file: ", current_block.module_name, "f90")
             else:
                 raise PointerTarged
         if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
@@ -123,22 +123,22 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
         for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
             called_arguments = find_call_arguments(procedure_call)
             if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
-                v, av = manage_loc_exception(called_arguments, vault, current_block)
+                v, av = manage_loc_exception(called_arguments, vault, routine=current_block.routine)
                 all_var += v
                 all_dummy_var += av
                 continue
             if not called_arguments:
                 continue
             try:
-                procedure = vault.get_procedure(called_procedure, current_block=current_block)
+                procedure = vault.get_procedure(called_procedure, module_name=current_block.module_name)
             except ProcedureNotFound:
                 continue
             indices_to_ignore = []
 
             if isinstance(procedure, Interface):
-                argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in
+                argument_types = [type_of_contents(argument, routine=current_block.routine, vault=vault) for argument in
                                   called_arguments]
-                argument_dimensions = [dimension_of_contents(argument, routine=current_block, vault=vault) for argument
+                argument_dimensions = [dimension_of_contents(argument, routine=current_block.routine, vault=vault) for argument
                                        in called_arguments]
                 keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
                                      called_arguments]
@@ -156,8 +156,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     try:
                         pp = match_argument_info_and_interface(new_argument_types, procedure,
                                                                argument_dimensions=argument_dimensions,
-                                                               keyword_arguments=keyword_arguments,
-                                                               current_block=current_block, vault=vault)
+                                                               keyword_arguments=keyword_arguments, vault=vault)
                         alternative_procedures.append(pp)
                         if not check:
                             indices_to_ignore.append(_in)
@@ -167,11 +166,10 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                 try:
                     procedure = match_argument_info_and_interface(argument_types, procedure,
                                                                   argument_dimensions=argument_dimensions,
-                                                                  keyword_arguments=keyword_arguments,
-                                                                  current_block=current_block, vault=vault)
+                                                                  keyword_arguments=keyword_arguments, vault=vault)
                 except AssertionError:
                     if check and not alternative_procedures:
-                        print("INTERFACE: ", current_block.name, procedure.name, [at for at in argument_types],
+                        print("INTERFACE: ", current_block.routine.name, procedure.name, [at for at in argument_types],
                               "file: ")
                         continue
                     elif check and alternative_procedures:
@@ -182,8 +180,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                         try:
                             procedure = match_argument_info_and_interface(argument_types, procedure,
                                                                           argument_dimensions=None,
-                                                                          keyword_arguments=keyword_arguments,
-                                                                          current_block=current_block, vault=vault)
+                                                                          keyword_arguments=keyword_arguments, vault=vault)
                         except AssertionError:
                             raise AssertionError
             if procedure is None:
@@ -197,9 +194,9 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     [key, argument] = argument.split("=", 1)
                     key = key.strip()
                     argument = argument.strip()
-                    var_type = type_of_contents(argument, routine=current_block, vault=vault)
+                    var_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
                 else:
-                    var_type = type_of_contents(argument, routine=current_block, vault=vault)
+                    var_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
 
                 if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
                     continue
@@ -211,7 +208,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
 
                 if not check:
                     try:
-                        var = retrieve_variable(argument, current_block, vault=vault)
+                        var = retrieve_variable(argument, routine=current_block.routine, vault=vault)
                         all_var.append(var)
                         all_dummy_var.append(dummy_var)
                     except AssertionError:
@@ -220,7 +217,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     if var_type != dummy_var.type:
                         var_name = clean_contents(argument)
                         print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
-                              "in call to", called_procedure, "file: ", current_block.module.name, ".f90")
+                              "in call to", called_procedure, "file: ", current_block.routine.module.name, ".f90")
                         procedure_tf.append(called_procedure)
                         arguments_proc_tf.append(argument)
                         dummy_var_type_tf.append(dummy_var.type)
@@ -234,7 +231,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
 
 def track_dependencies_in_file(filename, vault, graph):
     try:
-        current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
+        current_block = Current_block(vault[filename.split("/")[-1].replace(".f90", "")].main())
     except AttributeError:
         warnings.warn("No module %s" % filename)
         return
@@ -242,7 +239,7 @@ def track_dependencies_in_file(filename, vault, graph):
 
     for line in f.lines:
         # Returns all REAL var on the line and corresponding dummy argument
-        var, dummy_var = retrieve_real_in_line(line, vault, current_block)
+        var, dummy_var = retrieve_real_in_line(line, vault, current_block=current_block)
         if [var, dummy_var] != [None, None]:
             for v, dv in zip(var, dummy_var):
                 # Create nodes

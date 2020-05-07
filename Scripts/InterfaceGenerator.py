@@ -3,7 +3,8 @@
 # Import classes and functions from RPE_Utils
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
     create_read_precisions_module_and_add_to_file, preprocess_sources
-from AutoRPE.UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified, in_which_block, remove_comments
+from AutoRPE.UtilsRPE.Functions import load_vault, remove_comments
+from AutoRPE.UtilsRPE.Classes import Current_block
 from AutoRPE.UtilsRPE.CodeTools import replace_real_declaration, merge_lines
 from os import listdir, mkdir
 from os.path import join, isdir, isfile
@@ -51,12 +52,12 @@ def find_declaration_line(variable, routine_code):
     real_pattern = r"real.*::"
     lines = [l for l in routine_code.split("\n")]
 
-    current_block = vault[variable.routine.module.name].main()
+    current_block = Current_block(vault[variable.routine.module.name].main())
 
     for _index, _line in enumerate(lines):
         _line = remove_comments(_line).strip()
         if re.search(pattern, _line):
-            if current_block == variable.routine:
+            if current_block.routine == variable.routine:
                 return _index
         else:
             current_block = in_which_block(_line, current_block, vault=vault)

@@ -1,6 +1,6 @@
 from os.path import join
 from AutoRPE.UtilsRPE.Functions import in_which_block, load_variable_list, load_vault
-from AutoRPE.UtilsRPE.Classes import ImplementRPE
+from AutoRPE.UtilsRPE.Classes import Current_block, ImplementRPE
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
 from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound
@@ -49,7 +49,7 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
 
 def code_check_file(filename, vault, fix=False):
     try:
-        current_block = vault[filename.split("/")[-1].replace(".f90", "")].main()
+        current_block = Current_block(vault[filename.split("/")[-1].replace(".f90", "")].main())
     except AttributeError:
         warnings.warn("No module %s" % filename)
         return
@@ -59,8 +59,8 @@ def code_check_file(filename, vault, fix=False):
     # Loop through lines
     for line in f.lines:
         # Returns all REAL var on the line which corresponding dummy argument has different type
-        procedure_tf, arguments_proc_tf, dummy_var_type_tf, dummy_var_intent_tf = retrieve_real_in_line(line, vault, current_block,
-                                                                                   check=True)
+        procedure_tf, arguments_proc_tf, dummy_var_type_tf, dummy_var_intent_tf = \
+            retrieve_real_in_line(line, vault, current_block=current_block, check=True)
         # If something was found check if can be fixed
         if [procedure_tf, arguments_proc_tf, dummy_var_type_tf] != [None, None, None]:
             for p_tf, ap_tf, dv_tf, dv_i_tf in zip(procedure_tf, arguments_proc_tf,
@@ -78,7 +78,6 @@ def code_check_file(filename, vault, fix=False):
                         fix_this = True
                 else:
                     fix_this = False
-
 
                 fixed = find_call_in_original_file(p_tf, ap_tf, filename,
                                                    target_type=target_type, fix=fix_this)

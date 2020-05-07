@@ -2,7 +2,8 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
-from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound, DimensionNotFound
+from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
+
 
 single = "single"
 double = "double"
@@ -125,42 +126,37 @@ def add_val_to_argument(string, _field):
 # Routine to know if we are entering or exiting a routine
 # If the line corresponds to the start of a routine, returns the name of this routine
 # If the line corresponds to the end of a routine, returns None
-# If is neither one of these cases, returns the same routine.
-def in_which_block(_line, _routine, vault=None):
+# If is neither one of these cases, returns the same routine
+def in_which_block(_line, current_block, vault=None):
     _line = _line.strip().lower()
     _line = remove_literals(_line)
+    _pattern_sub = "subroutine *(\w*) *\(*"
+    _pattern_func = "^[^:]*function *(\w+) *\(*"
+    _pattern = None
     if _line.count("subroutine"):
-        if _line.strip().lower().find("end") == 0:
-            return None
-        else:
-            match = re.search("subroutine *(\w*) *\(*", _line, flags=re.IGNORECASE)
-            block_name = match.groups(0)[0].strip()
-            if vault:
-                try:
-                    procedure = vault.get_procedure(block_name)
-                    return procedure
-                except ProcedureNotFound:
-                    return None
-            else:
-                return block_name
+        _pattern = _pattern_sub
     elif _line.count("function"):
+        _pattern = _pattern_func
+    # We are changing block
+    if _pattern is not None:
+        # We are exiting a block
         if _line.find("end") == 0:
-            return None
+            current_block.routine = None
+        # We are entering a new block
         else:
-            match = re.search("^[^:]*function *(\w+) *\(*", _line, flags=re.IGNORECASE)
-            if not match:
-                return _routine
-            block_name = match.groups(0)[0].strip()
-            if vault:
-                try:
-                    procedure = vault.get_procedure(block_name, current_block=_routine)
-                    return procedure
-                except ProcedureNotFound:
-                    return None
-            else:
-                return block_name
-    return _routine
-
+            match = re.search(_pattern, _line, flags=re.IGNORECASE)
+            # cases like variables names that contains "function" in it will not match
+            if match is not None:
+                block_name = match.groups(0)[0].strip()
+                if vault:
+                    try:
+                        procedure = vault.get_procedure(block_name, module_name=current_block.module_name)
+                        current_block.routine = procedure
+                    except ProcedureNotFound:
+                        current_block.routine = None
+                else:
+                    current_block.routine = block_name
+    return current_block
 
 def literal_mask(string):
     splitted_string = [c for c in string]
@@ -636,15 +632,15 @@ def is_pointer_assignment(string):
     return False
 
 
-def get_pointer_target(line, current_block, vault, check):
+def get_pointer_target(line, routine, vault, check):
     try:
         # Ignore the if condition. This is not an ideal solution, but the easier for the moment
         line = remove_if_condition(line)
         if line.count("::"):
             line = line.split("::")[1]
         pointers = line.strip().split("=>")
-        ptr = retrieve_variable(pointers[0], current_block, vault=vault)
-        target = retrieve_variable(pointers[1], current_block, vault=vault)
+        ptr = retrieve_variable(pointers[0], routine=routine, vault=vault)
+        target = retrieve_variable(pointers[1], routine=routine, vault=vault)
         if ptr.type != target.type:
             raise PointerTarged("Pointer and target should have the same type, something went wrong.")
         return [ptr, target]
@@ -1651,18 +1647,16 @@ def has_operations(string):
     return False
 
 
-def match_arguments_and_interface(arguments, interface, current_block=None, vault=None):
-    number_of_arguments = len(arguments)
-    argument_types = [type_of_contents(argument, routine=current_block, vault=vault) for argument in arguments]
-    argument_dimensions = [dimension_of_contents(argument, routine=current_block, vault=vault) for argument in arguments]
+def match_arguments_and_interface(arguments, interface, routine=None, vault=None):
+    argument_types = [type_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
+    argument_dimensions = [dimension_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
     return match_argument_info_and_interface(argument_types, interface=interface,
                                              argument_dimensions=argument_dimensions,
-                                             keyword_arguments=keyword_arguments, current_block=current_block,
-                                             vault=vault)
+                                             keyword_arguments=keyword_arguments, vault=vault)
 
 
-def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None,  keyword_arguments=None, current_block=None,
+def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None,  keyword_arguments=None,
                                       vault=None):
     # This function is intended to take the argument info (types and dimensions) and return the subroutine
     # inside the interface that matches it.
@@ -2079,8 +2073,9 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
 
 
 def add_after_call_routines(source_file, vault, counter):
+    from .Classes import Current_block
     try:
-        current_block = vault[source_file.filename.replace(".f90", "")].main()
+        current_block = Current_block(vault[source_file.filename.replace(".f90", "")].main())
     except AttributeError:
         warnings.warn("No module %s" % source_file.filename)
         return
@@ -2120,7 +2115,7 @@ def add_after_call_routines(source_file, vault, counter):
                     pass
                 elif isinstance(procedure, Interface):
                     procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                              current_block=current_block, vault=vault)
+                                                              routine=current_block.routine, vault=vault)
                 else:
                     warnings.warn("Routine not found in vault database %s" % called_routine)
                     is_external = True
@@ -2169,14 +2164,14 @@ def add_after_call_routines(source_file, vault, counter):
                     for argument_index, argument in enumerate(called_arguments):
                         # TODO: Probably should find a better solution, the code should not identify an array as a
                         # Todo: ... function even if the name coincides.
-                        argument_type = type_of_contents(argument, routine=current_block, vault=vault)
+                        argument_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
                         if argument_type == "rpe_var":
                             variables_to_truncate.append(argument)
                         elif argument_type in real_types and argument.count("%val"):
                             variables_to_truncate.append(argument.replace("%val", "").strip())
         i = _index
         for variable in variables_to_truncate:
-            i = insert_in_line(variable, source_file, current_block, counter, i, vault=vault, condition=condition)
+            i = insert_in_line(variable, source_file, current_block.routine, counter, i, vault=vault, condition=condition)
 
 
 def insert_in_line(var, source_file, routine, counter, line_index, vault=None, condition=None):

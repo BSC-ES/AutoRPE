@@ -118,9 +118,9 @@ class Vault:
 
     def get_function(self, item):
         # Purpose: Retrieve a function by name
-        return self.get_procedure(item, Function)
+        return self.get_procedure(item, procedure_type=Function)
 
-    def get_procedure(self, item, procedure_type=None, current_block=None):
+    def get_procedure(self, item, procedure_type=None, module_name=None):
         # Purpose: Retrieve a procedure by name
         item = item.lower()
         # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
@@ -145,9 +145,9 @@ class Vault:
 
             try:
                 procedure = self.procedures_dictionary[procedure_group][item]
-                if len(procedure) > 1 and current_block is not None:
+                if len(procedure) > 1 and module_name is not None:
                     # this is safe until they start to define functions inside functions
-                    return [proc for proc in procedure if proc.module.name == current_block.module.name][0]
+                    return [proc for proc in procedure if proc.module.name == module_name][0]
                     # return [proc for proc in procedure if proc.module.name == module]
 
                 return self.procedures_dictionary[procedure_group][item][0]
@@ -265,6 +265,14 @@ class Module:
                 return procedure
         return None
 
+class Current_block:
+    def __init__(self, _Module_main = None):
+        if _Module_main is None:
+            self.routine = None
+            self.module_name = ""
+        else:
+            self.routine = _Module_main
+            self.module_name = _Module_main.module.name
 
 class Procedure(object):
     def __init__(self, _name, module):
@@ -804,7 +812,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
     def find_implicit_functions(self, vault):
         try:
-            routine = self.module.main()
+            current_block = Current_block(self.module.main())
         except AttributeError:
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
@@ -814,7 +822,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         for _index, line in enumerate(self.lines):
             m = re.search(pattern, line)
             if m:
-
+                routine = current_block.routine
                 call = close_brackets(line[m.start(1):])
                 call_arguments = find_call_arguments(call)
                 is_function = False
@@ -836,7 +844,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         new_function.add_variable(var)
                     self.objects.append(new_function)
             else:
-                routine = in_which_block(line, _routine=routine, vault=vault)
+                current_block = in_which_block(line, current_block=current_block, vault=vault)
 
     # Definition: Looks into the sourcefile for interface declarations, storing the name.
     def find_interfaces(self, object_procedures):
@@ -865,7 +873,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 self.objects.append(ob)
 
     def find_used_modules(self, vault):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         for line in self.lines:
             current_block = in_which_block(line, current_block, vault=vault)
             line = line.strip().lower()
@@ -884,8 +892,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     for match in matches:
                         pointer, target = match
                         target_var = self.module.uses[-1].main().get_variable_by_name(target)
-                        new_var = Variable(current_block, pointer, target_var.type, target_var.dimension)
-                        current_block.add_variable(new_var)
+                        new_var = Variable(current_block.routine, pointer, target_var.type, target_var.dimension)
+                        current_block.routine.add_variable(new_var)
 
 
 class ImplementRPE(ReadSourceFile):
@@ -1079,7 +1087,7 @@ class ImplementRPE(ReadSourceFile):
         self.add_use_rpe_statement()
 
     def fix_pointer_assignations(self):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         pattern = "^[^:'\n\w]*([\w%\(\):,]+) *=> *([\w%\(\):, -]*)"
 
         for line_index, line in enumerate(self.lines):
@@ -1088,8 +1096,8 @@ class ImplementRPE(ReadSourceFile):
             else:
                 m = re.search(pattern, line)
                 pointer, target = m.groups(0)
-                pointer_type = type_of_contents(pointer, routine=current_block, vault=self.source_info)
-                target_type = type_of_contents(target, routine=current_block, vault=self.source_info)
+                pointer_type = type_of_contents(pointer, routine=current_block.routine, vault=self.source_info)
+                target_type = type_of_contents(target, routine=current_block.routine, vault=self.source_info)
                 if pointer_type in real_types and target_type == "rpe_var":
                     self.lines[line_index] = line.replace(target, "%s%%val" % target)
 
@@ -1201,16 +1209,16 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_data_statement(self):
         changed_something = False
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         # If there's an assignation whe have to find a workaround
         for _index, line in enumerate(self.lines):
             match = re.search(r'^( *)data +(.*) +/(.*)/', line, flags=re.I)
             if match:
                 spaces, var_name, values = match.groups(0)
                 if var_name.count(","):
-                    var_type = type_of_contents(var_name.split(",")[0], current_block, vault=self.source_info)
+                    var_type = type_of_contents(var_name.split(",")[0], routine=current_block.routine, vault=self.source_info)
                 else:
-                    var_type = type_of_contents(var_name, current_block, vault=self.source_info)
+                    var_type = type_of_contents(var_name, routine=current_block.routine, vault=self.source_info)
                 if var_type != "rpe_var":
                     continue
                 values = ",".join(["rpe_var(52, %s)" % x for x in values.split(",")])
@@ -1232,7 +1240,7 @@ class ImplementRPE(ReadSourceFile):
         self.fix_write_calls()
 
     def fix_read_calls(self):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         pattern = "[^\w](read *\(.*)"
         for line_index, line in enumerate(self.lines):
             matches = re.search(pattern, line, re.IGNORECASE)
@@ -1250,7 +1258,7 @@ class ImplementRPE(ReadSourceFile):
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
-                    argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                    argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                     if argument_type == "rpe_var":
                         replacement = replace_variable_exact_match(argument, argument + "%val", replacement)
 
@@ -1262,7 +1270,7 @@ class ImplementRPE(ReadSourceFile):
                 current_block = in_which_block(line, current_block, vault=self.source_info)
 
     def fix_write_calls(self):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
 
         for line_index, line in enumerate(self.lines):
@@ -1281,7 +1289,7 @@ class ImplementRPE(ReadSourceFile):
                 for argument_index, argument in enumerate(arguments):
                     if mask[line.index(argument) + 1]:
                         continue
-                    argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                    argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                     if argument_type == "rpe_var":
                         arguments[argument_index] = "real( %s )" % argument
                 replacement = ",".join(arguments)
@@ -1310,7 +1318,7 @@ class ImplementRPE(ReadSourceFile):
                         pass
                     elif isinstance(procedure, Interface):
                         procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                                  current_block=current_block, vault=self.source_info)
+                                                                  routine=current_block.routine, vault=self.source_info)
                     else:
                         warnings.warn("Routine not found in vault database %s" % called_routine)
                         is_external = True
@@ -1321,7 +1329,7 @@ class ImplementRPE(ReadSourceFile):
                         for argument_index, argument in enumerate(called_arguments):
                             if is_keyword_argument(argument):
                                 [keyword, val] = argument.lower().split("=", 1)
-                                argument_type = type_of_contents(val.strip(), routine=current_block,
+                                argument_type = type_of_contents(val.strip(), routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_name(keyword.strip())
                                 if not dummy_argument:
@@ -1341,7 +1349,7 @@ class ImplementRPE(ReadSourceFile):
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
                             else:
-                                argument_type = type_of_contents(argument, routine=current_block,
+                                argument_type = type_of_contents(argument, routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_position(argument_index)
                                 if not dummy_argument:
@@ -1354,10 +1362,10 @@ class ImplementRPE(ReadSourceFile):
                                     else:
                                         try:
                                             exceptions[_index].append(
-                                                (argument, argument_index, dummy_argument, current_block))
+                                                (argument, argument_index, dummy_argument, current_block.routine))
                                         except KeyError:
                                             exceptions[_index] = [
-                                                (argument, argument_index, dummy_argument, current_block)]
+                                                (argument, argument_index, dummy_argument, current_block.routine)]
                                 elif argument_type == "rpe_var" and dummy_argument.type in real_types:
                                     if dummy_argument.intent == "in":
                                         temporal_call = add_real_to_argument(temporal_call, argument_index)
@@ -1374,7 +1382,7 @@ class ImplementRPE(ReadSourceFile):
                             # Todo: ... function even if the name coincides.
                             # if argument == ":":
                             #     continue
-                            argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                             if argument_type == "rpe_var":
                                 # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
                                 if re.match("^\w+$", argument):
@@ -1401,7 +1409,7 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_functions(self):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         for line_index, line in enumerate(self.lines):
             function_calls = calls_to_functions(line, self.source_info)
             if not function_calls:
@@ -1421,7 +1429,7 @@ class ImplementRPE(ReadSourceFile):
                     is_external = False
                     called_function = find_called_function(call)
 
-                    if called_function.lower() == current_block.name.lower():
+                    if called_function.lower() == current_block.routine.name.lower():
                         continue
                     called_arguments = find_call_arguments(call)
                     if not called_arguments:
@@ -1432,7 +1440,7 @@ class ImplementRPE(ReadSourceFile):
                         pass
                     elif isinstance(procedure, Interface):
                         procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                                  current_block=current_block, vault=self.source_info)
+                                                                  routine=current_block.routine, vault=self.source_info)
                     else:
                         warnings.warn(
                             "Function not found in vault database %s\nWill be treated as external." % called_function)
@@ -1448,7 +1456,7 @@ class ImplementRPE(ReadSourceFile):
                                 continue
                             if is_keyword_argument(argument):
                                 keyword = argument.split("=")[0].strip()
-                                argument_type = type_of_contents(argument, routine=current_block,
+                                argument_type = type_of_contents(argument, routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_name(keyword)
                                 if not dummy_argument:
@@ -1468,7 +1476,7 @@ class ImplementRPE(ReadSourceFile):
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
                             else:
-                                argument_type = type_of_contents(argument, routine=current_block,
+                                argument_type = type_of_contents(argument, routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_position(argument_index)
                                 if not dummy_argument:
@@ -1497,7 +1505,7 @@ class ImplementRPE(ReadSourceFile):
                             # Todo: ... function even if the name coincides.
                             # if argument == ":":
                             #     continue
-                            argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                             if argument_type == "rpe_var":
                                 # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
                                 temporal_call = add_val_to_argument(temporal_call, argument_index)
@@ -1533,7 +1541,7 @@ class ImplementRPE(ReadSourceFile):
                         # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
                         if argument == ":":
                             continue
-                        argument_type = type_of_contents(argument, routine=current_block,
+                        argument_type = type_of_contents(argument, routine=current_block.routine,
                                                          vault=self.source_info)
                         dummy_argument = procedure.get_variable_by_position(argument_index)
                         if not dummy_argument:
@@ -1601,7 +1609,7 @@ class ImplementRPE(ReadSourceFile):
                             for element in split_elements:
                                 if element.count("ALREADY_FIXED_"):
                                     continue
-                                argument_type = type_of_contents(element, routine=current_block,
+                                argument_type = type_of_contents(element, routine=current_block.routine,
                                                                  vault=self.source_info)
                                 if argument_type == 'rpe_var':
                                     if is_call_to_function(element):
@@ -1620,7 +1628,7 @@ class ImplementRPE(ReadSourceFile):
                                 # raise AssertionError("Check this is working")
                                 values = split_elements_in_comparison(val)
                                 for val in values:
-                                    argument_type = type_of_contents(val, routine=current_block,
+                                    argument_type = type_of_contents(val, routine=current_block.routine,
                                                                      vault=self.source_info)
                                     if argument_type == 'rpe_var':
                                         if is_call_to_function(val):
@@ -1634,7 +1642,7 @@ class ImplementRPE(ReadSourceFile):
                         else:
                             if argument.count("ALREADY_FIXED_"):
                                 continue
-                            argument_type = type_of_contents(argument, routine=current_block, vault=self.source_info)
+                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                             if argument_type == 'rpe_var':
                                 replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
                                                                                      replacements[i_match])
@@ -1649,7 +1657,7 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_implicit_functions(self):
         try:
-            routine = self.module.main()
+            current_block = Current_block(self.module.main())
         except AttributeError:
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
@@ -1659,7 +1667,7 @@ class ImplementRPE(ReadSourceFile):
         for _index, line in enumerate(self.lines):
             m = re.search(pattern, line)
             if m:
-
+                routine = current_block.routine
                 call = close_brackets(line[m.start(1):])
                 call_arguments = find_call_arguments(call)
                 is_function = False
@@ -1691,7 +1699,7 @@ class ImplementRPE(ReadSourceFile):
                             break
 
             else:
-                routine = in_which_block(line, _routine=routine, vault=self.source_info)
+                current_block = in_which_block(line, current_block=current_block, vault=self.source_info)
 
     # Transform an implicit function in a normal function
     def insert_function(self, new_function, line_index):

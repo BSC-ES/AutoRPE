@@ -1,4 +1,5 @@
 from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
+from AutoRPE.UtilsRPE.Classes import Current_block
 # This file includes tools to modify the code and make the implementation easier
 
 
@@ -39,23 +40,20 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         except UnicodeDecodeError:
             lines = [l + "\n" for l in f.read().split("\n")]
 
-        current_block = vault[variable.routine.module.name].main()
+        current_block = Current_block(vault[variable.routine.module.name].main())
         include_declaration = [line for line in lines if line.count("#include")]
         for _index, _line in enumerate(lines):
             _line = remove_comments(_line).strip()
             if re.search(pattern, _line):
-                if current_block == variable.routine:
+                if current_block.routine == variable.routine:
                     return _index
             else:
-                current_block_old = current_block
                 current_block = in_which_block(_line, current_block, vault=vault)
-                if current_block == None:
-                    current_block = current_block_old
 
-    current_block = vault[variable.routine.module.name].main()
+    current_block = Current_block(vault[variable.routine.module.name].main())
     for index, line in enumerate(lines):
         line = remove_comments(line).strip()
-        if current_block == variable.routine:
+        if current_block.routine == variable.routine:
             m = re.search(exception_pattern, line)
             if m:
                 if re.search(real_pattern, lines[index - 1], re.I):
@@ -348,12 +346,12 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
         f = ReadSourceFile(module_filepath)
 
         # We start in the main block
-        current_block = vault[module.name].main()
+        current_block = Current_block(vault[module.name].main())
 
         # Loop through the file lines
         for _index, _line in enumerate(f.lines):
             # Keep track of which block are we currently in
-            if current_block is None:
+            if current_block.routine is None:
                 current_block = in_which_block(_line, current_block, vault=vault)
             else:
                 # Look for declaration lines.
@@ -364,7 +362,7 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
                     var_name = m.group(1)
                     found = False
                     # Match current variable with corresponding variable in the vault routine
-                    for var in current_block.variables:
+                    for var in current_block.routine.variables:
                         if var.name == var_name:
                             found = True
                             vault_variable = var
