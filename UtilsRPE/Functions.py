@@ -611,7 +611,7 @@ def combine_types(list_of_types):
 
 
 def calls_to_routines(string):
-    pattern = "(^|[ \t])call +"
+    pattern = "(^|[ \t]*)call +"
     matches = [(m.start(0), m.end(0)) for m in re.finditer(pattern, string, flags=re.I)]
     if matches:
         pieces = [string[start:].strip() for start, end in matches]
