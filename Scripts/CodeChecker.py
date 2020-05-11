@@ -29,6 +29,8 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
     with open(_file, "r") as f:
         lines = [l for l in f]
         for line_index, line in enumerate(lines):
+            if line.lower().count("subroutine") or line.lower().count("function"):
+                continue
             m = re.search(pattern, line, re.I)
             if m:
                 found = True

@@ -42,13 +42,13 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 
         current_block = Current_block(vault[variable.routine.module.name].main())
         include_declaration = [line for line in lines if line.count("#include")]
-        for _index, _line in enumerate(lines):
-            _line = remove_comments(_line).strip()
-            if re.search(pattern, _line):
+        for index, line in enumerate(lines):
+            line = remove_comments(line).strip()
+            if re.search(pattern, line):
                 if current_block.routine == variable.routine:
-                    return _index
+                    return index
             else:
-                current_block = in_which_block(_line, current_block, vault=vault)
+                current_block = in_which_block(line, current_block, vault=vault)
 
     current_block = Current_block(vault[variable.routine.module.name].main())
     for index, line in enumerate(lines):
@@ -56,8 +56,12 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         if current_block.routine == variable.routine:
             m = re.search(exception_pattern, line)
             if m:
-                if re.search(real_pattern, lines[index - 1], re.I):
-                    merge_lines(filepath, index - 1)
+                declaration_displacement = 1
+                if remove_comments(lines[index - 1]).strip()[0] == "&":
+                    while remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
+                        declaration_displacement = declaration_displacement + 1
+                if re.search(real_pattern, lines[index - declaration_displacement], re.I):
+                    merge_lines(filepath, index - declaration_displacement)
                     return find_declaration_line(variable, filepath, vault)
         current_block = in_which_block(line, current_block, vault=vault)
 
@@ -82,6 +86,8 @@ def merge_lines(filepath, start):
                 i = 1
                 while line and line.strip()[-1] == "&":
                     line1 = line
+                    while remove_comments(lines[_index + i]).strip() == "":
+                        i = i + 1
                     line2 = remove_comments(lines[_index + i])
                     line = line1.replace("&", "").rstrip() + line2
                     i += 1
