@@ -1,5 +1,6 @@
 from os.path import join
-from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments, load_vault
+from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments, load_vault, \
+                                       replace_variable_exact_match
 from AutoRPE.UtilsRPE.Classes import Current_block, ImplementRPE
 from AutoRPE.UtilsRPE.CodeTools import expand_sources, merge_lines
 from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
@@ -31,7 +32,7 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
             m = re.search(pattern, line, re.I)
             if m:
                 found = True
-                new_line = line.replace(argument, new_argument)
+                new_line = replace_variable_exact_match(argument, new_argument, line)
                 lines[line_index] = new_line
             else:
                 if line.count(routine):
@@ -42,7 +43,7 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
                         line = merge_lines(_file, line_index, fix_in_file=False)
                         m = re.search(pattern, line, re.I)
                         if m:
-                            # It merge the splitted call in one single line
+                            # It merge the split call in one single line
                             merge_lines(_file, line_index, fix_in_file=True)
                             # Now the function can properly fix the call
                             return find_call_in_original_file(routine, argument, _file, target_type, fix)
