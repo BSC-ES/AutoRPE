@@ -1,7 +1,7 @@
 from os.path import join
-from AutoRPE.UtilsRPE.Functions import in_which_block, load_variable_list, load_vault
+from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments, load_vault
 from AutoRPE.UtilsRPE.Classes import Current_block, ImplementRPE
-from AutoRPE.UtilsRPE.CodeTools import expand_sources
+from AutoRPE.UtilsRPE.CodeTools import expand_sources, merge_lines
 from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 import warnings
@@ -9,9 +9,6 @@ import re
 
 
 def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=False):
-    # original_file = glob.glob("/home/oriol/NemoWorkspace/tmpnonpre/**/"+basename(file).replace(".f90", ".F90"),
-    #                           recursive=True)[0]
-
     # Add a cast to the proper type
     new_argument = "REAL(%s, %s)" % (argument, target_type)
     # Fix the pattern to account for regex rules
@@ -36,6 +33,19 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
                 found = True
                 new_line = line.replace(argument, new_argument)
                 lines[line_index] = new_line
+            else:
+                if line.count(routine):
+                    # The line contains the routine name but the pattern doesn't match
+                    line = remove_comments(lines[line_index]).strip()
+                    # Check if it is a call with split args
+                    if line and line.strip()[-1] == "&":
+                        line = merge_lines(_file, line_index, fix_in_file=False)
+                        m = re.search(pattern, line, re.I)
+                        if m:
+                            # It merge the splitted call in one single line
+                            merge_lines(_file, line_index, fix_in_file=True)
+                            # Now the function can properly fix the call
+                            return find_call_in_original_file(routine, argument, _file, target_type, fix)
 
     # In case we found the call overwrite the file with the fix
     # Otherwise return False

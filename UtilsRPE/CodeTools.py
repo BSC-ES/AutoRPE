@@ -1,5 +1,7 @@
 from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
 from AutoRPE.UtilsRPE.Classes import Current_block
+from AutoRPE.UtilsRPE.Functions import remove_comments
+import re
 # This file includes tools to modify the code and make the implementation easier
 
 
@@ -75,30 +77,29 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
     raise LineNotFound
 
 
-def merge_lines(filepath, start):
-    import re
-    from AutoRPE.UtilsRPE.Functions import remove_comments
-    with open(filepath, "r") as f:
+def merge_lines(file, index, fix_in_file=True):
+    with open(file, "r") as f:
         lines = [l for l in f]
-        for _index in range(start, len(lines)):
-            line = remove_comments(lines[_index]).strip()
-            if line.count("&"):
-                i = 1
-                while line and line.strip()[-1] == "&":
-                    line1 = line
-                    while remove_comments(lines[_index + i]).strip() == "":
-                        i = i + 1
-                    line2 = remove_comments(lines[_index + i])
-                    line = line1.replace("&", "").rstrip() + line2
-                    i += 1
-                line = line.replace("&", "")
-                line = re.sub(", +", ", ", line)
-                line = re.sub(":  +", ":  ", line)
-                lines[_index] = line + "\n"
-                for j in range(1, i):
-                    lines[_index + j] = ""
-            break
-    with open(filepath, "w") as f:
+        line = remove_comments(lines[index]).strip()
+        n_merged_lines = 1
+        if line.count("&"):
+            while line and line.strip()[-1] == "&":
+                line1 = line
+                while remove_comments(lines[index + n_merged_lines]).strip() == "":
+                    n_merged_lines = n_merged_lines + 1
+                line2 = remove_comments(lines[index + n_merged_lines])
+                line = line1.replace("&", "").rstrip() + line2
+                n_merged_lines = n_merged_lines + 1
+            line = line.replace("&", "")
+            line = re.sub(", +", ", ", line)
+            line = re.sub(":  +", ":  ", line)
+            line = line + "\n"
+            if not fix_in_file:
+                return line
+        lines[index] = line
+        for j in range(1, n_merged_lines):
+            lines[index + j] = ""
+    with open(file, "w") as f:
         text = "".join(lines)
         f.write(text)
 
