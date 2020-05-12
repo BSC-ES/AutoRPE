@@ -36,11 +36,12 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
     exception_pattern = r"&*\b%s\b" % variable.name
     real_pattern = r"real.*::"
     with open(filepath, "r") as f:
-        # Fix for strange error UnicodeDecodeError
+        # Sometimes people decide that is ok to copy and paste non UTF-8 character in comments. It isn't.
         try:
             lines = [l for l in f]
         except UnicodeDecodeError:
-            lines = [l + "\n" for l in f.read().split("\n")]
+            raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
+                                     "Please clean, and retry.", filepath)
 
         current_block = Current_block(vault[variable.routine.module.name].main())
         include_declaration = [line for line in lines if line.count("#include")]
@@ -125,11 +126,11 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
             continue
 
         with open(filepath, "r") as f:
-            # Fix for strange error UnicodeDecodeError
             try:
                 data = [l for l in f]
             except UnicodeDecodeError:
-                data = [l + "\n" for l in f.read().split("\n")]
+                raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
+                                         "Please clean, and retry.", filepath)
 
             declaration_line = data[declaration_line_index]
             new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
