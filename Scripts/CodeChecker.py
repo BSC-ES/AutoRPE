@@ -31,9 +31,13 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
                 continue
             m = re.search(pattern, line, re.I)
             if m:
+                # The args have already been fixed
+                if line.count(new_argument) > 0:
+                    continue
                 found = True
                 new_line = replace_variable_exact_match(argument, new_argument, line)
                 lines[line_index] = new_line
+                break
             else:
                 if line.count(routine):
                     # The line contains the routine name but the pattern doesn't match
