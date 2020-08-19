@@ -1,5 +1,7 @@
 import re
 import sys
+from os.path import isdir
+from os import mkdir
 
 
 def evaluate_success(control_results, case_results, factor = 0.001):
@@ -285,7 +287,12 @@ class Job(object):
 
         self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
         self.remote_namelist = "%s/test_namelist_%i" % (self.remote_namelist_dir, self.hash)
-        self.local_namelist = "PrecisionNamelists/namelist_precisions_%i" % self.hash
+        namelist_folder="PrecisionNamelists"
+	# TODO: Put it in a better place
+        if not isdir(namelist_folder):
+           mkdir(namelist_folder)
+        self.local_namelist = "%s/namelist_precisions_%i" % (namelist_folder, self.hash)
+        
 
         # parameters to replace:
         self.parameters = {"JOBNAME": self.job_name,
