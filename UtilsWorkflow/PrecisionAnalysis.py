@@ -73,6 +73,26 @@ class PrecisionAnalysis:
                     if job.assertion_job is not None:
                         job.assertion_job.communicator = self.communicator
 
+        # Make a double-precision run to be sure that the accuracy test works as expected
+        check_job = BinarySearchJob(
+            analysis_set=[],
+            forced_variables=self.forced_variables,
+            reduced_precision_level=self.reduced_precision_level,
+            communicator=self.communicator,
+            vault=vault,
+            template=self.job_template,
+            assertion_template=self.assertion_template,
+            limit_file=self.limit_file,
+            local_folder=self.local_folder
+        )
+        check_job.submit()
+        while check_job.remote_status != "COMPLETED" and check_job.remote_status != "FAILED":
+            time.sleep(5)
+        if not check_job.evaluate_success():
+            raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")
+        else:
+            print("Basic test was successful, continuing with the analysis")
+
         # Define a condition to keep iterating with the refinement
         def condition(_job):
             return _job.status is not "SUCCESS" and _job.status is not "FAILED"
@@ -92,17 +112,10 @@ class PrecisionAnalysis:
             for job in queue.all():
                 job.driver(queue=queue, max_running_jobs=self.max_running_jobs)
 
-            # Saving state for plotting purposes
-            # state_filename = "ExperimentStates/%s_%04i.pkl" % (self.experiment_name, loops)
-            # saving_state(queue, state_filename)
-            # saving_state(queue, "%s_state_nemo.pkl" % self.experiment_name)
-
-            # if loops % 10 == 0:
-            #     # checkpoint(queue, loops)
-            #     checkpoint(queue)
-
             if wait:
                 time.sleep(waiting_time)
 
-        import pickle as pkl
-        pkl.dump(whole_set.variable_set, open("%s_final_set.pkl" % self.experiment_name, "wb"))
+        # Save list of variables
+        from AutoRPE.UtilsRPE.Functions import save_variable_list
+        save_variable_list(whole_set.variable_set, "%s_final_set.txt" % self.experiment_name, vault=self.vault)
+        save_variable_list(whole_set.banned_variables, "%s_banned_variables.txt" % self.experiment_name, vault=self.vault)
