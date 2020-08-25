@@ -7,6 +7,7 @@ import stat
 def remote_isdir(attr):
     return stat.S_ISDIR(attr.st_mode)
 
+
 def mkdir_p(sftp, remote_directory):
     print("Trying to create %s folder" % remote_directory)
     """Change to this directory, recursively making new folders if needed.
@@ -14,7 +15,6 @@ def mkdir_p(sftp, remote_directory):
     if remote_directory == '/':
         # absolute path so change directory to root
         sftp.chdir('/')
-        print("We reached root")
         return
     if remote_directory == '':
         # top-level relative directory must exist
@@ -23,11 +23,11 @@ def mkdir_p(sftp, remote_directory):
         sftp.chdir(remote_directory) # sub-directory exists
     except IOError:
         dirname, basename = os.path.split(remote_directory.rstrip('/'))
-        print("WTF? %s" % dirname )
         mkdir_p(sftp, dirname) # make parent directories
         sftp.mkdir(basename) # sub-directory missing, so created it
         sftp.chdir(basename)
         return True
+
 
 class SSH:
     def __init__(self, user, host, remote_scratch=""):
@@ -64,9 +64,7 @@ class SSH:
             self.sftp.chdir(remote_folder_path)  # Test if remote_path exists
         except IOError:
             mkdir_p(self.sftp, remote_folder_path)
-            #self.sftp.mkdir(remote_folder_path)
         self.sftp.put(local_path, remote_path)
-
 
     def connect(self):
             """
@@ -98,7 +96,6 @@ class SSH:
             except IOError as e:
                 print('Can not create ssh connection to {0}: {1}', self.host, e.strerror)
                 raise e
-                return False
 
     def execute(self, command):
         return self._ssh.exec_command(command)
