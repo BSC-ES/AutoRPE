@@ -25,7 +25,6 @@ def read_arguments():
 
     # Parse arguments and options
     (options, args) = parser.parse_args()
-    print(options)
 
     _evaluated_filename_pattern = options.to_evaluate
 
@@ -34,17 +33,32 @@ def read_arguments():
 
 def evaluate_dictionaries(simulation_rmse, limit_file):
     # For each grid (In this case probably only grid_T)
+    variables = []
+    failed_variables = []
     for grid in simulation_rmse.keys():
         for variable in simulation_rmse[grid].keys():
             try:
-                failed = (simulation_rmse[grid][variable] > limit_file[grid][variable][1]).any() \
-                         or (simulation_rmse[grid][variable] < limit_file[grid][variable][0]).any()
+                to_evaluate = simulation_rmse[grid][variable]
+                steps = len(to_evaluate)
+                reference_max = limit_file[grid][variable][1]
+                reference_min = limit_file[grid][variable][0]
+                # Use arrays of the same size
+                reference_max = reference_max[:steps]
+                reference_min = reference_min[:steps]
+
+                # Check if the values exceed the maximum or doesn't reach the minimum
+                more_than_maximum = (to_evaluate > reference_max).any()
+                less_than_minimum = (to_evaluate < reference_min).any()
+                failed = more_than_maximum or less_than_minimum
+                variables.append(variable)
                 if failed:
-                    return False
+                    failed_variables.append(variable)
             except KeyError:
                 pass
-                # print("Variable %s is not found in the limit file" % variable)
-    return True
+    if len(failed_variables) == 0:
+        return True
+    else:
+        return False
 
 
 def evaluate_fitness_from_dictionaries_old(simulation_rmse, limit_file):
@@ -72,8 +86,12 @@ def evaluate_fitness_from_dictionaries(simulation_rmse, limit_file):
             try:
                 ensemble_mean = limit_file[grid][variable][2]
                 distance_from_ensemble_mean = simulation_rmse[grid][variable] - ensemble_mean
-                fitness += np.linalg.norm(distance_from_ensemble_mean)
+                # TODO: Improve this normalization, right now the successful last run had a fitness value > 300
+                var_fitness = np.linalg.norm(distance_from_ensemble_mean)
+                normalization_factor = np.average(ensemble_mean)
+                if normalization_factor == 0:
+                    normalization_factor = 1
+                fitness += var_fitness / normalization_factor
             except KeyError:
                 print("Variable %s is not found in the limit file" % variable)
-    print(fitness)
     return fitness
