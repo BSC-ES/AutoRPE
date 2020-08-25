@@ -36,9 +36,8 @@ def plot_result(result=None, output_folder=None, limits=None):
     matplotlib.use('Agg', warn=False, force=True)
     # The result file has to be a dictionary containing the results from an experiment
 
+    # TODO: What a mess, should replace this
     # Path to the ensemble members used to create the limits file
-    # TODO: Find an appropiate way of having the ensemble member information here without having to manually load
-    # members found in a hardcoded path.
     ensemble_members_path = "/home/oriol/tmp/analysis_configuration_files/member_*_RMSE.pkl"
 
     # Get filenames
@@ -48,8 +47,6 @@ def plot_result(result=None, output_folder=None, limits=None):
     members = []
     for filename in filenames:
         members.append(load_pkl(filename))
-    if members == []:
-        raise AssertionError("")
 
     if result is not None:
         grids = result.keys()
@@ -64,7 +61,6 @@ def plot_result(result=None, output_folder=None, limits=None):
         for grid in grids:
             variables[grid] = example_file[grid].keys()
         del example_file
-
 
     # Start plotting
     for grid in grids:
@@ -94,7 +90,9 @@ def plot_result(result=None, output_folder=None, limits=None):
 
             # Plot result being evaluated
             if result is not None:
-                plt.plot(result[grid][variable], color="red")
+                vdata = result[grid][variable]
+                plt.plot(vdata, color="red")
+                plt.scatter(range(len(vdata)), vdata, color="red")
 
 
             plt.title(variable)
@@ -105,4 +103,4 @@ def plot_result(result=None, output_folder=None, limits=None):
 
 
 if __name__ == "__main__":
-    plot_result(result=None,output_folder="Figures")
+    plot_result(result=None, output_folder="Figures")
