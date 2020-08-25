@@ -111,7 +111,66 @@ def var_set_identifier(var_set):
     return to_return
 
 
-def divide_set(set0):
+def divide_set(set0, vault):
+    use_old = False
+    if use_old:
+        return simple_divide_set(set0)
+    else:
+        return smart_divide(variable_set=set0, vault=vault)
+
+
+def smart_divide(variable_set, vault):
+    variables = [vault.get_variable_by_id(_id) for _id in variable_set]
+
+    # Dividing by modules
+    modules = [var.routine.module.name for var in variables]
+    # It is necessary to sort the modules otherwise the order can be different in different runs
+    # leading to different groups with different hashes, which prevents reproducibility
+    unique_modules = list(sorted(set(modules)))
+    if len(unique_modules) > 1:
+        d = {}
+        for mod in unique_modules:
+            d[mod] = modules.count(mod)
+        d = {k: v for k, v in sorted(d.items(), key=lambda item: - item[1])}
+        g1 = {"mod": [], "val": 0}
+        g2 = {"mod": [], "val": 0}
+        for key, value in d.items():
+            if g1["val"] < g2["val"]:
+                g1["val"] += value
+                g1["mod"].append(key)
+            else:
+                g2["val"] += value
+                g2["mod"].append(key)
+        set1 = [v.id for v in variables if v.routine.module.name in g1["mod"]]
+        set2 = [v.id for v in variables if v.routine.module.name in g2["mod"]]
+        return set1, set2
+    else:
+        # Separate by routines
+        routines = [var.routine.name for var in variables]
+        unique_routines = list(sorted(set(routines)))
+        if len(unique_routines) > 1:
+            d = {}
+            for routine in unique_routines:
+                d[routine] = routines.count(routine)
+            d = {k: v for k, v in sorted(d.items(), key=lambda item: - item[1])}
+            g1 = {"mod": [], "val": 0}
+            g2 = {"mod": [], "val": 0}
+            for key, value in d.items():
+                if g1["val"] < g2["val"]:
+                    g1["val"] += value
+                    g1["mod"].append(key)
+                else:
+                    g2["val"] += value
+                    g2["mod"].append(key)
+            set1 = [v.id for v in variables if v.routine.name in g1["mod"]]
+            set2 = [v.id for v in variables if v.routine.name in g2["mod"]]
+            return set1, set2
+        else:
+            # Just separate in two halves
+            return simple_divide_set(variable_set)
+
+
+def simple_divide_set(set0):
     assert len(set0) > 1
     set1 = []
     set2 = set0[:]
@@ -484,7 +543,7 @@ class BinarySearchJob(Job):
                     child_thresholds = dict(child_thresholds)
                 else:
                     child_thresholds = None
-                _set1, _set2 = divide_set(self.analysis_set)
+                _set1, _set2 = divide_set(self.analysis_set, self.vault)
                 self.child = []
                 for index, var_set in enumerate([_set1, _set2]):
                     job = BinarySearchJob(var_set, forced_variables=self.forced_variables, reduced_precision_level=self.reduced_precision_level,
@@ -500,6 +559,8 @@ class BinarySearchJob(Job):
             else:
                 return False
         else:
+            return False
+            # TODO: Integrate again this part
             if self.child[0].evaluate_fitness() < self.child[1].evaluate_fitness():
                 child_2, child_1 = self.child
             else:
