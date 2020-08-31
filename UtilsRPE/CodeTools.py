@@ -1,6 +1,6 @@
 from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
 from AutoRPE.UtilsRPE.Classes import Current_block
-from AutoRPE.UtilsRPE.Functions import remove_comments
+from AutoRPE.UtilsRPE.Functions import remove_comments, in_which_type_definition
 import re
 # This file includes tools to modify the code and make the implementation easier
 
@@ -77,18 +77,25 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
     # Search for declarations
     declarations = []
     current_block = Current_block(vault[variable.routine.module.name].main())
-    include_declaration = [line for line in lines if line.count("#include")]
+
+    type_def = None
     for index, line in enumerate(lines):
         line = remove_comments(line).strip()
+        type_def = in_which_type_definition(line, type_def)
         if re.search(pattern, line):
             if current_block.routine == variable.routine:
-                declarations.append(index)
-                # return index
+                if variable.is_member_of is None:
+                    declarations.append(index)
+                elif variable.is_member_of == type_def:
+                    declarations.append(index)
+                else:
+                    pass
         else:
             current_block = in_which_block(line, current_block, vault=vault)
     if declarations:
         return declarations
 
+    include_declaration = [line for line in lines if line.count("#include")]
     # If no line has been found in this file searches for possible additional files
     if additional_files is not None:
         for declaration in include_declaration:

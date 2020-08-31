@@ -158,6 +158,26 @@ def in_which_block(_line, current_block, vault=None):
                     current_block.routine = block_name
     return current_block
 
+
+def in_which_type_definition(_line, type_def):
+    _line = _line.strip().lower()
+    _line = remove_literals(_line)
+    _pattern_type = "type[^(].*::(.*)"
+    _pattern_type_end = "end *type"
+
+    # We are changing block
+    if type_def is None:
+        m = re.search(_pattern_type, _line, re.I)
+        if m:
+            type_name = m.group(1).strip()
+            return type_name
+    else:
+        m = re.search(_pattern_type_end, _line, re.I)
+        if m:
+            return None
+    return type_def
+
+
 def literal_mask(string):
     splitted_string = [c for c in string]
     length = len(splitted_string)
