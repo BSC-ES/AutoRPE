@@ -30,43 +30,64 @@ def match_module_and_filename(module, filenames):
 def find_declaration_line(variable, filepath, vault, additional_files=None):
     import re
     from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments
-    # Declaration pattern
-    # TODO: This might have issues with split lines
-    pattern = r"::.*\b%s\b" % variable.name
-    exception_pattern = r"&*\b%s\b" % variable.name
-    real_pattern = r"real.*::"
-    with open(filepath, "r") as f:
-        # Sometimes people decide that is ok to copy and paste non UTF-8 character in comments. It isn't.
-        try:
-            lines = [l for l in f]
-        except UnicodeDecodeError:
-            raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
-                                     "Please clean, and retry.", filepath)
+    # Declaration patterns
 
+    # Standard pattern
+    pattern = r"::.*\b%s\b" % variable.name
+
+    # Exception pattern (line is split)
+    exception_pattern = r"&.*\b%s\b" % variable.name
+    # Common real variable declaration pattern
+    real_pattern = r"real.*::"
+
+    def load_lines(filepath):
+        with open(filepath, "r") as f:
+            # Sometimes people decide that is ok to copy and paste non UTF-8 character in comments. It isn't.
+            try:
+                lines = [l for l in f]
+            except UnicodeDecodeError:
+                raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
+                                         "Please clean, and retry.", filepath)
+        return lines
+
+    # Check if the file contains exceptions and fix them
+    check_for_exceptions: bool = True
+    while check_for_exceptions:
+        # Setting this to False, will only activate this again in case a case is found
+        check_for_exceptions = False
+        lines = load_lines(filepath=filepath)
         current_block = Current_block(vault[variable.routine.module.name].main())
-        include_declaration = [line for line in lines if line.count("#include")]
         for index, line in enumerate(lines):
             line = remove_comments(line).strip()
-            if re.search(pattern, line):
-                if current_block.routine == variable.routine:
-                    return index
-            else:
-                current_block = in_which_block(line, current_block, vault=vault)
+            if current_block.routine == variable.routine:
+                m = re.search(exception_pattern, line)
+                if m:
+                    declaration_displacement = 1
+                    if remove_comments(lines[index - 1]).strip()[0] == "&":
+                        while remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
+                            declaration_displacement = declaration_displacement + 1
+                    if re.search(real_pattern, lines[index - declaration_displacement], re.I):
+                        merge_lines(filepath, index - declaration_displacement)
+                        check_for_exceptions = True
+                        break
+            current_block = in_which_block(line, current_block, vault=vault)
 
+    # Lines should be already updated since in case being modified it checks for exceptions again.
+
+    # Search for declarations
+    declarations = []
     current_block = Current_block(vault[variable.routine.module.name].main())
+    include_declaration = [line for line in lines if line.count("#include")]
     for index, line in enumerate(lines):
         line = remove_comments(line).strip()
-        if current_block.routine == variable.routine:
-            m = re.search(exception_pattern, line)
-            if m:
-                declaration_displacement = 1
-                if remove_comments(lines[index - 1]).strip()[0] == "&":
-                    while remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
-                        declaration_displacement = declaration_displacement + 1
-                if re.search(real_pattern, lines[index - declaration_displacement], re.I):
-                    merge_lines(filepath, index - declaration_displacement)
-                    return find_declaration_line(variable, filepath, vault)
-        current_block = in_which_block(line, current_block, vault=vault)
+        if re.search(pattern, line):
+            if current_block.routine == variable.routine:
+                declarations.append(index)
+                # return index
+        else:
+            current_block = in_which_block(line, current_block, vault=vault)
+    if declarations:
+        return declarations
 
     # If no line has been found in this file searches for possible additional files
     if additional_files is not None:
@@ -114,7 +135,7 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     for filepath in module_file_paths:
         try:
             additional_files = []
-            declaration_line_index = find_declaration_line(variable, filepath, vault, additional_files)
+            declaration_line_indexes = find_declaration_line(variable, filepath, vault, additional_files)
         except LineNotFound:
             if len(additional_files):
                 for h90_file in additional_files:
@@ -131,11 +152,11 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
             except UnicodeDecodeError:
                 raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
                                          "Please clean, and retry.", filepath)
-
-            declaration_line = data[declaration_line_index]
-            new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
-                                                filename=filepath)
-            data[declaration_line_index] = new_line
+            for declaration_line_index in declaration_line_indexes:
+                declaration_line = data[declaration_line_index]
+                new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
+                                                    filename=filepath)
+                data[declaration_line_index] = new_line
             updated_text = "".join(data)
         with open(filepath, "w") as output:
             output.write(updated_text)
