@@ -30,16 +30,17 @@ def generate_jobscript(template, parameters):
 
 
 def submit_job(job, remote_jobscript, communicator):
-        with communicator.sftp.file(remote_jobscript, "w") as jobscript:
-            jobscript.write(job)
+    with communicator.sftp.file(remote_jobscript, "w") as jobscript:
+        jobscript.write(job)
 
-        command = "sbatch %s" % remote_jobscript
-        stdin, stdout, stderr = communicator.execute(command)
-        output = str(stdout.read())
+    submit_command = "sbatch"
+    command = "%s %s" % (submit_command, remote_jobscript)
+    stdin, stdout, stderr = communicator.execute(command)
+    output = str(stdout.read())
 
-        jobid_pattern = "Submitted batch job +([0-9]+)"
-        jobid = re.search(jobid_pattern, output).group(1)
-        return jobid
+    jobid_pattern = "Submitted batch job +([0-9]+)"
+    jobid = re.search(jobid_pattern, output).group(1)
+    return jobid
 
 
 def job_status(job_id, communicator):
@@ -284,7 +285,8 @@ class Job(object):
 
     def check_if_result_already_exists(self):
         self.update_parameters()
-        # TODO: allow compatibility with old experiments checking both accuracy.txt and simulation_RMSE.pkl
+        # TODO: find a way to extract accuracy test from the core code. The way of testing a result should be provided
+        # as an argument.
         filename = "simulation_RMSE.pkl"
         accuracy_filename = "%s/%s" % (self.remote_rundir, filename)
         try:
@@ -347,13 +349,12 @@ class Job(object):
         self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
         self.remote_namelist = "%s/test_namelist_%i" % (self.remote_namelist_dir, self.hash)
         namelist_folder="PrecisionNamelists"
-	# TODO: Put it in a better place
+        # TODO: Put it in a better place
         if not isdir(namelist_folder):
-           mkdir(namelist_folder)
+            mkdir(namelist_folder)
         self.local_namelist = "%s/namelist_precisions_%i" % (namelist_folder, self.hash)
-        
 
-        # parameters to replace:
+        # Set of parameters that will be replaced in the job script:
         self.parameters = {"JOBNAME": self.job_name,
                            "RUNDIR": self.remote_rundir,
                            "LOGDIR": self.remote_logdir,
@@ -533,6 +534,7 @@ class BinarySearchJob(Job):
         return to_return
 
     def spawn_children(self, queue):
+        # In case the set has not been divided already
         if self.child is None:
             if len(self.analysis_set) >= 2:
                 if self.thresholds is not None:
@@ -559,21 +561,29 @@ class BinarySearchJob(Job):
             else:
                 return False
         else:
-            return False
-            # TODO: Integrate again this part
+            # In case the set has been divided before:
+
+            # Decide which set is kept in reduced precision based on fitness
+            # Maybe we can decide to use a different metric for deciding this
             if self.child[0].evaluate_fitness() < self.child[1].evaluate_fitness():
                 child_2, child_1 = self.child
             else:
                 child_1, child_2 = self.child
+
+            # Add analysis variables of child_1 to child_2's forced variables.
             if child_2.forced_variables is None:
                 child_2.forced_variables = child_1.analysis_set
             else:
                 child_2.forced_variables += child_1.analysis_set
 
+            # In case child_2 has children, we need to remove them
+            # Not sure about what happens with orphan jobs.
             if child_2.child is not None:
                 for ch in child_2.child:
                     queue[ch.status].remove(ch)
             child_2.child = None
+
+            # Remove child 2 from its current queue and put it to pending
             queue[child_2.status].remove(child_2)
             queue.pending.append(child_2)
             child_2.status = "PENDING"
@@ -606,12 +616,11 @@ class BinarySearchJob(Job):
                 self.fail(queue)
 
         elif remote_status == "FAILED":
-            # TODO: Implement limited retry
             if self.retrials < self.max_retrials:
                 self.submit(force=True)
                 self.retrials += 1
             else:
-                raise AssertionError("Job failed!")
+                raise AssertionError("SLURM job failed!")
             # self.fail(queue)
         elif remote_status == "RUNNING":
             pass
