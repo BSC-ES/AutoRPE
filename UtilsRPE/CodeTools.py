@@ -139,6 +139,7 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     files = file_paths
     module = variable.routine.module.name
     module_file_paths = match_module_and_filename(module, files)
+    replacement_done = False
     for filepath in module_file_paths:
         try:
             additional_files = []
@@ -149,10 +150,9 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
                     h90_file_path = [file for file in file_paths if file.count(h90_file)]
                     module_file_paths.extend(h90_file_path)
             else:
-                print("Declaration of variable %s with id %i not found in module %s" % (
-                    variable.name, variable.id, variable.routine.module.name))
+                pass
             continue
-
+        replacement_done = True
         with open(filepath, "r") as f:
             try:
                 data = [l for l in f]
@@ -167,7 +167,9 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
             updated_text = "".join(data)
         with open(filepath, "w") as output:
             output.write(updated_text)
-
+    if not replacement_done:
+        print("Declaration of variable %s with id %i not found in module %s" % (
+            variable.name, variable.id, variable.routine.module.name))
 
 # This function takes a declaration line (string) and updates it with the new type
 # If the declaration contains more variables it keeps the other variables with the original attributes.
