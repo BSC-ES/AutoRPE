@@ -21,6 +21,7 @@ lib_mpp.f90
 lbclnk.f90
 lbcnfd.f90
 obs_mpp.f90
+lib_fortran.f90
 
 
 # Bonus track

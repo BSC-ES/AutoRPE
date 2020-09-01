@@ -9,7 +9,7 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
     remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function
-from .Error import ProcedureNotFound
+from .Error import ProcedureNotFound, MemberNotFound
 
 single = "single"
 double = "double"
@@ -1296,13 +1296,13 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[line_index] = line_container.replace("###TOREPLACE###", replacement)
 
     def fix_routines(self):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         exceptions = {}
         temporal_variable_counter = Counter()
         for _index, _line in enumerate(self.lines):
             # Find routine calls in line
             routine_calls = calls_to_routines(_line)
-            if routine_calls is None:
+            if not routine_calls:
                 # If not, look if the code is entering or exiting a routine block
                 current_block = in_which_block(_line, current_block, vault=self.source_info)
             else:
@@ -1313,15 +1313,21 @@ class ImplementRPE(ReadSourceFile):
                     called_arguments = find_call_arguments(call)
                     if not called_arguments:
                         continue
-                    procedure = self.source_info.get_procedure(called_routine)
-                    if isinstance(procedure, Routine):
-                        pass
-                    elif isinstance(procedure, Interface):
-                        procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                                  routine=current_block.routine, vault=self.source_info)
-                    else:
+
+                    # In case the procedure is not found, consider it external
+                    try:
+                        procedure = self.source_info.get_procedure(called_routine)
+                        if isinstance(procedure, Routine):
+                            pass
+                        elif isinstance(procedure, Interface):
+                            procedure = match_arguments_and_interface(called_arguments, interface=procedure,
+                                                                      routine=current_block.routine,
+                                                                      vault=self.source_info)
+                    except ProcedureNotFound:
                         warnings.warn("Routine not found in vault database %s" % called_routine)
                         is_external = True
+
+
                         # continue
 
                     temporal_call = call
@@ -1421,8 +1427,10 @@ class ImplementRPE(ReadSourceFile):
                 for call in function_calls:
                     # Small workaround to avoid identifying routines as functions.
                     patt = "call +%s" % call
-                    patt = patt.replace("(", "\(")
-                    patt = patt.replace(")", "\)")
+                    patt = patt.replace("(", r"\(")
+                    patt = patt.replace(")", r"\)")
+                    patt = patt.replace("/", r"\/")
+                    patt = patt.replace("*", r"\*")
                     m = re.search(patt, line, re.I)
                     if m:
                         continue
@@ -1435,17 +1443,17 @@ class ImplementRPE(ReadSourceFile):
                     if not called_arguments:
                         continue
 
-                    procedure = self.source_info.get_procedure(called_function)
-                    if isinstance(procedure, Function):
-                        pass
-                    elif isinstance(procedure, Interface):
-                        procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                                  routine=current_block.routine, vault=self.source_info)
-                    else:
-                        warnings.warn(
-                            "Function not found in vault database %s\nWill be treated as external." % called_function)
+                    try:
+                        procedure = self.source_info.get_procedure(called_function)
+                        if isinstance(procedure, Routine):
+                            pass
+                        elif isinstance(procedure, Interface):
+                            procedure = match_arguments_and_interface(called_arguments, interface=procedure,
+                                                                      routine=current_block.routine,
+                                                                      vault=self.source_info)
+                    except ProcedureNotFound:
+                        warnings.warn("Routine not found in vault database %s" % called_function)
                         is_external = True
-                        # continue
 
                     if not is_external:
                         temporal_call = call
@@ -1514,7 +1522,7 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_type_conversion(self):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         for line_index, line in enumerate(self.lines):
             function_calls = calls_to_procedure(line, procedure_type=DerivedType, vault=self.source_info)
             if not function_calls:
@@ -1558,7 +1566,7 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_intrinsic_calls(self):
-        current_block = self.module.main()
+        current_block = Current_block(self.module.main())
         for _index, _line in enumerate(self.lines):
 
             # Cycle through the matches, that can be more than one in a line
@@ -1569,7 +1577,7 @@ class ImplementRPE(ReadSourceFile):
             for intrinsic in list_of_intrinsics:
 
                 # Search for the instrinsic
-                fun = "[ ,(+-=*](%s *)\(" % intrinsic
+                fun = r"[ ,(+-=*](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
                 matches_start = [m.start(1) for m in matches]
@@ -1606,11 +1614,18 @@ class ImplementRPE(ReadSourceFile):
                         # Split the operation in the argument
                         if has_operations(argument):
                             split_elements = split_elements_in_operations(argument)
-                            for element in split_elements:
+                            for element in set(split_elements):
                                 if element.count("ALREADY_FIXED_"):
                                     continue
-                                argument_type = type_of_contents(element, routine=current_block.routine,
+                                # TODO: Fix this workaround
+                                # The original approach is failing because it is looking for a structure member of
+                                # a custom derived type that is declared outside our sources.
+                                # Adding error handling to bypass this.
+                                try:
+                                    argument_type = type_of_contents(element, routine=current_block.routine,
                                                                  vault=self.source_info)
+                                except MemberNotFound:
+                                    argument_type = None
                                 if argument_type == 'rpe_var':
                                     if is_call_to_function(element):
                                         replacements[i_match] = replace_variable_exact_match(element,
@@ -1627,18 +1642,8 @@ class ImplementRPE(ReadSourceFile):
                                 # Why is not split_element_in_comparison working?
                                 # raise AssertionError("Check this is working")
                                 values = split_elements_in_comparison(val)
-                                for val in values:
-                                    argument_type = type_of_contents(val, routine=current_block.routine,
-                                                                     vault=self.source_info)
-                                    if argument_type == 'rpe_var':
-                                        if is_call_to_function(val):
-                                            replacements[i_match] = replace_variable_exact_match(val,
-                                                                                                 "real(" + val + ")",
-                                                                                                 replacements[i_match])
-                                        else:
-                                            replacements[i_match] = replace_variable_exact_match(val, val + "%val",
-                                                                                             replacements[i_match])
-                                continue
+                                if values is not None:
+                                    continue
                         else:
                             if argument.count("ALREADY_FIXED_"):
                                 continue
@@ -1662,7 +1667,7 @@ class ImplementRPE(ReadSourceFile):
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
         # dimensions and optionality of the arguments.
-        pattern = "^ *(\w+) *\([\w, ]*\) *= *(.*)"
+        pattern = r"^ *(\w+) *\([\w, ]*\) *= *(.*)"
         # Look into each line
         for _index, line in enumerate(self.lines):
             m = re.search(pattern, line)
