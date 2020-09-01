@@ -51,7 +51,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         return lines
 
     # Check if the file contains exceptions and fix them
-    check_for_exceptions: bool = True
+    check_for_exceptions = True
     while check_for_exceptions:
         # Setting this to False, will only activate this again in case a case is found
         check_for_exceptions = False
