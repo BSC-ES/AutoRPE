@@ -32,3 +32,10 @@ class ProcedureNotFound(Error):
 class DimensionNotFound(Error):
     """The dimension of the argument you were searching for in vault could not be found"""
     pass
+
+
+class HardcodedRealWithoutPrecision(Error):
+    """The hardcoded real does not have precision specification"""
+
+class MemberNotFound(Error):
+    """ Structure member not found"""

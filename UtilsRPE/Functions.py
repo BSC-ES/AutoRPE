@@ -2,29 +2,29 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
-from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
+from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound, MemberNotFound
 
 
 single = "single"
 double = "double"
-working = "single"
+working = "double"
 real_types = [single, double]
 
 sp = single
 dp = double
-wp = sp
+wp = dp
 lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp': dp,
                 "KIND=wp": wp, 'kind=fbsp': sp, "kind=sp": sp, "kind=wp": wp, "KIND=fbdp": dp,
                 "KIND=fbsp": sp, "KIND=8": dp}
 
-pattern_real_with_prec = "^[0-9\.]*_\w+$"
+pattern_real_with_prec = r"^[0-9\.]*_\w+$"
 
 # Pattern for numbers in exponential form, or numbers with double precision exponent
-pattern_exp_DPE_notation = '\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
-vec = "\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
-pattern_vec = vec + "[%\w]*"
-pattern_struct = vec + "[%\w]+\(\s*[\w,:\d]+\s*\)"
-pattern_array = "\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
+pattern_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
+vec = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
+pattern_vec = vec + r"[%\w]*"
+pattern_struct = vec + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
+pattern_array = r"\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
@@ -130,8 +130,8 @@ def add_val_to_argument(string, _field):
 def in_which_block(_line, current_block, vault=None):
     _line = _line.strip().lower()
     _line = remove_literals(_line)
-    _pattern_sub = "subroutine *(\w*) *\(*"
-    _pattern_func = "^[^:]*function *(\w+) *\(*"
+    _pattern_sub = r"subroutine *(\w*) *\(*"
+    _pattern_func = r"^[^:]*function *(\w+) *\(*"
     _pattern = None
     if _line.count("subroutine"):
         _pattern = _pattern_sub
@@ -346,7 +346,7 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
         warnings.warn("Probably the argument should not contain quotes at this point:\n%s" % intermediate_segment)
 
     # The arguments that already contain a call to the function are discarded (Probably a bad workaround)
-    if re.search("%s *\(" % _function, intermediate_segment):
+    if re.search(r"%s *\(" % _function, intermediate_segment):
         # raise ValueError("Probably the argument should not contain %s at this point" % _function)
         return string
 
@@ -403,7 +403,7 @@ def has_intrinsics(string, return_intrinsic_name=False):
 
     for key in list_of_key:
         if string.count(key):
-            key_match = ",\s*[ ,(+-]%s *= *\w" % key
+            key_match = r",\s*[ ,(+-]%s *= *\w" % key
             string = re.sub(key_match, "", string)
     # We just need to check the assignation, not the variable name
     if string.count("="):
@@ -415,7 +415,7 @@ def has_intrinsics(string, return_intrinsic_name=False):
     # piece_to_check = string.split("(")[0].strip()
 
     for intrinsic in list_of_intrinsics:
-        if re.search('\s*%s\s*\(' % intrinsic, string):
+        if re.search(r'\s*%s\s*\(' % intrinsic, string):
             if return_intrinsic_name:
                 return intrinsic
             return True
@@ -451,7 +451,10 @@ def is_a_number(string):
     if exp or real_with_prec:
         # In case the number is a hardcoded real with a type specification,
         # check the lookup table to know to which type it corresponds and return it
-        new_type = lookup_table[string.split("_")[1]]
+        try:
+            new_type = lookup_table[string.split("_")[1]]
+        except IndexError:
+            return working
         return new_type
 
     # Check for pure integer and real numbers
@@ -484,7 +487,7 @@ def find_kind_of_parameter_exception(arguments):
             type_of_exception = "array_initialization"
         elif arguments.count("RESHAPE(["):
             type_of_exception = "array_reshape"
-        elif re.search("= *\[.*\]", arguments):
+        elif re.search(r"= *\[.*\]", arguments):
             type_of_exception = "array_reshape"
         elif arguments.count("rpe_var("):
             type_of_exception = "already_fixed"
@@ -507,22 +510,27 @@ def remove_brackets_content(string):
 def separate_line_container_and_arguments(string):
     # Given a line containing a call to a write function, it returns the list of the arguments and the
     # remaining of the line without the arguments.
-    pattern = "^[^\!]* +write\([^()]*\) (.*)"
-    if re.search("WRITE *\(", string):
-        wc = close_brackets(string[string.find("WRITE"):])
 
-        line = string.replace(wc, " WRITE()")
-    else:
-        line = string
-        pass
+    # Locate start of write call
+    loc = re.search(r"(\W|^)(write)\W", string, re.I).start(2)
+    # Save the part of the string that goes before the call if any
+    pre_text = string[:loc]
+    # Keep the rest of the string
+    post_text = string[loc:]
+    # Temporarily replace write statement with all the parameters
+    write_statement = close_brackets(post_text)
+    line = post_text.replace(write_statement, "write()")
+
+    # Find match (?)
+    pattern = r"^[^\!]* *write\([^()]*\) (.*)"
     matches = re.search(pattern, line, re.IGNORECASE)
     to_replace = matches.groups(0)[0]
 
     # Prepare line container
     if to_replace.strip():
-        line_container = string.replace(to_replace, "###TOREPLACE###")
+        line_container = line.replace(to_replace, "###TOREPLACE###")
     else:
-        line_container = string
+        line_container = line
         return line_container, []
 
     arguments = to_replace.strip()
@@ -540,6 +548,8 @@ def separate_line_container_and_arguments(string):
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
     arguments = split_write_arguments(arguments)
+
+    line_container = pre_text + line_container.replace("write()", write_statement)
     return line_container, arguments
 
     # Possibly useful in the future
@@ -603,7 +613,7 @@ def split_read_arguments(string):
     # Check for lists
     if string.count("="):
         # remove index of lists, that are integers
-        indexes = re.findall("\w+=\d+", string)
+        indexes = re.findall(r"\w+=\d+", string)
         for index in indexes:
             string = string.replace(index, "")
     # The rest is just scalar
@@ -692,7 +702,7 @@ def calls_to_procedure(string, procedure_type, vault=None):
         return to_return
     if re.search(".*subroutine.*", string, re.IGNORECASE):
         return to_return
-    pattern = "(\w+) *\("
+    pattern = r"(\w+) *\("
     matches = [m for m in re.finditer(pattern, no_literal_line, flags=re.I)]
     if matches:
         if vault:
@@ -715,7 +725,7 @@ def calls_to_procedure(string, procedure_type, vault=None):
 
 
 def find_called_routine(string):
-    pattern = "^[^\!']*[\t ]*call +([^\(]*)"
+    pattern = r"^[^\!']*[\t ]*call +([^\(]*)"
     match = re.search(pattern, string, flags=re.I)
     if match:
         return match.groups()[0].strip().lower()
@@ -757,7 +767,7 @@ def clean_from_intrinsics(contents, vault=None):
         intrinsics = vault.intrinsics
     else:
         intrinsics = list_of_intrinsics
-    pattern = "(\w+) *\("
+    pattern = r"(\w+) *\("
     m = [_m for _m in re.finditer(pattern, contents)]
     ret_val = contents
     if m:
@@ -796,21 +806,21 @@ def clean_contents(contents, vault=None):
     if contents[0] == "-" or contents[0] == "+":
         contents = contents[1:]
 
-    if re.match("\(/(.*)/\)", contents):
-        contents = re.match("\(/(.*)/\)", contents).groups(1)[0]
+    if re.match(r"\(/(.*)/\)", contents):
+        contents = re.match(r"\(/(.*)/\)", contents).groups(1)[0]
 
     if contents[0] == "(":
         if "dummy%s" % contents == close_brackets("dummy%s" % contents):
             contents = contents[1:-1]
 
-    if re.match("^([^\()]*) *\)+ *$", contents):
-        contents = re.match("^([^\()]*) *\)+ *$", contents).groups(1)[0]
+    if re.match(r"^([^\()]*) *\)+ *$", contents):
+        contents = re.match(r"^([^\()]*) *\)+ *$", contents).groups(1)[0]
 
-    if re.match(".*\) *\(.*\)", contents):
-        match = re.match("(.*\)) *\(.*\)", contents)
+    if re.match(r".*\) *\(.*\)", contents):
+        match = re.match(r"(.*\)) *\(.*\)", contents)
         contents = match.groups(0)[0]
 
-    pattern = "(\w+) *\("
+    pattern = r"(\w+) *\("
     m = [_m for _m in re.finditer(pattern, contents)]
     if m:
         for mat in reversed(m):
@@ -836,7 +846,7 @@ def remove_if_condition(_line):
 
 
 def is_call_to_function(contents, routine=None,  vault=None):
-    pattern = "[-+]* *\w+ *\("
+    pattern = r"[-+]* *\w+ *\("
     m = re.match(pattern, contents)
     if m:
         if contents == close_brackets(contents):
@@ -869,6 +879,16 @@ def is_call_to_function(contents, routine=None,  vault=None):
     return False
 
 
+def type_of_real_cast(string):
+    # Leave only the arguments
+    arguments = find_call_arguments(string)
+    if len(arguments) == 1:
+        return working
+    elif len(arguments) == 2:
+        argument, type = arguments
+        return lookup_table[type]
+
+
 def type_of_contents(contents, routine=None, vault=None):
     # TODO: Simplify this function
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
@@ -891,7 +911,7 @@ def type_of_contents(contents, routine=None, vault=None):
         # raise AssertionError("Remove the first and last bracket")
 
     # Case with call to a function with array arguments after
-    match = re.search("(\w* *\([^=]*\)) *(\(.*\))", contents)
+    match = re.search(r"(\w* *\([^=]*\)) *(\(.*\))", contents)
     if match:
         contents = match.group(1)
 
@@ -926,11 +946,8 @@ def type_of_contents(contents, routine=None, vault=None):
                 return "integer"
             elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
                 if fun_name == "real":
-                    pattern = "real\((.*),(.*)\)"
-                    m = re.match(pattern, contents)
-                    if m:
-                        type_spec = m.group(2)
-                        return lookup_table[type_spec]
+                    return type_of_real_cast(string=contents)
+
                 return working
             elif fun_name in ["cmplx"]:
                 return "complex"
@@ -1011,7 +1028,7 @@ def type_of_contents(contents, routine=None, vault=None):
         # in case a variable's name is preceded from unary operator
         if contents[0] == '-' or contents[0] == '+':
             abs_content = contents[1:]
-        if re.search("^\w+$", abs_content):
+        if re.search(r"^\w+$", abs_content):
             coincidences = [v for v in vault.get_variable(abs_content)]
             if len(coincidences) == 1:
                 return coincidences[0].type
@@ -1042,10 +1059,11 @@ def type_of_contents(contents, routine=None, vault=None):
                 pass
 
     if contents.count("%"):
-        try:
-            member = get_structure_member(contents, routine, vault=vault)
-        except AssertionError:
-            raise AssertionError("Could not retrieve variable %s of structure", contents)
+        # TODO: Strange way of handling errors. Check if there's a better way of doing it
+        if contents.split("%")[-1] == "val":
+            return double
+
+        member = get_structure_member(contents, routine, vault=vault)
         return member.type
         # return type_of_derived_type_element(contents, routine=routine, vault=vault)
 
@@ -1069,19 +1087,33 @@ def type_of_contents(contents, routine=None, vault=None):
 def dimension_of_contents(contents, routine=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = remove_literals(contents)
+    # Adding a workaround for casts
+    if is_call_to_function(contents):
+        fun = find_called_function(contents)
+        if fun == "real":
+            contents = find_call_arguments(contents)[0]
+    if has_operations(contents):
+        elements = split_elements_in_operations(contents)
+        dimensions = [dimension_of_contents(e) for e in elements]
+        dimensions = [d for d in dimensions if d is not None]
+        if dimensions == []:
+            dimensions = [0]
+        return max(dimensions)
+    if is_a_number(contents):
+        return 0
     if contents.count(":"):
         return contents.count(":")
         # Case with call to a function with array arguments after
-    match = re.search("\(/.*/\)", contents)
+    match = re.search(r"\(/.*/\)", contents)
     if match:
         return 1
-    if re.search("\w *\([0-9\w]+\)", contents):
+    if re.search(r"\w *\([0-9\w]+\)", contents):
         return 0
     try:
         var = retrieve_variable(contents, routine=routine, vault=vault)
         # Checking if we have the var + slice specification... if it is an slice and does not have any colon
         # then it must be an scalar
-        if re.search("%s *\(.*\)" % var.name, contents):
+        if re.search(r"%s *\(.*\)" % var.name, contents):
             return 0
         return var.dimension
     except AssertionError:
@@ -1125,7 +1157,7 @@ def get_structure_member(contents, routine, vault):
                             return match
                     index = index + 1
         # Something went wrong in the search
-        raise AssertionError
+        raise MemberNotFound
 
 
 def retrieve_variable(contents, routine=None, vault=None):
@@ -1145,14 +1177,16 @@ def retrieve_variable(contents, routine=None, vault=None):
 
     contents = clean_contents(contents, vault)
 
-    if re.search("^\w+$", contents):
+    if re.search(r"^\w+$", contents):
         coincidences = [v for v in vault.get_variable(contents)]
         if len(coincidences) == 1:
             return coincidences[0]
+    if contents.count("%val"):
+        contents = contents.replace("%val", "")
     if contents.count("%"):
         try:
             return get_structure_member(contents, routine, vault=vault)
-        except AssertionError:
+        except MemberNotFound:
             raise AssertionError("Could not retrieve variable %s of structure", contents)
 
     if is_keyword_argument(contents):
@@ -1246,7 +1280,7 @@ def load_intrinsics():
     package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
     with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
-        return [re.search("(\w+)", l).groups(0)[0].lower() for l in f]
+        return [re.search(r"(\w+)", l).groups(0)[0].lower() for l in f]
 
 
 def load_list_of_files_to_keep_unmodified(filename=None):
@@ -1332,7 +1366,7 @@ def which_type(attributes):
     if var_type == "public":
         return None
     if var_type == "real":
-        pattern = "real *\(([^\)]*)\)"
+        pattern = r"real *\(([^\)]*)\)"
         if re.search(pattern, t0, re.I):
             type_specifier = re.search(pattern, t0, re.I).group(1).strip()
             try:
@@ -1356,7 +1390,7 @@ def which_dimension(attributes, variable):
         raise AssertionError("Not a string nor a list, what it is?")
     dim = 0
     for att in attributes:
-        if re.search("dimension\s*\(\*\)", att, re.I):
+        if re.search(r"dimension\s*\(\*\)", att, re.I):
             dim = None
             break
         if att.lower().count("dimension"):
@@ -1364,6 +1398,12 @@ def which_dimension(attributes, variable):
             break
     if dim == 0:
         dim = variable.count(":")
+        # TODO: Probably not the most robust solution to find the dimension
+    if variable.count("="):
+        variable = variable.split("=")[0].strip()
+    if dim == 0 and variable.count("("):
+        dim = variable.count(",") + 1
+
 
     return dim
 
@@ -1466,7 +1506,7 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 def split_elements_in_operations(string):
     operations = ["+", "-", "*", "/"]
     exponentials_DPE = re.findall(pattern_exp_DPE_notation, string, re.I)
-    pattern_pow = '\*\*\d+\.?'
+    pattern_pow = r'\*\*\d+\.?'
     # pows = re.findall(pattern_pow, string, re.I)
     # for pow in pows:
     #     string = string.replace(pow, "")
@@ -1556,7 +1596,7 @@ def purge_arr_struc(string, ret_rep_list=False):
             replacement_index += 1
 
         # Substitute structures with string
-        structures = re.findall("\w+%\w+", string)
+        structures = re.findall(r"\w+%\w+", string)
         for struct in structures:
             string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
             replacement_list.append(struct)
@@ -1580,15 +1620,15 @@ def new_purge_parenthesis(string):
             replacement_index += 1
 
         # Substitute structures with string
-        structures = re.findall("\w+%\w+", string)
+        structures = re.findall(r"\w+%\w+", string)
         for struct in structures:
             string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
             replacement_list.append(struct)
             replacement_index += 1
             arrays = True
-    functions = re.search("\w+\s*\(", string)
+    functions = re.search(r"\w+\s*\(", string)
     if functions:
-        matches = re.finditer("\w+\s*\(", string, flags=re.I)
+        matches = re.finditer(r"\w+\s*\(", string, flags=re.I)
         matches_start = [m.start(0) for m in matches]
         for start in matches_start:
             func = close_brackets(string[start:])
@@ -1704,6 +1744,8 @@ def match_argument_info_and_interface(argument_types, interface, argument_dimens
             continue
         match = True
         for index, argument_type in enumerate(argument_types):
+            if match is False:
+                continue
             keyword = keyword_arguments[index]
             if keyword:
                 var = procedure.get_variable_by_name(keyword)
@@ -1738,7 +1780,7 @@ def match_argument_info_and_interface(argument_types, interface, argument_dimens
 
 def function_type_from_header(header):
     pattern = "(.*)function"
-    real_type_pattern = "real\((.*)\)"
+    real_type_pattern = r"real\((.*)\)"
     match = re.search(pattern, header.strip(), re.IGNORECASE)
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
     if fun_type == "real":
@@ -1772,7 +1814,7 @@ def function_type_from_header(header):
                 return fun_type, ret_val
     else:
         if header.count("result"):
-            pattern = "result *\((.*)\)"
+            pattern = r"result *\((.*)\)"
             match = re.search(pattern, header, re.IGNORECASE)
             if match:
                 return None, remove_brackets_content(match.groups(0)[0].strip().lower())
@@ -1780,7 +1822,7 @@ def function_type_from_header(header):
                 raise ValueError("Not finding function result")
 
         else:
-            pattern = "function (.*)\("
+            pattern = r"function (.*)\("
             match = re.search(pattern, header, re.IGNORECASE)
             if match:
                 return None, remove_brackets_content(match.groups(0)[0].strip().lower())
@@ -1813,7 +1855,7 @@ def recover_routine_text(variable, file_objects):
         for line in lines:
             if not printing:
                 if line.lower().count("subroutine"):
-                    called_routine = re.search("subroutine *(\w*)", line, re.IGNORECASE).group(1)
+                    called_routine = re.search(r"subroutine *(\w*)", line, re.IGNORECASE).group(1)
                     if called_routine.lower() == routine.name.lower():
                         to_return.append(line)
                         printing = True
@@ -1828,7 +1870,7 @@ def recover_routine_text(variable, file_objects):
 def is_allocated_inside_declaration_scope(var, file_objects):
     text = recover_routine_text(var, file_objects)
     interesting_lines = [line for line in text if
-                         re.search("allocate *\(.*[^\w]%s[^\w]" % var.name, line, re.IGNORECASE)]
+                         re.search(r"allocate *\(.*[^\w]%s[^\w]" % var.name, line, re.IGNORECASE)]
     if interesting_lines:
         return True
     else:
@@ -1836,7 +1878,7 @@ def is_allocated_inside_declaration_scope(var, file_objects):
 
 
 def split_by_function(variables, fun, files=None):
-    pattern = "[^\w]%s[^\w]"
+    pattern = r"[^\w]%s[^\w]"
 
     vars_true = []
     vars_false = []
@@ -1881,7 +1923,7 @@ def split_vars_by_main_or_routine(variables):
 
 
 def find_var_elsewhere(variable, file_objects):
-    pattern = "[^\w]%s[^\w]"
+    pattern = r"[^\w]%s[^\w]"
 
     files = ["%s.f90" % module.name for module in variable.routine.module.used_by]
     files.append("%s.f90" % variable.routine.module.name)
@@ -1906,24 +1948,24 @@ def find_file_and_line_of_allocation(variable, file_objects):
         files_where_var_appears = find_var_elsewhere(variable, file_objects)
         for f in files_where_var_appears:
             for line_index, line in enumerate(f.lines):
-                if re.search("allocate *\(.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
+                if re.search(r"allocate *\(.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
                     return f, line_index
         warnings.warn("Allocation of variable %s not found" % variable.name)
         return None, None
 
 
 def find_line_in_sourcefile(variable, sourcefile):
-    pattern = "namelist.*[^\w]%s[^\w]" % variable.name
+    pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
     namelist_name = None
     for line in sourcefile.lines:
         if re.search(pattern, line, re.IGNORECASE):
-            pattern2 = "namelist/(.*)/.*%s[^\w]" % variable.name
+            pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
             match = re.search(pattern2, line, re.IGNORECASE)
             namelist_name = match.group(1)
             break
     if namelist_name:
         for index, line in enumerate(sourcefile.lines):
-            pattern3 = "read *\(.*[^\w]%s[^\w]" % namelist_name
+            pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
             if re.search(pattern3, line, re.IGNORECASE):
                 return sourcefile, index
     return None, None
@@ -1955,7 +1997,7 @@ def find_first_use(variable, file_objects):
     sourcefile = file_objects["%s.f90" % module.name]
 
     # pattern = '(^|\W+)%s(\W+|$)' % variable.name
-    pattern = '\W*%s\W*' % variable.name
+    pattern = r'\W*%s\W*' % variable.name
     searching = False
     loop_level = 0
     loop_start = None
@@ -1967,7 +2009,7 @@ def find_first_use(variable, file_objects):
         line = line.strip().lower()
         # Until it finds the subroutine to which the variables belongs (routine.name)
         if not searching:
-            match = re.search("(subroutine|function) *(\w*)", line, re.IGNORECASE)
+            match = re.search(r"(subroutine|function) *(\w*)", line, re.IGNORECASE)
             if match:
                 called_routine = match.group(2)
                 if called_routine.lower() == routine.name.lower():
@@ -2006,13 +2048,13 @@ def find_first_use(variable, file_objects):
             elif line.count("end subroutine"):
                 break
             # Whenever a 'do loop' starts increment nesting index
-            elif re.search("^ *do *[\w]* *=", line, re.IGNORECASE):
+            elif re.search(r"^ *do *[\w]* *=", line, re.IGNORECASE):
                 if loop_level == 0:
                     loop_start = line_index
                 loop_level += 1
             # Whenever a 'do loop' ends decrement nesting index
             # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
-            elif re.search("^ *end\s*do", line, re.IGNORECASE):
+            elif re.search(r"^ *end\s*do", line, re.IGNORECASE):
                 loop_level -= 1
             # Do the same for where statement
             elif line.find("where") == 0:
@@ -2085,7 +2127,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         variable.mutable = True
         counter_object.up()
         _line = sourcefile.lines[first_use_line]
-        if re.search('^\s*if\s*\(', _line, re.I):
+        if re.search(r'^\s*if\s*\(', _line, re.I):
             condition = close_brackets(_line)
         else:
             condition = None
@@ -2109,7 +2151,7 @@ def add_after_call_routines(source_file, vault, counter):
         # Find routine calls in line
         routine_calls = calls_to_routines(_line)
         variables_to_truncate = []
-        if routine_calls is None:
+        if not routine_calls:
             # If not, look if the code is entering or exiting a routine block
             current_block = in_which_block(_line, current_block, vault=vault)
         else:
@@ -2131,19 +2173,21 @@ def add_after_call_routines(source_file, vault, counter):
                     # If there's no argument, continue
                     continue
 
-                # Find the procedure called (object)
-                procedure = vault.get_procedure(called_routine)
 
                 # Check that we properly found the routine in the database
                 from .Classes import Routine, Interface
-                if isinstance(procedure, Routine):
-                    pass
-                elif isinstance(procedure, Interface):
-                    procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                              routine=current_block.routine, vault=vault)
-                else:
+                try:
+                    # Find the procedure called (object)
+                    procedure = vault.get_procedure(called_routine)
+                    if isinstance(procedure, Routine):
+                        pass
+                    elif isinstance(procedure, Interface):
+                        procedure = match_arguments_and_interface(called_arguments, interface=procedure,
+                                                                  routine=current_block.routine, vault=vault)
+                except ProcedureNotFound:
                     warnings.warn("Routine not found in vault database %s" % called_routine)
                     is_external = True
+
 
                 # If the routine is in the database
                 if not is_external:
@@ -2231,9 +2275,9 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
     piece_to_replace = "\\b" + piece_to_replace.strip()
-    piece_to_replace = piece_to_replace.replace("+", "\+")
-    piece_to_replace = piece_to_replace.replace("-", "\-")
-    piece_to_replace = piece_to_replace.replace("*", "\*")
+    piece_to_replace = piece_to_replace.replace("+", r"\+")
+    piece_to_replace = piece_to_replace.replace("-", r"\-")
+    piece_to_replace = piece_to_replace.replace("*", r"\*")
     if piece_to_replace.count("("):
         piece_to_replace = piece_to_replace.replace("(", "\s*\(")
         # Avoid matching structures
