@@ -205,7 +205,9 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     dummy_var = procedure.get_variable_by_name(key)
                 else:
                     dummy_var = procedure.get_variable_by_position(index)
-
+                # In case of the argument being an input, avoid binding the variables.
+                if dummy_var.intent == "in":
+                    continue
                 if not check:
                     try:
                         var = retrieve_variable(argument, routine=current_block.routine, vault=vault)
