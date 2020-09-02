@@ -1,5 +1,5 @@
 #!/bin/bash
-script_name=ListTranslator.py
+script_name=Translator.py
 
 # Define paths
 bin_path=$( dirname $0)
