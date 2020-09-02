@@ -1,14 +1,3 @@
-# Import classes and functions from RPE_Utils
-from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
-from AutoRPE.UtilsRPE.Functions import load_vault, in_which_block
-from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
-from os import listdir, mkdir
-from os.path import join, isdir
-from shutil import rmtree
-import re
-import networkx as nx
-
-
 if __name__ == "__main__":
     # Getting Command line options
     from optparse import OptionParser
@@ -29,6 +18,20 @@ if __name__ == "__main__":
     path_to_input_sources = options.input_source
     export_graph = options.export_graph
     track = options.track
+
+    # New way of setting the proper working precision in all the libraries
+    import AutoRPE.UtilsRPE.precision_module as precision_module
+    precisions = {52: "double", 23: "single"}
+    precision_module.working_precision = precisions[wp]
+
+    # Import classes and functions from RPE_Utils
+    from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
+    from AutoRPE.UtilsRPE.Functions import load_vault, in_which_block
+    from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
+    from os import listdir, mkdir
+    from os.path import join, isdir
+    from shutil import rmtree
+    import networkx as nx
 
     if path_to_input_sources is None and vault_path is None:
         print("\nOne of the arguments -s/--input-source or -v/--vault is mandatory\n")
