@@ -13,6 +13,8 @@ def expand_sources(source_path):
     pattern = ".*\.[fFh90]"
     files = [join(dp, f) for dp, dn, fn in walk(source_path) for f in fn]
     files = [f for f in files if re.search(pattern, f)]
+    # Sorting the list to solve the random-like behaviour of walk
+    files = list(sorted(files))
     return files
 
 
