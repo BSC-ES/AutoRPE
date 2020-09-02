@@ -36,5 +36,4 @@ if __name__ == "__main__":
 
 
     all_variables = list(set(list_of_additional_var_id+id_in_list))
-    #save_variable_list(all_variables, path_to_output_list, vault)
-    pass
+    save_variable_list(all_variables, path_to_output_list, vault)
