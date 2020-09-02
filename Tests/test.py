@@ -69,8 +69,17 @@ class TestFunctionMethods(unittest.TestCase):
         string = "real(  ( ( z3d(:,:,:) - e3t_0(:,:,:) ) / e3t_0(:,:,:) * 100 * tmask(:,:,:) ) ** 2  )"
         dimension = dimension_of_contents(string)
         self.assertEqual(dimension, 3)
+
+    def test_dimension_of_contents_3(self):
+        from AutoRPE.UtilsRPE.Functions import dimension_of_contents
+        string = "e1e2t(:,:) * zfwf(:,:)"
+        dimension = dimension_of_contents(string)
+        self.assertEqual(dimension, 2)
+
     def test_add_val(self):
         # Need to be sure that same strings are not replaced twice
         pass
+
+
 if __name__ == '__main__':
     unittest.main()
