@@ -10,10 +10,11 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
     remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function
 from .Error import ProcedureNotFound, MemberNotFound
+import AutoRPE.UtilsRPE.precision_module as precision_module
 
 single = "single"
 double = "double"
-working = single
+working = precision_module.working_precision
 real_types = [single, double]
 
 
@@ -198,16 +199,16 @@ class Vault:
         with open(filename, "w") as namelist:
             namelist.write("! namelist variable precisions\n&precisions\n")
             for var in assigned_rpe_vars:
-                if var.precision == 52 and exclude_double_precision:
+                if var.target_precision == 52 and exclude_double_precision:
                     continue
-                if var.precision is None:
+                if var.target_precision is None:
                     continue
                 try:
                     if var.untouchable:
                         continue
                 except AttributeError:
                     pass
-                namelist.write(line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
+                namelist.write(line_text % (var.id, var.target_precision, var.name, var.routine.name, var.routine.module.name))
             namelist.write("/\n")
 
     def assign_ids_to_immutable_variables(self):

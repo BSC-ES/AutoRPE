@@ -3,16 +3,19 @@ import re
 import warnings
 from os.path import isfile, join, dirname, abspath
 from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound, MemberNotFound
+import AutoRPE.UtilsRPE.precision_module as precision_module
 
-
+# We have a problem with the working precision, which can be different in different moments
+# i.e. double when implementing emulator, single when modifying code for final implementation
 single = "single"
 double = "double"
-working = "double"
+# Using the precision module to set the working precision
+working = precision_module.working_precision
 real_types = [single, double]
 
 sp = single
 dp = double
-wp = dp
+wp = working
 lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp': dp,
                 "KIND=wp": wp, 'kind=fbsp': sp, "kind=sp": sp, "kind=wp": wp, "KIND=fbdp": dp,
                 "KIND=fbsp": sp, "KIND=8": dp}
@@ -794,6 +797,9 @@ def clean_from_intrinsics(contents, vault=None):
                         return contents
                 else:
                     return ret_val
+            elif function == "real":
+                arguments = find_call_arguments(contents)
+                return arguments[0]
     return ret_val
 
 
@@ -1094,7 +1100,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
             contents = find_call_arguments(contents)[0]
     if has_operations(contents):
         elements = split_elements_in_operations(contents)
-        dimensions = [dimension_of_contents(e) for e in elements]
+        dimensions = [dimension_of_contents(e, vault=vault) for e in elements]
         dimensions = [d for d in dimensions if d is not None]
         if dimensions == []:
             dimensions = [0]

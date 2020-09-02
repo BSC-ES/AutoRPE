@@ -1,6 +1,3 @@
-from AutoRPE.UtilsRPE.CodeTools import change_code
-
-
 def get_command_line_arguments():
     from optparse import OptionParser
     from os.path import isfile, isdir
@@ -8,8 +5,10 @@ def get_command_line_arguments():
     parser = OptionParser()
     parser.add_option("-l", "--variable-list", dest="variable_list",
                       help="Path to the filename with the list of variables.", default=None, metavar="FILE")
-    parser.add_option("-p", "--precision", dest="precision",
+    parser.add_option("-t", "--target-precision", dest="target_precision",
                       help="Precision specification at which the variables in the list will be set", default="dp")
+    parser.add_option("-w", "--working-precision", dest="working_precision",
+                      help="Precision specification at which the variables in the list will be set", default="single")
 
     parser.add_option("-s", "--source", dest="source_path",
                       help="Path to the source that will be modified.", default=None)
@@ -21,7 +20,8 @@ def get_command_line_arguments():
     list_filename = options.variable_list
     source_path = options.source_path
     vault_path = options.vault_path
-    precision = options.precision
+    target_precision = options.target_precision
+    working_precision = options.working_precision
     try:
         assert list_filename is not None, "Argument -l/--variable-list required!"
         assert source_path is not None, "Argument -s/--source required!"
@@ -35,9 +35,16 @@ def get_command_line_arguments():
         print(error)
         exit(1)
 
-    return list_filename, source_path, vault_path, precision
+    return list_filename, source_path, vault_path, target_precision, working_precision
 
 
-list_filename, source_path, vault_path, precision = get_command_line_arguments()
+# Reading the command line arguments
+list_filename, source_path, vault_path, target_precision, working_precision = get_command_line_arguments()
 
-change_code(list_filename, source_path, vault_path, precision)
+# Setting the working precision
+import AutoRPE.UtilsRPE.precision_module as precision_module
+precision_module.working_precision = working_precision
+
+# Calling to the change_code function
+from AutoRPE.UtilsRPE.CodeTools import change_code
+change_code(list_filename, source_path, vault_path, target_precision)
