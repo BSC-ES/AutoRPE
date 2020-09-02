@@ -5,15 +5,14 @@ if __name__ == "__main__":
     # Getting Command line options
     from optparse import OptionParser
     parser = OptionParser()
-    parser.add_option("-v", "--vault", dest="vault_path", default="./vault_same_as.pkl", metavar="FILE")
-    parser.add_option("-i", "--input-list", dest="path_input_list", default="./list_for_G.txt", metavar="FILE")
-    parser.add_option("-p", "--output-list", dest="path_to_output_list", default="list_of_additional_var.txt", metavar="FILE")
+    parser.add_option("-v", "--vault", dest="vault_path", default=None, metavar="FILE")
+    parser.add_option("-i", "--input-list", dest="path_input_list", default=None, metavar="FILE")
+    parser.add_option("-o", "--output-list", dest="path_to_output_list", default="list_of_additional_var.txt", metavar="FILE")
 
     (options, args) = parser.parse_args()
     vault_path = options.vault_path
     path_to_input_list = options.path_input_list
     path_to_output_list = options.path_to_output_list
-
 
     if path_to_input_list is None and vault_path is None:
        print("\nOne of the arguments -s/--input-source or -v/--vault is mandatory\n")
@@ -37,4 +36,5 @@ if __name__ == "__main__":
 
 
     all_variables = list(set(list_of_additional_var_id+id_in_list))
-    save_variable_list(all_variables, path_to_output_list, vault)
+    #save_variable_list(all_variables, path_to_output_list, vault)
+    pass
