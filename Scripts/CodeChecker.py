@@ -13,7 +13,7 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
     # Add a cast to the proper type
     new_argument = "REAL(%s, %s)" % (argument, target_type)
     # Fix the pattern to account for regex rules
-    pattern = "%s####%s" % (routine, argument)
+    pattern = r"%s####\b%s\b" % (routine, argument)
     pattern = pattern.replace("(", "\(")
     pattern = pattern.replace(")", "\)")
     pattern = pattern.replace("+", "\+")
