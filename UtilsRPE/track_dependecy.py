@@ -58,7 +58,7 @@ def create_type_combinations(case_types):
 
     number_of_reals = syn_types.count("real")
 
-    a = ["single","double"]*3
+    a = ["single", "double"] * number_of_reals
     combinations = list(set(itertools.permutations(a, number_of_reals)))
 
     new_types = []
@@ -195,18 +195,26 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     if check and not alternative_procedures:
                         # In case there wasn't a match with the interface, check if through a variable cast it can work
                         types_to_test = create_type_combinations(argument_types)
+                        matches = []
                         for t in types_to_test:
                             try:
-                                procedure = match_argument_info_and_interface(
+                                m = match_argument_info_and_interface(
                                                                               t,
                                                                               procedure,
                                                                               argument_dimensions=argument_dimensions,
                                                                               keyword_arguments=keyword_arguments,
                                                                               vault=vault,
                                                                               )
-                                break
+                                matches.append(m)
+                                # break
                             except AssertionError:
                                 continue
+                        if len(matches) == 1:
+                            procedure = matches[0]
+                        elif len(matches) > 1:
+                            print("Multi-match!")
+                        else:
+                            print("No match!")
                         if isinstance(procedure, Interface):
                             print("INTERFACE: ", current_block.routine.name, procedure.name,
                                   [at for at in argument_types], "file: ")
