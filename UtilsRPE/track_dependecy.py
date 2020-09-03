@@ -97,6 +97,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     # If check mode, returns procedures to fix and their arguments
     procedure_tf = []
     arguments_proc_tf = []
+    argument_index_tf = []
     dummy_var_type_tf = []
     dummy_var_intent_tf = []
 
@@ -109,7 +110,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     function_calls = calls_to_functions(line, vault)
 
     if check:
-        null_return_val = [None, None, None, None]
+        null_return_val = [None, None, None, None, None]
     else:
         null_return_val = [None, None]
 
@@ -270,11 +271,12 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                               "in call to", called_procedure, "file: ", current_block.routine.module.name, ".f90")
                         procedure_tf.append(called_procedure)
                         arguments_proc_tf.append(argument)
+                        argument_index_tf.append(index)
                         dummy_var_type_tf.append(dummy_var.type)
                         dummy_var_intent_tf.append(dummy_var.intent)
 
     if check:
-        return [procedure_tf, arguments_proc_tf, dummy_var_type_tf, dummy_var_intent_tf]
+        return [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf]
     else:
         return [all_var, all_dummy_var]
 

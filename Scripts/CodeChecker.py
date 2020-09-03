@@ -3,20 +3,34 @@ import AutoRPE.UtilsRPE.precision_module as precision_module
 
 precision_module.working_precision = "single"
 
-from os.path import join
 from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments, load_vault, \
-                                       replace_variable_exact_match
+                                       replace_variable_exact_match, find_call_arguments, \
+                                       calls_to_routines, calls_to_functions
+
 from AutoRPE.UtilsRPE.Classes import Current_block, ImplementRPE
 from AutoRPE.UtilsRPE.CodeTools import expand_sources, merge_lines
 from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
-from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 import warnings
 import re
 
 
-def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=False):
+def remove_keywords(arguments):
+    patt = "[a-zA-Z_0-9]*=(.*)"
+    for index, argument in enumerate(arguments):
+        m = re.match(patt, argument)
+        if m:
+            arguments[index] = m.group(1)
+    return arguments
+
+
+def find_call_in_original_file(routine, argument, argument_index, _file, target_type="dp", fix=False):
     # Add a cast to the proper type
     new_argument = "REAL(%s, %s)" % (argument, target_type)
+    # Fix in case the argument already had a cast
+    if new_argument.count("REAL(REAL("):
+        patt = "REAL\((.*),(.*)\)"
+        m = re.search(patt, argument)
+        new_argument = "REAL(%s, %s)" % (m.group(1), target_type)
     # Fix the pattern to account for regex rules
     pattern = r"%s####\b%s[\b, ]" % (routine, argument)
     pattern = pattern.replace("(", "\(")
@@ -34,28 +48,46 @@ def find_call_in_original_file(routine, argument, _file, target_type="dp", fix=F
         for line_index, line in enumerate(lines):
             if line.lower().count("subroutine") or line.lower().count("function"):
                 continue
+
+            # In case there's a call to the target routine with a line continuation, fix it and call again the function
+            if line.count(routine):
+                # The line contains the routine name but the pattern doesn't match
+                line = remove_comments(lines[line_index]).strip()
+                # Check if it is a call with split args
+                if line and line.strip()[-1] == "&":
+                    line = merge_lines(_file, line_index, fix_in_file=False)
+                    m = re.search(pattern, line, re.I)
+                    if m:
+                        # It merge the split call in one single line
+                        merge_lines(_file, line_index, fix_in_file=True)
+                        # Now the function can properly fix the call
+                        return find_call_in_original_file(routine, argument, argument_index, _file, target_type, fix)
+            else:
+                continue
+
+            # Look for the call to the routine with the proper arguments
             m = re.search(pattern, line, re.I)
             if m:
                 # The args have already been fixed
-                if line.count(new_argument) > 0:
+
+                # TODO: Check whether this is still necessary
+                # if line.count(new_argument) > 0:
+                #    continue
+                calls = calls_to_routines(line)
+                if len(calls) == 0:
+                  calls = calls_to_functions(line, vault=vault)
+
+                if len(calls) > 1:
+                    print("Now what?")
+                arguments = remove_keywords(find_call_arguments(calls[0]))
+
+                if arguments.index(argument) != argument_index:
                     continue
                 found = True
+                # TODO: Need to account for the possibility of having the same argument in different positions.
                 new_line = replace_variable_exact_match(argument, new_argument, line)
                 lines[line_index] = new_line
                 break
-            else:
-                if line.count(routine):
-                    # The line contains the routine name but the pattern doesn't match
-                    line = remove_comments(lines[line_index]).strip()
-                    # Check if it is a call with split args
-                    if line and line.strip()[-1] == "&":
-                        line = merge_lines(_file, line_index, fix_in_file=False)
-                        m = re.search(pattern, line, re.I)
-                        if m:
-                            # It merge the split call in one single line
-                            merge_lines(_file, line_index, fix_in_file=True)
-                            # Now the function can properly fix the call
-                            return find_call_in_original_file(routine, argument, _file, target_type, fix)
 
     # In case we found the call overwrite the file with the fix
     # Otherwise return False
@@ -81,12 +113,12 @@ def code_check_file(filename, vault, fix=False):
     # Loop through lines
     for line in f.lines:
         # Returns all REAL var on the line which corresponding dummy argument has different type
-        procedure_tf, arguments_proc_tf, dummy_var_type_tf, dummy_var_intent_tf = \
+        procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf = \
             retrieve_real_in_line(line, vault, current_block=current_block, check=True)
         # If something was found check if can be fixed
-        if [procedure_tf, arguments_proc_tf, dummy_var_type_tf] != [None, None, None]:
-            for p_tf, ap_tf, dv_tf, dv_i_tf in zip(procedure_tf, arguments_proc_tf,
-                                                   dummy_var_type_tf, dummy_var_intent_tf):
+        if [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf] != [None, None, None, None]:
+            for p_tf, ap_tf, ai_tf, dv_tf, dv_i_tf in zip(procedure_tf, arguments_proc_tf, argument_index_tf,
+                                                          dummy_var_type_tf, dummy_var_intent_tf):
                 types = {"single": "sp", "double": "dp"}
                 try:
                     target_type = types[dv_tf]
@@ -101,7 +133,7 @@ def code_check_file(filename, vault, fix=False):
                 else:
                     fix_this = False
 
-                fixed = find_call_in_original_file(p_tf, ap_tf, filename,
+                fixed = find_call_in_original_file(p_tf, ap_tf, ai_tf, filename,
                                                    target_type=target_type, fix=fix_this)
                 if fixed:
                     if fix:
