@@ -26,18 +26,19 @@ def remove_keywords(arguments):
 def find_call_in_original_file(routine, argument, argument_index, _file, target_type="dp", fix=False):
     # Add a cast to the proper type
     new_argument = "REAL(%s, %s)" % (argument, target_type)
-    # Fix in case the argument already had a cast
+    # Fix in case the argument already had a cast, in which case we'll only change the type of the cast
     if new_argument.count("REAL(REAL("):
         patt = "REAL\((.*),(.*)\)"
         m = re.search(patt, argument)
         new_argument = "REAL(%s, %s)" % (m.group(1), target_type)
     # Fix the pattern to account for regex rules
-    pattern = r"%s####\b%s[\b, ]" % (routine, argument)
+    pattern = r"%s####\b%s" % (routine, argument)
     pattern = pattern.replace("(", "\(")
     pattern = pattern.replace(")", "\)")
     pattern = pattern.replace("+", "\+")
     pattern = pattern.replace("*", "\*")
     pattern = pattern.replace("####", ".*")
+    pattern += r"(\b|[, )])"
 
     # Initialize found to False
     found = False
@@ -50,7 +51,7 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
                 continue
 
             # In case there's a call to the target routine with a line continuation, fix it and call again the function
-            if line.count(routine):
+            if line.lower().count(routine):
                 # The line contains the routine name but the pattern doesn't match
                 line = remove_comments(lines[line_index]).strip()
                 # Check if it is a call with split args
