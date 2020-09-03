@@ -46,6 +46,30 @@ def create_edges(argument, dummy, graph):
                    )
 
 
+def create_type_combinations(case_types):
+    """
+    Given a list of variable types, it creates all the possible combinations casting real types.
+    :param case_types: list of variable types
+    :return: list of all the possible variations of variable types
+    """
+    import itertools
+    real_types = ["single", "double"]
+    syn_types = ["real" if x in real_types else x for x in case_types]
+
+    number_of_reals = syn_types.count("real")
+
+    a = ["single","double"]*3
+    combinations = list(set(itertools.permutations(a, number_of_reals)))
+
+    new_types = []
+    for comb in combinations:
+        comb_types = syn_types[:]
+        for i in range(number_of_reals):
+            comb_types[comb_types.index("real")] = comb[i]
+        new_types.append(comb_types)
+    return new_types
+
+
 def manage_loc_exception(called_arguments, vault, routine):
     # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
     called_vars = []
@@ -169,14 +193,30 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                                                                   keyword_arguments=keyword_arguments, vault=vault)
                 except AssertionError:
                     if check and not alternative_procedures:
-                        print("INTERFACE: ", current_block.routine.name, procedure.name, [at for at in argument_types],
-                              "file: ")
-                        continue
+                        # In case there wasn't a match with the interface, check if through a variable cast it can work
+                        types_to_test = create_type_combinations(argument_types)
+                        for t in types_to_test:
+                            try:
+                                procedure = match_argument_info_and_interface(
+                                                                              t,
+                                                                              procedure,
+                                                                              argument_dimensions=argument_dimensions,
+                                                                              keyword_arguments=keyword_arguments,
+                                                                              vault=vault,
+                                                                              )
+                                break
+                            except AssertionError:
+                                continue
+                        if isinstance(procedure, Interface):
+                            print("INTERFACE: ", current_block.routine.name, procedure.name,
+                                  [at for at in argument_types], "file: ")
+                            continue
                     elif check and alternative_procedures:
                         procedure = alternative_procedures[0]
                     else:
                         # TODO: This workaround here was required because the function dimension_of_contents still
                         # does not work properly.
+                        # TODO: Probably not needed anymore
                         try:
                             procedure = match_argument_info_and_interface(argument_types, procedure,
                                                                           argument_dimensions=None,
@@ -206,7 +246,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                 else:
                     dummy_var = procedure.get_variable_by_position(index)
                 # In case of the argument being an input, avoid binding the variables.
-                if dummy_var.intent == "in":
+                if not check and dummy_var.intent == "in":
                     continue
                 if not check:
                     try:
