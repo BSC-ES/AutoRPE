@@ -1,3 +1,8 @@
+# New way of setting the proper working precision in all the libraries
+import AutoRPE.UtilsRPE.precision_module as precision_module
+
+precision_module.working_precision = "single"
+
 from os.path import join
 from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments, load_vault, \
                                        replace_variable_exact_match
