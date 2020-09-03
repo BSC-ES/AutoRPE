@@ -80,14 +80,18 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
                 if len(calls) > 1:
                     print("Now what?")
                 arguments = remove_keywords(find_call_arguments(calls[0]))
-
-                if arguments.index(argument) != argument_index:
+                # Check if the argument is placed in the proper place
+                try:
+                    if arguments.index(argument) != argument_index:
+                        continue
+                except ValueError:
+                    # It seems that this can happen if the exact same combination
+                    # of routine argument has been fixed before.
                     continue
                 found = True
                 # TODO: Need to account for the possibility of having the same argument in different positions.
                 new_line = replace_variable_exact_match(argument, new_argument, line)
-                lines[line_index] = new_line
-                break
+                lines[line_index] = new_line+"\n"
 
     # In case we found the call overwrite the file with the fix
     # Otherwise return False
