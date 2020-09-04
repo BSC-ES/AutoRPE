@@ -29,16 +29,13 @@ def load_pkl(_filename):
     return pkl.load(open(_filename, "rb"))
 
 
-def plot_result(result=None, output_folder=None, limits=None):
+def plot_result(result=None, output_folder=None, limits=None,
+                ensemble_members_path="/home/oriol/tmp/analysis_configuration_files/member_*_RMSE.pkl"):
     import matplotlib
     import matplotlib.pyplot as plt
 
     matplotlib.use('Agg', warn=False, force=True)
     # The result file has to be a dictionary containing the results from an experiment
-
-    # TODO: What a mess, should replace this
-    # Path to the ensemble members used to create the limits file
-    ensemble_members_path = "/home/oriol/tmp/analysis_configuration_files/member_*_RMSE.pkl"
 
     # Get filenames
     filenames = glob.glob(ensemble_members_path)
@@ -93,7 +90,6 @@ def plot_result(result=None, output_folder=None, limits=None):
                 vdata = result[grid][variable]
                 plt.plot(vdata, color="red")
                 plt.scatter(range(len(vdata)), vdata, color="red")
-
 
             plt.title(variable)
             plt.savefig("%s/%s.png" % (output_folder, variable))
