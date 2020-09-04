@@ -32,7 +32,7 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
         m = re.search(patt, argument)
         new_argument = "REAL(%s, %s)" % (m.group(1), target_type)
     # Fix the pattern to account for regex rules
-    pattern = r"%s####\b%s" % (routine, argument)
+    pattern = r"\b%s\b####\b%s" % (routine, argument)
     pattern = pattern.replace("(", "\(")
     pattern = pattern.replace(")", "\)")
     pattern = pattern.replace("+", "\+")
@@ -181,6 +181,11 @@ if __name__ == "__main__":
 
     # Find all files in sources
     all_sources = expand_sources(path_to_input_sources)
+
+    if not all_sources:
+        parser.print_help()
+        print("\nSources folder provided does not contain source files.\n")
+        exit(1)
     # Process Sources!
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
