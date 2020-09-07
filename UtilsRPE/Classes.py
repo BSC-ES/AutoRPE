@@ -199,16 +199,16 @@ class Vault:
         with open(filename, "w") as namelist:
             namelist.write("! namelist variable precisions\n&precisions\n")
             for var in assigned_rpe_vars:
-                if var.target_precision == 52 and exclude_double_precision:
+                if var.precision == 52 and exclude_double_precision:
                     continue
-                if var.target_precision is None:
+                if var.precision is None:
                     continue
                 try:
                     if var.untouchable:
                         continue
                 except AttributeError:
                     pass
-                namelist.write(line_text % (var.id, var.target_precision, var.name, var.routine.name, var.routine.module.name))
+                namelist.write(line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
             namelist.write("/\n")
 
     def assign_ids_to_immutable_variables(self):
