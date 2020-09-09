@@ -55,6 +55,7 @@ def evaluate_dictionaries(simulation_rmse, limit_file):
                     failed_variables.append(variable)
             except KeyError:
                 pass
+    print(failed_variables)
     if len(failed_variables) == 0:
         return True
     else:
@@ -84,8 +85,10 @@ def evaluate_fitness_from_dictionaries(simulation_rmse, limit_file):
     for grid in simulation_rmse.keys():
         for variable in simulation_rmse[grid].keys():
             try:
-                ensemble_mean = limit_file[grid][variable][2]
-                distance_from_ensemble_mean = simulation_rmse[grid][variable] - ensemble_mean
+                to_evaluate = simulation_rmse[grid][variable]
+                steps = len(to_evaluate)
+                ensemble_mean = limit_file[grid][variable][2][:steps]
+                distance_from_ensemble_mean = to_evaluate - ensemble_mean
                 # TODO: Improve this normalization, right now the successful last run had a fitness value > 300
                 var_fitness = np.linalg.norm(distance_from_ensemble_mean)
                 normalization_factor = np.average(ensemble_mean)
