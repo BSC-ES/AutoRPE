@@ -127,18 +127,19 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             called_procedures.append(find_called_function(function_call))
     # Search for pointer assignment and returns if found
     elif is_pointer_assignment(line):
-        try:
-            [ptr, target] = get_pointer_target(line, current_block.routine, vault, check)
-        except PointerTarged:
-            if check:
-                print("POINTER => ", ptr.name, " is ", ptr.type, " instead of  ", target.type,
-                      "in procedure", current_block.routine.name, "in file: ", current_block.module_name, "f90")
-            else:
-                raise PointerTarged
+        ptr, target = get_pointer_target(line, current_block.routine, vault, check)
+
         if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
             return null_return_val
-        all_var.append(ptr)
-        all_dummy_var.append(target)
+        if ptr.type != target.type:
+            message = "POINTER => " + ptr.name + " is " + ptr.type + " instead of  " + target.type + \
+                      "in procedure" + current_block.routine.name + "in file: " + current_block.module_name + "f90"
+            if check:
+                print(message)
+            else:
+                raise PointerTarged(message)
+            all_var.append(ptr)
+            all_dummy_var.append(target)
     # Nothing found
     else:
         return null_return_val

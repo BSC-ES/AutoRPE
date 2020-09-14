@@ -679,9 +679,7 @@ def get_pointer_target(line, routine, vault, check):
         pointers = line.strip().split("=>")
         ptr = retrieve_variable(pointers[0], routine=routine, vault=vault)
         target = retrieve_variable(pointers[1], routine=routine, vault=vault)
-        if ptr.type != target.type:
-            raise PointerTarged("Pointer and target should have the same type, something went wrong.")
-        return [ptr, target]
+        return ptr, target
     except AssertionError:
         # case in which the pointer is assigned to NULL()
         return [None, None]
@@ -1940,7 +1938,7 @@ def find_var_elsewhere(variable, file_objects):
         if len(files_to_search) == files:
             break
 
-    return [f for f in files_to_search if re.search(pattern % variable.name, f.text)]
+    return [f for f in files_to_search if re.search(pattern % variable.name, f.summary)]
 
 
 def find_file_and_line_of_allocation(variable, file_objects):
