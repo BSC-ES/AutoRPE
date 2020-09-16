@@ -32,6 +32,35 @@ def read_arguments():
 
 
 def evaluate_dictionaries(simulation_rmse, limit_file):
+    failed_variables = list_of_failed_variables(simulation_rmse, limit_file)
+
+    if len(failed_variables) == 0:
+        return True
+    else:
+        return False
+
+
+def evaluate_fitness_from_dictionaries(simulation_rmse, limit_file):
+    fitness = 0.
+    for grid in simulation_rmse.keys():
+        for variable in simulation_rmse[grid].keys():
+            try:
+                to_evaluate = simulation_rmse[grid][variable]
+                steps = len(to_evaluate)
+                ensemble_mean = limit_file[grid][variable][2][:steps]
+                distance_from_ensemble_mean = to_evaluate - ensemble_mean
+                # TODO: Improve this normalization, right now the successful last run had a fitness value > 300
+                var_fitness = np.linalg.norm(distance_from_ensemble_mean)
+                normalization_factor = np.average(ensemble_mean)
+                if normalization_factor == 0:
+                    normalization_factor = 1
+                fitness += var_fitness / normalization_factor
+            except KeyError:
+                print("Variable %s is not found in the limit file" % variable)
+    return fitness
+
+
+def list_of_failed_variables(simulation_rmse, limit_file):
     # For each grid (In this case probably only grid_T)
     variables = []
     failed_variables = []
@@ -55,46 +84,4 @@ def evaluate_dictionaries(simulation_rmse, limit_file):
                     failed_variables.append(variable)
             except KeyError:
                 pass
-    print(failed_variables)
-    if len(failed_variables) == 0:
-        return True
-    else:
-        return False
-
-
-def evaluate_fitness_from_dictionaries_old(simulation_rmse, limit_file):
-    fitness = 0.
-    for grid in simulation_rmse.keys():
-        for variable in simulation_rmse[grid].keys():
-            try:
-                top_error = simulation_rmse[grid][variable] - limit_file[grid][variable][1]
-                top_error = np.sum(top_error[simulation_rmse[grid][variable] > limit_file[grid][variable][1]])
-                bottom_error = limit_file[grid][variable][0] - simulation_rmse[grid][variable]
-                bottom_error = np.sum(bottom_error[simulation_rmse[grid][variable] < limit_file[grid][variable][0]])
-                if top_error:
-                    fitness += top_error
-                if bottom_error:
-                    fitness += bottom_error
-            except KeyError:
-                print("Variable %s is not found in the limit file" % variable)
-    return fitness
-
-
-def evaluate_fitness_from_dictionaries(simulation_rmse, limit_file):
-    fitness = 0.
-    for grid in simulation_rmse.keys():
-        for variable in simulation_rmse[grid].keys():
-            try:
-                to_evaluate = simulation_rmse[grid][variable]
-                steps = len(to_evaluate)
-                ensemble_mean = limit_file[grid][variable][2][:steps]
-                distance_from_ensemble_mean = to_evaluate - ensemble_mean
-                # TODO: Improve this normalization, right now the successful last run had a fitness value > 300
-                var_fitness = np.linalg.norm(distance_from_ensemble_mean)
-                normalization_factor = np.average(ensemble_mean)
-                if normalization_factor == 0:
-                    normalization_factor = 1
-                fitness += var_fitness / normalization_factor
-            except KeyError:
-                print("Variable %s is not found in the limit file" % variable)
-    return fitness
+    return failed_variables
