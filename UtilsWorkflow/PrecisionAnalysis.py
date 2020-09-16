@@ -30,7 +30,7 @@ class PrecisionAnalysis:
 
     def run(self):
         from AutoRPE.UtilsWorkflow.WorkflowManagment import BinarySearchJob, Queue
-        # from AutoRPE.Collector.consistency_checks import recover_checkpoint, saving_state, checkpoint
+        from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint, recover_checkpoint
         import time
 
         vault = self.vault
@@ -99,7 +99,11 @@ class PrecisionAnalysis:
         # Start simulations
         wait = False
         waiting_time = 10
+        # Counter for using the checkpoint
+        change_counter = 0
         while condition(whole_set):
+            # Trying to avoid too much ssh polling by waiting if the loop time is less than a threshold
+            loop_start_time = time.time()
             # Main loop
             print("ITERATION: %4i" % loops)
             for key in queue._Queue__dict.keys():
@@ -110,12 +114,22 @@ class PrecisionAnalysis:
             queue.sort(lower_first=True)
 
             for job in queue.all():
-                job.driver(queue=queue, max_running_jobs=self.max_running_jobs)
-
+                job_changes = job.driver(queue=queue, max_running_jobs=self.max_running_jobs)
+                if job_changes:
+                    change_counter += 1
+            if change_counter > 10:
+                checkpoint(queue=queue, iteration=loops)
+                change_counter = 0
+            loop_end_time = time.time()
             if wait:
-                time.sleep(waiting_time)
+                while loop_end_time - loop_start_time < waiting_time:
+                    time.sleep(1)
+                    loop_end_time = time.time()
 
         # Save list of variables
         from AutoRPE.UtilsRPE.Functions import save_variable_list
         save_variable_list(whole_set.variable_set, "%s_final_set.txt" % self.experiment_name, vault=self.vault)
         save_variable_list(whole_set.banned_variables, "%s_banned_variables.txt" % self.experiment_name, vault=self.vault)
+
+        # Saving a last checkpoint
+        checkpoint(queue, 1000, filename="end_checkpoint.pkl")
