@@ -477,6 +477,7 @@ class BinarySearchJob(Job):
         from os.path import join, isdir
         from os import makedirs
         from AutoRPE.EvaluationScripts.plot_result import plot_result
+        from AutoRPE.EvaluationScripts.variable_summary import variable_summary
         from AutoRPE.UtilsRPE.Functions import save_variable_list
         import pickle as pkl
 
@@ -492,7 +493,9 @@ class BinarySearchJob(Job):
             makedirs(destination_folder)
         self.result(accuracy_file=False)
 
-        plot_result(self._result, destination_folder, limits=self.limit_file)
+        # Create summary to add a description of the experiment variables in the viewer.
+        summary = variable_summary(self.variables())
+        plot_result(self._result, destination_folder, limits=self.limit_file, variable_summary=summary)
 
         # Save list of analysis variables
         analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
@@ -564,6 +567,7 @@ class BinarySearchJob(Job):
             else:
                 return False
         else:
+            return False
             # In case the set has been divided before:
 
             # Decide which set is kept in reduced precision based on fitness
@@ -593,6 +597,7 @@ class BinarySearchJob(Job):
             return True
 
     def driver(self, queue, max_running_jobs):
+        status = self.status
         if self.status == "PENDING":
             if len(queue.running) < max_running_jobs:
                 self.submit()
@@ -605,6 +610,9 @@ class BinarySearchJob(Job):
             self.check_assertion(queue)
         elif self.status == "SUSPENDED":
             self.check_child(queue)
+
+        # Return True if there was a status change, False otherwise
+        return status != self.status
 
     def check_running(self, queue):
         remote_status = self.remote_status
