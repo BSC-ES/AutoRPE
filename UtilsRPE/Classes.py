@@ -31,6 +31,7 @@ class Vault:
         self.interfaces = []
         self.derived_types = []
         self.intrinsics = load_intrinsics()
+        self.indexed_variables = None
 
     def add_module(self, module):
         self.modules.append(module)
@@ -99,6 +100,13 @@ class Vault:
                     else:
                         self.dictionary_of_variables[variable.name.lower()] += [variable]
 
+    def index_variables(self):
+        if not self.variables:
+            self.process_variables()
+        self.indexed_variables = {}
+        for variable in self.variables:
+            self.indexed_variables[variable.id] = variable
+
     def get_variable(self, item):
         # Purpose: Retrieve a variable by name
         if not self.variables:
@@ -110,12 +118,17 @@ class Vault:
             pass
 
     def get_variable_by_id(self, var_id):
-        # Purpose: Retrieve a variable by name
-        if not self.variables:
-            self.process_variables()
-        for variable in self.variables:
-            if variable.id == var_id:
-                return variable
+        # Purpose: Retrieve a variable by id
+
+        # Few workarounds in case the vault does not have the indexed_variables
+        try:
+            self.indexed_variables
+        except AttributeError:
+            self.indexed_variables = None
+        if not self.indexed_variables:
+            self.index_variables()
+
+        return self.indexed_variables[var_id]
 
     def get_function(self, item):
         # Purpose: Retrieve a function by name
