@@ -37,7 +37,7 @@ def common_start(sa, sb):
     return ''.join(_iter())
 
 
-def create_viewer(_data_folder):
+def create_viewer(_data_folder, variable_summary=None):
     files = [_f for _f in listdir(_data_folder) if _f.count("png")]
     s0 = files[0]
     for f in files:
@@ -47,6 +47,18 @@ def create_viewer(_data_folder):
 
     files = list(sorted(files))
 
+    if variable_summary is not None:
+        variable_header = """
+        <div class="header">
+          <h1>Variable Summary</h1>
+    
+    
+          <p>%s</p>
+          <a href="../">Go back<br></a>
+          <b>Results</b>
+        </div>
+        """ % variable_summary.replace("\n", "<br>")
+
     head = '''
    <html>
    <head>
@@ -55,7 +67,7 @@ def create_viewer(_data_folder):
      margin: 5px;
      border: 1px solid #ccc;
      float: left;
-     width: 180px;
+     width: 150px;
    }
    
    div.gallery:hover {
@@ -75,16 +87,20 @@ def create_viewer(_data_folder):
    </head>
    <body>
    '''
+
+    if variable_summary:
+        head = head.replace("<html>", "<html>" + variable_header)
+
     body_template = '''
    
    <div class="gallery">
      <a target="_blank" href="%s">
        <img src="%s" alt="" width="600" height="400">
      </a>
-     <div class="desc">%s</div>
+     
    </div>
    '''
-
+#<div class="desc">%s</div>
     tail = '''
    </body>
    </html>
@@ -97,7 +113,7 @@ def create_viewer(_data_folder):
     def var_name(file_name):
         return file_name.replace(file_pattern, "")
 
-    body = "".join([body_template % (file_path(f), file_path(f), var_name(f)) for f in files])
+    body = "".join([body_template % (file_path(f), file_path(f)) for f in files])
 
     output_file = join(_data_folder, "viewer.html")
     with open(output_file, "w") as f:
