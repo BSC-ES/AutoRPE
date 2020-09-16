@@ -230,6 +230,9 @@ class Job(object):
         else:
             return self.analysis_set
 
+    def variables(self):
+        return [self.vault.get_variable_by_id(_x) for _x in set(self.variable_set)]
+
     @property
     def remote_status(self):
         _status, _time = job_status(self.job_id, self.communicator)
