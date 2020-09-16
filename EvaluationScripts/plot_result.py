@@ -1,5 +1,7 @@
 import numpy as np
 import glob
+# TODO: Probably should keep this module as a standalone module and avoid importing things from AutoRPE
+from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
 
 
 def read_arguments():
@@ -30,15 +32,19 @@ def load_pkl(_filename):
 
 
 def plot_result(result=None, output_folder=None, limits=None,
-                ensemble_members_path="/home/oriol/tmp/analysis_configuration_files/member_*_RMSE.pkl"):
+                ensemble_members_path="/home/oriol/tmp/analysis_configuration_files/member_*_RMSE.pkl",
+                variable_summary=None):
     import matplotlib
     import matplotlib.pyplot as plt
 
-    matplotlib.use('Agg', warn=False, force=True)
+    matplotlib.use('Agg', force=True)
     # The result file has to be a dictionary containing the results from an experiment
 
-    # Get filenames
+    # Get member filenames
     filenames = glob.glob(ensemble_members_path)
+    assert len(filenames) > 0
+    # List of failed variables
+    failed_variables = list_of_failed_variables(result, limits)
 
     # Load members data
     members = []
@@ -59,6 +65,7 @@ def plot_result(result=None, output_folder=None, limits=None,
             variables[grid] = example_file[grid].keys()
         del example_file
 
+    # grids = ["scalar"]
     # Start plotting
     for grid in grids:
         for variable in variables[grid]:
@@ -91,11 +98,22 @@ def plot_result(result=None, output_folder=None, limits=None,
                 plt.plot(vdata, color="red")
                 plt.scatter(range(len(vdata)), vdata, color="red")
 
-            plt.title(variable)
-            plt.savefig("%s/%s.png" % (output_folder, variable))
+            plt.gcf().patch.set_facecolor('#e8bcbc')
+
+            plt.title(variable, fontsize=50)
+
+            x_loc = range(0, len(y0), 10)
+            x_ticks = [5*_x for _x in x_loc]
+            plt.xticks(x_loc, x_ticks)
+            plt.xlabel("Time (days)")
+            plt.ylabel("RMSE")
+            if variable in failed_variables:
+                plt.savefig("%s/%s.png" % (output_folder, variable), facecolor='#e8bcbc')
+            else:
+                plt.savefig("%s/%s.png" % (output_folder, variable))
             plt.clf()
     from AutoRPE.EvaluationScripts.gallery_creator import create_viewer
-    create_viewer(output_folder)
+    create_viewer(output_folder, variable_summary=variable_summary)
 
 
 if __name__ == "__main__":
