@@ -57,9 +57,7 @@ class SSH:
     def put(self, local_path, remote_path):
         if not self.sftp:
             self.init_transport()
-        remote_folder_path=dirname(remote_path)
-        print(remote_folder_path)
-        print(remote_path)
+        remote_folder_path = dirname(remote_path)
         try:
             self.sftp.chdir(remote_folder_path)  # Test if remote_path exists
         except IOError:
