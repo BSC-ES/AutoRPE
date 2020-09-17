@@ -4,7 +4,7 @@ from os.path import isdir
 from os import mkdir
 
 
-def evaluate_success(control_results, case_results, factor = 0.001):
+def evaluate_success(control_results, case_results, factor=0.001):
     success = True
     try:
         for key in case_results:
@@ -58,36 +58,35 @@ def job_status(job_id, communicator):
 
 
 def obtain_result(remote_rundir, communicator, accuracy_file=True):
+    if accuracy_file is True:
+        try:
+            result = {}
+            with communicator.sftp.open("%s/accuracy.txt" % remote_rundir) as f:
+                data = [l for l in f]
+                for l in data:
+                    elements = l.split()
+                    if len(elements) == 1:
+                        result["error"] = float(elements[0])
+                    elif len(elements) == 2:
+                        key = elements[0].strip()
+                        value = float(elements[1])
+                        result[key] = value
+                    else:
+                        raise AssertionError("accuracy.txt file has not the proper format")
 
-        if accuracy_file is True:
-            try:
-                result = {}
-                with communicator.sftp.open("%s/accuracy.txt" % remote_rundir) as f:
-                    data = [l for l in f]
-                    for l in data:
-                        elements = l.split()
-                        if len(elements) == 1:
-                            result["error"] = float(elements[0])
-                        elif len(elements) == 2:
-                            key = elements[0].strip()
-                            value = float(elements[1])
-                            result[key] = value
-                        else:
-                            raise AssertionError("accuracy.txt file has not the proper format")
+                return result
+        except FileNotFoundError as err:
+            print("Error retrieving results: file %s does not exist" % ("%s/accuracy.txt" % remote_rundir))
+            raise err
+    else:
+        try:
+            import pickle as pkl
+            with communicator.sftp.open("%s/simulation_RMSE.pkl" % remote_rundir, "rb") as f:
+                return pkl.load(f)
 
-                    return result
-            except FileNotFoundError as err:
-                print("Error retrieving results: file %s does not exist" % ("%s/accuracy.txt" % remote_rundir))
-                raise err
-        else:
-            try:
-                import pickle as pkl
-                with communicator.sftp.open("%s/simulation_RMSE.pkl" % remote_rundir, "rb") as f:
-                    return pkl.load(f)
-
-            except FileNotFoundError as err:
-                print("Error retrieving results: file %s does not exist" % ("%s/simulation_RMSE.pkl" % remote_rundir))
-                raise err
+        except FileNotFoundError as err:
+            print("Error retrieving results: file %s does not exist" % ("%s/simulation_RMSE.pkl" % remote_rundir))
+            raise err
 
 
 def generate_namelist(variable_set, filename, _vault, reduced_precision_level=10):
@@ -175,13 +174,14 @@ def simple_divide_set(set0):
     assert len(set0) > 1
     set1 = []
     set2 = set0[:]
-    for i in range(int(len(set0)/2)):
+    for i in range(int(len(set0) / 2)):
         set1.append(set2.pop(0))
     return set1, set2
 
 
 class Job(object):
-    def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None, vault=None, template="Templates/singleJobscript.sh"):
+    def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None, vault=None,
+                 template="Templates/singleJobscript.sh"):
         # Init variables
         self.vault = vault
         self.analysis_set = analysis_set
@@ -226,7 +226,7 @@ class Job(object):
     @property
     def variable_set(self):
         if self.forced_variables is not None:
-            return self.analysis_set+self.forced_variables
+            return self.analysis_set + self.forced_variables
         else:
             return self.analysis_set
 
@@ -242,7 +242,7 @@ class Job(object):
     @property
     def status(self):
         return self._status
-    
+
     @status.setter
     def status(self, new_value):
         possible_status = ["PENDING", "RUNNING", "ASSERTION_PENDING", "SUCCESS", "FAILED", "SUSPENDED"]
@@ -351,7 +351,7 @@ class Job(object):
 
         self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
         self.remote_namelist = "%s/test_namelist_%i" % (self.remote_namelist_dir, self.hash)
-        namelist_folder="PrecisionNamelists"
+        namelist_folder = "PrecisionNamelists"
         # TODO: Put it in a better place
         if not isdir(namelist_folder):
             mkdir(namelist_folder)
@@ -426,7 +426,8 @@ class Job(object):
 class BinarySearchJob(Job):
     def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None,
                  vault=None, template="", assertion_template="", limit_file=None, local_folder=None):
-        super().__init__(analysis_set, forced_variables=forced_variables, reduced_precision_level=reduced_precision_level,
+        super().__init__(analysis_set, forced_variables=forced_variables,
+                         reduced_precision_level=reduced_precision_level,
                          communicator=communicator, vault=vault, template=template)
         # This class extends the classical job putting some extra variables that define the relations
         self.parent = None
@@ -473,11 +474,12 @@ class BinarySearchJob(Job):
             fitness = evaluate_fitness_from_dictionaries(self._result, self.limit_file)
             return fitness
 
-    def create_plots(self):
+    def create_plots(self, force=False):
         from os.path import join, isdir
         from os import makedirs
         from AutoRPE.EvaluationScripts.plot_result import plot_result
         from AutoRPE.EvaluationScripts.variable_summary import variable_summary
+        from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
         from AutoRPE.UtilsRPE.Functions import save_variable_list
         import pickle as pkl
 
@@ -489,8 +491,13 @@ class BinarySearchJob(Job):
         destination_folder = join(self.local_folder, path_in_folder)
 
         # Check that output folder exists and otherwise create folder
-        if not isdir(destination_folder):
+        if isdir(destination_folder):
+            if not force:
+                print("%s already exists" % destination_folder)
+                return list_of_failed_variables(self._result, self.limit_file), destination_folder
+        else:
             makedirs(destination_folder)
+
         self.result(accuracy_file=False)
 
         # Create summary to add a description of the experiment variables in the viewer.
@@ -499,7 +506,7 @@ class BinarySearchJob(Job):
 
         # Save list of analysis variables
         analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
-        save_variable_list(self.analysis_set, analysis_variables_filename,self.vault)
+        save_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
 
         # Save list of forced variables
         if self.forced_variables is not None:
@@ -510,14 +517,16 @@ class BinarySearchJob(Job):
         rmse_filename = join(destination_folder, "result.pkl")
         pkl.dump(self._result, open(rmse_filename, "wb"))
 
+        return list_of_failed_variables(self._result, self.limit_file), destination_folder
+
     def normalized_error(self):
         values = self.result()
         error = 0
         if values is None:
             return None
         for key in values:
-            error += (values[key]/self.thresholds[key])**2
-        return (error/len(values))**.5
+            error += (values[key] / self.thresholds[key]) ** 2
+        return (error / len(values)) ** .5
 
     def ancestors(self):
         to_return = []
@@ -554,7 +563,8 @@ class BinarySearchJob(Job):
                 _set1, _set2 = divide_set(self.analysis_set, self.vault)
                 self.child = []
                 for index, var_set in enumerate([_set1, _set2]):
-                    job = BinarySearchJob(var_set, forced_variables=self.forced_variables, reduced_precision_level=self.reduced_precision_level,
+                    job = BinarySearchJob(var_set, forced_variables=self.forced_variables,
+                                          reduced_precision_level=self.reduced_precision_level,
                                           communicator=self.communicator, vault=self.vault, template=self.template,
                                           assertion_template=self.assertion_template, limit_file=self.limit_file,
                                           local_folder=self.local_folder)
@@ -752,13 +762,14 @@ class AssertionJob(Job):
     def hash(self):
         variable_set_part = str(hash_from_list(self.variable_set))
         year_and_member_part = "%s%02i%i" % (self.hash_prefix, self.year, self.member)
-        final_hash = int(year_and_member_part+variable_set_part)
+        final_hash = int(year_and_member_part + variable_set_part)
         return final_hash
 
-    def compare_with_reference(self, outputs_file_name="ORCA2_1d_[0-9]+_[0-9]+_grid_T", script="EvaluationScripts/single_file.py"):
+    def compare_with_reference(self, outputs_file_name="ORCA2_1d_[0-9]+_[0-9]+_grid_T",
+                               script="EvaluationScripts/single_file.py"):
         self.update_parameters()
         results_folder = "/gpfs/scratch/pr1egi00/pr1egi23/MP-Repo/EnsemblesN4/results/year_%02i_ic%i/" % (
-                         self.year, self.member)
+            self.year, self.member)
         files = self.communicator.list_dir(results_folder)
         results_filename = [f for f in files if re.match(outputs_file_name, f)][0]
         results_filepath = "%s/%s" % (results_folder, results_filename)
@@ -789,8 +800,8 @@ class AssertionJob(Job):
         return evaluate_success(self.original_job.thresholds, self.compare_with_reference(), 1)
 
 
-class Queue(object):
-    def __init__(self):
+class ExperimentDriver(object):
+    def __init__(self, seed_job=None, max_running_jobs=100):
         # The list of possible status shall cover all the possible situations in which a job can be found.
         # PENDING: The job has been created and ready to be launched.
         # RUNNING: The job is RUNNING.
@@ -809,6 +820,10 @@ class Queue(object):
         self.suspended = []
         self.__dict = {"PENDING": self.pending, "RUNNING": self.running, "ASSERTION_PENDING": self.assertion_pending,
                        "SUCCESS": self.success, "FAILED": self.failed, "SUSPENDED": self.suspended}
+        self.seed_job = seed_job
+        self.max_running_jobs = max_running_jobs
+        if self.seed_job is not None:
+            self.pending.append(self.seed_job)
 
     def sort(self, lower_first=True):
         if lower_first:
@@ -821,3 +836,43 @@ class Queue(object):
 
     def __getitem__(self, item):
         return self.__dict[item]
+
+    def step(self):
+        """
+        The function will loop through the jobs in the queue and will execute the driver.
+        :return: Number of jobs that changed status
+        """
+        changes = 0
+        for job in self.all():
+            if job.driver(queue=self, max_running_jobs=self.max_running_jobs): changes += 1
+        return changes
+
+    def print_status(self):
+        for key in self.__dict.keys():
+            print("\t%18s: %4i" % (key, len(self[key])))
+
+    def run(self, condition):
+        import time
+        from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint
+        loops = 0
+        change_counter = 0
+        wait = False
+        waiting_time = 10
+        while condition(self.seed_job):
+            # Trying to avoid too much ssh polling by waiting if the loop time is less than a threshold
+            loop_start_time = time.time()
+            # Main loop
+            print("ITERATION: %4i" % loops)
+            self.print_status()
+            # Sorting the queue to launch first the lower levels (bigger groups).
+            self.sort(lower_first=True)
+            # Launch one step (will loop through the jobs in the queue and take actions according to their status)
+            change_counter += self.step()
+            if change_counter > 10:
+                checkpoint(queue=self, iteration=loops)
+                change_counter = 0
+            loop_end_time = time.time()
+            if wait:
+                while loop_end_time - loop_start_time < waiting_time:
+                    time.sleep(1)
+                    loop_end_time = time.time()
