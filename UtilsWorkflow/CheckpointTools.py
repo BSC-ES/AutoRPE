@@ -24,9 +24,7 @@ def checkpoint(queue, iteration, save=True, filename="checkpoint.pkl"):
         # Restore the communicator
         for job in all_jobs:
             job.communicator = communicator
-            # job.vault = vault
-        # print("Vault!:\n", all_jobs[0].vault)
-        print("Checkpoint saved!")
+        print("Checkpoint saved at %s!" % filename)
 
 
 def recover_checkpoint(communicator, vault=None, filename="checkpoint.pkl"):
