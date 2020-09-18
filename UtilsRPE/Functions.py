@@ -52,6 +52,8 @@ def load_variable_list(filename):
 
 def save_variable_list(list_of_variables, filename, vault):
     # Save list of variables into a txt file
+    # Sort and keep only uniq values
+    list_of_variables = list(sorted(set(list_of_variables)))
     line_format = "%5i    # %20s %25s %20s\n"
     with open(filename, "w") as output_file:
         # Add header
