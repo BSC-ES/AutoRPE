@@ -8,7 +8,8 @@ def get_command_line_arguments():
     parser.add_option("-t", "--target-precision", dest="target_precision",
                       help="Precision specification at which the variables in the list will be set", default="dp")
     parser.add_option("-w", "--working-precision", dest="working_precision",
-                      help="Precision specification at which the variables in the list will be set", default="single")
+                      help="Precision used for wp variables in the code. i.e. double for standard runs,"
+                           "single for mixed-precision versions", default="single")
 
     parser.add_option("-s", "--source", dest="source_path",
                       help="Path to the source that will be modified.", default=None)
