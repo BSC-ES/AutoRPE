@@ -33,6 +33,7 @@ def create_explorer(experiment, vault):
 
     # Start filling the template
     tree = ""
+    tree += '<span class="box"><strong>Experiments with individual variables</strong>\n</span><ul class="nested">'
     # Loop through modules
     for module in modules:
         # Obtain module routines and variables
@@ -46,6 +47,7 @@ def create_explorer(experiment, vault):
                     '<span class="box">%20s&emsp;%i/%i</span>\n\t\t<ul class="nested">\n' % (
             module.name, fraction_failed, len(mod_variables))
         else:
+            continue
             tree += '\t<li style="color:green;"' \
                     '><span class="box">%20s&emsp;%i</span>\n\t\t<ul class="nested">\n' % (
             module.name, len(mod_variables))
@@ -60,6 +62,7 @@ def create_explorer(experiment, vault):
                         '<span class="box">%20s&emsp;%i/%i</span>\n\t\t\t\t<ul class="nested">\n' % (
                         routine.name, fraction_failed, len(r_vars))
             else:
+                continue
                 tree += '\t\t\t<li style="color:green;"><span class="box">%20s&emsp;%i</span>' \
                         '\n\t\t\t\t<ul class="nested">\n' % (
                         routine.name, len(r_vars))
@@ -77,18 +80,20 @@ def create_explorer(experiment, vault):
                             % (viewer_path, var.name, wrong_outputs)
 
                 else:
+                    continue
                     tree += '\t\t\t\t\t<li style="color:green;"> %s</li>\n' % var.name
             tree += '\t\t\t\t</ul>\n\t\t\t</li>\n'
         tree += '\t\t</ul>\n\t</li>\n'
 
     # Add other jobs that failed
-    tree += '\t\t\t<li > <span class="box">Other jobs</span>\n\t\t\t\t<ul class="nested">\n'
+    tree += "</ul>"
+    tree += '\t\t\t<li > \n <span class="box"><b> Other failed jobs </b></span>\n\t\t\t\t<ul class="nested">\n'
     for job in failed_jobs_with_multiple_variables:
         wrong_outputs, plots_path = job.create_plots()
         wrong_outputs = len(wrong_outputs)
         viewer_path = join(plots_path, "viewer.html")
         tree += '<li > <a href="%s" target="iframe_a">%s</a> %i</li>\n' \
-                % (viewer_path, str(job.hash), wrong_outputs)
+                % (viewer_path, str(job.identifier()), wrong_outputs)
     tree += "</ul></li>"
     # Open template
 
