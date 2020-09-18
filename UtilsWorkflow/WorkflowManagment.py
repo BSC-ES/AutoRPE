@@ -494,7 +494,7 @@ class BinarySearchJob(Job):
         if isdir(destination_folder):
             if not force:
                 print("%s already exists" % destination_folder)
-                return list_of_failed_variables(self._result, self.limit_file), destination_folder
+                return list_of_failed_variables(self.result(accuracy_file=False), self.limit_file), destination_folder
         else:
             makedirs(destination_folder)
 
