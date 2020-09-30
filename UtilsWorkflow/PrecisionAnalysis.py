@@ -63,13 +63,6 @@ class PrecisionAnalysis:
         # Original set including all the variables
         original_set = [v.id for v in variables]
 
-        def job_maker(var_set, forced_set=None):
-            return BinarySearchJob(var_set, forced_variables=forced_set,
-                                   reduced_precision_level=self.reduced_precision_level,
-                                   communicator=self.communicator, vault=vault, template=self.job_template,
-                                   assertion_template=self.assertion_template, limit_file=self.limit_file,
-                                   local_folder=self.local_folder)
-
         if self.checkpoint_name is None:
             # Creating the first set that will include all the variables
             starting_job = BinarySearchJob(analysis_set=original_set, forced_variables=self.forced_variables,
@@ -86,6 +79,10 @@ class PrecisionAnalysis:
             print("Resuming from %s" % self.checkpoint_name)
             experiment, starting_job, loops = recover_checkpoint(communicator=self.communicator, vault=vault,
                                                                  filename=self.checkpoint_name)
+            # As the checkpoint can come from a different local platform, need to adjust template and local folder.
+            for job in experiment.all():
+                job.template = self.job_template
+                job.local_folder = self.local_folder
             starting_job.vault = vault
             if self.assertion_template:
                 for job in experiment.all():
