@@ -1,6 +1,10 @@
 import pickle as pkl
 import numpy as np
 
+applying_filter = True
+#variables_to_test = ["tos", "sos", "vos", "uos", "zos"]
+variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t"]
+
 
 def load_limits(filename="limits.pkl"):
     return pkl.load(open(filename, "rb"))
@@ -44,6 +48,9 @@ def evaluate_fitness_from_dictionaries(simulation_rmse, limit_file):
     fitness = 0.
     for grid in simulation_rmse.keys():
         for variable in simulation_rmse[grid].keys():
+            if applying_filter:
+                if variable not in variables_to_test:
+                    continue
             try:
                 to_evaluate = simulation_rmse[grid][variable]
                 steps = len(to_evaluate)
@@ -56,7 +63,7 @@ def evaluate_fitness_from_dictionaries(simulation_rmse, limit_file):
                     normalization_factor = 1
                 fitness += var_fitness / normalization_factor
             except KeyError:
-                print("Variable %s is not found in the limit file" % variable)
+                pass
     return fitness
 
 
@@ -66,6 +73,9 @@ def list_of_failed_variables(simulation_rmse, limit_file):
     failed_variables = []
     for grid in simulation_rmse.keys():
         for variable in simulation_rmse[grid].keys():
+            if applying_filter:
+                if variable not in variables_to_test:
+                    continue
             try:
                 to_evaluate = simulation_rmse[grid][variable]
                 steps = len(to_evaluate)
