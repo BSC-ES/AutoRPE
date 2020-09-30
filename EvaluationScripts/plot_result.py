@@ -3,7 +3,6 @@ import glob
 # TODO: Probably should keep this module as a standalone module and avoid importing things from AutoRPE
 from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
 
-
 def read_arguments():
     # Using optparse library to get command line options and arguments
     from optparse import OptionParser
@@ -32,7 +31,7 @@ def load_pkl(_filename):
 
 
 def plot_result(result=None, output_folder=None, limits=None,
-                ensemble_members_path="/home/oriol/tmp/analysis_configuration_files/member_*_RMSE.pkl",
+                ensemble_members_path=None,
                 variable_summary=None):
     import matplotlib
     import matplotlib.pyplot as plt
@@ -41,18 +40,21 @@ def plot_result(result=None, output_folder=None, limits=None,
     # The result file has to be a dictionary containing the results from an experiment
 
     # Get member filenames
-    filenames = glob.glob(ensemble_members_path)
-    assert len(filenames) > 0
+    members = []
+    if ensemble_members_path is not None:
+        filenames = glob.glob(ensemble_members_path)
+        assert len(filenames) > 0
+        # Load members data
+        for filename in filenames:
+            members.append(load_pkl(filename))
+
     # List of failed variables
     try:
         failed_variables = list_of_failed_variables(result, limits)
     except AttributeError:
         failed_variables = []
 
-    # Load members data
-    members = []
-    for filename in filenames:
-        members.append(load_pkl(filename))
+
 
     if result is not None:
         grids = result.keys()
@@ -61,7 +63,7 @@ def plot_result(result=None, output_folder=None, limits=None,
             variables[grid] = result[grid].keys()
     else:
         # Pick one case to extract grid and variable names
-        example_file = members[0]
+        example_file = result
         grids = example_file.keys()
         variables = {}
         for grid in grids:
@@ -83,17 +85,18 @@ def plot_result(result=None, output_folder=None, limits=None,
             except KeyError:
                 print("No limits for %s in %s" % (variable, grid))
 
-            # Plot ensemble average and standard deviation
-            var_data = np.array([m[grid][variable] for m in members])
-            average = np.average(var_data, axis=0)
-            std = np.std(var_data, axis=0)
-            x0 = range(len(average))
-            plt.fill_between(x0, average - std, average + std, color="green", alpha=.2)
-            plt.plot(average, "--", color="green")
+            if members:
+                # Plot ensemble average and standard deviation
+                var_data = np.array([m[grid][variable] for m in members])
+                average = np.average(var_data, axis=0)
+                std = np.std(var_data, axis=0)
+                x0 = range(len(average))
+                plt.fill_between(x0, average - std, average + std, color="green", alpha=.2)
+                plt.plot(average, "--", color="green")
 
-            # Plot each member
-            for member in members:
-                plt.plot(member[grid][variable], color="gray", alpha=.2)
+                # Plot each member
+                for member in members:
+                    plt.plot(member[grid][variable], color="gray", alpha=.2)
 
             # Plot result being evaluated
             if result is not None:

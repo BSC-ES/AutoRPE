@@ -152,8 +152,9 @@ class PrecisionAnalysis:
                     exit(0)
         except AssertionError as err:
             print(err)
+            # For now skip the explorer part
             # Create HTML explorer to make result exploration easier
-            create_explorer(experiment=experiment, vault=vault)
+            # create_explorer(experiment=experiment, vault=vault)
             return False
 
         # Save lists of variables
