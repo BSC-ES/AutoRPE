@@ -44,7 +44,10 @@ def plot_result(result=None, output_folder=None, limits=None,
     filenames = glob.glob(ensemble_members_path)
     assert len(filenames) > 0
     # List of failed variables
-    failed_variables = list_of_failed_variables(result, limits)
+    try:
+        failed_variables = list_of_failed_variables(result, limits)
+    except AttributeError:
+        failed_variables = []
 
     # Load members data
     members = []
