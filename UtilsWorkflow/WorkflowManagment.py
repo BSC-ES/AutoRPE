@@ -652,12 +652,12 @@ class BinarySearchJob(Job):
                     queue.pending.append(ch)
         # If the set can not be split, check whether its a exception and handle it
         else:
-            queue[self.status].remove(self)
+            """queue[self.status].remove(self)
             self.status = "FAILED"
             queue.failed.append(self)
             print("Job %s %s failed with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
-            print("It was a", self.kind_of_exception())
-            """if self.kind_of_exception() == NoException:
+            print("It was a", self.kind_of_exception())"""
+            if self.kind_of_exception() == NoException:
                 queue[self.status].remove(self)
                 self.status = "FAILED"
                 queue.failed.append(self)
@@ -672,7 +672,7 @@ class BinarySearchJob(Job):
                 queue[self.status].remove(self)
                 queue.pending.append(self)
                 self.status = "PENDING"
-"""
+
     def check_assertion(self, queue):
         job = self.assertion_job
         status = job.remote_status
