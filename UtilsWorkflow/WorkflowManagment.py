@@ -1,6 +1,6 @@
 import re
 import sys
-from os.path import isdir
+from os.path import isdir, isfile
 from os import mkdir
 
 
@@ -107,7 +107,7 @@ def var_set_identifier(var_set):
             raise AssertionError("Something strange happens here!")
         to_return += str(current_var_set.child_number)
         current_var_set = current_var_set.parent
-    to_return = "l%02s: %s" % (str(var_set.level), to_return[::-1])
+    to_return = "l%02s:%s" % (str(var_set.level), to_return[::-1])
     return to_return
 
 
@@ -578,33 +578,6 @@ class BinarySearchJob(Job):
                 return False
         else:
             return False
-            # In case the set has been divided before:
-
-            # Decide which set is kept in reduced precision based on fitness
-            # Maybe we can decide to use a different metric for deciding this
-            if self.child[0].evaluate_fitness() < self.child[1].evaluate_fitness():
-                child_2, child_1 = self.child
-            else:
-                child_1, child_2 = self.child
-
-            # Add analysis variables of child_1 to child_2's forced variables.
-            if child_2.forced_variables is None:
-                child_2.forced_variables = child_1.analysis_set
-            else:
-                child_2.forced_variables += child_1.analysis_set
-
-            # In case child_2 has children, we need to remove them
-            # Not sure about what happens with orphan jobs.
-            if child_2.child is not None:
-                for ch in child_2.child:
-                    queue[ch.status].remove(ch)
-            child_2.child = None
-
-            # Remove child 2 from its current queue and put it to pending
-            queue[child_2.status].remove(child_2)
-            queue.pending.append(child_2)
-            child_2.status = "PENDING"
-            return True
 
     def driver(self, queue, max_running_jobs):
         status = self.status
@@ -670,22 +643,36 @@ class BinarySearchJob(Job):
 
         # If the set can be split
         if self.spawn_children(queue):
-            print("Job %s%s suspended with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
+            print("Job %s %s suspended with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
             queue[self.status].remove(self)
             queue.suspended.append(self)
             self.status = "SUSPENDED"
             for ch in self.child:
                 if ch not in queue.all():
                     queue.pending.append(ch)
-        # If the set can not be split, ban the set
+        # If the set can not be split, check whether its a exception and handle it
         else:
             queue[self.status].remove(self)
             self.status = "FAILED"
             queue.failed.append(self)
-            print("Job %s%s failed with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
-            # print("Job %s%s failed, creating plots." % (self.identifier(), self.hash))
-            # self.create_plots()
-
+            print("Job %s %s failed with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
+            print("It was a", self.kind_of_exception())
+            """if self.kind_of_exception() == NoException:
+                queue[self.status].remove(self)
+                self.status = "FAILED"
+                queue.failed.append(self)
+                print("Job %s %s failed with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
+            else:
+                print("Exception found! Job %s %s failed with fitness: %.2f.\nLaunching exception solver." % (
+                    self.identifier(), self.hash,
+                    self.evaluate_fitness()))
+                failed_variables = exception_solver(self)
+                self.analysis_set = [v for v in self.analysis_set if v not in failed_variables]
+                self.banned_variables.extend(failed_variables)
+                queue[self.status].remove(self)
+                queue.pending.append(self)
+                self.status = "PENDING"
+"""
     def check_assertion(self, queue):
         job = self.assertion_job
         status = job.remote_status
@@ -733,6 +720,34 @@ class BinarySearchJob(Job):
                 self.status = "PENDING"
                 queue.pending.append(self)
                 queue.suspended.remove(self)
+
+    def kind_of_exception(self):
+        """
+        This method tries to categorize the kind of exception that occurs when two successful sets merge to an
+        unsuccessful one.
+
+        To start with something I propose:
+        - No exception: It isn't a failed job
+        - Intra-routine: All variables belong to same routine
+        - Intra-module: All variables belong to same module, but not routine
+        - Inter-module: The variables belong to different modules.
+        :return: kind-of-exception
+        """
+        if not self.child:
+            return NoException
+        child_1, child_2 = self.child
+        # We'll focus only on the analysis_set
+        ch1_variables = [self.vault.get_variable_by_id(_id) for _id in child_1.analysis_set]
+        ch2_variables = [self.vault.get_variable_by_id(_id) for _id in child_2.analysis_set]
+        ch1_routines = set([v.routine for v in ch1_variables])
+        ch2_routines = set([v.routine for v in ch2_variables])
+        if len(ch1_routines.union(ch2_routines)) == 1:
+            return IntraRoutine
+        ch1_modules = set([v.routine.module for v in ch1_variables])
+        ch2_modules = set([v.routine.module for v in ch2_variables])
+        if len(ch1_modules.union(ch2_modules)) == 1:
+            return IntraModule
+        return InterModule
 
 
 class AssertionJob(Job):
@@ -811,7 +826,7 @@ class ExperimentDriver(object):
         # split ( Already was or a single variable set).
         # SUSPENDED: A job that has been completed with unsuccessful results that has been split and depends on the
         # results of descendant jobs.
-
+        self.loop = 0
         self.pending = []
         self.running = []
         self.assertion_pending = []
@@ -824,6 +839,9 @@ class ExperimentDriver(object):
         self.max_running_jobs = max_running_jobs
         if self.seed_job is not None:
             self.pending.append(self.seed_job)
+            self.checkpoint_name = "checkpoint_%i.pkl" % self.__hash__()
+        else:
+            self.checkpoint_name = "checkpoint.pkl"
 
     def sort(self, lower_first=True):
         if lower_first:
@@ -845,6 +863,7 @@ class ExperimentDriver(object):
         changes = 0
         for job in self.all():
             if job.driver(queue=self, max_running_jobs=self.max_running_jobs): changes += 1
+        self.loop += changes
         return changes
 
     def print_status(self):
@@ -853,7 +872,7 @@ class ExperimentDriver(object):
 
     def run(self, condition):
         import time
-        from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint
+
         loops = 0
         change_counter = 0
         wait = False
@@ -869,10 +888,132 @@ class ExperimentDriver(object):
             # Launch one step (will loop through the jobs in the queue and take actions according to their status)
             change_counter += self.step()
             if change_counter > 10:
-                checkpoint(queue=self, iteration=loops)
+                self.checkpoint()
                 change_counter = 0
             loop_end_time = time.time()
             if wait:
                 while loop_end_time - loop_start_time < waiting_time:
                     time.sleep(1)
                     loop_end_time = time.time()
+        print("done")
+
+    def checkpoint(self, filename=None):
+        from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint
+        if filename is None:
+            filename = self.checkpoint_name
+        checkpoint(queue=self, iteration=self.loop, filename=filename)
+
+    def __hash__(self):
+        return self.seed_job.hash
+
+
+# Exceptions
+class WorkflowException(Exception):
+    """Base class for other exceptions"""
+    pass
+
+
+class NoException(WorkflowException):
+    """No exception is found"""
+    pass
+
+
+class IntraRoutine(WorkflowException):
+    """All variables belong to same routine"""
+    pass
+
+
+class IntraModule(WorkflowException):
+    """All variables belong to same module, but no same routine"""
+
+
+class InterModule(WorkflowException):
+    """Variables belong to different modules"""
+
+
+def exception_solver(job):
+    import time
+
+    def job_maker(var_set, forced_set=None):
+        """
+        Small util to create a new job from the provided one
+        :param var_set: Variable set used for analysis of the new job
+        :param forced_set: Variables that are forced to reduced precision in the new job
+        :return: a job
+        """
+        return BinarySearchJob(var_set, forced_variables=forced_set,
+                               reduced_precision_level=job.reduced_precision_level,
+                               communicator=job.communicator, vault=job.vault, template=job.template,
+                               assertion_template=job.assertion_template, limit_file=job.limit_file,
+                               local_folder=job.local_folder)
+    # Analysis sets
+    child_1, child_2 = job.child
+    ch1_analysis_set = child_1.analysis_set
+    ch1_forced_variables = child_1.forced_variables
+    ch2_analysis_set = child_2.analysis_set
+    ch2_forced_variables = child_1.forced_variables
+    # A priory I think that forced variables should be the same
+    assert ch1_forced_variables == ch2_forced_variables
+
+    if ch1_forced_variables is not None:
+        job1_forced_variables = list(set(ch2_analysis_set + ch1_forced_variables))
+        job2_forced_variables = list(set(ch1_analysis_set + ch2_forced_variables))
+    else:
+        job1_forced_variables = ch2_analysis_set
+        job2_forced_variables = ch1_analysis_set
+
+    # We'll create two simultaneous experiments
+    # One with ch1_analysis set and with ch2_analysis_set as forced_variables
+    job1 = job_maker(ch1_analysis_set, forced_set=job1_forced_variables)
+    job1.level = job.level+1000
+    # A second one the other way around
+
+    job2 = job_maker(ch2_analysis_set, forced_set=job2_forced_variables)
+    job2.level = job.level+1000
+
+    # Prior to starting the experiments we'll add a security check to ensure that the actual forcing set leaves us
+    # with a successful run.
+    check1 = job_maker([], forced_set=job1_forced_variables)
+    check2 = job_maker([], forced_set=job1_forced_variables)
+
+    checks = [check1, check2]
+    for _job in checks:
+        _job.submit()
+    while any([_job.remote_status != "COMPLETED" for _job in checks]):
+        time.sleep(5)
+
+    if not all([_job.evaluate_success() for _job in checks]):
+        raise AssertionError("Check jobs didn't succeed!")
+
+    # With each seed job we'll start a new experiment
+    experiment1 = ExperimentDriver(seed_job=job1)
+    experiment2 = ExperimentDriver(seed_job=job2)
+
+    def condition(experiments):
+        for experiment in experiments:
+            for _job in experiment.all():
+                if _job.status not in ["SUCCESS", "FAILED"]:
+                    return True
+        return False
+
+    experiments = [experiment1, experiment2]
+    while condition(experiments):
+        for experiment in experiments:
+            experiment.step()
+
+    # Problematic variables found in experiment 1
+    experiment1_banned_variables = experiment1.seed_job.banned_variables
+    experiment1_failed_variables = sum([j.analysis_set for j in experiment1.failed], [])
+    experiment1_all_variables = list(set(experiment1_banned_variables+experiment1_failed_variables))
+    # Problematic variables found in experiment 2
+    experiment2_banned_variables = experiment2.seed_job.banned_variables
+    experiment2_failed_variables = sum([j.analysis_set for j in experiment2.failed], [])
+    experiment2_all_variables = list(set(experiment2_banned_variables + experiment2_failed_variables))
+
+    failed_variables = experiment1_all_variables + experiment2_all_variables
+    job.analysis_set = [v for v in job.analysis_set if v not in failed_variables]
+    job.banned_variables.extend(failed_variables)
+    job.submit()
+    while job.remote_status != "COMPLETED":
+        time.sleep(5)
+    return failed_variables
