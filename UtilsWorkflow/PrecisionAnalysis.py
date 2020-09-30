@@ -1,7 +1,23 @@
+import signal
+
+
+class GracefulKiller:
+    kill_now = False
+
+    def __init__(self):
+        signal.signal(signal.SIGINT, self.exit_gracefully)
+        signal.signal(signal.SIGTERM, self.exit_gracefully)
+        self.filename = None
+
+    def exit_gracefully(self, signum, frame):
+        print("Exit has been activated, will write the checkpoint as soon as possible and exit.")
+        self.kill_now = True
+
+
 class PrecisionAnalysis:
     def __init__(self, remote_hostname=None, remote_user=None, remote_scratch=None, job_template=None, vault=None,
                  reduced_precision_level=10, max_running_jobs=10, experiment_name="PrecisionAnalysis",
-                 dummy=False, restarting_from_checkpoint=False, assertion_template=None,
+                 dummy=False, checkpoint_name=None, assertion_template=None,
                  limit_file=None, analysis_variables=None, forced_variables=None, local_folder=None):
         if dummy is False:
             from AutoRPE.UtilsWorkflow.Communicator import SSH
@@ -15,7 +31,7 @@ class PrecisionAnalysis:
             self.vault = vault
             self.reduced_precision_level = reduced_precision_level
             self.max_running_jobs = max_running_jobs
-            self.restarting_from_checkpoint = restarting_from_checkpoint
+            self.checkpoint_name = checkpoint_name
             self.assertion_template = assertion_template
             self.analysis_variables = analysis_variables
             self.local_folder = local_folder
@@ -47,8 +63,14 @@ class PrecisionAnalysis:
         # Original set including all the variables
         original_set = [v.id for v in variables]
 
-        recovering_from_checkpoint = self.restarting_from_checkpoint
-        if not recovering_from_checkpoint:
+        def job_maker(var_set, forced_set=None):
+            return BinarySearchJob(var_set, forced_variables=forced_set,
+                                   reduced_precision_level=self.reduced_precision_level,
+                                   communicator=self.communicator, vault=vault, template=self.job_template,
+                                   assertion_template=self.assertion_template, limit_file=self.limit_file,
+                                   local_folder=self.local_folder)
+
+        if self.checkpoint_name is None:
             # Creating the first set that will include all the variables
             starting_job = BinarySearchJob(analysis_set=original_set, forced_variables=self.forced_variables,
                                            reduced_precision_level=self.reduced_precision_level,
@@ -61,7 +83,9 @@ class PrecisionAnalysis:
             experiment = ExperimentDriver(starting_job)
         else:
             # Loading from checkpoint
-            experiment, starting_job, loops = recover_checkpoint(communicator=self.communicator, vault=vault)
+            print("Resuming from %s" % self.checkpoint_name)
+            experiment, starting_job, loops = recover_checkpoint(communicator=self.communicator, vault=vault,
+                                                                 filename=self.checkpoint_name)
             starting_job.vault = vault
             if self.assertion_template:
                 for job in experiment.all():
@@ -97,13 +121,41 @@ class PrecisionAnalysis:
                 raise AssertionError("Whole set job ended with a failed result. Should check what happened.")
             return _job.status != "SUCCESS"
 
-        # Start simulation
+        # Start dynamic workflow
+
         try:
-            experiment.run(condition=condition)
+            change_counter = 0
+            wait = False
+            waiting_time = 10
+            # Use a signal catcher to handle experiment pause
+            killer = GracefulKiller()
+            while condition(experiment.seed_job):
+                # Trying to avoid too much ssh polling by waiting if the loop time is less than a threshold
+                loop_start_time = time.time()
+                # Main loop
+                # Sorting the queue to launch first the lower levels (bigger groups).
+                experiment.sort(lower_first=True)
+                # Launch one step (will loop through the jobs in the queue and take actions according to their status)
+                step_change = experiment.step()
+                if step_change:
+                    experiment.print_status()
+                change_counter += step_change
+                if change_counter > 10:
+                    experiment.checkpoint()
+                    change_counter = 0
+                loop_end_time = time.time()
+                if wait:
+                    while loop_end_time - loop_start_time < waiting_time:
+                        time.sleep(1)
+                        loop_end_time = time.time()
+                # If there was a signal during this loop:
+                if killer.kill_now:
+                    experiment.checkpoint(filename="paused_checkpoint.pkl")
+                    print("Exiting...")
+                    exit(0)
         except AssertionError as err:
             print(err)
-            # Return failure
-
+            # Create HTML explorer to make result exploration easier
             create_explorer(experiment=experiment, vault=vault)
             return False
 
