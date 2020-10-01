@@ -5,7 +5,7 @@ def checkpoint(queue, iteration, save=True, filename="checkpoint.pkl"):
         import sys
         sys.setrecursionlimit(2000)
 
-        all_jobs = queue.all()
+        all_jobs = queue.all() + queue.disinherited
 
         for job in all_jobs:
             if job.assertion_job is not None:
@@ -30,12 +30,12 @@ def checkpoint(queue, iteration, save=True, filename="checkpoint.pkl"):
 def recover_checkpoint(communicator, vault=None, filename="checkpoint.pkl"):
     import pickle as pkl
     queue, iteration = pkl.load(open(filename, "rb"))
-    all_jobs = queue.all()
+    all_jobs = queue.all() + queue.disinherited
     for job in all_jobs:
         job.communicator = communicator
         if vault:
             job.vault = vault
-    job_with_no_parent = [job for job in all_jobs if job.parent is None]
+    job_with_no_parent = [job for job in all_jobs if job.parent is None and job.level == 0]
     grandfather = job_with_no_parent[0]
     return queue, grandfather, iteration
 
