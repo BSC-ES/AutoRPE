@@ -942,7 +942,7 @@ def type_of_contents(contents, routine=None, vault=None):
     if is_call_to_function(contents):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
-            if fun_name in ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "sqrt", "maxloc",
+            if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
                             "minloc", "huge", "transfer", "sign"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
