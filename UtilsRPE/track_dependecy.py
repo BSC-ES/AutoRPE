@@ -138,8 +138,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                 print(message)
             else:
                 raise PointerTarged(message)
-            all_var.append(ptr)
-            all_dummy_var.append(target)
+        all_var.append(ptr)
+        all_dummy_var.append(target)
     # Nothing found
     else:
         return null_return_val
