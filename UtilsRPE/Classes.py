@@ -502,9 +502,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def get_dummy_arguments(self, _index):
         _line = self.lines[_index]
         # Workaround to solve the problem that appears when there's a function declaration with (kind=...)
-        if _line.lower().count("function"):
-            if _line.find("(") < _line.lower().find("function"):
-                _line = _line[_line.lower().find("function"):]
+        if _line.lower().count("function "):
+            if _line.find("(") < _line.lower().find("function "):
+                _line = _line[_line.lower().find("function "):]
 
         # If the subroutine declaration does not have any parenthesis, this routine does not have any argument
         if not _line.count("("):
