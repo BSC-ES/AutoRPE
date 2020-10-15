@@ -1132,7 +1132,7 @@ def get_structure_member(contents, routine, vault):
     variable_name = contents.split("%")[0]
     variable = [v for v in routine.variables if v.name == variable_name]
     if variable:
-        return variable
+        return variable[0]
     # If is an external variable search in vault
     member = contents.split("%")[-1]
     coincidences = [v for v in vault.get_variable(member) if v.is_member_of is not None]
