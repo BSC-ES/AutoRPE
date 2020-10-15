@@ -1128,6 +1128,12 @@ def dimension_of_contents(contents, routine=None, vault=None):
 
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, routine, vault):
+    # Let's check if variable has been declared in this same routine
+    variable_name = contents.split("%")[0]
+    variable = [v for v in routine.variables if v.name == variable_name]
+    if variable:
+        return variable
+    # If is an external variable search in vault
     member = contents.split("%")[-1]
     coincidences = [v for v in vault.get_variable(member) if v.is_member_of is not None]
     if len(coincidences) == 1:
@@ -1354,24 +1360,27 @@ def which_type(attributes):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
-    possible_types = ["real", "integer", "type", "char", "logical", "complex", "double precision", "useintrinsic",
+    possible_types = ["real", "integer", "type", "class", "char", "logical", "complex", "double precision", "useintrinsic",
                       "public"]
+    # Type specification is always the first attribute
     t0 = attributes[0]
+
     var_type = None
     for ty in possible_types:
         if t0.lower().find(ty) == 0:
             var_type = ty
+            break
     if not var_type:
         return None
-    if var_type == "type":
+    if var_type == "type" or var_type == "class":
         # It may be the case in which it is a type declaration instead of a variable declaration of a type
         # This workaround is to discard this cases.
         if not t0.count("("):
             return None
         var_type = t0[t0.find("(") + 1:-1].strip()
-    if var_type == "public":
+    elif var_type == "public":
         return None
-    if var_type == "real":
+    elif var_type == "real":
         pattern = r"real *\(([^\)]*)\)"
         if re.search(pattern, t0, re.I):
             type_specifier = re.search(pattern, t0, re.I).group(1).strip()
@@ -1381,6 +1390,8 @@ def which_type(attributes):
                 print("Key %s not found in lookup table.", type_specifier)
         else:
             AssertionError("Type specifier not found in real variable declaration")
+    else:
+        pass
     return var_type.lower()
 
 
