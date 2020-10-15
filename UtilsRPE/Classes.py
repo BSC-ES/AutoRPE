@@ -775,7 +775,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 m = re.search(type_pattern, line, re.IGNORECASE)
                 if m:
                     in_type = False
-                # Even if we are inside or exeting a type declaration zone, we have to jump to next line
+                # Even if we are inside or exiting a type declaration zone, we have to jump to next line
                 continue
 
             if line.lower().count("contains"):
@@ -866,7 +866,11 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if _line.strip().lower().find("interface") == 0:
                 interface_start = _index
                 interface_end = self.find_next_interface_end(_index)
-                interface_name = _line.split()[1].strip()
+                try:
+                    interface_name = _line.split()[1].strip()
+                except IndexError:
+                    # interface to an external procedure or a procedure used in a procedure with the DEFERRED attribute
+                    continue
                 routines = []
                 line_routines = None
                 for interface_line in self.lines[interface_start:interface_end + 1]:
