@@ -1128,14 +1128,17 @@ def dimension_of_contents(contents, routine=None, vault=None):
 
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, routine, vault):
-    # Let's check if variable has been declared in this same routine
+    # Let's check if the structure has been declared in this same routine
     variable_name = contents.split("%")[0]
     variable = [v for v in routine.variables if v.name == variable_name]
     if variable:
-        return variable[0]
-    # If is an external variable search in vault
-    member = contents.split("%")[-1]
-    coincidences = [v for v in vault.get_variable(member) if v.is_member_of is not None]
+        return get_member_from_root(contents, routine, vault)
+    else:
+        return get_member_from_tail(contents, routine, vault)
+
+def get_member_from_tail(contents, routine, vault):
+    structure_member = contents.split("%")[-1]
+    coincidences = [v for v in vault.get_variable(structure_member) if v.is_member_of is not None]
     if len(coincidences) == 1:
         # Just one structure has such a member
         return coincidences[0]
@@ -1146,9 +1149,9 @@ def get_structure_member(contents, routine, vault):
             member_of = match.is_member_of
             # Checks the different member going backward, and looks at the compatibility with available structures
             while index <= len(contents.split("%")):
-                members = contents.split("%")[-index]
+                structure_member = contents.split("%")[-index]
                 # Structures which has member of the same type
-                struct = [v for v in vault.get_variable(members) if v.type == member_of]
+                struct = [v for v in vault.get_variable(structure_member) if v.type == member_of]
                 # No structures correspond to this match, go to the next
                 if len(struct) == 0:
                     break
@@ -1170,6 +1173,34 @@ def get_structure_member(contents, routine, vault):
                     index = index + 1
         # Something went wrong in the search
         raise MemberNotFound
+
+
+# Retrieve variable corresponding to a structure member
+def get_member_from_root(contents, routine, vault):
+    root = contents.split("%")[0]
+    root_variable = [v for v in routine.variables if v.name == root][0]
+    root_derived_type = [dt for dt in vault.derived_types if dt.name == root_variable.type][0]
+    layers = contents.split("%")[1:]
+    for l in layers:
+        try:
+            layer = [v for v in root_derived_type.variables if v.name.lower() == l.lower()][0]
+        except IndexError:
+            # It means that mother type is an extended type
+            layer = [v for v in root_derived_type.extension.variables if v.name.lower() == l.lower()][0]
+            if layer:
+                pass
+            else:
+                raise IndexError("Variable %s not found", contents)
+
+        try:
+            root_derived_type = [dt for dt in vault.derived_types if dt.name == layer.type][0]
+        except IndexError:
+            if l == contents.split("%")[-1]:
+                pass
+            else:
+                raise IndexError("Variable %s not found", contents)
+
+    return layer
 
 
 def retrieve_variable(contents, routine=None, vault=None):

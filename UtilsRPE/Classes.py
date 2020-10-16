@@ -204,6 +204,18 @@ class Vault:
                 if module not in mod1.used_by:
                     mod1.used_by.append(module)
 
+    def expand_derived_types(self):
+        for derived_type in self.derived_types:
+            if derived_type.extended_structure is not None:
+                # Save in the mother structure it extension
+                struct_to_extend = [s for s in self.derived_types if s.name == derived_type.extended_structure][0]
+                struct_to_extend.extension = derived_type
+                # save in the extension the mother structure
+                derived_type.extension = struct_to_extend
+
+
+
+
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
         assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
@@ -349,8 +361,11 @@ class Function(Procedure):
 
 
 class DerivedType(Procedure):
-    def __init__(self, _name, module):
+    def __init__(self, _name,  module, _extended_structure=None,):
         super(DerivedType, self).__init__(_name, module)
+        self.extended_structure = _extended_structure
+        self.extension = None
+
 
     def get_variable(self, item):
         for variable in self.variables:
@@ -725,10 +740,22 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 if m:
                     in_type_declaration = True
                     variable_counter = 0
-                    type_name = m.groups(0)[0].lower()
+                    type_name = m.groups(0)[0]
                     types[type_name] = {}
                     ob = DerivedType(type_name, self.module)
                     self.objects.append(ob)
+                # Case in which a type is extending another type. The attribut 'public' may be present
+                extend_pattern = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
+                match_extend = re.search(extend_pattern, line, re.IGNORECASE)
+                if match_extend:
+                    in_type_declaration = True
+                    variable_counter = 0
+                    type_name = match_extend.groups()[2]
+                    extended_type = match_extend.groups()[1]
+                    types[type_name] = {}
+                    ob = DerivedType(type_name, self.module, extended_type)
+                    self.objects.append(ob)
+
             else:
                 pattern = "^ *END TYPE"
                 m = re.search(pattern, line, re.IGNORECASE)

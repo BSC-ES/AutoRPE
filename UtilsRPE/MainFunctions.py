@@ -41,7 +41,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
             module.add_procedure(procedure)
         vault.add_module(module)
 
-    # Going over all the nemo source-files parsing the interfaces and storing them in dictionary.
+    # Going over all the source-files parsing the interfaces and storing them in dictionary.
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         f = sourcefiles[module_name]
@@ -53,7 +53,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if isinstance(interface, Interface):
                 object_oriented_dictionary["interfaces"][interface.name] = interface
                 vault[module_name].procedures.append(interface)
-
+    # Going over all the source-files parsing the derived types and storing them in dictionary.
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         f = sourcefiles[module_name]
@@ -80,6 +80,8 @@ def parse_sources(path_to_model_sources, save_vault=False):
     vault.expand_used_modules()
     # Search which modules have access to this module
     vault.expand_used_by()
+
+    vault.expand_derived_types()
 
     if save_vault:
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
