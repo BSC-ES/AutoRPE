@@ -28,6 +28,13 @@ vec = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + r"[%\w]*"
 pattern_struct = vec + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
 pattern_array = r"\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
+# Captures simple types declaration
+pattern_type = "^ *type[^()]*[ \t](\w+) *$"
+# Captures extended types
+pattern_extended_type = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
+# Captures type with possible public and extended attrubutes
+patter_general_type = "^ *type\s*(,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *::|) * (\w*)"
+pattern_end_type = "^ *END TYPE"
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",

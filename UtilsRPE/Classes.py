@@ -726,7 +726,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
     def find_types(self):
-
+        from Functions import pattern_type, pattern_extended_type, pattern_end_type
         # Look into each line
         in_type_declaration = False
         types = {}
@@ -735,8 +735,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
         for _index, line in enumerate(self.lines):
             # Look if routine starts with subroutine
             if not in_type_declaration:
-                pattern = "^ *type[^()]*[ \t](\w+) *$"
-                m = re.search(pattern, line, re.IGNORECASE)
+                # check if a type has been declared
+                m = re.search(pattern_type, line, re.IGNORECASE)
                 if m:
                     in_type_declaration = True
                     variable_counter = 0
@@ -744,9 +744,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     types[type_name] = {}
                     ob = DerivedType(type_name, self.module)
                     self.objects.append(ob)
-                # Case in which a type is extending another type. The attribut 'public' may be present
-                extend_pattern = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
-                match_extend = re.search(extend_pattern, line, re.IGNORECASE)
+                # Case in which a type is extending another type
+                match_extend = re.search(pattern_extended_type, line, re.IGNORECASE)
                 if match_extend:
                     in_type_declaration = True
                     variable_counter = 0
@@ -757,8 +756,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     self.objects.append(ob)
 
             else:
-                pattern = "^ *END TYPE"
-                m = re.search(pattern, line, re.IGNORECASE)
+                m = re.search(pattern_end_type, line, re.IGNORECASE)
                 if m:
                     in_type_declaration = False
                 else:
@@ -782,6 +780,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         return types
 
     def find_module_variables(self):
+        from Functions import pattern_end_type, patter_general_type
         main_routine = ModuleMain(self.filename)
 
         in_type = False
@@ -791,15 +790,14 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
             if not in_type:
                 # Check if we are entering a type declaration zone
-                type_pattern = "^ *type[^()]*[ \t](\w+) *$"
-                m = re.search(type_pattern, line, re.IGNORECASE)
-                if m:
+                match_type = re.search(patter_general_type, line, re.IGNORECASE)
+
+                if match_type:
                     in_type = True
                     continue
             else:
                 # Check if we are exiting a type declaration zone
-                type_pattern = "^ *END TYPE"
-                m = re.search(type_pattern, line, re.IGNORECASE)
+                m = re.search(pattern_end_type, line, re.IGNORECASE)
                 if m:
                     in_type = False
                 # Even if we are inside or exiting a type declaration zone, we have to jump to next line
@@ -821,7 +819,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         v.allocatable = allocatable
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
-
 
     def is_start_of_function_definition(self, line_number):
         line = self.lines[line_number]
