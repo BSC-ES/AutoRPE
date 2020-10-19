@@ -27,7 +27,8 @@ pattern_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 vec = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + r"[%\w]*"
 pattern_struct = vec + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
-pattern_array = r"\(/\s*[\w\s,%.()\+\-=*]*\s*/\)"
+# Matches with the (/old, style, vec /) or the new [vectory, style]
+pattern_array = r"(\(\/|\[)\s*[\w\s,%.()\+\-=*]*\s*(\/\)|\])"
 # Captures simple types declaration
 pattern_type = "^ *type[^()]*[ \t](\w+) *$"
 # Captures extended types
@@ -916,8 +917,9 @@ def type_of_contents(contents, routine=None, vault=None):
 
     match = re.search(pattern_array, contents)
     if match:
-        contents = contents.replace("(/", "")
-        contents = contents.replace("/)", "")
+        # Remove the parenthesis
+        contents = contents.replace(match.group(1), "")
+        contents = contents.replace(match.group(2), "")
 
     if all_is_inside_parenthesis(contents):
         contents = contents.strip()[1:-1]
