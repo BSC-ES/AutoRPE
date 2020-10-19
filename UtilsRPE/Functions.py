@@ -1138,6 +1138,10 @@ def get_structure_member(contents, routine, vault):
     # Let's check if the structure has been declared in this same routine
     variable_name = contents.split("%")[0]
     variable = [v for v in routine.variables if v.name == variable_name]
+    if not variable:
+        variable = [[var for var in m.accessible_var if var.name == variable_name][0]
+                          for m in vault.modules if m.name == routine.module.name][0]
+        routine = variable.routine
     if variable:
         return get_member_from_root(contents, routine, vault)
     else:
