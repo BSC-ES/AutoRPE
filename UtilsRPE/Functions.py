@@ -688,11 +688,13 @@ def get_pointer_target(line, routine, vault, check):
         # return [Ptr, None]
 
 
-def calls_to_functions(string, vault=None):
+def calls_to_functions(string, vault=None, current_routine=None):
     from .Classes import Function, Interface
     to_return = calls_to_procedure(string, procedure_type=Function, vault=vault)
     if not to_return:
         to_return = calls_to_procedure(string, procedure_type=Interface, vault=vault)
+    # Assert that what was selected where functions
+    to_return = [fun for fun in to_return if is_call_to_function(fun, routine=current_routine, vault=vault)]
     return to_return
 
 
@@ -876,6 +878,8 @@ def is_call_to_function(contents, routine=None,  vault=None):
                     try:
                         type_of = type_of_contents(argument, routine=routine, vault=vault)
                     except AssertionError:
+                        continue
+                    except MemberNotFound:
                         continue
                     # Will give a false negative in case of a function which arguments are all INT
                     if type_of != "integer":
@@ -1093,10 +1097,22 @@ def type_of_contents(contents, routine=None, vault=None):
 def dimension_of_contents(contents, routine=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = remove_literals(contents)
+    contents = contents.lower()
     # Adding a workaround for casts
     if is_call_to_function(contents):
         fun = find_called_function(contents)
         if fun == "real":
+            contents = find_call_arguments(contents)[0]
+        elif fun == "sum":
+            if contents.count("dim="):
+                dim = dimension_of_contents(find_call_arguments(contents)[0],routine=routine,vault=vault)
+                if dim:
+                    return dim -1
+                else:
+                    return dim
+            else:
+                contents = find_call_arguments(contents)[0]
+        elif fun == "sqrt":
             contents = find_call_arguments(contents)[0]
     if has_operations(contents):
         elements = split_elements_in_operations(contents)
@@ -1683,7 +1699,10 @@ def split_elements_by_symbols(string, symbols):
 def has_operations(string):
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
-    if string.count("="):
+    # TODO: Deal with "list comprehension" i.e. : ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
+    # TODO: This approach does not work
+    keyword_pattern = "^ *\w+ *=.*"
+    if re.match(keyword_pattern, string, re.I):
         return False
     # Check if string is just white spaces
     if not string.strip():
@@ -1940,7 +1959,7 @@ def find_var_elsewhere(variable, file_objects):
         if len(files_to_search) == files:
             break
 
-    return [f for f in files_to_search if re.search(pattern % variable.name, f.summary)]
+    return [f for f in files_to_search if re.search(pattern % variable.name, f.text)]
 
 
 def find_file_and_line_of_allocation(variable, file_objects):
