@@ -204,6 +204,14 @@ class Vault:
                 if module not in mod1.used_by:
                     mod1.used_by.append(module)
 
+    # For each module look ad which module it uses, and add their public variables
+    def add_accessible_var(self):
+        for module in self.modules:
+            for used_module in module.uses:
+                if len(used_module.variables):
+                    for var in used_module.variables:
+                        module.accessible_var.append(var)
+
     def expand_derived_types(self):
         for derived_type in self.derived_types:
             if derived_type.extended_structure is not None:
@@ -213,6 +221,16 @@ class Vault:
                 # save in the extension the mother structure
                 derived_type.extension = struct_to_extend
 
+    def add_module_2var(self):
+        # For all the variables in vault
+        for var in self.variables:
+            var_module = [m for m in self.modules if m.name == var.routine.module.name]
+            var.module = var_module[0]
+        # for all the module accessible var
+        for module in self.modules:
+            for var in module.accessible_var:
+                var_module = [m for m in self.modules if m.name == var.routine.module.name]
+                var.module = var_module[0]
 
 
 
@@ -258,6 +276,7 @@ class Module:
         self.precision = None
         self.uses = []
         self.used_by = []
+        self.accessible_var = []
 
     def add_procedure(self, _routine):
         assert isinstance(_routine, Procedure)

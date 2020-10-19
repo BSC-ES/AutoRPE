@@ -83,7 +83,12 @@ def parse_sources(path_to_model_sources, save_vault=False):
     # Search which modules have access to this module
     vault.expand_used_by()
 
+    # For each module look ad which module it uses, and add their public variables
+    vault.add_accessible_var()
+
     vault.expand_derived_types()
+    # Add modules to all the variables stored (It should not be done here, but it can be better)
+    vault.add_module_2var()
 
     if save_vault:
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
