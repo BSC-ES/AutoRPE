@@ -30,8 +30,8 @@ def parse_sources(path_to_model_sources, save_vault=False):
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         sourcefiles[module_name] = ObtainSourcefileInfo(join(path_to_model_sources, filename))
-        f = sourcefiles[module_name]
         module = Module(module_name)
+        f = sourcefiles[module_name]
         f.module = module
         f.find_routines()
         f.find_functions()
@@ -39,6 +39,8 @@ def parse_sources(path_to_model_sources, save_vault=False):
         for procedure in f.objects:
             object_oriented_dictionary["procedures"][procedure.name] = procedure
             module.add_procedure(procedure)
+            if procedure.name == "main":
+                module.variables = procedure.variables
         vault.add_module(module)
 
     # Going over all the source-files parsing the interfaces and storing them in dictionary.
