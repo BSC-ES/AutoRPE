@@ -1135,12 +1135,13 @@ def dimension_of_contents(contents, routine=None, vault=None):
 
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, routine, vault):
+    contents = contents.lower()
     # Let's check if the structure has been declared in this same routine
     variable_name = contents.split("%")[0]
-    variable = [v for v in routine.variables if v.name == variable_name]
+    variable = [v for v in routine.variables if v.name.lower() == variable_name]
     if not variable:
-        variable = [[var for var in m.accessible_var if var.name == variable_name][0]
-                          for m in vault.modules if m.name == routine.module.name][0]
+        variable = [[var for var in m.accessible_var if var.name.lower() == variable_name][0]
+                          for m in vault.modules if m.name == routine.module.name.lower()][0]
         routine = variable.routine
     if variable:
         return get_member_from_root(contents, routine, vault)
@@ -1189,7 +1190,7 @@ def get_member_from_tail(contents, routine, vault):
 # Retrieve variable corresponding to a structure member
 def get_member_from_root(contents, routine, vault):
     root = contents.split("%")[0]
-    root_variable = [v for v in routine.variables if v.name == root][0]
+    root_variable = [v for v in routine.variables if v.name.lower() == root][0]
     root_derived_type = [dt for dt in vault.derived_types if dt.name == root_variable.type][0]
     layers = contents.split("%")[1:]
     for l in layers:
