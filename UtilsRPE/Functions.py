@@ -859,11 +859,17 @@ def remove_if_condition(_line):
 
 
 def is_call_to_function(contents, routine=None,  vault=None):
-    pattern = r"[-+]* *\w+ *\("
+    pattern = r"[-+]* *(\w+) *\("
     m = re.match(pattern, contents)
     if m:
         if contents == close_brackets(contents):
+            function_name = m.group(1)
+
             arguments = find_call_arguments(contents)
+
+            # In case there are no arguments, for sure it is a function and not an array
+            if len(arguments) == 0:
+                return True
             # This thing above is only a bad workaround that can work to identify an array instead of a function.
             # Not general enough TODO: Make it general.
             function = []
@@ -873,9 +879,12 @@ def is_call_to_function(contents, routine=None,  vault=None):
                         return False
                 return True
             else:
-                # function = [var for var in vault.functions if var.name == clean_contents(contents)]
-                # # if function:
-                # #     print(function)
+                # Check if it corresponds to a variable
+                try:
+                    retrieve_variable(function_name, routine=routine, vault=vault)
+                    return False
+                except AssertionError:
+                    pass
                 for argument in arguments:
                     if argument == ":":
                         return False
@@ -889,6 +898,7 @@ def is_call_to_function(contents, routine=None,  vault=None):
                     # Will give a false negative in case of a function which arguments are all INT
                     if type_of != "integer":
                         return True
+            return False
             # if function:
             #     print(function)
     return False
