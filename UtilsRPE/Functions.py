@@ -683,12 +683,11 @@ def get_pointer_target(line, routine, vault, check):
 
 def calls_to_functions(string, vault=None, current_routine=None):
     from .Classes import Function, Interface
-    to_return = calls_to_procedure(string, procedure_type=Function, vault=vault)
-    if not to_return:
-        to_return = calls_to_procedure(string, procedure_type=Interface, vault=vault)
+    functions = calls_to_procedure(string, procedure_type=Function, vault=vault)
+    interfaces = calls_to_procedure(string, procedure_type=Interface, vault=vault)
     # Assert that what was selected where functions
-    to_return = [fun for fun in to_return if is_call_to_function(fun, routine=current_routine, vault=vault)]
-    return to_return
+    #to_return = [fun for fun in to_return if is_call_to_function(fun, routine=current_routine, vault=vault)]
+    return functions + interfaces
 
 
 def calls_to_procedure(string, procedure_type, vault=None):
