@@ -686,8 +686,9 @@ def calls_to_functions(string, vault=None, current_routine=None):
     functions = calls_to_procedure(string, procedure_type=Function, vault=vault)
     interfaces = calls_to_procedure(string, procedure_type=Interface, vault=vault)
     # Assert that what was selected where functions
-    #to_return = [fun for fun in to_return if is_call_to_function(fun, routine=current_routine, vault=vault)]
-    return functions + interfaces
+    to_return = functions + interfaces
+    to_return = [fun for fun in to_return if is_call_to_function(fun, routine=current_routine, vault=vault)]
+    return to_return
 
 
 def calls_to_procedure(string, procedure_type, vault=None):
