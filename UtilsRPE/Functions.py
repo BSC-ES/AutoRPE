@@ -699,7 +699,7 @@ def calls_to_functions(string, vault=None, current_routine=None):
 
 
 def calls_to_procedure(string, procedure_type, vault=None):
-    from .Classes import Function
+    from .Classes import Function, Interface
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
     to_return = []
@@ -714,11 +714,24 @@ def calls_to_procedure(string, procedure_type, vault=None):
             for m in matches:
                 fun_name = m.groups(0)[0]
                 try:
-                    fun = vault.get_procedure(fun_name, procedure_type=procedure_type)
+                    fun = vault.get_procedure(fun_name)
+                    # In case the function name corresponds to a interface, look for the corresponding function.
+                    if isinstance(fun, Interface):
+                        print("%s is an interface" % fun_name)
+                        function_call = close_brackets(string[m.start(1):])
+                        arguments = find_call_arguments(function_call)
+                        try:
+                            fun = match_arguments_and_interface(arguments, fun, vault=vault)
+                        # Ignore AssertionError and MemberNotFound exceptions.
+                        except AssertionError:
+                            fun = None
+                        except MemberNotFound:
+                            fun = None
+
                 except ProcedureNotFound:
                     fun = None
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
-                if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
+                if (fun and isinstance(fun, procedure_type)) or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
                     function_call = close_brackets(string[m.start(1):])
                     to_return.append(function_call)
         else:
