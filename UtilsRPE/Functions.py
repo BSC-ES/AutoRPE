@@ -707,23 +707,23 @@ def calls_to_procedure(string, procedure_type, vault=None):
             for m in matches:
                 fun_name = m.groups(0)[0]
                 try:
-                    fun = vault.get_procedure(fun_name)
+                    fun = vault.get_procedure(fun_name, procedure_type=procedure_type)
                     # In case the function name corresponds to a interface, look for the corresponding function.
-                    if isinstance(fun, Interface):
-                        function_call = close_brackets(string[m.start(1):])
-                        arguments = find_call_arguments(function_call)
-                        try:
-                            fun = match_arguments_and_interface(arguments, fun, vault=vault)
-                        # Ignore AssertionError and MemberNotFound exceptions.
-                        except AssertionError:
-                            fun = None
-                        except MemberNotFound:
-                            fun = None
+                    # if isinstance(fun, Interface):
+                    #     function_call = close_brackets(string[m.start(1):])
+                    #     arguments = find_call_arguments(function_call)
+                    #     try:
+                    #         fun = match_arguments_and_interface(arguments, fun, vault=vault)
+                    #     # Ignore AssertionError and MemberNotFound exceptions.
+                    #     except AssertionError:
+                    #         fun = None
+                    #     except MemberNotFound:
+                    #         fun = None
 
                 except ProcedureNotFound:
                     fun = None
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
-                if (fun and isinstance(fun, procedure_type)) or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
+                if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
                     function_call = close_brackets(string[m.start(1):])
                     to_return.append(function_call)
         else:
