@@ -337,13 +337,6 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
     intermediate_segment = string[interval[0]:interval[1]]
     last_segment = string[interval[1]:]
 
-    # The arguments containing a key are discarded (Probably a bad workaround)
-    for key in list_of_key:
-        key_match = "[ ,(+-]%s *=" % key
-        line_match = re.finditer(key_match, intermediate_segment, flags=re.I)
-        line_match = [l for l in line_match]
-        if line_match.__len__():
-            return string
     # The arguments containing a literal are discarded (Probably a bad workaround)
     if intermediate_segment.count("'"):
         #     return _line
@@ -717,7 +710,6 @@ def calls_to_procedure(string, procedure_type, vault=None):
                     fun = vault.get_procedure(fun_name)
                     # In case the function name corresponds to a interface, look for the corresponding function.
                     if isinstance(fun, Interface):
-                        print("%s is an interface" % fun_name)
                         function_call = close_brackets(string[m.start(1):])
                         arguments = find_call_arguments(function_call)
                         try:
