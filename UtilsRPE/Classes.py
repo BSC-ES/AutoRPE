@@ -1431,7 +1431,7 @@ class ImplementRPE(ReadSourceFile):
     def fix_functions(self):
         current_block = Current_block(self.module.main())
         for line_index, line in enumerate(self.lines):
-            function_calls = calls_to_functions(line, self.source_info)
+            function_calls = calls_to_functions(line, self.source_info, current_routine=current_block.routine)
             if not function_calls:
                 # If not, look if the code is entering or exiting a routine block
                 current_block = in_which_block(line, current_block, vault=self.source_info)
