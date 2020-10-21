@@ -1119,9 +1119,11 @@ def dimension_of_contents(contents, routine=None, vault=None):
     if contents.count(":"):
         return contents.count(":")
         # Case with call to a function with array arguments after
-    match = re.search(r"\(/.*/\)", contents)
-    if match:
+    # Matches arrays in the form of (/a,b,c/) or [a,b,c]
+    array_match = re.search(pattern_array, contents)
+    if array_match:
         return 1
+    # Arrays with index specified
     if re.search(r"\w *\([0-9\w]+\)", contents):
         return 0
     try:
