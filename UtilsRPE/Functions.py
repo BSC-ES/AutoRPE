@@ -2335,7 +2335,10 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
-    piece_to_replace = "\\b" + piece_to_replace.strip()
+    # In case our string does not start with a - or +, we'll add the \b to indicate a word border
+    if piece_to_replace.strip()[0] not in ["-", "+"]:
+        piece_to_replace = "\\b" + piece_to_replace.strip()
+    # Adapt the string to fulfill regex rules
     piece_to_replace = piece_to_replace.replace("+", r"\+")
     piece_to_replace = piece_to_replace.replace("-", r"\-")
     piece_to_replace = piece_to_replace.replace("*", r"\*")
@@ -2348,6 +2351,8 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
             piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
         piece_to_replace = piece_to_replace + "\\b(?!%val)"
+
+    # Replace string using regex
     str = re.sub(piece_to_replace, replacement, str)
     return str
 
