@@ -858,50 +858,73 @@ def remove_if_condition(_line):
     return _line
 
 
-def is_call_to_function(contents, routine=None,  vault=None):
+def is_call_to_function(contents, routine=None, vault=None):
+    """
+    This function first does a first filter checking that the syntax is similar to a function call and afterwards
+    uses one of the two possible approaches, depending on having a vault available or not.
+    """
     pattern = r"[-+]* *(\w+) *\("
     m = re.match(pattern, contents)
     if m:
         if contents == close_brackets(contents):
-            function_name = m.group(1)
-
             arguments = find_call_arguments(contents)
-
             # In case there are no arguments, for sure it is a function and not an array
             if len(arguments) == 0:
                 return True
-            # This thing above is only a bad workaround that can work to identify an array instead of a function.
-            # Not general enough TODO: Make it general.
-            function = []
-            if not vault:
-                for argument in arguments:
-                    if argument == ":":
-                        return False
-                return True
+            # Otherwise, use one of the two approaches
+            if vault is not None:
+                return is_call_to_function_vault(contents, routine=routine, vault=vault)
             else:
-                # Check if it corresponds to a variable
-                try:
-                    retrieve_variable(function_name, routine=routine, vault=vault)
-                    return False
-                except AssertionError:
-                    pass
-                for argument in arguments:
-                    if argument == ":":
-                        return False
-                    # TODO: Refactor type_of_contents and better handle errors
-                    try:
-                        type_of = type_of_contents(argument, routine=routine, vault=vault)
-                    except AssertionError:
-                        continue
-                    except MemberNotFound:
-                        continue
-                    # Will give a false negative in case of a function which arguments are all INT
-                    if type_of != "integer":
-                        return True
-            return False
-            # if function:
-            #     print(function)
+                return is_call_to_function_no_vault(contents)
     return False
+
+
+def is_call_to_function_no_vault(contents):
+    """
+    This function tries to identify if a certain string is a call to a function or it's an array.
+    We don't rely on nothing else than the string itself.
+    """
+    arguments = find_call_arguments(contents)
+    for argument in arguments:
+        if argument == ":":
+            return False
+    # TODO: This will wrongly identify arrays with integer incices as functions.
+    return True
+
+
+def is_call_to_function_vault(contents, routine, vault):
+    """
+    This function tries to identify if a certain string is a call to a function or it's an array.
+    We rely on knowing in which routine we are and having a vault available.
+    """
+    pattern = r"[-+]* *(\w+) *\("
+    function_name = re.match(pattern, contents).group(1)
+
+    # Check if the name matches with the name of a variable in the actual routine
+    if any([v for v in routine.variables if v.name == function_name]):
+        return False
+
+    # Search for a procedure with the same name
+    try:
+        fun = vault.get_procedure(function_name)
+    except ProcedureNotFound:
+        fun = None
+    if fun:
+        return True
+
+    # Search for a variable with the same name
+    try:
+        var = retrieve_variable(function_name, routine, vault)
+    except AssertionError:
+        var = None
+    if var:
+        if var.name == var.routine.name:
+            print("Wait a minute!")
+        return False
+    # TODO: Here we are assuming that if it has not been identified neither as a function existing in the vault
+    # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
+    # TODO: True, this should be fixed.
+    return True
 
 
 def type_of_real_cast(string):
@@ -1120,9 +1143,9 @@ def dimension_of_contents(contents, routine=None, vault=None):
             contents = find_call_arguments(contents)[0]
         elif fun == "sum":
             if contents.count("dim="):
-                dim = dimension_of_contents(find_call_arguments(contents)[0],routine=routine,vault=vault)
+                dim = dimension_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 if dim:
-                    return dim -1
+                    return dim - 1
                 else:
                     return dim
             else:
@@ -1440,7 +1463,6 @@ def which_dimension(attributes, variable):
         variable = variable.split("=")[0].strip()
     if dim == 0 and variable.count("("):
         dim = variable.count(",") + 1
-
 
     return dim
 
@@ -1761,7 +1783,7 @@ def match_arguments_and_interface(arguments, interface, routine=None, vault=None
                                              keyword_arguments=keyword_arguments, vault=vault)
 
 
-def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None,  keyword_arguments=None,
+def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None, keyword_arguments=None,
                                       vault=None):
     # This function is intended to take the argument info (types and dimensions) and return the subroutine
     # inside the interface that matches it.
@@ -2213,7 +2235,6 @@ def add_after_call_routines(source_file, vault, counter):
                     # If there's no argument, continue
                     continue
 
-
                 # Check that we properly found the routine in the database
                 from .Classes import Routine, Interface
                 try:
@@ -2227,7 +2248,6 @@ def add_after_call_routines(source_file, vault, counter):
                 except ProcedureNotFound:
                     warnings.warn("Routine not found in vault database %s" % called_routine)
                     is_external = True
-
 
                 # If the routine is in the database
                 if not is_external:
@@ -2280,7 +2300,8 @@ def add_after_call_routines(source_file, vault, counter):
                             variables_to_truncate.append(argument.replace("%val", "").strip())
         i = _index
         for variable in variables_to_truncate:
-            i = insert_in_line(variable, source_file, current_block.routine, counter, i, vault=vault, condition=condition)
+            i = insert_in_line(variable, source_file, current_block.routine, counter, i, vault=vault,
+                               condition=condition)
 
 
 def insert_in_line(var, source_file, routine, counter, line_index, vault=None, condition=None):
