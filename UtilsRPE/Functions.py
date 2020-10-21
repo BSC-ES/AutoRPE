@@ -27,7 +27,7 @@ pattern_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 vec = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
 pattern_vec = vec + r"[%\w]*"
 pattern_struct = vec + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
-# Matches with the (/old, style, vec /) or the new [vectory, style]
+# Matches with the (/old, style, vec /) or the new [array, style]
 pattern_array = r"(\(\/|\[)\s*[\w\s,%.()\+\-=*]*\s*(\/\)|\])"
 # Captures simple types declaration
 pattern_type = "^ *type[^()]*[ \t](\w+) *$"
@@ -689,13 +689,13 @@ def get_pointer_target(line, routine, vault, check):
         # return [Ptr, None]
 
 
-def calls_to_functions(string, vault=None, current_routine=None):
+def calls_to_functions(string, routine=None, vault=None):
     from .Classes import Function, Interface
     functions = calls_to_procedure(string, procedure_type=Function, vault=vault)
     interfaces = calls_to_procedure(string, procedure_type=Interface, vault=vault)
     # Assert that what was selected where functions
     to_return = functions + interfaces
-    to_return = [fun for fun in to_return if is_call_to_function(fun, routine=current_routine, vault=vault)]
+    to_return = [fun for fun in to_return if is_call_to_function(fun, routine=routine, vault=vault)]
     return to_return
 
 
@@ -911,7 +911,6 @@ def is_call_to_function_vault(contents, routine, vault):
     # Check if the name matches with the name of a variable in the actual routine
     if any([v for v in routine.variables if v.name == function_name]):
         return False
-
     # Search for a procedure with the same name
     try:
         fun = vault.get_procedure(function_name)
@@ -1032,7 +1031,7 @@ def type_of_contents(contents, routine=None, vault=None):
             # return type_of_contents(fun_name, routine=routine, vault=vault)
 
     if has_operations(contents):
-        split_elements = split_elements_in_operations(contents)
+        split_elements = split_elements_in_operations(contents, routine=routine, vault=vault)
         try:
             types = [type_of_contents(element, routine, vault) for element in split_elements]
             return combine_types(types)
@@ -1205,6 +1204,7 @@ def get_structure_member(contents, routine, vault):
         return get_member_from_root(contents, routine, vault)
     else:
         return get_member_from_tail(contents, routine, vault)
+
 
 def get_member_from_tail(contents, routine, vault):
     structure_member = contents.split("%")[-1]
@@ -1461,7 +1461,8 @@ def which_type(attributes):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
-    possible_types = ["real", "integer", "type", "class", "char", "logical", "complex", "double precision", "useintrinsic",
+    possible_types = ["real", "integer", "type", "class", "char", "logical", "complex", "double precision",
+                      "useintrinsic",
                       "public"]
     # Type specification is always the first attribute
     t0 = attributes[0]
@@ -1620,7 +1621,7 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
     return string
 
 
-def split_elements_in_operations(string):
+def split_elements_in_operations(string, routine=None, vault=None):
     operations = ["+", "-", "*", "/"]
     exponentials_DPE = re.findall(pattern_exp_DPE_notation, string, re.I)
     pattern_pow = r'\*\*\d+\.?'
@@ -1635,7 +1636,7 @@ def split_elements_in_operations(string):
 
     string = new_purge_parenthesis(string)
 
-    split_elements = split_elements_by_symbols(string, operations)
+    split_elements = split_elements_by_symbols(string, operations, routine=routine, vault=vault)
 
     for element in split_elements:
         element.replace("BEGIN_VECTOR", "(/")
@@ -1764,8 +1765,8 @@ def new_purge_parenthesis(string):
     return string
 
 
-def split_elements_by_symbols(string, symbols):
-    functions = calls_to_functions(string)
+def split_elements_by_symbols(string, symbols, routine=None, vault=None):
+    functions = calls_to_functions(string, routine=routine, vault=vault)
     dictionary_of_replacements = {}
     if functions:
         for index, function in enumerate(functions):
