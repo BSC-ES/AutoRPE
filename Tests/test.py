@@ -80,6 +80,35 @@ class TestFunctionMethods(unittest.TestCase):
         # Need to be sure that same strings are not replaced twice
         pass
 
+    def test_has_operations(self):
+        from AutoRPE.UtilsRPE.Functions import has_operations
+        string = 'SUM( a_i(:,:,:)%val - a_i_b(:,:,:)%val, dim=3 ) * r1_Dt_ice'
+        self.assertTrue(has_operations(string))
+
+    def test_has_operations_2(self):
+        from AutoRPE.UtilsRPE.Functions import has_operations
+        # Some cases that appear in NEMO
+        cases = [
+            'kndims=indims',
+            'lduld=lluld',
+            'kfillmode=jpfillnothing',
+            'lsend=llsend2',
+            'ktype = jp_i4',
+            'pfillval=1.0_wp',
+
+                 ]
+        for case in cases:
+            self.assertFalse(has_operations(case))
+
+    def test_dimension_of_contents(self):
+        from AutoRPE.UtilsRPE.Functions import dimension_of_contents
+        cases = [
+            ('SUM( a_i(:,:,:)%val - a_i_b(:,:,:)%val, dim=3 )', 2),
+            ('SQRT( ( zs1(:,:)%val - zs2(:,:)%val )**2 + 4*zs12(:,:)%val**2 ) * zmsk00(:,:)', 2)
+            ]
+        for case, answer in cases:
+            self.assertEqual(dimension_of_contents(case), answer)
+
 
 if __name__ == '__main__':
     unittest.main()

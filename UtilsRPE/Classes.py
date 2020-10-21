@@ -1201,7 +1201,7 @@ class ImplementRPE(ReadSourceFile):
                     # take the real part of the RPE var
                     piece_to_replace_real = " %s%%val " % piece_to_replace
                     replacement = " rpe_var( 52, %s ) " % piece_to_replace_real
-                    self.lines[_index] = line.replace(piece_to_replace, replacement)
+                    self.lines[_index] = replace_variable_exact_match(piece_to_replace, replacement, line)
                 elif type_of_exception == "multiple_variables":
                     for argument in arguments.split(","):
                         piece_to_replace = argument.split("=")[1].strip()
@@ -1478,7 +1478,7 @@ class ImplementRPE(ReadSourceFile):
     def fix_functions(self):
         current_block = Current_block(self.module.main())
         for line_index, line in enumerate(self.lines):
-            function_calls = calls_to_functions(line, self.source_info)
+            function_calls = calls_to_functions(line, self.source_info, current_routine=current_block.routine)
             if not function_calls:
                 # If not, look if the code is entering or exiting a routine block
                 current_block = in_which_block(line, current_block, vault=self.source_info)

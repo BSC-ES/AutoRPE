@@ -345,13 +345,6 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
     intermediate_segment = string[interval[0]:interval[1]]
     last_segment = string[interval[1]:]
 
-    # The arguments containing a key are discarded (Probably a bad workaround)
-    for key in list_of_key:
-        key_match = "[ ,(+-]%s *=" % key
-        line_match = re.finditer(key_match, intermediate_segment, flags=re.I)
-        line_match = [l for l in line_match]
-        if line_match.__len__():
-            return string
     # The arguments containing a literal are discarded (Probably a bad workaround)
     if intermediate_segment.count("'"):
         #     return _line
@@ -696,16 +689,18 @@ def get_pointer_target(line, routine, vault, check):
         # return [Ptr, None]
 
 
-def calls_to_functions(string, vault=None):
+def calls_to_functions(string, vault=None, current_routine=None):
     from .Classes import Function, Interface
-    to_return = calls_to_procedure(string, procedure_type=Function, vault=vault)
-    if not to_return:
-        to_return = calls_to_procedure(string, procedure_type=Interface, vault=vault)
+    functions = calls_to_procedure(string, procedure_type=Function, vault=vault)
+    interfaces = calls_to_procedure(string, procedure_type=Interface, vault=vault)
+    # Assert that what was selected where functions
+    to_return = functions + interfaces
+    to_return = [fun for fun in to_return if is_call_to_function(fun, routine=current_routine, vault=vault)]
     return to_return
 
 
 def calls_to_procedure(string, procedure_type, vault=None):
-    from .Classes import Function
+    from .Classes import Function, Interface
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
     to_return = []
@@ -721,6 +716,18 @@ def calls_to_procedure(string, procedure_type, vault=None):
                 fun_name = m.groups(0)[0]
                 try:
                     fun = vault.get_procedure(fun_name, procedure_type=procedure_type)
+                    # In case the function name corresponds to a interface, look for the corresponding function.
+                    # if isinstance(fun, Interface):
+                    #     function_call = close_brackets(string[m.start(1):])
+                    #     arguments = find_call_arguments(function_call)
+                    #     try:
+                    #         fun = match_arguments_and_interface(arguments, fun, vault=vault)
+                    #     # Ignore AssertionError and MemberNotFound exceptions.
+                    #     except AssertionError:
+                    #         fun = None
+                    #     except MemberNotFound:
+                    #         fun = None
+
                 except ProcedureNotFound:
                     fun = None
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
@@ -859,38 +866,73 @@ def remove_if_condition(_line):
     return _line
 
 
-def is_call_to_function(contents, routine=None,  vault=None):
-    pattern = r"[-+]* *\w+ *\("
+def is_call_to_function(contents, routine=None, vault=None):
+    """
+    This function first does a first filter checking that the syntax is similar to a function call and afterwards
+    uses one of the two possible approaches, depending on having a vault available or not.
+    """
+    pattern = r"[-+]* *(\w+) *\("
     m = re.match(pattern, contents)
     if m:
         if contents == close_brackets(contents):
             arguments = find_call_arguments(contents)
-            # This thing above is only a bad workaround that can work to identify an array instead of a function.
-            # Not general enough TODO: Make it general.
-            function = []
-            if not vault:
-                for argument in arguments:
-                    if argument == ":":
-                        return False
+            # In case there are no arguments, for sure it is a function and not an array
+            if len(arguments) == 0:
                 return True
+            # Otherwise, use one of the two approaches
+            if vault is not None:
+                return is_call_to_function_vault(contents, routine=routine, vault=vault)
             else:
-                # function = [var for var in vault.functions if var.name == clean_contents(contents)]
-                # # if function:
-                # #     print(function)
-                for argument in arguments:
-                    if argument == ":":
-                        return False
-                    # TODO: Refactor type_of_contents and better handle errors
-                    try:
-                        type_of = type_of_contents(argument, routine=routine, vault=vault)
-                    except AssertionError:
-                        continue
-                    # Will give a false negative in case of a function which arguments are all INT
-                    if type_of != "integer":
-                        return True
-            # if function:
-            #     print(function)
+                return is_call_to_function_no_vault(contents)
     return False
+
+
+def is_call_to_function_no_vault(contents):
+    """
+    This function tries to identify if a certain string is a call to a function or it's an array.
+    We don't rely on nothing else than the string itself.
+    """
+    arguments = find_call_arguments(contents)
+    for argument in arguments:
+        if argument == ":":
+            return False
+    # TODO: This will wrongly identify arrays with integer incices as functions.
+    return True
+
+
+def is_call_to_function_vault(contents, routine, vault):
+    """
+    This function tries to identify if a certain string is a call to a function or it's an array.
+    We rely on knowing in which routine we are and having a vault available.
+    """
+    pattern = r"[-+]* *(\w+) *\("
+    function_name = re.match(pattern, contents).group(1)
+
+    # Check if the name matches with the name of a variable in the actual routine
+    if any([v for v in routine.variables if v.name == function_name]):
+        return False
+
+    # Search for a procedure with the same name
+    try:
+        fun = vault.get_procedure(function_name)
+    except ProcedureNotFound:
+        fun = None
+    if fun:
+        return True
+
+    # Search for a variable with the same name
+    try:
+        var = retrieve_variable(function_name, routine, vault)
+    except AssertionError:
+        var = None
+    if var:
+        if var.name == var.routine.name:
+            print("Wait a minute!")
+        return False
+    # TODO: Here we are assuming that if it has not been identified neither as a function existing in the vault
+    # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
+    # TODO: True, this should be fixed.
+    return True
 
 
 def type_of_real_cast(string):
@@ -1102,10 +1144,22 @@ def type_of_contents(contents, routine=None, vault=None):
 def dimension_of_contents(contents, routine=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = remove_literals(contents)
+    contents = contents.lower()
     # Adding a workaround for casts
     if is_call_to_function(contents):
         fun = find_called_function(contents)
         if fun == "real":
+            contents = find_call_arguments(contents)[0]
+        elif fun == "sum":
+            if contents.count("dim="):
+                dim = dimension_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
+                if dim:
+                    return dim - 1
+                else:
+                    return dim
+            else:
+                contents = find_call_arguments(contents)[0]
+        elif fun == "sqrt":
             contents = find_call_arguments(contents)[0]
     if has_operations(contents):
         elements = split_elements_in_operations(contents)
@@ -1468,7 +1522,6 @@ def which_dimension(attributes, variable):
     if dim == 0 and variable.count("("):
         dim = variable.count(",") + 1
 
-
     return dim
 
 
@@ -1741,7 +1794,10 @@ def split_elements_by_symbols(string, symbols):
 def has_operations(string):
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
-    if string.count("="):
+    # TODO: Deal with "list comprehension" i.e. : ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
+    # TODO: This approach does not work
+    keyword_pattern = "^ *\w+ *=.*"
+    if re.match(keyword_pattern, string, re.I):
         return False
     # Check if string is just white spaces
     if not string.strip():
@@ -1785,7 +1841,7 @@ def match_arguments_and_interface(arguments, interface, routine=None, vault=None
                                              keyword_arguments=keyword_arguments, vault=vault)
 
 
-def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None,  keyword_arguments=None,
+def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None, keyword_arguments=None,
                                       vault=None):
     # This function is intended to take the argument info (types and dimensions) and return the subroutine
     # inside the interface that matches it.
@@ -1998,7 +2054,7 @@ def find_var_elsewhere(variable, file_objects):
         if len(files_to_search) == files:
             break
 
-    return [f for f in files_to_search if re.search(pattern % variable.name, f.summary)]
+    return [f for f in files_to_search if re.search(pattern % variable.name, f.text)]
 
 
 def find_file_and_line_of_allocation(variable, file_objects):
@@ -2237,7 +2293,6 @@ def add_after_call_routines(source_file, vault, counter):
                     # If there's no argument, continue
                     continue
 
-
                 # Check that we properly found the routine in the database
                 from .Classes import Routine, Interface
                 try:
@@ -2251,7 +2306,6 @@ def add_after_call_routines(source_file, vault, counter):
                 except ProcedureNotFound:
                     warnings.warn("Routine not found in vault database %s" % called_routine)
                     is_external = True
-
 
                 # If the routine is in the database
                 if not is_external:
@@ -2304,7 +2358,8 @@ def add_after_call_routines(source_file, vault, counter):
                             variables_to_truncate.append(argument.replace("%val", "").strip())
         i = _index
         for variable in variables_to_truncate:
-            i = insert_in_line(variable, source_file, current_block.routine, counter, i, vault=vault, condition=condition)
+            i = insert_in_line(variable, source_file, current_block.routine, counter, i, vault=vault,
+                               condition=condition)
 
 
 def insert_in_line(var, source_file, routine, counter, line_index, vault=None, condition=None):
@@ -2338,7 +2393,10 @@ def insert_in_line(var, source_file, routine, counter, line_index, vault=None, c
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
-    piece_to_replace = "\\b" + piece_to_replace.strip()
+    # In case our string does not start with a - or +, we'll add the \b to indicate a word border
+    if piece_to_replace.strip()[0] not in ["-", "+"]:
+        piece_to_replace = "\\b" + piece_to_replace.strip()
+    # Adapt the string to fulfill regex rules
     piece_to_replace = piece_to_replace.replace("+", r"\+")
     piece_to_replace = piece_to_replace.replace("-", r"\-")
     piece_to_replace = piece_to_replace.replace("*", r"\*")
@@ -2351,6 +2409,8 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
             piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
         piece_to_replace = piece_to_replace + "\\b(?!%val)"
+
+    # Replace string using regex
     str = re.sub(piece_to_replace, replacement, str)
     return str
 
