@@ -8,7 +8,7 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
-    remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function
+    remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function, is_start_function_statement, is_end_function_statement
 from .Error import ProcedureNotFound, MemberNotFound
 import AutoRPE.UtilsRPE.precision_module as precision_module
 
@@ -232,8 +232,6 @@ class Vault:
                 var_module = [m for m in self.modules if m.name == var.routine.module.name]
                 var.module = var_module[0]
 
-
-
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
         assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
@@ -310,14 +308,16 @@ class Module:
                 return procedure
         return None
 
+
 class Current_block:
-    def __init__(self, _Module_main = None):
+    def __init__(self, _Module_main=None):
         if _Module_main is None:
             self.routine = None
             self.module_name = ""
         else:
             self.routine = _Module_main
             self.module_name = _Module_main.module.name
+
 
 class Procedure(object):
     def __init__(self, _name, module):
@@ -351,14 +351,14 @@ class Procedure(object):
 
     def accessible_variables(self):
         if self._accessible_variables is None:
-           variables = self.variables
-           if self.module:
-               variables += self.module.main().variables
-               if self.module.uses:
-                   for module in self.module.uses:
-                       variables += module.main().variables
-           self._accessible_variables = variables
-            
+            variables = self.variables
+            if self.module:
+                variables += self.module.main().variables
+                if self.module.uses:
+                    for module in self.module.uses:
+                        variables += module.main().variables
+            self._accessible_variables = variables
+
         return self._accessible_variables
 
     def get_dummy_arguments(self):
@@ -380,11 +380,10 @@ class Function(Procedure):
 
 
 class DerivedType(Procedure):
-    def __init__(self, _name,  module, _extended_structure=None,):
+    def __init__(self, _name, module, _extended_structure=None, ):
         super(DerivedType, self).__init__(_name, module)
         self.extended_structure = _extended_structure
         self.extension = None
-
 
     def get_variable(self, item):
         for variable in self.variables:
@@ -425,7 +424,7 @@ class Variable:
         self.name = _name
         self.type = _type
         if self.type == "real":
-           print("A real has been declared: %s" % _name)
+            print("A real has been declared: %s" % _name)
         self.dimension = _dimension
         self.is_dummy_argument = False
         self.intent = None
@@ -621,7 +620,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def add_struct_members(self, file, structure):
         try:
             for obj in file.objects:
-                if obj.name =="main":
+                if obj.name == "main":
                     main = obj
                     break
             for member in structure.variables:
@@ -678,7 +677,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 _v.is_optional = _optional
                 _v.is_dummy_argument = True
             ob.add_variable(_v)
-
 
         # Save the position of the argument
         found_vars = [variable.name.lower() for variable in ob.variables]
@@ -802,23 +800,21 @@ class ObtainSourcefileInfo(ReadSourceFile):
         from AutoRPE.UtilsRPE.Functions import pattern_end_type, pattern_general_type
         main_routine = ModuleMain(self.filename)
 
-        in_type = False
+        line_to_check = True
         self.objects.append(main_routine)
         pattern = "(.*)::(.*)"
         for line in self.lines:
-
-            if not in_type:
+            if line_to_check:
                 # Check if we are entering a type declaration zone
-                match_type = re.search(pattern_general_type, line, re.IGNORECASE)
-
-                if match_type:
-                    in_type = True
+                is_type_declaration = re.search(pattern_general_type, line, re.IGNORECASE)
+                if is_type_declaration or is_start_function_statement(line):
+                    line_to_check = False
                     continue
             else:
                 # Check if we are exiting a type declaration zone
-                m = re.search(pattern_end_type, line, re.IGNORECASE)
-                if m:
-                    in_type = False
+                is_end_type_declaration = re.search(pattern_end_type, line, re.IGNORECASE)
+                if is_end_type_declaration or is_end_function_statement(line):
+                    line_to_check = True
                 # Even if we are inside or exiting a type declaration zone, we have to jump to next line
                 continue
 
@@ -839,22 +835,12 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
 
-    def is_start_of_function_definition(self, line_number):
-        line = self.lines[line_number]
-        match = re.search("(^\s*\w*\s*[a-z\(\)0-9=_]*\s*function.*)", line, re.I)
-        if match:
-            if match.group().lower().count("end function"):
-                return False
-            return True
-        return False
-
     # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
     def find_functions(self):
-
         # Look into each line
         for _index, line in enumerate(self.lines):
-            if self.is_start_of_function_definition(_index):
+            if is_start_function_statement(line):
                 function_start = _index
                 # Look for end subroutine statements
                 function_end = self.find_next_function_end(_index)
@@ -1277,7 +1263,8 @@ class ImplementRPE(ReadSourceFile):
             if match:
                 spaces, var_name, values = match.groups(0)
                 if var_name.count(","):
-                    var_type = type_of_contents(var_name.split(",")[0], routine=current_block.routine, vault=self.source_info)
+                    var_type = type_of_contents(var_name.split(",")[0], routine=current_block.routine,
+                                                vault=self.source_info)
                 else:
                     var_type = type_of_contents(var_name, routine=current_block.routine, vault=self.source_info)
                 if var_type != "rpe_var":
@@ -1322,7 +1309,6 @@ class ImplementRPE(ReadSourceFile):
                     argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                     if argument_type == "rpe_var":
                         replacement = replace_variable_exact_match(argument, argument + "%val", replacement)
-
 
                 # Rebuilt the line
                 # self.lines[line_index] = read_call + " " + read_arguments
@@ -1388,7 +1374,6 @@ class ImplementRPE(ReadSourceFile):
                         warnings.warn("Routine not found in vault database %s" % called_routine)
                         is_external = True
 
-
                         # continue
 
                     temporal_call = call
@@ -1449,7 +1434,8 @@ class ImplementRPE(ReadSourceFile):
                             # Todo: ... function even if the name coincides.
                             # if argument == ":":
                             #     continue
-                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
+                            argument_type = type_of_contents(argument, routine=current_block.routine,
+                                                             vault=self.source_info)
                             if argument_type == "rpe_var":
                                 # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
                                 if re.match("^\w+$", argument):
@@ -1574,7 +1560,8 @@ class ImplementRPE(ReadSourceFile):
                             # Todo: ... function even if the name coincides.
                             # if argument == ":":
                             #     continue
-                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
+                            argument_type = type_of_contents(argument, routine=current_block.routine,
+                                                             vault=self.source_info)
                             if argument_type == "rpe_var":
                                 # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
                                 temporal_call = add_val_to_argument(temporal_call, argument_index)
@@ -1662,7 +1649,8 @@ class ImplementRPE(ReadSourceFile):
                     if pieces_to_replace[i_match][0] == "(":
                         pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
                     pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
-                    _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match], "ALREADY_FIXED_"+str(i_match))
+                    _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match],
+                                                                  "ALREADY_FIXED_" + str(i_match))
                     # Split the calls argument
                     number_of_arguments, intervals = find_argument_intervals(pieces_to_replace[i_match])
                     # Vector that will contain the changed pieces
@@ -1684,7 +1672,7 @@ class ImplementRPE(ReadSourceFile):
                                 # Adding error handling to bypass this.
                                 try:
                                     argument_type = type_of_contents(element, routine=current_block.routine,
-                                                                 vault=self.source_info)
+                                                                     vault=self.source_info)
                                 except MemberNotFound:
                                     argument_type = None
                                 if argument_type == 'rpe_var':
@@ -1708,13 +1696,15 @@ class ImplementRPE(ReadSourceFile):
                         else:
                             if argument.count("ALREADY_FIXED_"):
                                 continue
-                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
+                            argument_type = type_of_contents(argument, routine=current_block.routine,
+                                                             vault=self.source_info)
                             if argument_type == 'rpe_var':
                                 replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
                                                                                      replacements[i_match])
 
             # for i_match, replacement in enumerate(replacements):
-            for i_match, (piece_to_replace, replacement) in reversed(list(enumerate(zip(pieces_to_replace, replacements)))):
+            for i_match, (piece_to_replace, replacement) in reversed(
+                    list(enumerate(zip(pieces_to_replace, replacements)))):
                 _line = _line.replace("ALREADY_FIXED_" + str(i_match), piece_to_replace)
                 if not pieces_to_replace == replacements:
                     # Starting from the end of the line, and substituting just first match we avoid re-substituting matches
@@ -1784,7 +1774,7 @@ class ImplementRPE(ReadSourceFile):
                 declared_var = _line.split("::")[1].strip()
                 for var in new_function.variables:
                     if var.name == declared_var or new_function.name == declared_var:
-                        self.lines[line_index-_index-1] = ""
+                        self.lines[line_index - _index - 1] = ""
                         n_var -= 1
                         break
         # Now remove these lines
@@ -1811,11 +1801,11 @@ class ImplementRPE(ReadSourceFile):
                 var_declaration = var.type + " :: " + var.name
             self.lines.insert(insertion_line, var_declaration)
 
-
         function_declaration = "FUNCTION" + function_declaration + "result(x)"
         self.lines.insert(insertion_line, function_declaration)
 
         self.rebuild_text()
+
 
 # Miscellaneous Utils
 class Counter:

@@ -699,6 +699,25 @@ def calls_to_functions(string, routine=None, vault=None):
     return to_return
 
 
+def is_start_function_statement(line):
+    # Remove matches inside write(*,*) statements
+    line = remove_literals(line)
+    # Matches the word functions, excluding the end word
+    start_function_pattern = "function(?!(?<=\bend function)\s*)[^_]"
+    is_start = re.match(start_function_pattern, line, re.I)
+    if is_start:
+        return True
+    return False
+
+
+def is_end_function_statement(line):
+    end_function_pattern = "^\s*end\s*function"
+    is_end = re.match(end_function_pattern, line, re.I)
+    if is_end:
+        return True
+    return False
+
+
 def calls_to_procedure(string, procedure_type, vault=None):
     from .Classes import Function, Interface
     # line without literals to avoid parenthesis inside strings and other ugly stuff
@@ -1198,7 +1217,7 @@ def get_structure_member(contents, routine, vault):
     variable = [v for v in routine.variables if v.name.lower() == variable_name]
     if not variable:
         variable = [[var for var in m.accessible_var if var.name.lower() == variable_name][0]
-                          for m in vault.modules if m.name == routine.module.name.lower()][0]
+                    for m in vault.modules if m.name == routine.module.name.lower()][0]
         routine = variable.routine
     if variable:
         return get_member_from_root(contents, routine, vault)
