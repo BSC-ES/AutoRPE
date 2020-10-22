@@ -745,7 +745,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
     def find_types(self):
-        from Functions import pattern_type, pattern_extended_type, pattern_end_type
+        from AutoRPE.UtilsRPE.Functions import pattern_type, pattern_extended_type, pattern_end_type
         # Look into each line
         in_type_declaration = False
         types = {}
