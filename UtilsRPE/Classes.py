@@ -799,7 +799,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         return types
 
     def find_module_variables(self):
-        from AutoRPE.UtilsRPE.Functions import pattern_end_type, patter_general_type
+        from AutoRPE.UtilsRPE.Functions import pattern_end_type, pattern_general_type
         main_routine = ModuleMain(self.filename)
 
         in_type = False
@@ -809,7 +809,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
             if not in_type:
                 # Check if we are entering a type declaration zone
-                match_type = re.search(patter_general_type, line, re.IGNORECASE)
+                match_type = re.search(pattern_general_type, line, re.IGNORECASE)
 
                 if match_type:
                     in_type = True

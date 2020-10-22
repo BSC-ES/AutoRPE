@@ -34,7 +34,7 @@ pattern_type = "^ *type[^()]*[ \t](\w+) *$"
 # Captures extended types
 pattern_extended_type = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
 # Captures type with possible public and extended attrubutes
-patter_general_type = "^ *type\s*(,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *::|) * (\w*)"
+pattern_general_type = "^ *type\s*(,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *::|) * (\w*)"
 pattern_end_type = "^ *END TYPE"
 
 # Hardcoded list, this should be solved
