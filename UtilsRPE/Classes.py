@@ -799,7 +799,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         return types
 
     def find_module_variables(self):
-        from Functions import pattern_end_type, patter_general_type
+        from AutoRPE.UtilsRPE.Functions import pattern_end_type, patter_general_type
         main_routine = ModuleMain(self.filename)
 
         in_type = False
