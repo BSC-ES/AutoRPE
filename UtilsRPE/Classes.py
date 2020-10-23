@@ -8,7 +8,8 @@ from .Functions import remove_comments, load_intrinsics, strip_call_arguments, c
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
-    remove_literals, has_intrinsics, list_of_intrinsics, is_call_to_function, is_start_function_statement, is_end_function_statement
+    remove_literals, remove_outer_brackets, has_intrinsics, list_of_intrinsics, is_call_to_function, is_start_function_statement, \
+    is_end_function_statement
 from .Error import ProcedureNotFound, MemberNotFound
 import AutoRPE.UtilsRPE.precision_module as precision_module
 
@@ -45,16 +46,21 @@ class Vault:
         # Purpose: Add the procedures defined in the modules to the list of procedures and classify by type.
         for module in self.modules:
             for procedure in module.procedures:
-                self.procedures.append(procedure)
+                if procedure not in self.procedures:
+                    self.procedures.append(procedure)
         for procedure in self.procedures:
             if isinstance(procedure, Routine):
-                self.routines.append(procedure)
+                if procedure not in self.routines:
+                    self.routines.append(procedure)
             elif isinstance(procedure, Function):
-                self.functions.append(procedure)
+                if procedure not in self.functions:
+                    self.functions.append(procedure)
             elif isinstance(procedure, Interface):
-                self.interfaces.append(procedure)
+                if procedure not in self.interfaces:
+                    self.interfaces.append(procedure)
             elif isinstance(procedure, DerivedType):
-                self.derived_types.append(procedure)
+                if procedure not in self.derived_types:
+                    self.derived_types.append(procedure)
 
         self.procedures_dictionary = {"all": {}, "functions": {}, "subroutines": {}, "interfaces": {}, "types": {}}
         for procedure in self.procedures:
@@ -99,6 +105,32 @@ class Vault:
                         self.dictionary_of_variables[variable.name.lower()] = [variable]
                     else:
                         self.dictionary_of_variables[variable.name.lower()] += [variable]
+
+    def process_pointers(self):
+        for var in self.variables:
+            if var.pointer:
+                if var.pointer.count("type"):
+                    pointer_name = var.pointer.replace("type", "")
+                    pointer_name = remove_outer_brackets(pointer_name)
+                elif var.pointer.count("class"):
+                    # Same of type, but for compiler reason the have to be declared as classes
+                    pointer_name = var.pointer.replace("class", "")
+                    pointer_name = remove_outer_brackets(pointer_name)
+                    search_array = self.derived_types
+                elif var.pointer.count("procedure"):
+                    pointer_name = var.pointer.replace("procedure", "")
+                    pointer_name = remove_outer_brackets(pointer_name)
+                    search_array = self.functions
+                else:
+                    # It is a pointer to real or a pointer to integer
+                    continue
+                pointed_obj = [obj for obj in search_array if obj.name == pointer_name]
+                if len(pointed_obj) > 1:
+                    print("WOOOOWWWW")
+                    var.pointer = pointed_obj[0]
+                else:
+                    var.pointer = pointed_obj
+                continue
 
     def index_variables(self):
         if not self.variables:
@@ -429,6 +461,7 @@ class Variable:
         self.is_dummy_argument = False
         self.intent = None
         self.is_optional = None
+        self.pointer = None
         self.position = None
         self.allocatable = False
         self.precision = None
@@ -659,8 +692,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _attributes, variable = m.groups()
             # Check if the dummy argument is inside the declaration arguments
             # If it is, take the type, dimension, intent and optional
-            _var_type, _dimension, _intent, _optional, _allocatable, _is_parameter = parse_attributes(_attributes,
-                                                                                                      variable)
+            _var_type, _dimension, _intent, _optional, \
+            _allocatable, pointer, _is_parameter = parse_attributes(_attributes, variable)
 
             variable_name = split_declaration_arguments(variable)
 
@@ -671,7 +704,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _v = Variable(ob, variable_name, _var_type, _dimension)
             _v.allocatable = _allocatable
             _v.is_parameter = _is_parameter
-
+            _v.pointer = pointer
             if variable_name.lower() in dummy_arguments:
                 _v.intent = _intent
                 _v.is_optional = _optional
@@ -773,6 +806,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     self.objects.append(ob)
 
             else:
+                # Check if we are exiting a type declaration
                 m = re.search(pattern_end_type, line, re.IGNORECASE)
                 if m:
                     in_type_declaration = False
@@ -781,8 +815,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     m = re.search(pattern, line)
                     if m:
                         attributes, variables = m.groups()
-                        var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes,
-                                                                                                            variables)
+                        var_type, dimension, intent, optional, \
+                        allocatable, pointer, is_parameter = parse_attributes(attributes, variables)
 
                         variables = split_declaration_arguments(variables)
                         for var in variables:
@@ -792,6 +826,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                             v.is_dummy_argument = True
                             v.allocatable = allocatable
                             v.is_parameter = is_parameter
+                            v.pointer = pointer
                             ob.add_variable(v)
                             variable_counter += 1
         return types
@@ -825,13 +860,14 @@ class ObtainSourcefileInfo(ReadSourceFile):
             match = re.search(pattern, line)
             if match:
                 attributes, variables = match.groups()
-                var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes,
-                                                                                                    variables)
+                var_type, dimension, intent, optional, \
+                allocatable, pointer, is_parameter = parse_attributes(attributes, variables)
                 variables = split_declaration_arguments(variables)
                 if var_type:
                     for variable in variables:
                         v = Variable(main_routine, variable, var_type, dimension)
                         v.allocatable = allocatable
+                        v.pointer = pointer
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
 
