@@ -78,6 +78,8 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 vault[module_name].procedures.append(procedure)
 
     vault.process_procedures()
+    # assing to pointed objects the actual function/subroutine they points to
+    vault.process_pointers()
     # Search which modules does each module has access to
     vault.expand_used_modules()
     # Search which modules have access to this module

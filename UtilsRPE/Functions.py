@@ -513,6 +513,11 @@ def remove_brackets_content(string):
     return "".join(_new_line)
 
 
+def remove_outer_brackets(string):
+    string = string.strip()
+    if all_is_inside_parenthesis(string):
+        return string[1:-1].strip()
+
 def separate_line_container_and_arguments(string):
     # Given a line containing a call to a write function, it returns the list of the arguments and the
     # remaining of the line without the arguments.
@@ -1268,7 +1273,10 @@ def get_member_from_tail(contents, routine, vault):
 def get_member_from_root(contents, routine, vault):
     root = contents.split("%")[0]
     root_variable = [v for v in routine.variables if v.name.lower() == root][0]
-    root_derived_type = [dt for dt in vault.derived_types if dt.name == root_variable.type][0]
+    try:
+        root_derived_type = [dt for dt in vault.derived_types if dt.name == root_variable.type][0]
+    except IndexError:
+        print("here")
     layers = contents.split("%")[1:]
     for l in layers:
         try:
@@ -1473,6 +1481,18 @@ def split_attributes(attributes):
     return attributes_list
 
 
+def is_pointer(attributes):
+    # Description: Given a list of attributes, check if pointer is among them
+    # Input: List of attributes
+    # Output: boolean
+    if isinstance(attributes, str):
+        attributes = split_attributes(attributes)
+    assert isinstance(attributes, list)
+    if "pointer" in attributes:
+        pointed_object = attributes[0]
+        return pointed_object
+
+
 def which_type(attributes):
     # Description: Given a list of attributes, this function returns the type of the variables
     # Input: List of attributes
@@ -1481,6 +1501,7 @@ def which_type(attributes):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
     possible_types = ["real", "integer", "type", "class", "char", "logical", "complex", "double precision",
+                      "procedure",
                       "useintrinsic",
                       "public"]
     # Type specification is always the first attribute
@@ -1493,7 +1514,7 @@ def which_type(attributes):
             break
     if not var_type:
         return None
-    if var_type == "type" or var_type == "class":
+    if var_type in ["type", "class", "procedure"]:
         # It may be the case in which it is a type declaration instead of a variable declaration of a type
         # This workaround is to discard this cases.
         if not t0.count("("):
@@ -1607,8 +1628,9 @@ def parse_attributes(attributes, variables):
     intent = which_intent(attributes)
     optional = is_optional(attributes)
     allocatable = is_allocatable(attributes)
+    pointer = is_pointer(attributes)
     parameter = is_parameter(attributes)
-    return var_type, dimension, intent, optional, allocatable, parameter
+    return var_type, dimension, intent, optional, allocatable,  pointer, parameter
 
 
 def split_declaration_arguments(string):
