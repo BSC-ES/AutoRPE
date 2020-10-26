@@ -600,12 +600,13 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
         # Check if there is some statement inside
         # TODO find a better way of parsing this: actually we can take advantage of the fact that
-        # in fortran all the declaration must precede whichever other statement and stop at first operation.
-        stop_index = [self.lines.index(line)
-                      for line in self.lines[_routine_start:_routine_end + 1]
-                      if line.count('contains')]
+        # Cases in which a routine contains other functions declarations.
+        stop_index = [index
+                      for index, line in enumerate(self.lines[_routine_start:_routine_end + 1])
+                      if line.count("contains")]
+        # A declaration found stop the search there
         if stop_index:
-            _routine_end = stop_index[0] - 1
+            _routine_end = _routine_start - 1 + stop_index[0]
 
         # Lines inside the routine
         _routine_lines = self.lines[_routine_start:_routine_end + 1]
