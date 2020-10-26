@@ -39,3 +39,6 @@ class HardcodedRealWithoutPrecision(Error):
 
 class MemberNotFound(Error):
     """ Structure member not found"""
+
+class IsNotAnArray(Error):
+    """Passed string is not an array"""

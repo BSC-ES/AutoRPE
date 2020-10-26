@@ -2,7 +2,7 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
-from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound, MemberNotFound
+from AutoRPE.UtilsRPE.Error import IsNotAnArray, ProcedureNotFound, MemberNotFound
 import AutoRPE.UtilsRPE.precision_module as precision_module
 
 # We have a problem with the working precision, which can be different in different moments
@@ -18,7 +18,8 @@ dp = double
 wp = working
 lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp': dp,
                 "KIND=wp": wp, 'kind=fbsp': sp, "kind=sp": sp, "kind=wp": wp, "KIND=fbdp": dp,
-                "KIND=fbsp": sp, "KIND=8": dp}
+                "KIND=fbsp": sp, "KIND=8": dp, "wp_out": sp}
+
 
 pattern_real_with_prec = r"^[0-9\.]*_\w+$"
 
@@ -980,11 +981,11 @@ def type_of_contents(contents, routine=None, vault=None):
     if contents[0] == "-" or contents[0] == "+":
         contents = contents[1:]
 
-    match = re.search(pattern_array, contents)
-    if match:
-        # Remove the parenthesis
-        contents = contents.replace(match.group(1), "")
-        contents = contents.replace(match.group(2), "")
+    try:
+        contents = split_hardcoded_array(contents)[0]
+        return type_of_contents(contents, routine=routine, vault=vault)
+    except IsNotAnArray:
+        pass
 
     if all_is_inside_parenthesis(contents):
         contents = contents.strip()[1:-1]
@@ -1035,7 +1036,7 @@ def type_of_contents(contents, routine=None, vault=None):
                 return "char"
             elif fun_name in ["present"]:
                 return "logical"
-            elif fun_name in ["null"]:
+            elif fun_name in ["null", "c_loc"]:
                 return "pointer"
             elif fun_name in ["rpe"]:
                 return "rpe_var"
@@ -1168,6 +1169,8 @@ def dimension_of_contents(contents, routine=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = remove_literals(contents)
     contents = contents.lower()
+    if contents.count("'") or contents.count('"'):
+        return 0
     # Adding a workaround for casts
     if is_call_to_function(contents):
         fun = find_called_function(contents)
@@ -1199,7 +1202,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     array_match = re.search(pattern_array, contents)
     if array_match:
-        return 1
+        return len(split_hardcoded_array(contents))
     # Arrays with index specified
     if re.search(r"\w *\([0-9\w]+\)", contents):
         return 0
@@ -1283,7 +1286,10 @@ def get_member_from_root(contents, routine, vault):
             layer = [v for v in root_derived_type.variables if v.name.lower() == l.lower()][0]
         except IndexError:
             # It means that mother type is an extended type
-            layer = [v for v in root_derived_type.extension.variables if v.name.lower() == l.lower()][0]
+            try:
+                layer = [v for v in root_derived_type.extension.variables if v.name.lower() == l.lower()][0]
+            except IndexError:
+                print("Here")
             if layer:
                 pass
             else:
@@ -1531,7 +1537,7 @@ def which_type(attributes):
             except KeyError:
                 print("Key %s not found in lookup table.", type_specifier)
         else:
-            AssertionError("Type specifier not found in real variable declaration")
+            raise AssertionError("Type specifier not found in real variable declaration")
     else:
         pass
     return var_type.lower()
@@ -1660,6 +1666,16 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
                 line[n] = "#"
     string = "".join(line)
     return string
+
+def split_hardcoded_array(string):
+    match = re.search(pattern_array, string)
+    if match:
+        # Remove the parenthesis
+        string = string.replace(match.group(1), "")
+        string = string.replace(match.group(2), "")
+    else:
+        raise IsNotAnArray
+    return strip_call_arguments("("+string+")")
 
 
 def split_elements_in_operations(string, routine=None, vault=None):
