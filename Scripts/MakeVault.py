@@ -63,7 +63,7 @@ if __name__ == "__main__":
 
     # Lookup table with the significant bits value that correspond to each precision specifier
     lookup_table = {'WP': wp, 'default': wp, '8': 52, 'dp': 52, 'sp': 23, 'fbsp': 23, 'fbdp': 52, 'wp': wp, 'KIND=dp': 52,
-                    "KIND=wp": wp,  'kind=fbsp': 23, "kind=sp": 23, "kind=wp": wp, "KIND=8": 52}
+                    "KIND=wp": wp,  'kind=fbsp': 23, "kind=sp": 23, "kind=wp": wp, "KIND=8": 52,  "wp_out": 23}
 
     # Searching again through the sources to find the type (single or double) of each variable in the vault
 
