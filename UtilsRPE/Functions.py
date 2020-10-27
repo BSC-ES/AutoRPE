@@ -721,7 +721,7 @@ def is_start_function_statement(line):
     line = remove_literals(line)
     # Matches the word functions, excluding the end word
     start_function_pattern = r'function(?!(?<=\bend function)\s*)[^_]'
-    is_start = re.search(start_function_pattern, line, re.MULTILINE)
+    is_start = re.search(start_function_pattern, line, re.MULTILINE| re.IGNORECASE)
     if is_start:
         return True
     return False
