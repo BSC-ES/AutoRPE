@@ -2,7 +2,7 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
-from AutoRPE.UtilsRPE.Error import IsNotAnArray, ProcedureNotFound, MemberNotFound
+from AutoRPE.UtilsRPE.Error import IsNotAnArray, ProcedureNotFound, MemberNotFound, VariableNotFound
 import AutoRPE.UtilsRPE.precision_module as precision_module
 
 # We have a problem with the working precision, which can be different in different moments
@@ -721,7 +721,7 @@ def is_start_function_statement(line):
     line = remove_literals(line)
     # Matches the word functions, excluding the end word
     start_function_pattern = r'function(?!(?<=\bend function)\s*)[^_]'
-    is_start = re.search(start_function_pattern, line, re.MULTILINE| re.IGNORECASE)
+    is_start = re.search(start_function_pattern, line, re.MULTILINE | re.IGNORECASE)
     if is_start:
         return True
     return False
@@ -1121,7 +1121,10 @@ def type_of_contents(contents, routine=None, vault=None):
         if contents[0] == '-' or contents[0] == '+':
             abs_content = contents[1:]
         if re.search(r"^\w+$", abs_content):
-            coincidences = [v for v in vault.get_variable(abs_content)]
+            try:
+                coincidences = [v for v in vault.get_variable(abs_content) if v.module.name == routine.module.name]
+            except AttributeError:
+                raise VariableNotFound
             if len(coincidences) == 1:
                 return coincidences[0].type
             elif len(coincidences) > 1:
@@ -1239,7 +1242,8 @@ def get_structure_member(contents, routine, vault):
             variable = [[var for var in m.accessible_var if var.name.lower() == variable_name][0]
                     for m in vault.modules if m.name == routine.module.name.lower()][0]
         except IndexError:
-            print("Here")
+            raise VariableNotFound
+
         routine = variable.routine
     if variable:
         return get_member_from_root(contents, routine, vault)
