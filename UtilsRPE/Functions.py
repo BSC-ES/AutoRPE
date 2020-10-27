@@ -1510,7 +1510,7 @@ def is_pointer(attributes):
         return pointed_object
 
 
-def which_type(attributes):
+def which_type(attributes, variable=None):
     # Description: Given a list of attributes, this function returns the type of the variables
     # Input: List of attributes
     # Output: String with type
@@ -1548,7 +1548,11 @@ def which_type(attributes):
             except KeyError:
                 print("Key %s not found in lookup table.", type_specifier)
         else:
-            raise AssertionError("Type specifier not found in real variable declaration")
+            if variable is not None:
+                print("Type specifier not found in real variable " + variable + " declaration")
+                return lookup_table['sp']
+            else:
+                raise AssertionError("Type specifier not found in real variable declaration")
     else:
         pass
     return var_type.lower()
@@ -1640,7 +1644,7 @@ def parse_attributes(attributes, variables):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
-    var_type = which_type(attributes)
+    var_type = which_type(attributes, variables)
     dimension = which_dimension(attributes, variables)
     intent = which_intent(attributes)
     optional = is_optional(attributes)
