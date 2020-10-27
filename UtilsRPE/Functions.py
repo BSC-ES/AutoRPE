@@ -145,7 +145,7 @@ def in_which_block(_line, current_block, vault=None):
     _line = _line.strip().lower()
     _line = remove_literals(_line)
     _pattern_sub = r"subroutine *(\w*) *\(*"
-    _pattern_func = r"^[^:]*function *(\w+) *\(*"
+    _pattern_func = r"^[^:]*function\b *(\w+) *\(*"
     _pattern = None
     if _line.count("subroutine"):
         _pattern = _pattern_sub
