@@ -604,7 +604,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         # Cases in which a routine contains other functions declarations.
         stop_index = [index
                       for index, line in enumerate(self.lines[_routine_start:_routine_end + 1])
-                      if line.count("contains")]
+                      if line.count("contains") or line.count("interface")]
         # A declaration found stop the search there
         if stop_index:
             _routine_end = _routine_start - 1 + stop_index[0]
