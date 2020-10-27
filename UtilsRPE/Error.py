@@ -38,7 +38,10 @@ class HardcodedRealWithoutPrecision(Error):
     """The hardcoded real does not have precision specification"""
 
 class MemberNotFound(Error):
-    """ Structure member not found"""
+    """Structure member not found"""
+
+class VariableNotFound(Error):
+    """Variable not found in vault"""
 
 class IsNotAnArray(Error):
     """Passed string is not an array"""
