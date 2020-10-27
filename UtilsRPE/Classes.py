@@ -629,21 +629,20 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 variable = variable.replace(")", "")
                 variable = variable.strip()
 
-            pattern = "\W*%s\W*" % variable.strip()
-            _found = False
-            for _line_index, _line in enumerate(self.lines[_routine_start:_routine_end]):
-                if not _found:
-                    if _line.count('::'):
-                        continue
-                    if re.search(pattern, _line, re.IGNORECASE):
-                        _used_declarations.append(_all_declaration[index].strip())
-                        _found = True
-                else:
-                    break
+            # pattern = "\W*%s\W*" % variable.strip()
+            # for _line_index, _line in enumerate(self.lines[_routine_start:_routine_end]):
+            #     if not _found:
+            #         if _line.count('::'):
+            #             continue
+            #         if re.search(pattern, _line, re.IGNORECASE):
+            #             _used_declarations.append(_all_declaration[index].strip())
+            #             _found = True
+            #     else:
+            #         break
         # if not _used_declarations == _all_declaration:
         #     var_not_used = [var for var in _all_declaration if not _used_declaration.count(var)]
         #     warnings.warn("Routine not found in vault database %s" % var_not_used)
-        return _used_declarations
+        return _all_declaration
 
     # Definition: Given the routine name, the name of the dummy arguments and the lines containing declarations,
     # this method finds the attributes of each dummy arguments and adds all the information
