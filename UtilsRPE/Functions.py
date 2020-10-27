@@ -155,7 +155,16 @@ def in_which_block(_line, current_block, vault=None):
     if _pattern is not None:
         # We are exiting a block
         if _line.find("end") == 0:
-            current_block.routine = None
+            # Check we are not exiting a nested function
+            if current_block.parent_block is not None:
+                if current_block.parent_block == current_block.routine:
+                    current_block.parent_block = None
+                    current_block.routine = None
+                else:
+                    current_block.routine = current_block.parent_block
+            else:
+                current_block.routine = None
+
         # We are entering a new block
         else:
             match = re.search(_pattern, _line, flags=re.IGNORECASE)
@@ -166,6 +175,8 @@ def in_which_block(_line, current_block, vault=None):
                     try:
                         procedure = vault.get_procedure(block_name, module_name=current_block.module_name)
                         current_block.routine = procedure
+                        if current_block.parent_block is None:
+                            current_block.parent_block = procedure
                     except ProcedureNotFound:
                         current_block.routine = None
                 else:

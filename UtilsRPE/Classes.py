@@ -349,6 +349,7 @@ class Current_block:
         else:
             self.routine = _Module_main
             self.module_name = _Module_main.module.name
+        self.parent_block = None
 
 
 class Procedure(object):
