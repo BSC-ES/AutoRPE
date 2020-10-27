@@ -318,4 +318,4 @@ def propagate_dependencies(vault, graph=None):
 
 
 def var_identifier(var):
-    return "%s#%s#%s#%s" % (var.name, var.routine.name, var.routine.module.name, str(var.id))
+    return "%s#%s#%s#%s" % (var.name, var.routine.name, var.module.name, str(var.id))
