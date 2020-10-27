@@ -449,9 +449,9 @@ class Interface:
 
 
 class Variable:
-    def __init__(self, _routine, _name, _type, _dimension):
+    def __init__(self, _routine, _name, _type, _dimension, _module=None):
         self.id = None
-        self.module = None
+        self.module = _module
         self.routine = _routine
         self.name = _name
         self.type = _type
@@ -658,7 +658,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     main = obj
                     break
             for member in structure.variables:
-                _v_member = Variable(obj, member.name, member.type, member.dimension)
+                _v_member = Variable(obj, member.name, member.type, member.dimension, self.module)
                 _v_member.is_member_of = structure.name
                 main.add_variable(_v_member)
 
@@ -701,8 +701,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if len(variable_name) != 1:
                 raise AssertionError("Problem identifying variable declaration.")
             variable_name = variable_name[0]
-
-            _v = Variable(ob, variable_name, _var_type, _dimension)
+            _v = Variable(ob, variable_name, _var_type, _dimension, self.module)
             _v.allocatable = _allocatable
             _v.is_parameter = _is_parameter
             _v.pointer = pointer
@@ -728,7 +727,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             dimension = 0
             intent = None
             optional = None
-            _v = Variable(ob, dummy_argument, var_type, dimension)
+            _v = Variable(ob, dummy_argument, var_type, dimension, self.module)
             _v.intent = intent
             _v.is_optional = optional
             _v.is_dummy_argument = True
@@ -743,7 +742,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if ret_type:
                 ob.type = ret_type
                 if not ret_type == 'integer':
-                    _v = Variable(ob, ret_var, ret_type, 0)
+                    _v = Variable(ob, ret_var, ret_type, 0, self.module)
                     ob.add_variable(_v)
             else:
                 for variable in ob.variables:
@@ -822,7 +821,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         variables = split_declaration_arguments(variables)
                         for var in variables:
                             types[type_name][var] = var_type
-                            v = Variable(ob, var, var_type, dimension)
+                            v = Variable(ob, var, var_type, dimension, self.module)
                             v.position = variable_counter
                             v.is_dummy_argument = True
                             v.allocatable = allocatable
@@ -866,7 +865,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 variables = split_declaration_arguments(variables)
                 if var_type:
                     for variable in variables:
-                        v = Variable(main_routine, variable, var_type, dimension)
+                        v = Variable(main_routine, variable, var_type, dimension, self.module)
                         v.allocatable = allocatable
                         v.pointer = pointer
                         v.is_parameter = is_parameter
