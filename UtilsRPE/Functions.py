@@ -2,7 +2,7 @@ import pickle
 import re
 import warnings
 from os.path import isfile, join, dirname, abspath
-from AutoRPE.UtilsRPE.Error import IsNotAnArray, ProcedureNotFound, MemberNotFound, VariableNotFound
+import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.precision_module as precision_module
 
 # We have a problem with the working precision, which can be different in different moments
@@ -177,7 +177,7 @@ def in_which_block(_line, current_block, vault=None):
                         current_block.routine = procedure
                         if current_block.parent_block is None:
                             current_block.parent_block = procedure
-                    except ProcedureNotFound:
+                    except Error.ProcedureNotFound:
                         current_block.routine = None
                 else:
                     current_block.routine = block_name
@@ -764,7 +764,7 @@ def calls_to_procedure(string, procedure_type, vault=None):
                     #     except MemberNotFound:
                     #         fun = None
 
-                except ProcedureNotFound:
+                except Error.ProcedureNotFound:
                     fun = None
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
                 if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
@@ -950,7 +950,7 @@ def is_call_to_function_vault(contents, routine, vault):
     # Search for a procedure with the same name
     try:
         fun = vault.get_procedure(function_name)
-    except ProcedureNotFound:
+    except Error.ProcedureNotFound:
         fun = None
     if fun:
         return True
@@ -995,7 +995,7 @@ def type_of_contents(contents, routine=None, vault=None):
     try:
         contents = split_hardcoded_array(contents)[0]
         return type_of_contents(contents, routine=routine, vault=vault)
-    except IsNotAnArray:
+    except Error.IsNotAnArray:
         pass
 
     if all_is_inside_parenthesis(contents):
@@ -1061,7 +1061,7 @@ def type_of_contents(contents, routine=None, vault=None):
                     return fun.procedures[0].type
                 else:
                     return fun.type
-            except ProcedureNotFound:
+            except Error.ProcedureNotFound:
                 pass
             # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
             # return type_of_contents(fun_name, routine=routine, vault=vault)
@@ -1124,7 +1124,7 @@ def type_of_contents(contents, routine=None, vault=None):
             try:
                 coincidences = [v for v in vault.get_variable(abs_content) if v.module.name == routine.module.name]
             except AttributeError:
-                raise VariableNotFound
+                raise Error.VariableNotFound
             if len(coincidences) == 1:
                 return coincidences[0].type
             elif len(coincidences) > 1:
@@ -1150,7 +1150,7 @@ def type_of_contents(contents, routine=None, vault=None):
             try:
                 fun = vault.get_function(contents)
                 return fun.type
-            except ProcedureNotFound:
+            except Error.ProcedureNotFound:
                 pass
 
     if contents.count("%"):
@@ -1242,7 +1242,7 @@ def get_structure_member(contents, routine, vault):
             variable = [[var for var in m.accessible_var if var.name.lower() == variable_name][0]
                     for m in vault.modules if m.name == routine.module.name.lower()][0]
         except IndexError:
-            raise VariableNotFound
+            raise Error.VariableNotFound
 
         routine = variable.routine
     if variable:
@@ -1287,7 +1287,7 @@ def get_member_from_tail(contents, routine, vault):
                             return match
                     index = index + 1
         # Something went wrong in the search
-        raise MemberNotFound
+        raise Error.MemberNotFound
 
 
 # Retrieve variable corresponding to a structure member
@@ -1304,7 +1304,7 @@ def get_member_from_root(contents, routine, vault):
             try:
                 layer = [v for v in root_derived_type.extension.variables if v.name.lower() == l.lower()][0]
             except IndexError:
-                print("Here")
+                raise Error.MemberNotFound
             if layer:
                 pass
             else:
@@ -1347,7 +1347,7 @@ def retrieve_variable(contents, routine=None, vault=None):
     if contents.count("%"):
         try:
             return get_structure_member(contents, routine, vault=vault)
-        except MemberNotFound:
+        except Error.MemberNotFound:
             raise AssertionError("Could not retrieve variable %s of structure", contents)
 
     if is_keyword_argument(contents):
@@ -1693,7 +1693,7 @@ def split_hardcoded_array(string):
         string = string.replace(match.group(1), "")
         string = string.replace(match.group(2), "")
     else:
-        raise IsNotAnArray
+        raise Error.IsNotAnArray
     return strip_call_arguments("("+string+")")
 
 
@@ -2380,7 +2380,7 @@ def add_after_call_routines(source_file, vault, counter):
                     elif isinstance(procedure, Interface):
                         procedure = match_arguments_and_interface(called_arguments, interface=procedure,
                                                                   routine=current_block.routine, vault=vault)
-                except ProcedureNotFound:
+                except Error.ProcedureNotFound:
                     warnings.warn("Routine not found in vault database %s" % called_routine)
                     is_external = True
 
