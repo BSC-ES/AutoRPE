@@ -1,42 +1,58 @@
+from os.path import isdir, abspath
+from os import listdir, mkdir
+from shutil import rmtree
+import networkx as nx
+
+import AutoRPE.UtilsRPE.precision_module as precision_module
+from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
+from AutoRPE.UtilsRPE.Functions import load_vault
+from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
+
+
+def get_command_line_arguments():
+    """
+    Returns a list of files that have been provided as a command line argument
+    :return: list of files
+    """
+
+    # Parse and assert command line options
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-v", "--vault", default=None,
+                        help="name of the input vault pkl file, if any")
+    parser.add_argument("-w", "--working-precision",  default=23,
+                        help="The precision used for real numbers in the parsed code")
+    parser.add_argument("-o", "--output-vault", default="vault.pkl",
+                        help="Name of the output vault file")
+    parser.add_argument("-t", "--omit-tracking", default=True, action="store_false",
+                        help="Whether or not you are going to track dependency")
+    parser.add_argument("-g", "--export-graph", default=False, action="store_true",
+                        help="Whether or not you want to store the created graph")
+    parser.add_argument("-s", "--input-source", default=None,
+                        help="Path to input fortran files")
+
+    args = parser.parse_args()
+
+    if args.input_source is None and args.vault_path is None:
+        parser.error("One of the arguments -s/--input-source or -v/--vault is mandatory")
+
+    return args
+
+
 if __name__ == "__main__":
-    # Getting Command line options
-    from optparse import OptionParser
 
-    parser = OptionParser()
-    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
-    parser.add_option("-w", "--working-precision", dest="working_precision", default=23)
-    parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", metavar="FILE")
-    parser.add_option("-t", "--omit-tracking", dest="track", default=True, action="store_false")
-    parser.add_option("-g", "--export-graph", dest="export_graph", default=False, action="store_true")
-    parser.add_option("-s", "--input-source", dest="input_source",
-                      default=None,metavar="FILE")
+    args = get_command_line_arguments()
 
-    (options, args) = parser.parse_args()
-    vault_path = options.vault
-    wp = options.working_precision
-    output_vault = options.output_vault
-    path_to_input_sources = options.input_source
-    export_graph = options.export_graph
-    track = options.track
-
+    vault_path = args.vault
+    wp = args.working_precision
+    output_vault = args.output_vault
+    path_to_input_sources = args.input_source
+    export_graph = args.export_graph
+    track = args.omit_tracking
     # New way of setting the proper working precision in all the libraries
-    import AutoRPE.UtilsRPE.precision_module as precision_module
     precisions = {52: "double", 23: "single"}
     precision_module.working_precision = precisions[wp]
-
-    # Import classes and functions from RPE_Utils
-    from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
-    from AutoRPE.UtilsRPE.Functions import load_vault, in_which_block
-    from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
-    from os import listdir, mkdir
-    from os.path import join, isdir
-    from shutil import rmtree
-    import networkx as nx
-
-    if path_to_input_sources is None and vault_path is None:
-        print("\nOne of the arguments -s/--input-source or -v/--vault is mandatory\n")
-        parser.print_help()
-        exit(1)
 
     print("Creating a database from sources found in:\n   %s\n\n" % path_to_input_sources)
 
@@ -94,6 +110,7 @@ if __name__ == "__main__":
 
     sys.setrecursionlimit(20000)
     pickle.dump(vault, open(output_vault, "wb"))
+    print("Vault successfully dumped to ", abspath(output_vault))
 
     # Deleting temporary folders
     if isdir(path_to_preprocessed_sources):
