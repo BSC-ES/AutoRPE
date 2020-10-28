@@ -615,20 +615,20 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
         # Lines that are variable declarations
         _all_declaration = [_l.strip() for _l in _routine_lines if _l.count("::")]
-        _declared_var = [_dec.split('::')[1].strip() for _dec in _all_declaration]
-        _used_declarations = []
-        for index, variable in enumerate(_declared_var):
-            if variable.count("("):
-                variable = variable.split("(")[0]
-            if variable.count("="):
-                variable = variable.split("=")[0]
-
-            # Small fix to account for a case where at this point we still have parentheses that crash the regex
-            # TODO: find a better solution
-            if variable.strip().count("(") or variable.strip().count(")"):
-                variable = variable.replace("(", "")
-                variable = variable.replace(")", "")
-                variable = variable.strip()
+        # _declared_var = [_dec.split('::')[1].strip() for _dec in _all_declaration]
+        # _used_declarations = []
+        # for index, variable in enumerate(_declared_var):
+        #     if variable.count("("):
+        #         variable = variable.split("(")[0]
+        #     if variable.count("="):
+        #         variable = variable.split("=")[0]
+        #
+        #     # Small fix to account for a case where at this point we still have parentheses that crash the regex
+        #     # TODO: find a better solution
+        #     if variable.strip().count("(") or variable.strip().count(")"):
+        #         variable = variable.replace("(", "")
+        #         variable = variable.replace(")", "")
+        #         variable = variable.strip()
 
             # pattern = "\W*%s\W*" % variable.strip()
             # for _line_index, _line in enumerate(self.lines[_routine_start:_routine_end]):
