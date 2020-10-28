@@ -1,17 +1,19 @@
 import re
 import warnings
 
-from .Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, in_which_block, \
+import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.precision_module as precision_module
+from AutoRPE.UtilsRPE.Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, \
+    in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, literal_mask, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
     find_called_routine, is_a_number, split_elements_in_comparison, replace_variable_exact_match, \
     calls_to_routines, calls_to_procedure, calls_to_functions, find_called_function, find_argument_intervals, \
     add_val_to_argument, add_real_to_argument, split_declaration_arguments, separate_line_container_and_arguments, \
     match_arguments_and_interface, has_operations, split_read_arguments, parse_attributes, use_temporal_variable, \
-    remove_literals, remove_outer_brackets, has_intrinsics, list_of_intrinsics, is_call_to_function, is_start_function_statement, \
+    remove_literals, remove_outer_brackets, has_intrinsics, list_of_intrinsics, is_call_to_function, \
+    is_start_function_statement, \
     is_end_function_statement
-from .Error import ProcedureNotFound, MemberNotFound
-import AutoRPE.UtilsRPE.precision_module as precision_module
 
 single = "single"
 double = "double"
@@ -112,8 +114,9 @@ class Vault:
                 if var.pointer.count("type"):
                     pointer_name = var.pointer.replace("type", "")
                     pointer_name = remove_outer_brackets(pointer_name)
+                    search_array = self.derived_types
                 elif var.pointer.count("class"):
-                    # Same of type, but for compiler reason the have to be declared as classes
+                    # Same of type, but for compiler reason they have to be declared as classes
                     pointer_name = var.pointer.replace("class", "")
                     pointer_name = remove_outer_brackets(pointer_name)
                     search_array = self.derived_types
@@ -126,8 +129,7 @@ class Vault:
                     continue
                 pointed_obj = [obj for obj in search_array if obj.name == pointer_name]
                 if len(pointed_obj) > 1:
-                    print("WOOOOWWWW")
-                    var.pointer = pointed_obj[0]
+                    raise Error.DuplicatedObject
                 else:
                     var.pointer = pointed_obj
                 continue
@@ -194,11 +196,10 @@ class Vault:
                 if len(procedure) > 1 and module_name is not None:
                     # this is safe until they start to define functions inside functions
                     return [proc for proc in procedure if proc.module.name == module_name][0]
-                    # return [proc for proc in procedure if proc.module.name == module]
 
                 return self.procedures_dictionary[procedure_group][item][0]
             except KeyError:
-                raise ProcedureNotFound("Procedure with name %s not found" % item)
+                raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
 
         else:
             for procedure in self.procedures:
@@ -208,7 +209,7 @@ class Vault:
                             return procedure
                 elif procedure.name == item:
                     return procedure
-            raise ProcedureNotFound("Procedure with name %s not found" % item)
+            raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
 
     def get_derived_type(self, item):
         # Purpose: Retrieve a derived type by name
@@ -658,9 +659,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     main = obj
                     break
             for member in structure.variables:
-                _v_member = Variable(obj, member.name, member.type, member.dimension, self.module)
-                _v_member.is_member_of = structure.name
-                main.add_variable(_v_member)
+                main.add_variable(member)
 
         except UnboundLocalError:
             print("Main not found for structure %s", structure.name)
@@ -827,6 +826,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                             v.allocatable = allocatable
                             v.is_parameter = is_parameter
                             v.pointer = pointer
+                            v.is_member_of = type_name
                             ob.add_variable(v)
                             variable_counter += 1
         return types
@@ -1406,7 +1406,7 @@ class ImplementRPE(ReadSourceFile):
                             procedure = match_arguments_and_interface(called_arguments, interface=procedure,
                                                                       routine=current_block.routine,
                                                                       vault=self.source_info)
-                    except ProcedureNotFound:
+                    except Error.ProcedureNotFound:
                         warnings.warn("Routine not found in vault database %s" % called_routine)
                         is_external = True
 
@@ -1534,7 +1534,7 @@ class ImplementRPE(ReadSourceFile):
                             procedure = match_arguments_and_interface(called_arguments, interface=procedure,
                                                                       routine=current_block.routine,
                                                                       vault=self.source_info)
-                    except ProcedureNotFound:
+                    except Error.ProcedureNotFound:
                         warnings.warn("Routine not found in vault database %s" % called_function)
                         is_external = True
 
@@ -1709,7 +1709,7 @@ class ImplementRPE(ReadSourceFile):
                                 try:
                                     argument_type = type_of_contents(element, routine=current_block.routine,
                                                                      vault=self.source_info)
-                                except MemberNotFound:
+                                except Error.MemberNotFound:
                                     argument_type = None
                                 if argument_type == 'rpe_var':
                                     if is_call_to_function(element):
