@@ -1185,6 +1185,11 @@ def dimension_of_contents(contents, routine=None, vault=None):
     contents = contents.lower()
     if contents.count("'") or contents.count('"'):
         return 0
+
+    # Matches arrays in the form of (/a,b,c/) or [a,b,c]
+    array_match = re.search(pattern_array, contents)
+    if array_match:
+        return 1
     # Adding a workaround for casts
     if is_call_to_function(contents):
         fun = find_called_function(contents)
@@ -1213,10 +1218,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
     if contents.count(":"):
         return contents.count(":")
         # Case with call to a function with array arguments after
-    # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    array_match = re.search(pattern_array, contents)
-    if array_match:
-        return len(split_hardcoded_array(contents))
+
     # Arrays with index specified
     if re.search(r"\w *\([0-9\w]+\)", contents):
         return 0
