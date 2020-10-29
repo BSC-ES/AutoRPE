@@ -3,11 +3,6 @@ from os import listdir, mkdir
 from shutil import rmtree
 import networkx as nx
 
-import AutoRPE.UtilsRPE.precision_module as precision_module
-from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
-from AutoRPE.UtilsRPE.Functions import load_vault
-from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
-
 
 def get_command_line_arguments():
     """
@@ -52,8 +47,11 @@ if __name__ == "__main__":
     track = args.omit_tracking
     # New way of setting the proper working precision in all the libraries
     precisions = {52: "double", 23: "single"}
+    import AutoRPE.UtilsRPE.precision_module as precision_module
     precision_module.working_precision = precisions[wp]
-
+    from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
+    from AutoRPE.UtilsRPE.Functions import load_vault
+    from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
     print("Creating a database from sources found in:\n   %s\n\n" % path_to_input_sources)
 
     # In case no vault has been provided it will create it from the sources in the input sources folder
