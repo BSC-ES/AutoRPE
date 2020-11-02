@@ -20,7 +20,6 @@ lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp
                 "KIND=wp": wp, 'kind=fbsp': sp, "kind=sp": sp, "kind=wp": wp, "KIND=fbdp": dp,
                 "KIND=fbsp": sp, "KIND=8": dp, "wp_out": sp}
 
-
 pattern_real_with_prec = r"^[0-9\.]*_\w+$"
 
 # Pattern for numbers in exponential form, or numbers with double precision exponent
@@ -34,8 +33,10 @@ pattern_array = r"(\(\/|\[)\s*[\w\s,%.()\+\-=*]*\s*(\/\)|\])"
 pattern_type = "^ *type[^()]*[ \t](\w+) *$"
 # Captures extended types
 pattern_extended_type = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
-# Captures type with possible public and extended attrubutes
-pattern_general_type = "^ *type\s*(,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *::|) * (\w*)"
+# Captures type with possible public and extended attributes
+# pattern_general_type = "^ *type\s*(,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *::|) * (\w*)"
+pattern_general_type = '^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
+# pattern_general_type = "^ *type\s*(,(\s*public\s*|)\s*(,\s*extends\s*\(\s*(\w*) *\)|)\s*::|) * (\w*)"
 pattern_end_type = "^ *END TYPE"
 
 # Hardcoded list, this should be solved
@@ -529,6 +530,7 @@ def remove_outer_brackets(string):
     string = string.strip()
     if all_is_inside_parenthesis(string):
         return string[1:-1].strip()
+
 
 def separate_line_container_and_arguments(string):
     # Given a line containing a call to a write function, it returns the list of the arguments and the
@@ -1128,18 +1130,22 @@ def type_of_contents(contents, routine=None, vault=None):
             if len(coincidences) == 1:
                 return coincidences[0].type
             elif len(coincidences) > 1:
-                var = [c for c in coincidences if c in routine.module.accessible_var + routine.module.variables + routine.variables]
+                var = [c for c in coincidences if c in routine.module.accessible_var +
+                       routine.module.variables +
+                       routine.variables]
                 if not len(var):
+                    # Import are not done in a proper way, but use some sort of inheritance, I am not happy
                     raise Error.VariableNotFound
-                # It means that a variable has been declared both as global (routine.name == main ) and as
-                # private routine variable
+                # A variable has been declared both as global (routine.name == main ) and as private routine variable
                 if len(var) > 1:
                     var = [v for v in var if v.routine.name == routine.name]
+                    try:
+                        var_type = var[0].type
+                        return var_type
+                    except IndexError:
+                        print("here")
                     print("A global variable has been shadowed " + var[0].name)
                 return var[0].type
-                # ctypes = [v.type for v in var]
-                # if elements_are_equal(ctypes):
-                #     return ctypes[0]
 
         if routine:
             from .Classes import Routine, ModuleMain, Function
@@ -1251,7 +1257,7 @@ def get_structure_member(contents, routine, vault):
     if not variable:
         try:
             variable = [[var for var in m.accessible_var if var.name.lower() == variable_name][0]
-                    for m in vault.modules if m.name == routine.module.name.lower()][0]
+                        for m in vault.modules if m.name == routine.module.name.lower()][0]
         except IndexError:
             raise Error.VariableNotFound
 
@@ -1666,7 +1672,7 @@ def parse_attributes(attributes, variables):
     allocatable = is_allocatable(attributes)
     pointer = is_pointer(attributes)
     parameter = is_parameter(attributes)
-    return var_type, dimension, intent, optional, allocatable,  pointer, parameter
+    return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
 
 def split_declaration_arguments(string):
@@ -1697,6 +1703,7 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
     string = "".join(line)
     return string
 
+
 def split_hardcoded_array(string):
     match = re.search(pattern_array, string)
     if match:
@@ -1705,7 +1712,7 @@ def split_hardcoded_array(string):
         string = string.replace(match.group(2), "")
     else:
         raise Error.IsNotAnArray
-    return strip_call_arguments("("+string+")")
+    return strip_call_arguments("(" + string + ")")
 
 
 def split_elements_in_operations(string, routine=None, vault=None):
