@@ -1122,15 +1122,24 @@ def type_of_contents(contents, routine=None, vault=None):
             abs_content = contents[1:]
         if re.search(r"^\w+$", abs_content):
             try:
-                coincidences = [v for v in vault.get_variable(abs_content) if v.module.name == routine.module.name]
+                coincidences = [v for v in vault.get_variable(abs_content)]
             except AttributeError:
                 raise Error.VariableNotFound
             if len(coincidences) == 1:
                 return coincidences[0].type
             elif len(coincidences) > 1:
-                ctypes = [v.type for v in coincidences]
-                if elements_are_equal(ctypes):
-                    return ctypes[0]
+                var = [c for c in coincidences if c in routine.module.accessible_var + routine.module.variables + routine.variables]
+                if not len(var):
+                    raise Error.VariableNotFound
+                # It means that a variable has been declared both as global (routine.name == main ) and as
+                # private routine variable
+                if len(var) > 1:
+                    var = [v for v in var if v.routine.name == routine.name]
+                    print("A global variable has been shadowed " + var[0].name)
+                return var[0].type
+                # ctypes = [v.type for v in var]
+                # if elements_are_equal(ctypes):
+                #     return ctypes[0]
 
         if routine:
             from .Classes import Routine, ModuleMain, Function
