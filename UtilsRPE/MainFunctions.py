@@ -85,11 +85,11 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 for var in derived_type.variables:
                     vault.variables.append(var)
 
+    # Now that vault.derived_types is full add extension to derived types if any
+    vault.expand_derived_types()
+
     # Passing to pointed objects the actual function/subroutine they points to
     vault.process_pointers()
-
-    # Fill vault.derived_types array
-    vault.expand_derived_types()
 
     # Add modules to all the variables stored (It should not be done here, but it can be better)
     vault.add_module_2var()
