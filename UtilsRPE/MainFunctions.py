@@ -55,6 +55,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if isinstance(interface, Interface):
                 object_oriented_dictionary["interfaces"][interface.name] = interface
                 vault[module_name].procedures.append(interface)
+
     # Going over all the source-files parsing the derived types and storing them in dictionary.
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
@@ -64,8 +65,13 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if isinstance(derived_type, DerivedType):
                 object_oriented_dictionary["derivedtypes"][derived_type.name] = derived_type
                 vault[module_name].procedures.append(derived_type)
-                f.add_struct_members(f, derived_type)
+                # f.add_struct_members(f, derived_type)
 
+    # Add all the procedures we have per modules in vault.procedure
+    # Fill Function, Routine, Interface, and DerivedTypes array
+    vault.process_procedures()
+
+    # Go through all the procedure and store variables
     vault.process_variables()
 
     # Find implicit function declarations
@@ -77,18 +83,21 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if procedure not in vault[module_name].procedures:
                 vault[module_name].procedures.append(procedure)
 
-    vault.process_procedures()
-    # assing to pointed objects the actual function/subroutine they points to
+    # passing to pointed objects the actual function/subroutine they points to
     vault.process_pointers()
+
     # Search which modules does each module has access to
     vault.expand_used_modules()
+
     # Search which modules have access to this module
     vault.expand_used_by()
 
     # For each module look ad which module it uses, and add their public variables
     vault.add_accessible_var()
 
+    # Fill vault.derived_types array
     vault.expand_derived_types()
+
     # Add modules to all the variables stored (It should not be done here, but it can be better)
     vault.add_module_2var()
 

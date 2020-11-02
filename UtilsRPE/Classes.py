@@ -100,7 +100,10 @@ class Vault:
         if not self.procedures:
             self.process_procedures()
         for procedure in self.procedures:
-            if isinstance(procedure, ModuleMain) or isinstance(procedure, Function) or isinstance(procedure, Routine):
+            if isinstance(procedure, ModuleMain) \
+                    or isinstance(procedure, Function) \
+                    or isinstance(procedure, Routine) \
+                    or isinstance(procedure, DerivedType):
                 for variable in procedure.variables:
                     self.variables.append(variable)
                     if not variable.name.lower() in self.dictionary_of_variables:
