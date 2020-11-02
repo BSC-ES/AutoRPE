@@ -3,7 +3,7 @@ import pickle
 import warnings
 from os.path import isfile, join
 
-from .Classes import Interface, Vault, Module, DerivedType, ObtainSourcefileInfo, Counter
+from .Classes import Interface, Vault, Module, Routine, Function, DerivedType, ObtainSourcefileInfo, Counter
 from .Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
@@ -24,7 +24,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
     print("\n\nParsing sourcecode...\n")
 
-    # Going over all the nemo source-files loading the files,
+    # Going over all the source-files loading the files,
     # parsing the routines and storing both things in dictionaries.
 
     for index, filename in enumerate(sources):
@@ -41,7 +41,18 @@ def parse_sources(path_to_model_sources, save_vault=False):
             module.add_procedure(procedure)
             if procedure.name == "main":
                 module.variables = procedure.variables
+                for var in procedure.variables:
+                    vault.variables.append(var)
         vault.add_module(module)
+        for procedure in f.objects:
+            if isinstance(procedure, Routine):
+                vault.routines.append(procedure)
+                for var in procedure.variables:
+                    vault.variables.append(var)
+            if isinstance(procedure, Function):
+                vault.functions.append(procedure)
+                for var in procedure.variables:
+                    vault.variables.append(var)
 
     # Going over all the source-files parsing the interfaces and storing them in dictionary.
     for index, filename in enumerate(sources):
@@ -55,6 +66,10 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if isinstance(interface, Interface):
                 object_oriented_dictionary["interfaces"][interface.name] = interface
                 vault[module_name].procedures.append(interface)
+                vault.interfaces.append(interface)
+
+    # After having all the used parsed, propagate the inheritance, and add public var to available vars
+    vault.expand_use_statement()
 
     # Going over all the source-files parsing the derived types and storing them in dictionary.
     for index, filename in enumerate(sources):
@@ -65,14 +80,19 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if isinstance(derived_type, DerivedType):
                 object_oriented_dictionary["derivedtypes"][derived_type.name] = derived_type
                 vault[module_name].procedures.append(derived_type)
-                # f.add_struct_members(f, derived_type)
+                vault.procedures.append(derived_type)
+                vault.derived_types.append(derived_type)
+                for var in derived_type.variables:
+                    vault.variables.append(var)
 
-    # Add all the procedures we have per modules in vault.procedure
-    # Fill Function, Routine, Interface, and DerivedTypes array
-    vault.process_procedures()
+    # Passing to pointed objects the actual function/subroutine they points to
+    vault.process_pointers()
 
-    # Go through all the procedure and store variables
-    vault.process_variables()
+    # Fill vault.derived_types array
+    vault.expand_derived_types()
+
+    # Add modules to all the variables stored (It should not be done here, but it can be better)
+    vault.add_module_2var()
 
     # Find implicit function declarations
     for filename in sourcefiles:
@@ -83,23 +103,11 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if procedure not in vault[module_name].procedures:
                 vault[module_name].procedures.append(procedure)
 
-    # passing to pointed objects the actual function/subroutine they points to
-    vault.process_pointers()
-
-    # Search which modules does each module has access to
-    vault.expand_used_modules()
-
-    # Search which modules have access to this module
-    vault.expand_used_by()
-
-    # For each module look ad which module it uses, and add their public variables
-    vault.add_accessible_var()
-
-    # Fill vault.derived_types array
-    vault.expand_derived_types()
-
-    # Add modules to all the variables stored (It should not be done here, but it can be better)
-    vault.add_module_2var()
+    print("number of variables " + str(len(vault.variables)) + "\n" +
+          "number of functions " + str(len(vault.functions)) + "\n" +
+          "number or routines " + str(len(vault.routines)) + "\n" +
+          "number or procedures " + str(len(vault.procedures)) + "\n" +
+          "number or derived_types " + str(len(vault.derived_types)) + "\n")
 
     if save_vault:
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks

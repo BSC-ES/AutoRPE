@@ -220,28 +220,41 @@ class Vault:
             if dt.name.lower() == item.lower():
                 return dt
 
-    def expand_used_modules(self):
+    def expand_use_statement(self):
         for module in self.modules:
-            queue = []
-            done = []
-            for mod in module.uses:
-                queue.append(mod)
-            while len(queue) > 0:
-                mod = queue.pop(0)
-                for mod1 in mod.uses:
-                    if mod1 not in module.uses and mod1 not in done:
-                        module.uses.append(mod1)
-                        queue.append(mod1)
-                done.append(mod)
+            # use statement already stored
+            used_modules = [m.uses for m in self.modules if m.name == module.name][0]
 
-    def expand_used_by(self):
+            # Store use statement of used modules
+            additional_used_modules = []
+            for um in used_modules:
+                if um.uses:
+                    additional_used_modules.extend(um.uses)
+
+            # Remove duplicates
+            additional_used_modules = set(additional_used_modules)
+
+            # Remove input already in used statement
+            additional_used_modules = [aum for aum in additional_used_modules if aum not in module.uses]
+
+            # Look recursively at used modules
+            while not sorted([aum.name for aum in additional_used_modules]) == sorted([mu.name for mu in module.uses]):
+                used_modules = []
+                for aum in additional_used_modules:
+                    if aum.name not in [m.name for m in module.uses]:
+                        module.uses.append(aum)
+                    if aum.uses:
+                        used_modules.extend(um.uses)
+
+                additional_used_modules = set(used_modules + module.uses)
+
+        # Now we have just to loop through the list to see which modules use mine
         for module in self.modules:
-            for mod1 in module.uses:
-                if module not in mod1.used_by:
-                    mod1.used_by.append(module)
+            for mu in module.uses:
+                if module not in mu.used_by:
+                    mu.used_by.append(module)
 
-    # For each module look ad which module it uses, and add their public variables
-    def add_accessible_var(self):
+        # Add public var of used modules to availables var
         for module in self.modules:
             for used_module in module.uses:
                 if len(used_module.variables):
@@ -963,6 +976,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
         for line in self.lines:
             current_block = in_which_block(line, current_block, vault=vault)
             line = line.strip().lower()
+            # No need to parse the entire file
+            if line.count("implicit none"):
+                break
             if line.find("use ") == 0:
                 module_name = line.split()[1]
                 if module_name.count(","):
