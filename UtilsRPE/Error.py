@@ -42,6 +42,10 @@ class MemberNotFound(Error):
     """Structure member not found"""
 
 
+class DerivedTypeNotFound(Error):
+    """Derived type not found"""
+
+
 class VariableNotFound(Error):
     """Variable not found in vault"""
 

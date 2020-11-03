@@ -1198,7 +1198,8 @@ def dimension_of_contents(contents, routine=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = remove_literals(contents)
     contents = contents.lower()
-    if contents.count("'") or contents.count('"'):
+    # it is a Char
+    if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
         return 0
 
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
@@ -1311,7 +1312,10 @@ def get_member_from_tail(contents, routine, vault):
 def get_member_from_root(contents, routine, vault):
     root = contents.split("%")[0]
     root_variable = [v for v in routine.variables + routine.module.variables if v.name.lower() == root][0]
-    root_derived_type = [dt for dt in vault.derived_types if dt.name == root_variable.type][0]
+    try:
+        root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
+    except IndexError:
+        raise Error.DerivedTypeNotFound
     layers = contents.split("%")[1:]
     for l in layers:
         try:
