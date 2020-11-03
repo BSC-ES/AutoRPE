@@ -104,6 +104,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
         for procedure in f.objects:
             if procedure not in vault[module_name].procedures:
                 vault[module_name].procedures.append(procedure)
+                vault.procedures.append(procedure)
 
     print("number of variables " + str(len(vault.variables)) + "\n" +
           "number of functions " + str(len(vault.functions)) + "\n" +
