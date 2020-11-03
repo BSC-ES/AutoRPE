@@ -984,7 +984,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 module_name = module_name.replace(",", "")
             for module in vault.modules:
                 if module.name == module_name:
-                    self.module.uses.append(module)
+                    # Sometimes in Nemo use statement are repeated
+                    if not len([m.name for m in self.module.uses if m.name == module_name]) :
+                        self.module.uses.append(module)
 
             # Look for
             pattern = "(\w+) *=> *(\w+)"
