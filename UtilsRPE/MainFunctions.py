@@ -106,10 +106,12 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 vault[module_name].procedures.append(procedure)
                 vault.procedures.append(procedure)
 
-    print("number of variables " + str(len(vault.variables)) + "\n" +
-          "number of functions " + str(len(vault.functions)) + "\n" +
+    print("number of functions " + str(len(vault.functions)) + "\n" +
           "number or routines " + str(len(vault.routines)) + "\n" +
+          "number or interfaces " + str(len(vault.interfaces)) + "\n" +
+          "number or main " + str(len(vault.modules)) + "\n" +
           "number or procedures " + str(len(vault.procedures)) + "\n" +
+          "number of variables " + str(len(vault.variables)) + "\n" +
           "number or derived_types " + str(len(vault.derived_types)) + "\n")
 
     if save_vault:
