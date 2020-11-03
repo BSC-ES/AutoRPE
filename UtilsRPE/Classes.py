@@ -973,29 +973,28 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
     def find_used_modules(self, vault):
         current_block = Current_block(self.module.main())
-        for line in self.lines:
+        for line in self.lines[1:]:
             current_block = in_which_block(line, current_block, vault=vault)
             line = line.strip().lower()
             # No need to parse the entire file
-            if line.count("implicit none"):
+            if not line.find("use ") == 0:
                 break
-            if line.find("use ") == 0:
-                module_name = line.split()[1]
-                if module_name.count(","):
-                    module_name = module_name.replace(",", "")
-                for module in vault.modules:
-                    if module.name == module_name:
-                        self.module.uses.append(module)
+            module_name = line.split()[1]
+            if module_name.count(","):
+                module_name = module_name.replace(",", "")
+            for module in vault.modules:
+                if module.name == module_name:
+                    self.module.uses.append(module)
 
-                # Look for
-                pattern = "(\w+) *=> *(\w+)"
-                matches = re.findall(pattern, line)
-                if matches:
-                    for match in matches:
-                        pointer, target = match
-                        target_var = self.module.uses[-1].main().get_variable_by_name(target)
-                        new_var = Variable(current_block.routine, pointer, target_var.type, target_var.dimension)
-                        current_block.routine.add_variable(new_var)
+            # Look for
+            pattern = "(\w+) *=> *(\w+)"
+            matches = re.findall(pattern, line)
+            if matches:
+                for match in matches:
+                    pointer, target = match
+                    target_var = self.module.uses[-1].main().get_variable_by_name(target)
+                    new_var = Variable(current_block.routine, pointer, target_var.type, target_var.dimension)
+                    current_block.routine.add_variable(new_var)
 
 
 class ImplementRPE(ReadSourceFile):

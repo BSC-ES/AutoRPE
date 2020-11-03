@@ -45,6 +45,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
                     vault.variables.append(var)
         vault.add_module(module)
         for procedure in f.objects:
+            vault.procedures.append(procedure)
             if isinstance(procedure, Routine):
                 vault.routines.append(procedure)
                 for var in procedure.variables:
@@ -67,6 +68,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 object_oriented_dictionary["interfaces"][interface.name] = interface
                 vault[module_name].procedures.append(interface)
                 vault.interfaces.append(interface)
+                vault.procedures.append(interface)
 
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
     vault.expand_use_statement()
@@ -80,8 +82,8 @@ def parse_sources(path_to_model_sources, save_vault=False):
             if isinstance(derived_type, DerivedType):
                 object_oriented_dictionary["derivedtypes"][derived_type.name] = derived_type
                 vault[module_name].procedures.append(derived_type)
-                vault.procedures.append(derived_type)
                 vault.derived_types.append(derived_type)
+                vault.procedures.append(derived_type)
                 for var in derived_type.variables:
                     vault.variables.append(var)
 
