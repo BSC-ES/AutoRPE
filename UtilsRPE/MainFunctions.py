@@ -3,8 +3,8 @@ import pickle
 import warnings
 from os.path import isfile, join
 
-from .Classes import Interface, Vault, Module, Routine, Function, DerivedType, ObtainSourcefileInfo, Counter
-from .Functions import insert_variable_precision_specification_to_allocatable, \
+from AutoRPE.UtilsRPE.Classes import Interface, Vault, Module, Routine, Function,Variable, DerivedType, ObtainSourcefileInfo, Counter
+from AutoRPE.UtilsRPE.Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
     split_by_appearance_in_namelist#,  postprocess_file
@@ -55,6 +55,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 for var in procedure.variables:
                     vault.variables.append(var)
 
+
     # Going over all the source-files parsing the interfaces and storing them in dictionary.
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
@@ -87,6 +88,8 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 for var in derived_type.variables:
                     vault.variables.append(var)
 
+    # Fill a dictionary to speed up search of variables
+    vault.process_variables()
     # Now that vault.derived_types is full add extension to derived types if any
     vault.expand_derived_types()
 
