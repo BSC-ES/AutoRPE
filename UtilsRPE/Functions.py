@@ -1145,31 +1145,7 @@ def type_of_contents(contents, routine=None, vault=None):
                 var = vault.get_variable(abs_content, routine=routine)
             except Error.VariableNotFound:
                 raise Error.VariableNotFound
-            try:
-                return var.type
-            except AttributeError:
-                print("Here")
-
-        if routine:
-            from .Classes import Routine, ModuleMain, Function
-            if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
-                procedure = routine
-            else:
-                procedure = vault.get_procedure_by_name(routine)
-
-            for variable in procedure.variables + procedure.module.accessible_var + procedure.module.indirect_accessible_var:
-                if contents == variable.name.lower():
-                    return variable.type
-            # for variable in procedure.accessible_variables():
-            #     if contents == variable.name.lower():
-            #         return variable.type
-
-            # Try if there's a function with this name
-            try:
-                fun = vault.get_function(contents)
-                return fun.type
-            except Error.ProcedureNotFound:
-                pass
+            return var.type
 
 
     if contents.count(">") or contents.count("<") or contents.count("=="):
@@ -1371,17 +1347,6 @@ def retrieve_variable(contents, routine=None, vault=None):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         return retrieve_variable(contents, routine=routine, vault=vault)
-    if routine:
-        from AutoRPE.UtilsRPE.Classes import Routine, ModuleMain, Function
-        if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
-            procedure = routine
-        # Is an Interface or Derived type?
-        else:
-            procedure = vault.get_procedure_by_name(routine.name)
-
-        for variable in procedure.variables + procedure.module.accessible_var + procedure.module.indirect_accessible_var:
-            if contents == variable.name.lower():
-                return variable
 
     raise Error.VariableNotFound("Did not find this variable: %s" % contents)
 
