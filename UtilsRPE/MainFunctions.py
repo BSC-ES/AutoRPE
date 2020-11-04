@@ -96,18 +96,15 @@ def parse_sources(path_to_model_sources, save_vault=False):
     # Passing to pointed objects the actual function/subroutine they points to
     vault.process_pointers()
 
-    # Add modules to all the variables stored (It should not be done here, but it can be better)
-    vault.add_module_2var()
-
-    # Find implicit function declarations
-    for filename in sourcefiles:
-        module_name = filename.replace(".f90", "")
-        f = sourcefiles[module_name]
-        f.find_implicit_functions(vault=vault)
-        for procedure in f.objects:
-            if procedure not in vault[module_name].procedures:
-                vault[module_name].procedures.append(procedure)
-                vault.procedures.append(procedure)
+    # # Find implicit function declarations
+    # for filename in sourcefiles:
+    #     module_name = filename.replace(".f90", "")
+    #     f = sourcefiles[module_name]
+    #     f.find_implicit_functions(vault=vault)
+    #     for procedure in f.objects:
+    #         if procedure not in vault[module_name].procedures:
+    #             vault[module_name].procedures.append(procedure)
+    #             vault.procedures.append(procedure)
 
     print("number of functions " + str(len(vault.functions)) + "\n" +
           "number or routines " + str(len(vault.routines)) + "\n" +

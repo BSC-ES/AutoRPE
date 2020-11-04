@@ -300,17 +300,6 @@ class Vault:
                 # save in the extension the mother structure
                 derived_type.extension = struct_to_extend
 
-    def add_module_2var(self):
-        # For all the variables in vault
-        for var in self.variables:
-            var_module = [m for m in self.modules if m.name == var.routine.module.name]
-            var.module = var_module[0]
-        # for all the module accessible var
-        for module in self.modules:
-            for var in module.accessible_var:
-                var_module = [m for m in self.modules if m.name == var.routine.module.name]
-                var.module = var_module[0]
-
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
         assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
@@ -663,34 +652,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
         # Lines that are variable declarations
         _all_declaration = [_l.strip() for _l in _routine_lines if _l.count("::")]
-        # _declared_var = [_dec.split('::')[1].strip() for _dec in _all_declaration]
-        # _used_declarations = []
-        # for index, variable in enumerate(_declared_var):
-        #     if variable.count("("):
-        #         variable = variable.split("(")[0]
-        #     if variable.count("="):
-        #         variable = variable.split("=")[0]
-        #
-        #     # Small fix to account for a case where at this point we still have parentheses that crash the regex
-        #     # TODO: find a better solution
-        #     if variable.strip().count("(") or variable.strip().count(")"):
-        #         variable = variable.replace("(", "")
-        #         variable = variable.replace(")", "")
-        #         variable = variable.strip()
 
-            # pattern = "\W*%s\W*" % variable.strip()
-            # for _line_index, _line in enumerate(self.lines[_routine_start:_routine_end]):
-            #     if not _found:
-            #         if _line.count('::'):
-            #             continue
-            #         if re.search(pattern, _line, re.IGNORECASE):
-            #             _used_declarations.append(_all_declaration[index].strip())
-            #             _found = True
-            #     else:
-            #         break
-        # if not _used_declarations == _all_declaration:
-        #     var_not_used = [var for var in _all_declaration if not _used_declaration.count(var)]
-        #     warnings.warn("Routine not found in vault database %s" % var_not_used)
         return _all_declaration
 
     # Definition: Given the routine name, the name of the dummy arguments and the lines containing declarations,
