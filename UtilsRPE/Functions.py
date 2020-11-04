@@ -532,6 +532,8 @@ def remove_outer_brackets(string):
     string = string.strip()
     if all_is_inside_parenthesis(string):
         return string[1:-1].strip()
+    else:
+        return string
 
 
 def separate_line_container_and_arguments(string):
@@ -1122,6 +1124,7 @@ def type_of_contents(contents, routine=None, vault=None):
     if num_type:
         return num_type
 
+
     if vault:
         abs_content = contents
         # in case a variable's name is preceded from unary operator
@@ -1203,7 +1206,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
         fun = find_called_function(contents)
         if fun == "real":
             contents = find_call_arguments(contents)[0]
-        elif fun == "sum":
+        elif fun == "sum" or fun == "maxval":
             if contents.count("dim="):
                 dim = dimension_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 if dim:
@@ -1707,7 +1710,7 @@ def split_hardcoded_array(string):
         string = string.replace(match.group(2), "")
     else:
         raise Error.IsNotAnArray
-    return strip_call_arguments("(" + string + ")")
+    return strip_call_arguments("(" + remove_outer_brackets(string) + ")")
 
 
 def split_elements_in_operations(string, routine=None, vault=None):
