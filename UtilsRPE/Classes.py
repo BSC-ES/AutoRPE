@@ -201,10 +201,7 @@ class Vault:
 
     def get_procedure_by_name(self, item, procedure_type=None, module_name=None):
         # Purpose: Retrieve a procedure by name
-        try:
-            item = item.lower()
-        except AttributeError:
-            print("Here")
+        item = item.lower()
         # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
         if not self.procedures or not self.procedures_dictionary:
             self.process_procedures()
