@@ -6,7 +6,7 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     type_of_contents, dimension_of_contents, retrieve_variable, in_which_block, clean_contents, \
     match_argument_info_and_interface
 from AutoRPE.UtilsRPE.Classes import Current_block, ReadSourceFile, Interface
-from AutoRPE.UtilsRPE.Error import PointerTarged, ProcedureNotFound
+import AutoRPE.UtilsRPE.Error as Error
 import warnings
 import networkx as nx
 
@@ -77,7 +77,7 @@ def manage_loc_exception(called_arguments, vault, routine):
         try:
             var = retrieve_variable(arg, routine=routine, vault=vault)
             called_vars.append(var)
-        except AssertionError:
+        except Error.VariableNotFound:
             continue
     argument_variables = []
     dummies = []
@@ -137,7 +137,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             if check:
                 print(message)
             else:
-                raise PointerTarged(message)
+                raise Error.PointerTarged(message)
         all_var.append(ptr)
         all_dummy_var.append(target)
     # Nothing found
@@ -156,8 +156,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             if not called_arguments:
                 continue
             try:
-                procedure = vault.get_procedure(called_procedure, module_name=current_block.module_name)
-            except ProcedureNotFound:
+                procedure = vault.get_procedure_by_name(called_procedure, module_name=current_block.module_name)
+            except Error.ProcedureNotFound:
                 continue
             indices_to_ignore = []
 

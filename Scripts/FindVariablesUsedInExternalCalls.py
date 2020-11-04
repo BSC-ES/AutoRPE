@@ -71,7 +71,7 @@ for filepath in files:
 
             # Find the procedure called (object)
             try:
-               procedure = vault.get_procedure(called_routine)
+               procedure = vault.get_procedure_by_name(called_routine)
             except ProcedureNotFound:
                procedure = None
                pass
