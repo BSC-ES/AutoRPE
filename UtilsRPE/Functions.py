@@ -152,6 +152,8 @@ def in_which_block(_line, current_block, vault=None):
         _pattern = _pattern_sub
     elif _line.count("function"):
         _pattern = _pattern_func
+    elif _line.find("type") == 0:
+        _pattern = pattern_type
     # We are changing block
     if _pattern is not None:
         # We are exiting a block
@@ -174,7 +176,7 @@ def in_which_block(_line, current_block, vault=None):
                 block_name = match.groups(0)[0].strip()
                 if vault:
                     try:
-                        procedure = vault.get_procedure(block_name, module_name=current_block.module_name)
+                        procedure = vault.get_procedure_by_name(block_name, module_name=current_block.module_name)
                         current_block.routine = procedure
                         if current_block.parent_block is None:
                             current_block.parent_block = procedure
@@ -693,18 +695,21 @@ def is_pointer_assignment(string):
 
 
 def get_pointer_target(line, routine, vault, check):
-    try:
+    # try:
         # Ignore the if condition. This is not an ideal solution, but the easier for the moment
-        line = remove_if_condition(line)
-        if line.count("::"):
-            line = line.split("::")[1]
-        pointers = line.strip().split("=>")
-        ptr = retrieve_variable(pointers[0], routine=routine, vault=vault)
-        target = retrieve_variable(pointers[1], routine=routine, vault=vault)
-        return ptr, target
-    except AssertionError:
-        # case in which the pointer is assigned to NULL()
+    line = remove_if_condition(line)
+    if line.count("::"):
+        line = line.split("::")[1]
+    pointers = line.strip().split("=>")
+    ptr = retrieve_variable(pointers[0], routine=routine, vault=vault)
+    if pointers[1].lower().strip() == "null()":
         return [None, None]
+    else:
+        target = retrieve_variable(pointers[1], routine=routine, vault=vault)
+    return ptr, target
+    # except AssertionError:
+        # case in which the pointer is assigned to NULL()
+
         # return [Ptr, None]
 
 
@@ -753,7 +758,7 @@ def calls_to_procedure(string, procedure_type, vault=None):
             for m in matches:
                 fun_name = m.groups(0)[0]
                 try:
-                    fun = vault.get_procedure(fun_name, procedure_type=procedure_type)
+                    fun = vault.get_procedure_by_name(fun_name, procedure_type=procedure_type)
                     # In case the function name corresponds to a interface, look for the corresponding function.
                     # if isinstance(fun, Interface):
                     #     function_call = close_brackets(string[m.start(1):])
@@ -951,7 +956,7 @@ def is_call_to_function_vault(contents, routine, vault):
         return False
     # Search for a procedure with the same name
     try:
-        fun = vault.get_procedure(function_name)
+        fun = vault.get_procedure_by_name(function_name)
     except Error.ProcedureNotFound:
         fun = None
     if fun:
@@ -960,7 +965,7 @@ def is_call_to_function_vault(contents, routine, vault):
     # Search for a variable with the same name
     try:
         var = retrieve_variable(function_name, routine, vault)
-    except AssertionError:
+    except Error.VariableNotFound:
         var = None
     if var:
         if var.name == var.routine.name:
@@ -1058,7 +1063,7 @@ def type_of_contents(contents, routine=None, vault=None):
         else:
             from .Classes import Interface
             try:
-                fun = vault.get_procedure(fun_name)
+                fun = vault.get_procedure_by_name(fun_name)
                 if isinstance(fun, Interface):
                     return fun.procedures[0].type
                 else:
@@ -1122,44 +1127,39 @@ def type_of_contents(contents, routine=None, vault=None):
         # in case a variable's name is preceded from unary operator
         if contents[0] == '-' or contents[0] == '+':
             abs_content = contents[1:]
+
+        if contents.count("%"):
+            # TODO: Strange way of handling errors. Check if there's a better way of doing it
+            if contents.split("%")[-1] == "val":
+                return double
+
+            member = get_structure_member(contents, routine, vault=vault)
+            return member.type
+            # return type_of_derived_type_element(contents, routine=routine, vault=vault)
+
         if re.search(r"^\w+$", abs_content):
             try:
-                coincidences = [v for v in vault.get_variable(abs_content)]
-            except AttributeError:
+                var = vault.get_variable(abs_content, routine=routine)
+            except Error.VariableNotFound:
                 raise Error.VariableNotFound
-            if len(coincidences) == 1:
-                return coincidences[0].type
-            elif len(coincidences) > 1:
-                var = [c for c in coincidences if c in routine.module.accessible_var +
-                       routine.module.variables +
-                       routine.variables]
-                if not len(var):
-                    # Import are not done in a proper way, but use some sort of inheritance, I am not happy
-                    raise Error.VariableNotFound
-                # A variable has been declared both as global (routine.name == main ) and as private routine variable
-                if len(var) > 1:
-                    var = [v for v in var if v.routine.name == routine.name]
-                    try:
-                        var_type = var[0].type
-                        return var_type
-                    except IndexError:
-                        print("here")
-                    print("A global variable has been shadowed " + var[0].name)
-                return var[0].type
+            try:
+                return var.type
+            except AttributeError:
+                print("Here")
 
         if routine:
             from .Classes import Routine, ModuleMain, Function
             if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
                 procedure = routine
             else:
-                procedure = vault.get_procedure(routine)
+                procedure = vault.get_procedure_by_name(routine)
 
-            for variable in procedure.variables:
+            for variable in procedure.variables + procedure.module.accessible_var + procedure.module.indirect_accessible_var:
                 if contents == variable.name.lower():
                     return variable.type
-            for variable in procedure.accessible_variables():
-                if contents == variable.name.lower():
-                    return variable.type
+            # for variable in procedure.accessible_variables():
+            #     if contents == variable.name.lower():
+            #         return variable.type
 
             # Try if there's a function with this name
             try:
@@ -1168,14 +1168,6 @@ def type_of_contents(contents, routine=None, vault=None):
             except Error.ProcedureNotFound:
                 pass
 
-    if contents.count("%"):
-        # TODO: Strange way of handling errors. Check if there's a better way of doing it
-        if contents.split("%")[-1] == "val":
-            return double
-
-        member = get_structure_member(contents, routine, vault=vault)
-        return member.type
-        # return type_of_derived_type_element(contents, routine=routine, vault=vault)
 
     if contents.count(">") or contents.count("<") or contents.count("=="):
         return "logical"
@@ -1224,7 +1216,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
             contents = find_call_arguments(contents)[0]
     if has_operations(contents):
         elements = split_elements_in_operations(contents)
-        dimensions = [dimension_of_contents(e, vault=vault) for e in elements]
+        dimensions = [dimension_of_contents(e, routine=routine, vault=vault) for e in elements]
         dimensions = [d for d in dimensions if d is not None]
         if dimensions == []:
             dimensions = [0]
@@ -1360,36 +1352,35 @@ def retrieve_variable(contents, routine=None, vault=None):
     contents = clean_contents(contents, vault)
 
     if re.search(r"^\w+$", contents):
-        coincidences = [v for v in vault.get_variable(contents)]
-        if len(coincidences) == 1:
-            return coincidences[0]
+        try:
+            return vault.get_variable(contents, routine=routine)
+        except Error.VariableNotFound:
+           raise Error.VariableNotFound
     if contents.count("%val"):
         contents = contents.replace("%val", "")
     if contents.count("%"):
         try:
             return get_structure_member(contents, routine, vault=vault)
         except Error.MemberNotFound:
-            raise AssertionError("Could not retrieve variable %s of structure", contents)
+            raise Error.VariableNotFound
 
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         return retrieve_variable(contents, routine=routine, vault=vault)
     if routine:
-        from .Classes import Routine, ModuleMain, Function
+        from AutoRPE.UtilsRPE.Classes import Routine, ModuleMain, Function
         if isinstance(routine, Routine) or isinstance(routine, ModuleMain) or isinstance(routine, Function):
             procedure = routine
+        # Is an Interface or Derived type?
         else:
-            procedure = vault.get_procedure(routine)
+            procedure = vault.get_procedure_by_name(routine.name)
 
-        for variable in procedure.variables:
-            if contents == variable.name.lower():
-                return variable
-        for variable in procedure.accessible_variables():
+        for variable in procedure.variables + procedure.module.accessible_var + procedure.module.indirect_accessible_var:
             if contents == variable.name.lower():
                 return variable
 
-    raise AssertionError("Did not find this variable: %s" % contents)
+    raise Error.VariableNotFound("Did not find this variable: %s" % contents)
 
 
 def type_of_derived_type_element(contents, routine=None, derived_type=None, vault=None):
@@ -2396,7 +2387,7 @@ def add_after_call_routines(source_file, vault, counter):
                 from .Classes import Routine, Interface
                 try:
                     # Find the procedure called (object)
-                    procedure = vault.get_procedure(called_routine)
+                    procedure = vault.get_procedure_by_name(called_routine)
                     if isinstance(procedure, Routine):
                         pass
                     elif isinstance(procedure, Interface):

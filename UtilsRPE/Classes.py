@@ -144,15 +144,43 @@ class Vault:
         for variable in self.variables:
             self.indexed_variables[variable.id] = variable
 
-    def get_variable(self, item):
+    def get_variable(self, var_name, routine=None):
         # Purpose: Retrieve a variable by name
         if not self.variables:
             self.process_variables()
         try:
-            for variable in self.dictionary_of_variables[item.lower()]:
-                yield variable
+            variables = []
+            for variable in self.dictionary_of_variables[var_name.lower()]:
+                variables.append(variable)
         except KeyError:
             pass
+        # Just one var exists with this name
+        if len(variables) == 1:
+            return variables[0]
+        elif len(variables) > 1 and routine is not None:
+            var = [c for c in variables if c in routine.module.accessible_var +
+                   routine.module.variables +
+                   routine.variables]
+            if len(var) == 1:
+                return var[0]
+            if not len(var):
+                # Import are not done in a proper way, but use some sort of inheritance, I am not happy
+                var = [c for c in variables if c in routine.module.indirect_accessible_var]
+                if len(var) == 1:
+                    return var[0]
+                if not len(var):
+                    raise Error.VariableNotFound
+            # A variable has been declared both as global (routine.name == main ) and as private routine variable
+            if len(var) > 1:
+                shadow_var = [v for v in var if v.routine.name == routine.name]
+                try:
+                    return shadow_var[0]
+                except IndexError:
+                    print("here")
+                print("A global variable has been shadowed " + var[0].name)
+        else:
+            raise Error.VariableNotFound
+
 
     def get_variable_by_id(self, var_id):
         # Purpose: Retrieve a variable by id
@@ -169,11 +197,14 @@ class Vault:
 
     def get_function(self, item):
         # Purpose: Retrieve a function by name
-        return self.get_procedure(item, procedure_type=Function)
+        return self.get_procedure_by_name(item, procedure_type=Function)
 
-    def get_procedure(self, item, procedure_type=None, module_name=None):
+    def get_procedure_by_name(self, item, procedure_type=None, module_name=None):
         # Purpose: Retrieve a procedure by name
-        item = item.lower()
+        try:
+            item = item.lower()
+        except AttributeError:
+            print("Here")
         # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
         if not self.procedures or not self.procedures_dictionary:
             self.process_procedures()
@@ -228,6 +259,8 @@ class Vault:
             # Store use statement of used modules
             additional_used_modules = []
             for um in used_modules:
+                for var in um.variables:
+                    module.accessible_var.append(var)
                 if um.uses:
                     additional_used_modules.extend(um.uses)
 
@@ -259,7 +292,7 @@ class Vault:
             for used_module in module.uses:
                 if len(used_module.variables):
                     for var in used_module.variables:
-                        module.accessible_var.append(var)
+                        module.indirect_accessible_var.append(var)
 
     def expand_derived_types(self):
         for derived_type in self.derived_types:
@@ -324,6 +357,7 @@ class Module:
         self.uses = []
         self.used_by = []
         self.accessible_var = []
+        self.indirect_accessible_var = []
 
     def add_procedure(self, _routine):
         assert isinstance(_routine, Procedure)
@@ -399,17 +433,17 @@ class Procedure(object):
             if variable.name.lower() == name.lower():
                 return variable
 
-    def accessible_variables(self):
-        if self._accessible_variables is None:
-            variables = self.variables
-            if self.module:
-                variables += self.module.main().variables
-                if self.module.uses:
-                    for module in self.module.uses:
-                        variables += module.main().variables
-            self._accessible_variables = variables
-
-        return self._accessible_variables
+    # def accessible_variables(self):
+    #     if self._accessible_variables is None:
+    #         variables = self.variables
+    #         if self.module:
+    #             variables += self.module.main().variables
+    #             if self.module.uses:
+    #                 for module in self.module.uses:
+    #                     variables += module.main().variables
+    #         self._accessible_variables = variables
+    #
+    #     return self._accessible_variables
 
     def get_dummy_arguments(self):
         if self.dummy_arguments is None:
@@ -479,6 +513,7 @@ class Variable:
         self.is_dummy_argument = False
         self.intent = None
         self.is_optional = None
+        self.is_retval = False
         self.pointer = None
         self.position = None
         self.allocatable = False
@@ -683,7 +718,12 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def find_procedure_variables(self, routine_name, dummy_arguments, declarations, header):
         if header.count("function"):
             routine_or_function = "function"
+            # Retrieve the ret_val name
+            ret_type, ret_val = function_type_from_header(header)
+            if not ret_val:
+                ret_val = routine_name
         elif header.count("subroutine"):
+            ret_val = None
             routine_or_function = "routine"
         else:
             raise ValueError("Header does not correspond to function or routine")
@@ -719,6 +759,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _v = Variable(ob, variable_name, _var_type, _dimension, self.module)
             _v.allocatable = _allocatable
             _v.is_parameter = _is_parameter
+            # If the variable name is the same of the function or is return statement
+            if ret_val is not None and _v.name.lower() == ret_val.lower():
+                _v.is_retval = True
             _v.pointer = pointer
             if variable_name.lower() in dummy_arguments:
                 _v.intent = _intent
@@ -751,17 +794,16 @@ class ObtainSourcefileInfo(ReadSourceFile):
             ob.add_variable(_v)
         # Save object
         if routine_or_function == "function":
-
-            ret_type, ret_var = function_type_from_header(header)
-
+            # In case of function  declaration like INTEGER FUNCTION name() without variables declaration
+            if not [var for var in ob.variables if var.is_retval == True]:
+                _v = Variable(ob, ret_val, ret_type, 0, self.module)
+                _v.is_retval = True
+                ob.add_variable(_v)
             if ret_type:
                 ob.type = ret_type
-                if not ret_type == 'integer':
-                    _v = Variable(ob, ret_var, ret_type, 0, self.module)
-                    ob.add_variable(_v)
             else:
                 for variable in ob.variables:
-                    if variable.name.lower() == ret_var.lower():
+                    if variable.name.lower() == ret_val.lower():
                         ob.type = variable.type
                         break
         self.objects.append(ob)
@@ -1419,7 +1461,7 @@ class ImplementRPE(ReadSourceFile):
 
                     # In case the procedure is not found, consider it external
                     try:
-                        procedure = self.source_info.get_procedure(called_routine)
+                        procedure = self.source_info.get_procedure_by_name(called_routine)
                         if isinstance(procedure, Routine):
                             pass
                         elif isinstance(procedure, Interface):
@@ -1547,7 +1589,7 @@ class ImplementRPE(ReadSourceFile):
                         continue
 
                     try:
-                        procedure = self.source_info.get_procedure(called_function)
+                        procedure = self.source_info.get_procedure_by_name(called_function)
                         if isinstance(procedure, Routine):
                             pass
                         elif isinstance(procedure, Interface):
@@ -1641,7 +1683,7 @@ class ImplementRPE(ReadSourceFile):
                     if not called_arguments:
                         continue
 
-                    procedure = self.source_info.get_procedure(called_function)
+                    procedure = self.source_info.get_procedure_by_name(called_function)
                     if isinstance(procedure, DerivedType):
                         pass
                     else:
