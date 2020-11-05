@@ -123,10 +123,9 @@ class Vault:
                     pointer_name = var.pointer.replace("class", "")
                     pointer_name = remove_outer_brackets(pointer_name)
                     search_array = self.derived_types
-                elif var.pointer.count("procedure"):
-                    pointer_name = var.pointer.replace("procedure", "")
-                    pointer_name = remove_outer_brackets(pointer_name)
-                    search_array = self.functions
+                elif var.type == "procedure":
+                    pointer_name = var.pointer
+                    search_array = self.procedures
                 else:
                     # It is a pointer to real or a pointer to integer
                     continue

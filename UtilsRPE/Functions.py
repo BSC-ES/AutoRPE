@@ -4,7 +4,6 @@ import warnings
 from os.path import isfile, join, dirname, abspath
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.precision_module as precision_module
-
 # We have a problem with the working precision, which can be different in different moments
 # i.e. double when implementing emulator, single when modifying code for final implementation
 single = "single"
@@ -703,16 +702,30 @@ def get_pointer_target(line, routine, vault, check):
     if line.count("::"):
         line = line.split("::")[1]
     pointers = line.strip().split("=>")
-    ptr = retrieve_variable(pointers[0], routine=routine, vault=vault)
-    if pointers[1].lower().strip() == "null()":
+    try:
+        ptr = retrieve_variable(pointers[0].strip(), routine=routine, vault=vault)
+    except Error.VariableNotFound:
+        # Is a pointer to routine
+        if vault.get_procedure_by_name(pointers[1].strip(), module_name=routine.module.name):
+            return [None, None]
+        else:
+            raise Error.VariableNotFound
+    if pointers[1].lower().replace(" ", "") == "null()":
         return [None, None]
     else:
-        target = retrieve_variable(pointers[1], routine=routine, vault=vault)
+        # Is a pointer to procedure
+        if ptr.type == 'procedure':
+            try:
+                from AutoRPE.UtilsRPE.Classes import Function
+                target = vault.get_procedure_by_name(pointers[1].strip(), procedure_type=Function, module_name=routine.module.name)
+                # It is a pointer to function, i.e. a variable is associated with it
+                return ptr, target
+            except Error.ProcedureNotFound:
+                # It is a pointer to subr
+                return [None, None]
+        else:
+            target = retrieve_variable(pointers[1].strip(), routine=routine, vault=vault)
     return ptr, target
-    # except AssertionError:
-        # case in which the pointer is assigned to NULL()
-
-        # return [Ptr, None]
 
 
 def calls_to_functions(string, routine=None, vault=None):
@@ -1011,7 +1024,7 @@ def type_of_contents(contents, routine=None, vault=None):
         contents = contents.strip()[1:-1]
         # raise AssertionError("Remove the first and last bracket")
 
-    # Case with call to a function with array arguments after
+    # Case with call to a function with array arguments after call foo(a(1:3), b)
     match = re.search(r"(\w* *\([^=]*\)) *(\(.*\))", contents)
     if match:
         contents = match.group(1)
@@ -1023,14 +1036,6 @@ def type_of_contents(contents, routine=None, vault=None):
     is_a_comparison = split_elements_in_comparison(contents)
     if is_a_comparison is not None:
         return "logical"
-        # ret_type = type_of_contents(is_a_comparison[0], routine=routine, vault=vault)
-        # for var in is_a_comparison[1:]:
-        #     if ret_type == type_of_contents(var, routine=routine, vault=vault):
-        #         continue
-        #     else:
-        #         warnings.warn("Not able to find type! :(  |%s|" % contents)
-        #         break
-        # return ret_type
 
     contents = contents.replace(" ", "").strip()
 
@@ -1172,6 +1177,8 @@ def dimension_of_contents(contents, routine=None, vault=None):
     # it is a Char
     if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
         return 0
+    if contents.count(".false.") or contents.count(".true."):
+        return 0
 
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     array_match = re.search(pattern_array, contents)
@@ -1191,8 +1198,11 @@ def dimension_of_contents(contents, routine=None, vault=None):
                     return dim
             else:
                 contents = find_call_arguments(contents)[0]
-        elif fun == "sqrt":
+        elif fun in ["sqrt", "min", "max"]:
             contents = find_call_arguments(contents)[0]
+        else:
+            # it was not a cast?
+            pass
     if has_operations(contents):
         elements = split_elements_in_operations(contents)
         dimensions = [dimension_of_contents(e, routine=routine, vault=vault) for e in elements]
@@ -1211,7 +1221,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
         return 0
     try:
         var = retrieve_variable(contents, routine=routine, vault=vault)
-        # Checking if we have the var + slice specification... if it is an slice and does not have any colon
+        # Checking if we have the var + slice specification... if it is a slice and does not have any colon
         # then it must be an scalar
         if re.search(r"%s *\(.*\)" % var.name, contents):
             return 0
@@ -1482,7 +1492,7 @@ def split_attributes(attributes):
     return attributes_list
 
 
-def is_pointer(attributes):
+def is_pointer(attributes, variables):
     # Description: Given a list of attributes, check if pointer is among them
     # Input: List of attributes
     # Output: boolean
@@ -1491,8 +1501,14 @@ def is_pointer(attributes):
     assert isinstance(attributes, list)
     if "pointer" in attributes:
         pointed_object = attributes[0]
+        if pointed_object.count("procedure"):
+            pointed_object = pointed_object.replace("procedure","")
+            pointed_object = remove_outer_brackets(pointed_object)
         return pointed_object
-
+    if variables.count("=>"):
+        pointed_object = variables.split("=>")[1]
+        return pointed_object.strip()
+    return False
 
 def which_type(attributes, variable=None):
     # Description: Given a list of attributes, this function returns the type of the variables
@@ -1515,7 +1531,8 @@ def which_type(attributes, variable=None):
             break
     if not var_type:
         return None
-    if var_type in ["type", "class", "procedure"]:
+
+    if var_type in ["type", "class"]:
         # It may be the case in which it is a type declaration instead of a variable declaration of a type
         # This workaround is to discard this cases.
         if not t0.count("("):
@@ -1633,7 +1650,7 @@ def parse_attributes(attributes, variables):
     intent = which_intent(attributes)
     optional = is_optional(attributes)
     allocatable = is_allocatable(attributes)
-    pointer = is_pointer(attributes)
+    pointer = is_pointer(attributes, variables)
     parameter = is_parameter(attributes)
     return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
