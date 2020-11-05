@@ -687,7 +687,7 @@ class BinarySearchJob(Job):
                         job.parent = None
                     ch.child = None
                 # Save disinherited jobs
-                disinherited = [j for j in queue.all() if j.parent is None and job.level != 0]
+                disinherited = [j for j in queue.all() if j.parent is None and j.level != 0]
                 for job in disinherited:
                     queue[job.status].remove(job)
                     if job not in queue.disinherited:
