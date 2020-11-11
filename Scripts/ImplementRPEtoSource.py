@@ -10,7 +10,7 @@ if __name__ == "__main__":
 
     from optparse import OptionParser
     parser = OptionParser()
-    parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE", help="Path to a folder that contains the preprocessed code source")
+    parser.add_option("-i", "--input-source", dest="input_source", default=None, metavar="FILE", help="Path to a folder that contains the preprocessed code source")
     parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", help="Filename of the output database. Default=vault.pkl")
 
     (options, args) = parser.parse_args()
