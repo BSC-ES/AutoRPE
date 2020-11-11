@@ -1671,7 +1671,7 @@ class ImplementRPE(ReadSourceFile):
 
     # Checks that the argument is and rpe_var and returns the right fix
     def fix_intrinsic_call_arguments(self, argument, replacement, routine, cast=False):
-        if argument.count("ALREADY_FIXED_"):
+        if argument.lower().count("already_fixed_"):
             return replacement
 
         argument_type = type_of_contents(argument, routine=routine, vault=self.source_info)
