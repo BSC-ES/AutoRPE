@@ -1700,8 +1700,12 @@ class ImplementRPE(ReadSourceFile):
                     # Save the piece that need change
                     pieces_to_replace.append(_line[start:].strip())
 
-                    # Remove brackets if they surrounds the argument
+                    # Current index
                     i_match = len(pieces_to_replace) - 1
+                    # Remove initial minus sign (-)
+                    if pieces_to_replace[i_match][0] == "-":
+                        pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
+                    # Remove brackets if they surrounds the argument
                     if pieces_to_replace[i_match][0] == "(":
                         pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
                     pieces_to_replace[i_match] = close_brackets(pieces_to_replace[i_match])
@@ -1755,7 +1759,11 @@ class ImplementRPE(ReadSourceFile):
                             argument_type = type_of_contents(argument, routine=current_block.routine,
                                                              vault=self.source_info)
                             if argument_type == 'rpe_var':
-                                replacements[i_match] = replace_variable_exact_match(argument, argument + "%val",
+                                # Before, we were doing:
+                                # argument_replacement = "%s%%val" % argument
+                                # We'll try what happens if use a cast instead
+                                argument_replacement = "real( %s )" % argument
+                                replacements[i_match] = replace_variable_exact_match(argument, argument_replacement,
                                                                                      replacements[i_match])
 
             # for i_match, replacement in enumerate(replacements):

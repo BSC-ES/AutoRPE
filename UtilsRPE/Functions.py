@@ -366,7 +366,7 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
         warnings.warn("Probably the argument should not contain quotes at this point:\n%s" % intermediate_segment)
 
     # The arguments that already contain a call to the function are discarded (Probably a bad workaround)
-    if re.search(r"%s *\(" % _function, intermediate_segment):
+    if re.match(r"^ *%s *\(.*" % _function, intermediate_segment):
         # raise ValueError("Probably the argument should not contain %s at this point" % _function)
         return string
 

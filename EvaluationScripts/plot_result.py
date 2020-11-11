@@ -61,14 +61,21 @@ def plot_result(result=None, output_folder=None, limits=None,
         variables = {}
         for grid in grids:
             variables[grid] = result[grid].keys()
-    else:
+    elif limits is not None:
+        grids = limits.keys()
+        variables = {}
+        for grid in grids:
+            variables[grid] = limits[grid].keys()
+    elif len(members) > 0:
         # Pick one case to extract grid and variable names
-        example_file = result
+        example_file = members[0]
         grids = example_file.keys()
         variables = {}
         for grid in grids:
             variables[grid] = example_file[grid].keys()
         del example_file
+    else:
+        raise AssertionError("No way of finding the grid and the variables")
 
     # grids = ["scalar"]
     # Start plotting

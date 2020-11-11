@@ -27,3 +27,4 @@ lib_fortran.f90
 # Bonus track
 icblbc.f90
 
+icewri.f90
