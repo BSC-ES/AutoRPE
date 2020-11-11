@@ -1669,6 +1669,26 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[line_index] = temporal_line
         self.rebuild_text()
 
+    # Checks that the argument is and rpe_var and returns the right fix
+    def fix_intrinsic_call_arguments(self, argument, replacement, routine, cast=False):
+        if argument.count("ALREADY_FIXED_"):
+            return replacement
+
+        argument_type = type_of_contents(argument, routine=routine, vault=self.source_info)
+
+        # No need to fix the argument
+        if argument_type != 'rpe_var':
+            return replacement
+
+        if is_call_to_function(argument):
+            return replace_variable_exact_match(argument, "real(" + argument + ")", replacement)
+        else:
+            if not cast:
+                return replace_variable_exact_match(argument, argument + "%val", replacement)
+            else:
+                return replace_variable_exact_match(argument, "real(" + argument + ")", replacement)
+
+    # Here we fix all the intrinsics function that are not overloaded in the RPE library
     def fix_intrinsic_calls(self):
         current_block = Current_block(self.module.main())
         for _index, _line in enumerate(self.lines):
@@ -1720,58 +1740,29 @@ class ImplementRPE(ReadSourceFile):
                         argument = pieces_to_replace[i_match][intervals[arg_id][0]:intervals[arg_id][1]]
                         if is_a_number(argument):
                             continue
-                        # Split the operation in the argument
-                        if has_operations(argument):
-                            split_elements = split_elements_in_operations(argument)
-                            for element in set(split_elements):
-                                if element.count("ALREADY_FIXED_"):
-                                    continue
-                                # TODO: Fix this workaround
-                                # The original approach is failing because it is looking for a structure member of
-                                # a custom derived type that is declared outside our sources.
-                                # Adding error handling to bypass this.
-                                try:
-                                    argument_type = type_of_contents(element, routine=current_block.routine,
-                                                                     vault=self.source_info)
-                                except Error.MemberNotFound:
-                                    argument_type = None
-                                if argument_type == 'rpe_var':
-                                    if is_call_to_function(element):
-                                        replacements[i_match] = replace_variable_exact_match(element,
-                                                                                             "real(" + element + ")",
-                                                                                             replacements[i_match])
-                                    else:
-                                        replacements[i_match] = replace_variable_exact_match(element,
-                                                                                             element + "%val",
-                                                                                             replacements[i_match])
-                        elif argument.count("="):
-                            [key, val] = argument.lower().split("=", 1)
 
-                            if key.strip() == 'mask':
-                                # Why is not split_element_in_comparison working?
-                                # raise AssertionError("Check this is working")
-                                values = split_elements_in_comparison(val)
-                                if values is not None:
-                                    continue
+                        # Check if the argument has to be split
+                        elements = split_elements_in_comparison(argument)
+                        if elements is None:
+                            elements = split_elements_in_operations(argument)
+
+                        if elements:
+                            for element in elements:
+                                replacements[i_match] = self.fix_intrinsic_call_arguments(element,
+                                                                                          replacements[i_match],
+                                                                                          current_block.routine)
                         else:
-                            if argument.count("ALREADY_FIXED_"):
-                                continue
-                            argument_type = type_of_contents(argument, routine=current_block.routine,
-                                                             vault=self.source_info)
-                            if argument_type == 'rpe_var':
-                                # Before, we were doing:
-                                # argument_replacement = "%s%%val" % argument
-                                # We'll try what happens if use a cast instead
-                                argument_replacement = "real( %s )" % argument
-                                replacements[i_match] = replace_variable_exact_match(argument, argument_replacement,
-                                                                                     replacements[i_match])
+                            replacements[i_match] = self.fix_intrinsic_call_arguments(argument,
+                                                                                      replacements[i_match],
+                                                                                      current_block.routine,
+                                                                                      cast=True)
 
             # for i_match, replacement in enumerate(replacements):
             for i_match, (piece_to_replace, replacement) in reversed(
                     list(enumerate(zip(pieces_to_replace, replacements)))):
                 _line = _line.replace("ALREADY_FIXED_" + str(i_match), piece_to_replace)
                 if not pieces_to_replace == replacements:
-                    # Starting from the end of the line, and substituting just first match we avoid re-substituting matches
+                    # Starting from the end, and substituting just first match we avoid re-substituting matches
                     _line = _line.replace(piece_to_replace, replacement, 1)
             self.lines[_index] = _line
 
