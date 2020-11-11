@@ -1043,7 +1043,7 @@ def type_of_contents(contents, routine=None, vault=None):
         fun_name = find_called_function(contents)
         if fun_name in vault.intrinsics:
             if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
-                            "minloc", "huge", "transfer", "sign"]:
+                            "minloc", "huge", "tiny", "transfer", "sign"]:
                 try:
                     return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
