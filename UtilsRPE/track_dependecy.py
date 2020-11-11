@@ -107,7 +107,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
 
     # Search for calls to subroutines
     routine_calls = calls_to_routines(line)
-    function_calls = calls_to_functions(line, current_block.routine, vault)
+    function_calls = calls_to_functions(line, routine=current_block.routine, vault=vault)
 
     if check:
         null_return_val = [None, None, None, None, None]
