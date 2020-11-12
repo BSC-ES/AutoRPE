@@ -7,7 +7,8 @@ from AutoRPE.UtilsRPE.Classes import Interface, Vault, Module, Routine, Function
 from AutoRPE.UtilsRPE.Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
-    split_by_appearance_in_namelist#,  postprocess_file
+    split_by_appearance_in_namelist
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 
 def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
@@ -94,7 +95,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
     vault.expand_derived_types()
 
     # Passing to pointed objects the actual function/subroutine they points to
-    vault.process_pointers()
+    PointerDealer.process_pointers(vault)
 
     # # Find implicit function declarations
     # for filename in sourcefiles:

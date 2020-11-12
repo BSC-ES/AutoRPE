@@ -3,6 +3,8 @@ import warnings
 
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
+from AutoRPE.UtilsRPE.CurrentBlock import Current_block
 from AutoRPE.UtilsRPE.Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, \
     in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
@@ -14,7 +16,6 @@ from AutoRPE.UtilsRPE.Functions import remove_comments, load_intrinsics, strip_c
     remove_literals, remove_outer_brackets, has_intrinsics, list_of_intrinsics, is_call_to_function, \
     is_start_function_statement, \
     is_end_function_statement
-import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 # Source Database Classes
 class Vault:
@@ -106,30 +107,7 @@ class Vault:
                     else:
                         self.dictionary_of_variables[variable.name.lower()] += [variable]
 
-    def process_pointers(self):
-        for var in self.variables:
-            if var.pointer:
-                if var.pointer.count("type"):
-                    pointer_name = var.pointer.replace("type", "")
-                    pointer_name = remove_outer_brackets(pointer_name)
-                    search_array = self.derived_types
-                elif var.pointer.count("class"):
-                    # Same of type, but for compiler reason they have to be declared as classes
-                    pointer_name = var.pointer.replace("class", "")
-                    pointer_name = remove_outer_brackets(pointer_name)
-                    search_array = self.derived_types
-                elif var.type == "procedure":
-                    pointer_name = var.pointer
-                    search_array = self.procedures
-                else:
-                    # It is a pointer to real or a pointer to integer
-                    continue
-                pointed_obj = [obj for obj in search_array if obj.name == pointer_name]
-                if len(pointed_obj) > 1:
-                    raise Error.DuplicatedObject
-                else:
-                    var.pointer = pointed_obj
-                continue
+
 
     def index_variables(self):
         if not self.variables:
@@ -373,17 +351,6 @@ class Module:
             if isinstance(procedure, ModuleMain):
                 return procedure
         return None
-
-
-class Current_block:
-    def __init__(self, _Module_main=None):
-        if _Module_main is None:
-            self.routine = None
-            self.module_name = ""
-        else:
-            self.routine = _Module_main
-            self.module_name = _Module_main.module.name
-        self.parent_block = None
 
 
 class Procedure(object):
@@ -1163,7 +1130,6 @@ class ImplementRPE(ReadSourceFile):
             self.replace_parameter_declaration()
 
     def post_process(self):
-        from AutoRPE.UtilsRPE.PointerDealer import fix_pointer_assignations
         # If we don't have source info there's nothing to process
         if self.source_info is None:
             raise AssertionError("It is needed to have a vault database to postprocess the code")
@@ -1184,7 +1150,7 @@ class ImplementRPE(ReadSourceFile):
         # Process read and write calls
         self.fix_read_and_write_calls()
         # Fix pointer assignations
-        fix_pointer_assignations(self)
+        PointerDealer.fix_pointer_assignations(self)
         # Add use rp_emulator statement
         self.add_use_rpe_statement()
 

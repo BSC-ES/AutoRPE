@@ -1,11 +1,13 @@
 from os import listdir
 from os.path import isfile, join
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
-    is_pointer_assignment, get_pointer_target, is_keyword_argument, is_a_number, \
+    is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
     type_of_contents, dimension_of_contents, retrieve_variable, in_which_block, clean_contents, \
     match_argument_info_and_interface
-from AutoRPE.UtilsRPE.Classes import Current_block, ReadSourceFile, Interface
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
+from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
+from AutoRPE.UtilsRPE.CurrentBlock import Current_block
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 import networkx as nx
@@ -126,8 +128,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             procedure_calls.append(function_call)
             called_procedures.append(find_called_function(function_call))
     # Search for pointer assignment and returns if found
-    elif is_pointer_assignment(line):
-        ptr, target = get_pointer_target(line, current_block.routine, vault, check)
+    elif PointerDealer.is_pointer_assignment(line):
+        ptr, target = PointerDealer.get_pointer_target(line, current_block.routine, vault, check)
 
         if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
             return null_return_val

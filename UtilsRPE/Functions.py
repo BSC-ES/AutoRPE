@@ -5,6 +5,7 @@ from os.path import isfile, join, dirname, abspath
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
@@ -646,14 +647,11 @@ def calls_to_routines(string):
     else:
         return []
 
-
 def remove_literals(string):
     mask = literal_mask(string)
     modified_string = "".join(
         [c if not mask[i] else " " for i, c in enumerate(string)])
     return modified_string
-
-
 
 def calls_to_functions(string, routine=None, vault=None):
     from .Classes import Function, Interface
@@ -1419,23 +1417,7 @@ def split_attributes(attributes):
     return attributes_list
 
 
-def is_pointer(attributes, variables):
-    # Description: Given a list of attributes, check if pointer is among them
-    # Input: List of attributes
-    # Output: boolean
-    if isinstance(attributes, str):
-        attributes = split_attributes(attributes)
-    assert isinstance(attributes, list)
-    if "pointer" in attributes:
-        pointed_object = attributes[0]
-        if pointed_object.count("procedure"):
-            pointed_object = pointed_object.replace("procedure","")
-            pointed_object = remove_outer_brackets(pointed_object)
-        return pointed_object
-    if variables.count("=>"):
-        pointed_object = variables.split("=>")[1]
-        return pointed_object.strip()
-    return False
+
 
 def which_type(attributes, variable=None):
     # Description: Given a list of attributes, this function returns the type of the variables
@@ -1577,7 +1559,7 @@ def parse_attributes(attributes, variables):
     intent = which_intent(attributes)
     optional = is_optional(attributes)
     allocatable = is_allocatable(attributes)
-    pointer = is_pointer(attributes, variables)
+    pointer = PointerDealer.is_pointer(attributes, variables)
     parameter = is_parameter(attributes)
     return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
@@ -2266,7 +2248,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
 
 
 def add_after_call_routines(source_file, vault, counter):
-    from .Classes import Current_block
+    from AutoRPE.UtilsRPE.CurrentBlock import Current_block
     try:
         current_block = Current_block(vault[source_file.filename.replace(".f90", "")].main())
     except AttributeError:
