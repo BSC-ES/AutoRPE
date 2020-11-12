@@ -14,6 +14,7 @@ from AutoRPE.UtilsRPE.Functions import remove_comments, load_intrinsics, strip_c
     remove_literals, remove_outer_brackets, has_intrinsics, list_of_intrinsics, is_call_to_function, \
     is_start_function_statement, \
     is_end_function_statement
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 # Source Database Classes
 class Vault:
@@ -1162,6 +1163,7 @@ class ImplementRPE(ReadSourceFile):
             self.replace_parameter_declaration()
 
     def post_process(self):
+        from AutoRPE.UtilsRPE.PointerDealer import fix_pointer_assignations
         # If we don't have source info there's nothing to process
         if self.source_info is None:
             raise AssertionError("It is needed to have a vault database to postprocess the code")
@@ -1182,24 +1184,10 @@ class ImplementRPE(ReadSourceFile):
         # Process read and write calls
         self.fix_read_and_write_calls()
         # Fix pointer assignations
-        self.fix_pointer_assignations()
+        fix_pointer_assignations(self)
         # Add use rp_emulator statement
         self.add_use_rpe_statement()
 
-    def fix_pointer_assignations(self):
-        current_block = Current_block(self.module.main())
-        pattern = "^[^:'\n\w]*([\w%\(\):,]+) *=> *([\w%\(\):, -]*)"
-
-        for line_index, line in enumerate(self.lines):
-            if not re.search(pattern, line):
-                current_block = in_which_block(line, current_block, vault=self.source_info)
-            else:
-                m = re.search(pattern, line)
-                pointer, target = m.groups(0)
-                pointer_type = type_of_contents(pointer, routine=current_block.routine, vault=self.source_info)
-                target_type = type_of_contents(target, routine=current_block.routine, vault=self.source_info)
-                if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
-                    self.lines[line_index] = line.replace(target, "%s%%val" % target)
 
     # Look at each line for REAL variable declarations and replace it with type(rpe_var)
     def replace_real_declaration(self):

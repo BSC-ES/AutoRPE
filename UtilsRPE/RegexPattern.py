@@ -27,3 +27,11 @@ extended_type_declaration = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *
 general_type_declaration = '^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
 # Captures end of groups
 end_type_statement = "^ *END TYPE"
+
+# POINTER
+
+# Captures when a pointer is assigned on a line and gives back
+# - group 0 => eventual ptr attributes
+# - group 2 => ptr
+# - group 3 => target
+pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
