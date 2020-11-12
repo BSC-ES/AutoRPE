@@ -174,10 +174,12 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
         print("Declaration of variable %s with id %i not found in module %s" % (
             variable.name, variable.id, variable.routine.module.name))
 
+
 # This function takes a declaration line (string) and updates it with the new type
 # If the declaration contains more variables it keeps the other variables with the original attributes.
 def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
-    from AutoRPE.UtilsRPE.Functions import remove_comments, split_declaration_arguments  # , split_declaration
+    from AutoRPE.UtilsRPE.Functions import remove_comments
+    from AutoRPE.UtilsRPE.AttributeParser import split_declaration_arguments
     import re
     import warnings
     declaration_line_without_comments = remove_comments(declaration_line).strip()

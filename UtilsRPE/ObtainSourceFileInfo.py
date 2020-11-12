@@ -1,8 +1,8 @@
 from AutoRPE.UtilsRPE.Functions import strip_call_arguments, close_brackets, function_type_from_header,\
-    parse_attributes, split_declaration_arguments, \
     is_start_function_statement, is_end_function_statement, \
     find_call_arguments, find_called_function,\
     type_of_contents
+from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, split_declaration_arguments
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Variable, ModuleMain, Interface
 from AutoRPE.UtilsRPE.TypeDealer import DerivedType
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
