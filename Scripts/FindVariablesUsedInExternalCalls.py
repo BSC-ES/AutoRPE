@@ -1,6 +1,6 @@
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
 from AutoRPE.UtilsRPE.Classes import ImplementRPE, Routine, Interface
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_routines, find_called_routine, find_call_arguments, retrieve_variable, save_variable_list
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 from os.path import basename
@@ -109,7 +109,7 @@ for filepath in files:
                          if variable.type in real_types:
                             variables.append(variable.id)
       else:
-         current_block = in_which_block(line, current_block, vault=vault)
+         current_block = current_block.in_which_block(line, vault=vault)
 print()
 variables = list(set(variables))
 save_variable_list(variables, output_filename, vault)

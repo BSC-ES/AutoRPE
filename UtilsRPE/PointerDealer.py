@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Functions import in_which_block, type_of_contents, \
+from AutoRPE.UtilsRPE.Functions import type_of_contents, \
     remove_outer_brackets, remove_if_condition, \
     retrieve_variable, split_attributes, literal_mask
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
@@ -40,7 +40,7 @@ def fix_pointer_assignations(implement_rpe_file):
     for line_index, line in enumerate(implement_rpe_file.lines):
         pointer_assignation = re.search(RegexPattern.pointers_assignation, line)
         if not pointer_assignation:
-            current_block = in_which_block(line, current_block, vault=implement_rpe_file.source_info)
+            current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
         else:
 
             # Group 1 contains eventual pointer attributes

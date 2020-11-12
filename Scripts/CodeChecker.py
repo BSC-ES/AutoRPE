@@ -4,7 +4,7 @@ from AutoRPE.UtilsRPE.Functions import remove_comments, load_vault, \
                                        replace_variable_exact_match, find_call_arguments, \
                                        calls_to_routines, calls_to_functions
 from AutoRPE.UtilsRPE.Classes import ImplementRPE
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.CodeTools import expand_sources, merge_lines
 from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
 from os.path import basename
@@ -155,7 +155,7 @@ def code_check_file(filename, vault, fix=False, original_sources=None):
 
         else:
             # If not, look if the code is entering or exiting a routine block
-            current_block = in_which_block(line, current_block, vault=vault)
+            current_block = current_block.in_which_block(line, vault=vault)
 
 
 if __name__ == "__main__":

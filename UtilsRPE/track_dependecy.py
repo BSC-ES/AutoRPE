@@ -7,7 +7,7 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     match_argument_info_and_interface
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 import networkx as nx
@@ -302,7 +302,7 @@ def track_dependencies_in_file(filename, vault, graph):
                 # Add edges
                 create_edges(v, dv, graph)
         else:
-            current_block = in_which_block(line, current_block, vault=vault)
+            current_block = current_block.in_which_block(line, vault=vault)
 
 
 def propagate_dependencies(vault, graph=None):

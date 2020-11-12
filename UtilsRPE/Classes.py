@@ -6,7 +6,6 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, \
-    in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
     split_semicolon, literal_mask, find_kind_of_parameter_exception, add_rpe_to_argument, add_rpe_var_to_arguments, \
     find_called_routine, is_a_number, split_elements_in_comparison, replace_variable_exact_match, \
@@ -904,7 +903,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         new_function.add_variable(var)
                     self.objects.append(new_function)
             else:
-                current_block = in_which_block(line, current_block=current_block, vault=vault)
+                current_block = current_block.in_which_block(line, vault=vault)
 
     # Definition: Looks into the sourcefile for interface declarations, storing the name.
     def find_interfaces(self, object_procedures):
@@ -939,7 +938,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def find_used_modules(self, vault):
         current_block = CurrentBlock(self.module.main())
         for line in self.lines[1:]:
-            current_block = in_which_block(line, current_block, vault=vault)
+            current_block = current_block.in_which_block(line, vault=vault)
             line = line.strip().lower()
             # No need to parse the entire file
             if not line.find("use ") == 0:
@@ -1280,7 +1279,7 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[_index] = "%sdata %s /%s/" % (spaces, var_name, values)
                 changed_something = True
             else:
-                current_block = in_which_block(line, current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(line, vault=self.source_info)
         if changed_something:
             self.rebuild_text()
 
@@ -1321,7 +1320,7 @@ class ImplementRPE(ReadSourceFile):
                 # self.lines[line_index] = read_call + " " + read_arguments
                 self.lines[line_index] = line.replace(read_arguments, replacement)
             else:
-                current_block = in_which_block(line, current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(line, vault=self.source_info)
 
     def fix_write_calls(self):
         current_block = CurrentBlock(self.module.main())
@@ -1333,7 +1332,7 @@ class ImplementRPE(ReadSourceFile):
 
                 line = line.replace(wc, "WRITE()")
             else:
-                current_block = in_which_block(line, current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(line, vault=self.source_info)
             matches = re.search(pattern, line.strip(), re.IGNORECASE)
             if matches:
                 line_container, arguments = separate_line_container_and_arguments(self.lines[line_index])
@@ -1358,7 +1357,7 @@ class ImplementRPE(ReadSourceFile):
             routine_calls = calls_to_routines(_line)
             if not routine_calls:
                 # If not, look if the code is entering or exiting a routine block
-                current_block = in_which_block(_line, current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(_line, vault=self.source_info)
             else:
                 temporal_line = _line
                 for call in routine_calls:
@@ -1474,7 +1473,7 @@ class ImplementRPE(ReadSourceFile):
             function_calls = calls_to_functions(line, routine=current_block.routine, vault=self.source_info)
             if not function_calls:
                 # If not, look if the code is entering or exiting a routine block
-                current_block = in_which_block(line, current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(line, vault=self.source_info)
             else:
                 # Fix function calls (line_index
                 temporal_line = line
@@ -1582,7 +1581,7 @@ class ImplementRPE(ReadSourceFile):
             function_calls = calls_to_procedure(line, procedure_type=DerivedType, vault=self.source_info)
             if not function_calls:
                 # If not, look if the code is entering or exiting a routine block
-                current_block = in_which_block(line, current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(line, vault=self.source_info)
             else:
                 # Fix function calls (line_index
                 temporal_line = line
@@ -1663,7 +1662,7 @@ class ImplementRPE(ReadSourceFile):
                             matches_start_list.append(start)
 
             if not matches_start_list:
-                current_block = in_which_block(_line, current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(_line, vault=self.source_info)
                 continue
             else:
                 matches_start_list.sort(reverse=True)
@@ -1761,7 +1760,7 @@ class ImplementRPE(ReadSourceFile):
                             break
 
             else:
-                current_block = in_which_block(line, current_block=current_block, vault=self.source_info)
+                current_block = current_block.in_which_block(line, vault=self.source_info)
 
     # Transform an implicit function in a normal function
     def insert_function(self, new_function, line_index):

@@ -44,8 +44,6 @@ def replace_routine_name(old_name, new_name, code_text):
 def find_declaration_line(variable, routine_code):
     import re
     from AutoRPE.UtilsRPE.Functions import remove_comments
-    from AutoRPE.UtilsRPE.CurrentBlock import in_which_block
-    import warnings
     # Declaration pattern
     # TODO: This might have issues with split lines
     pattern = r"::.*\b%s\b" % variable.name
@@ -61,7 +59,7 @@ def find_declaration_line(variable, routine_code):
             if current_block.routine == variable.routine:
                 return _index
         else:
-            current_block = in_which_block(_line, current_block, vault=vault)
+            current_block = current_block.in_which_block(_line, vault=vault)
 
     print("Declaration of variable %s with id %i not found in module %s" % (variable.name,variable.id, variable.routine.module.name))
     return None

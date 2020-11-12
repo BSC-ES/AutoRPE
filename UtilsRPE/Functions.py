@@ -2188,7 +2188,7 @@ def add_after_call_routines(source_file, vault, counter):
         variables_to_truncate = []
         if not routine_calls:
             # If not, look if the code is entering or exiting a routine block
-            current_block = in_which_block(_line, current_block, vault=vault)
+            current_block = current_block.in_which_block(_line, vault=vault)
         else:
             # Keep the condition if exists
             if _line.lower().strip().find("if(") == 0:

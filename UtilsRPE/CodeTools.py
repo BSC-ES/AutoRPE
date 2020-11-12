@@ -1,6 +1,7 @@
 from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block, in_which_type_definition
-from AutoRPE.UtilsRPE.Functions import remove_comments,
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+from AutoRPE.UtilsRPE.TypeDealer import in_which_type_definition
+from AutoRPE.UtilsRPE.Functions import remove_comments
 import re
 # This file includes tools to modify the code and make the implementation easier
 
@@ -32,7 +33,6 @@ def match_module_and_filename(module, filenames):
 def find_declaration_line(variable, filepath, vault, additional_files=None):
     import re
     from AutoRPE.UtilsRPE.Functions import remove_comments
-    from AutoRPE.UtilsRPE.CurrentBlock import in_which_block
     # Declaration patterns
 
     # Standard pattern
@@ -73,7 +73,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
                         merge_lines(filepath, index - declaration_displacement)
                         check_for_exceptions = True
                         break
-            current_block = in_which_block(line, current_block, vault=vault)
+            current_block = current_block.in_which_block(line, vault=vault)
 
     # Lines should be already updated since in case being modified it checks for exceptions again.
 
@@ -94,7 +94,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
                 else:
                     pass
         else:
-            current_block = in_which_block(line, current_block, vault=vault)
+            current_block = current_block.in_which_block(line, vault=vault)
     if declarations:
         return declarations
 
@@ -369,7 +369,7 @@ def fix_casts(source_path, vault_path, list_filename=None):
 # If any lookup table is provided,the function will print a list of the different real type specifications
 # that appear in the code, that should make possible to create the lookup table.
 def update_vault_with_precision_from_source(source_path, vault_path, lookup_table=None):
-    from AutoRPE.UtilsRPE.Functions import load_vault, in_which_block, split_declaration, split_attributes
+    from AutoRPE.UtilsRPE.Functions import load_vault, split_declaration, split_attributes
     from AutoRPE.UtilsRPE.Classes import ReadSourceFile
     import re
     file_paths = expand_sources(source_path=source_path)
@@ -393,7 +393,7 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
         for _index, _line in enumerate(f.lines):
             # Keep track of which block are we currently in
             if current_block.routine is None:
-                current_block = in_which_block(_line, current_block, vault=vault)
+                current_block = current_block.in_which_block(_line, vault=vault)
             else:
                 # Look for declaration lines.
                 # If the file has been pre-processed in each line we will have a single variable
@@ -440,7 +440,7 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
 
                 else:
                     # If the line is not a declaration, chech if we are switching to a different block
-                    current_block = in_which_block(_line, current_block, vault=vault)
+                    current_block = current_block.in_which_block(_line, vault=vault)
 
     if not lookup_table:
         print("You didn't set up the lookup table. "
