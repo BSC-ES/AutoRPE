@@ -6,7 +6,8 @@ from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     type_of_contents, dimension_of_contents, retrieve_variable, clean_contents, \
     match_argument_info_and_interface
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
+from AutoRPE.UtilsRPE.BasicStructures import Interface
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.Error as Error
 import warnings

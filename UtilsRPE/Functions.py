@@ -6,17 +6,7 @@ import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-
-# Hardcoded list, this should be solved
-list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                      "isnan", "count", "abs", "mod", "reshape",
-                      "atanh", "sqrt", "log",
-                      "sum",
-                      "erfc",
-                      "dsqrt", "cmplx", "transfer"]
-
-list_of_key = ["dim", "mask", "kind", "back"]
-
+from AutoRPE.UtilsRPE.IntrinsicsDealer import list_of_intrinsics, has_intrinsics, clean_from_intrinsics
 
 # Functions
 def load_variable_list(filename):
@@ -244,7 +234,6 @@ def is_keyword_argument(argument):
 
 def add_function_to_argument(string, field_index, _function, number_of_fields=None):
     # Given a line with a call, add a call to a function in a specific field by index.
-    list_of_key = ["dim", "mask", "kind", "back"]
     num_arguments, interval = find_argument_intervals(string, field_index)
     if num_arguments <= field_index:
         return string
@@ -312,30 +301,6 @@ def add_rpe_var_to_arguments(string):
 def add_real_to_argument(string, field_index, number_of_fields=None):
     string = add_function_to_argument(string, field_index, "real", number_of_fields)
     return string
-
-
-def has_intrinsics(string, return_intrinsic_name=False):
-    string = string.lower()
-
-    for key in list_of_key:
-        if string.count(key):
-            key_match = r",\s*[ ,(+-]%s *= *\w" % key
-            string = re.sub(key_match, "", string)
-    # We just need to check the assignation, not the variable name
-    if string.count("="):
-        string = string.split("=")[1].strip()
-
-    # Split parenthesis opening
-    if not string.count("("):
-        return False
-    # piece_to_check = string.split("(")[0].strip()
-
-    for intrinsic in list_of_intrinsics:
-        if re.search(r'\s*%s\s*\(' % intrinsic, string):
-            if return_intrinsic_name:
-                return intrinsic
-            return True
-    return False
 
 
 # Check if a string is a number and returns the type
@@ -581,7 +546,7 @@ def remove_literals(string):
     return modified_string
 
 def calls_to_functions(string, routine=None, vault=None):
-    from .Classes import Function, Interface
+    from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
     functions = calls_to_procedure(string, procedure_type=Function, vault=vault)
     interfaces = calls_to_procedure(string, procedure_type=Interface, vault=vault)
     # Assert that what was selected where functions
@@ -610,7 +575,7 @@ def is_end_function_statement(line):
 
 
 def calls_to_procedure(string, procedure_type, vault=None):
-    from .Classes import Function, Interface
+    from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
     to_return = []
@@ -687,45 +652,6 @@ def all_is_inside_parenthesis(string):
             return False
     else:
         return False
-
-
-# Try and remove intrinsics from around a variable
-def clean_from_intrinsics(contents, vault=None):
-    if vault:
-        intrinsics = vault.intrinsics
-    else:
-        intrinsics = list_of_intrinsics
-    pattern = r"(\w+) *\("
-    m = [_m for _m in re.finditer(pattern, contents)]
-    ret_val = contents
-    if m:
-        for mat in reversed(m):
-            function = contents[mat.start(1):mat.end(1)]
-            if function in intrinsics:
-                if function == "null":
-                    continue
-                arg_of_func = contents[mat.end(0):]
-
-                try:
-                    arg_of_intrinsic = close_brackets(arg_of_func)
-                    # Bad workaround to fix the case in which the argument is not a vector
-                    if arg_of_intrinsic.count(",("):
-                        arg_of_intrinsic = arg_of_intrinsic.split(",")[0]
-                    intrinsic_call = close_brackets(contents[mat.start(1):])
-                except ValueError:
-                    return contents
-                ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
-                if has_intrinsics(ret_val):
-                    try:
-                        ret_val = clean_from_intrinsics(ret_val)
-                    except RecursionError:
-                        return contents
-                else:
-                    return ret_val
-            elif function == "real":
-                arguments = find_call_arguments(contents)
-                return arguments[0]
-    return ret_val
 
 
 def clean_contents(contents, vault=None):
@@ -920,7 +846,7 @@ def type_of_contents(contents, routine=None, vault=None):
             else:
                 raise ValueError("This intrinsic should be considered too: %s" % fun_name)
         else:
-            from .Classes import Interface
+            from AutoRPE.UtilsRPE.BasicStructures import Interface
             try:
                 fun = vault.get_procedure_by_name(fun_name)
                 if isinstance(fun, Interface):
@@ -1257,7 +1183,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
 
 
 def load_source_files(path):
-    from .Classes import ReadSourceFile
+    from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
     filelist = [ReadSourceFile(join(path, filename)) for filename in listdir_ord(path) if filename.count(".f90")]
     filedict = {}
     for f in filelist:
@@ -1277,14 +1203,6 @@ def load_vault(filename="vault.pkl"):
         return pickle.load(open(filename, "rb"))
     except IOError:
         return None
-
-
-def load_intrinsics():
-    package_directory = dirname(abspath(__file__))
-    # Hardcoded path to file.
-    with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
-        return [re.search(r"(\w+)", l).groups(0)[0].lower() for l in f]
-
 
 def load_list_of_files_to_keep_unmodified(filename=None):
     if filename is None:
@@ -2209,7 +2127,7 @@ def add_after_call_routines(source_file, vault, counter):
                     continue
 
                 # Check that we properly found the routine in the database
-                from .Classes import Routine, Interface
+                from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
                 try:
                     # Find the procedure called (object)
                     procedure = vault.get_procedure_by_name(called_routine)
@@ -2348,7 +2266,7 @@ def temporal_variable_allocation_line(condition, temporal_variable_name, origina
 
 def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None, counter=None):
     tmp_var = "tmp_var_%i" % counter.count
-    from .Classes import Variable
+    from AutoRPE.UtilsRPE.BasicStructures import Variable
     var_object = Variable(routine, tmp_var, "rpe_var", dummy.dimension)
     routine.add_variable(var_object)
     counter.up()
