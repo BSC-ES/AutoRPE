@@ -4,7 +4,7 @@
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
     create_read_precisions_module_and_add_to_file, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, remove_comments
-from AutoRPE.UtilsRPE.Classes import Current_block
+from AutoRPE.UtilsRPE.Classes import CurrentBlock
 from AutoRPE.UtilsRPE.CodeTools import replace_real_declaration, merge_lines
 from os import listdir, mkdir
 from os.path import join, isdir, isfile
@@ -43,7 +43,8 @@ def replace_routine_name(old_name, new_name, code_text):
 
 def find_declaration_line(variable, routine_code):
     import re
-    from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments
+    from AutoRPE.UtilsRPE.Functions import remove_comments
+    from AutoRPE.UtilsRPE.CurrentBlock import in_which_block
     import warnings
     # Declaration pattern
     # TODO: This might have issues with split lines
@@ -52,7 +53,7 @@ def find_declaration_line(variable, routine_code):
     real_pattern = r"real.*::"
     lines = [l for l in routine_code.split("\n")]
 
-    current_block = Current_block(vault[variable.routine.module.name].main())
+    current_block = CurrentBlock(vault[variable.routine.module.name].main())
 
     for _index, _line in enumerate(lines):
         _line = remove_comments(_line).strip()

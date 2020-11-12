@@ -1,10 +1,10 @@
 # New way of setting the proper working precision in all the libraries
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments, load_vault, \
+from AutoRPE.UtilsRPE.Functions import remove_comments, load_vault, \
                                        replace_variable_exact_match, find_call_arguments, \
                                        calls_to_routines, calls_to_functions
 from AutoRPE.UtilsRPE.Classes import ImplementRPE
-from AutoRPE.UtilsRPE.CurrentBlock import Current_block
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block
 from AutoRPE.UtilsRPE.CodeTools import expand_sources, merge_lines
 from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
 from os.path import basename
@@ -106,7 +106,7 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
 
 def code_check_file(filename, vault, fix=False, original_sources=None):
     try:
-        current_block = Current_block(vault[filename.split("/")[-1].replace(".f90", "")].main())
+        current_block = CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
     except AttributeError:
         warnings.warn("No module %s" % filename)
         return

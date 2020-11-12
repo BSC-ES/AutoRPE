@@ -4,7 +4,7 @@ import warnings
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-from AutoRPE.UtilsRPE.CurrentBlock import Current_block
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Functions import remove_comments, load_intrinsics, strip_call_arguments, close_brackets, \
     in_which_block, \
     is_keyword_argument, split_elements_in_operations, function_type_from_header, type_of_contents, find_call_arguments, \
@@ -872,7 +872,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
     def find_implicit_functions(self, vault):
         try:
-            current_block = Current_block(self.module.main())
+            current_block = CurrentBlock(self.module.main())
         except AttributeError:
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
@@ -937,7 +937,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 self.objects.append(ob)
 
     def find_used_modules(self, vault):
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         for line in self.lines[1:]:
             current_block = in_which_block(line, current_block, vault=vault)
             line = line.strip().lower()
@@ -1263,7 +1263,7 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_data_statement(self):
         changed_something = False
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         # If there's an assignation whe have to find a workaround
         for _index, line in enumerate(self.lines):
             match = re.search(r'^( *)data +(.*) +/(.*)/', line, flags=re.I)
@@ -1295,7 +1295,7 @@ class ImplementRPE(ReadSourceFile):
         self.fix_write_calls()
 
     def fix_read_calls(self):
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         pattern = "[^\w](read *\(.*)"
         for line_index, line in enumerate(self.lines):
             matches = re.search(pattern, line, re.IGNORECASE)
@@ -1324,7 +1324,7 @@ class ImplementRPE(ReadSourceFile):
                 current_block = in_which_block(line, current_block, vault=self.source_info)
 
     def fix_write_calls(self):
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
 
         for line_index, line in enumerate(self.lines):
@@ -1350,7 +1350,7 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[line_index] = line_container.replace("###TOREPLACE###", replacement)
 
     def fix_routines(self):
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         exceptions = {}
         temporal_variable_counter = Counter()
         for _index, _line in enumerate(self.lines):
@@ -1469,7 +1469,7 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_functions(self):
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         for line_index, line in enumerate(self.lines):
             function_calls = calls_to_functions(line, routine=current_block.routine, vault=self.source_info)
             if not function_calls:
@@ -1577,7 +1577,7 @@ class ImplementRPE(ReadSourceFile):
         self.rebuild_text()
 
     def fix_type_conversion(self):
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         for line_index, line in enumerate(self.lines):
             function_calls = calls_to_procedure(line, procedure_type=DerivedType, vault=self.source_info)
             if not function_calls:
@@ -1641,7 +1641,7 @@ class ImplementRPE(ReadSourceFile):
 
     # Here we fix all the intrinsics function that are not overloaded in the RPE library
     def fix_intrinsic_calls(self):
-        current_block = Current_block(self.module.main())
+        current_block = CurrentBlock(self.module.main())
         for _index, _line in enumerate(self.lines):
 
             # Cycle through the matches, that can be more than one in a line
@@ -1719,7 +1719,7 @@ class ImplementRPE(ReadSourceFile):
 
     def fix_implicit_functions(self):
         try:
-            current_block = Current_block(self.module.main())
+            current_block = CurrentBlock(self.module.main())
         except AttributeError:
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,

@@ -1,7 +1,7 @@
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
 from AutoRPE.UtilsRPE.Classes import ImplementRPE, Routine, Interface
-from AutoRPE.UtilsRPE.CurrentBlock import Current_block
-from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_routines, in_which_block, find_called_routine, find_call_arguments, retrieve_variable, save_variable_list
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block
+from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_routines, find_called_routine, find_call_arguments, retrieve_variable, save_variable_list
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 from os.path import basename
 import re
@@ -58,7 +58,7 @@ for filepath in files:
    file_info = ImplementRPE(filepath, vault)
    file_info.pre_process()
 
-   current_block = Current_block(module.main())
+   current_block = CurrentBlock(module.main())
    for index, line in enumerate(file_info.lines):
       print("\r %04i/%04i %50s" % (index+1, len(file_info.lines), module_name),end="")
       try:

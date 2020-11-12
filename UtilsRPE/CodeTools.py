@@ -1,6 +1,6 @@
 from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
-from AutoRPE.UtilsRPE.CurrentBlock import Current_block
-from AutoRPE.UtilsRPE.Functions import remove_comments, in_which_type_definition
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block, in_which_type_definition
+from AutoRPE.UtilsRPE.Functions import remove_comments,
 import re
 # This file includes tools to modify the code and make the implementation easier
 
@@ -31,7 +31,8 @@ def match_module_and_filename(module, filenames):
 #          and therefore this variable can modify the file
 def find_declaration_line(variable, filepath, vault, additional_files=None):
     import re
-    from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments
+    from AutoRPE.UtilsRPE.Functions import remove_comments
+    from AutoRPE.UtilsRPE.CurrentBlock import in_which_block
     # Declaration patterns
 
     # Standard pattern
@@ -58,7 +59,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         # Setting this to False, will only activate this again in case a case is found
         check_for_exceptions = False
         lines = load_lines(filepath=filepath)
-        current_block = Current_block(vault[variable.routine.module.name].main())
+        current_block = CurrentBlock(vault[variable.routine.module.name].main())
         for index, line in enumerate(lines):
             line = remove_comments(line).strip()
             if current_block.routine == variable.routine:
@@ -78,7 +79,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 
     # Search for declarations
     declarations = []
-    current_block = Current_block(vault[variable.routine.module.name].main())
+    current_block = CurrentBlock(vault[variable.routine.module.name].main())
 
     type_def = None
     for index, line in enumerate(lines):
@@ -386,7 +387,7 @@ def update_vault_with_precision_from_source(source_path, vault_path, lookup_tabl
         f = ReadSourceFile(module_filepath)
 
         # We start in the main block
-        current_block = Current_block(vault[module.name].main())
+        current_block = CurrentBlock(vault[module.name].main())
 
         # Loop through the file lines
         for _index, _line in enumerate(f.lines):

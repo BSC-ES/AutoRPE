@@ -3,11 +3,11 @@ from os.path import isfile, join
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
-    type_of_contents, dimension_of_contents, retrieve_variable, in_which_block, clean_contents, \
+    type_of_contents, dimension_of_contents, retrieve_variable, clean_contents, \
     match_argument_info_and_interface
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.Classes import ReadSourceFile, Interface
-from AutoRPE.UtilsRPE.CurrentBlock import Current_block
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock, in_which_block
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 import networkx as nx
@@ -286,7 +286,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
 
 def track_dependencies_in_file(filename, vault, graph):
     try:
-        current_block = Current_block(vault[filename.split("/")[-1].replace(".f90", "")].main())
+        current_block = CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
     except AttributeError:
         warnings.warn("No module %s" % filename)
         return

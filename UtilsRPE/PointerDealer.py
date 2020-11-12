@@ -1,7 +1,7 @@
 from AutoRPE.UtilsRPE.Functions import in_which_block, type_of_contents, \
     remove_outer_brackets, remove_if_condition, \
     retrieve_variable, split_attributes, literal_mask
-from AutoRPE.UtilsRPE.CurrentBlock import Current_block
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
@@ -35,7 +35,7 @@ def process_pointers(vault):
 
 
 def fix_pointer_assignations(implement_rpe_file):
-    current_block = Current_block(implement_rpe_file.module.main())
+    current_block = CurrentBlock(implement_rpe_file.module.main())
 
     for line_index, line in enumerate(implement_rpe_file.lines):
         pointer_assignation = re.search(RegexPattern.pointers_assignation, line)
