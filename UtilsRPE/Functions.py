@@ -4,24 +4,7 @@ import warnings
 from os.path import isfile, join, dirname, abspath
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-
-
-pattern_real_with_prec = r"^[0-9\.]*_\w+$"
-
-# Pattern for numbers in exponential form, or numbers with double precision exponent
-pattern_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
-vec = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
-pattern_vec = vec + r"[%\w]*"
-pattern_struct = vec + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
-# Matches with the (/old, style, vec /) or the new [array, style]
-pattern_array = r"(\(\/|\[)\s*[\w\s,%.()\+\-=*]*\s*(\/\)|\])"
-# Captures simple types declaration
-pattern_type = "^ *type[^()]*[ \t](\w+) *$"
-# Captures extended types
-pattern_extended_type = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
-# Captures type with possible public and extended attributes
-pattern_general_type = '^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
-pattern_end_type = "^ *END TYPE"
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
@@ -137,7 +120,7 @@ def in_which_block(_line, current_block, vault=None):
     elif _line.count("function"):
         _pattern = _pattern_func
     elif _line.find("type") == 0:
-        _pattern = pattern_type
+        _pattern = RegexPattern.simple_type_declaration
     # We are changing block
     if _pattern is not None:
         # We are exiting a block
@@ -450,9 +433,9 @@ def is_a_number(string):
         string = string.strip()
 
     # Checks for number in exponential notation
-    exp = re.match("^" + pattern_exp_DPE_notation + "$", string)
+    exp = re.match("^" + RegexPattern.number_exp_DPE_notation + "$", string)
     # Checks for number with precision specified
-    real_with_prec = re.match(pattern_real_with_prec, string)
+    real_with_prec = re.match(RegexPattern.real_number_with_precision, string)
     if exp or real_with_prec:
         # In case the number is a hardcoded real with a type specification,
         # check the lookup table to know to which type it corresponds and return it
@@ -606,17 +589,17 @@ def split_read_arguments(string):
     arguments = []
 
     # First check for structure
-    match_struct = re.findall(pattern_struct, string, re.I)
+    match_struct = re.findall(RegexPattern.array_with_array_member, string, re.I)
     for struct in match_struct:
         arguments.append(struct)
         string = string.replace(struct, "")
         if not string:
             return arguments
     # Now for vectors
-    match_vec = re.findall(pattern_vec, string, re.I)
+    match_vec = re.findall(RegexPattern.array_with_member, string, re.I)
     for vec in match_vec:
-        arguments.append(vec)
-        string = string.replace(vec, "")
+        arguments.append(RegexPattern.array)
+        string = string.replace(RegexPattern.array, "")
         if not string:
             return arguments
 
@@ -1082,7 +1065,7 @@ def type_of_contents(contents, routine=None, vault=None):
 
     contents = clean_contents(contents, vault)
 
-    if re.match("^" + pattern_exp_DPE_notation + "$", contents):
+    if re.match("^" + RegexPattern.number_exp_DPE_notation + "$", contents):
         return VariablePrecision.wp
 
     if contents.find("nf90_") == 0:
@@ -1166,7 +1149,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
         return 0
 
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    array_match = re.search(pattern_array, contents)
+    array_match = re.search(RegexPattern.hardcoded_array, contents)
     if array_match:
         return 1
     # Adding a workaround for casts
@@ -1670,7 +1653,7 @@ def replace_comma_outside_parenthesis_by_hashtag(string):
 
 
 def split_hardcoded_array(string):
-    match = re.search(pattern_array, string)
+    match = re.search(RegexPattern.hardcoded_array, string)
     if match:
         # Remove the parenthesis
         string = string.replace(match.group(1), "")
@@ -1684,7 +1667,7 @@ def split_elements_in_operations(string, routine=None, vault=None):
     if not has_operations(string):
         return None
     operations = ["+", "-", "*", "/"]
-    exponentials_DPE = re.findall(pattern_exp_DPE_notation, string, re.I)
+    exponentials_DPE = re.findall(RegexPattern.number_exp_DPE_notation, string, re.I)
     pattern_pow = r'\*\*\d+\.?'
     # pows = re.findall(pattern_pow, string, re.I)
     # for pow in pows:
@@ -1731,7 +1714,7 @@ def split_elements_in_comparison(string):
 
 def purge_parenthsis(string):
     # Substitute structures with string
-    structures = re.findall(pattern_struct, string)
+    structures = re.findall(RegexPattern.array_with_array_member, string)
     for index, struct in enumerate(structures):
         string = string.replace(struct, "STRUCT" + str(index))
 
@@ -1741,7 +1724,7 @@ def purge_parenthsis(string):
 
     # Checks for all array pattern, and substitute with string
     while arrays:
-        arrays = re.findall(pattern_vec, string)
+        arrays = re.findall(RegexPattern.array_with_member, string)
         for array in arrays:
             string = string.replace(array, "ARRAY" + str(index), 1)
             arr_list.append(array)
@@ -1767,7 +1750,7 @@ def purge_arr_struc(string, ret_rep_list=False):
     replacement_list = []
     # Checks for all array pattern, and substitute with string
     while arrays:
-        arrays = re.findall(vec, string)
+        arrays = re.findall(RegexPattern.array, string)
         for array in arrays:
             string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
             replacement_list.append(array)
@@ -1794,7 +1777,7 @@ def purge_parenthesis(string):
         string = string.strip()[1:-1]
     # Checks for all array pattern, and substitute with string
     while arrays:
-        arrays = re.findall(vec, string)
+        arrays = re.findall(RegexPattern.array, string)
         for array in arrays:
             string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
             replacement_list.append(array)
@@ -1886,7 +1869,7 @@ def has_operations(string):
     string = purge_arr_struc(string)
 
     # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
-    exp_DPE = re.search(pattern_exp_DPE_notation, string)
+    exp_DPE = re.search(RegexPattern.number_exp_DPE_notation, string)
     if exp_DPE:
         string = string.replace(exp_DPE.group(), 'EXPONENTIAL_DPE')
 

@@ -3,7 +3,8 @@
 # i.e. double precision when implementing the emulator, single precision when modifying the code.
 
 # I'll keep double by default, so everything will work as before except in the places where we specifically change it
-precisions = {52: "double", 23: "single"}
+precision2type = {52: "double", 23: "single"}
+type2precision = {"double": 52, "single": 23}
 wp = "double"
 sp = "single"
 dp = "double"

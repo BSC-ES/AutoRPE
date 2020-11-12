@@ -288,7 +288,10 @@ class Vault:
         for derived_type in self.derived_types:
             if derived_type.extended_structure is not None:
                 # Save in the mother structure it extension
-                struct_to_extend = [s for s in self.derived_types if s.name == derived_type.extended_structure][0]
+                try:
+                    struct_to_extend = [s for s in self.derived_types if s.name == derived_type.extended_structure][0]
+                except IndexError:
+                    print("here")
                 struct_to_extend.extension = derived_type
                 # save in the extension the mother structure
                 derived_type.extension = struct_to_extend
@@ -785,7 +788,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
     def find_types(self):
-        from AutoRPE.UtilsRPE.Functions import pattern_type, pattern_extended_type, pattern_end_type
+        import AutoRPE.UtilsRPE.RegexPattern as RegexPatter
         # Look into each line
         in_type_declaration = False
         types = {}
@@ -795,7 +798,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             # Look if routine starts with subroutine
             if not in_type_declaration:
                 # check if a type has been declared
-                m = re.search(pattern_type, line, re.IGNORECASE)
+                m = re.search(RegexPatter.simple_type_declaration, line, re.IGNORECASE)
                 if m:
                     in_type_declaration = True
                     variable_counter = 0
@@ -804,7 +807,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     ob = DerivedType(type_name, self.module)
                     self.objects.append(ob)
                 # Case in which a type is extending another type
-                match_extend = re.search(pattern_extended_type, line, re.IGNORECASE)
+                match_extend = re.search(RegexPatter.extended_type_declaration, line, re.IGNORECASE)
                 if match_extend:
                     in_type_declaration = True
                     variable_counter = 0
@@ -816,7 +819,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
             else:
                 # Check if we are exiting a type declaration
-                m = re.search(pattern_end_type, line, re.IGNORECASE)
+                m = re.search(RegexPatter.end_type_statement, line, re.IGNORECASE)
                 if m:
                     in_type_declaration = False
                 else:
@@ -842,7 +845,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         return types
 
     def find_module_variables(self):
-        from AutoRPE.UtilsRPE.Functions import pattern_end_type, pattern_general_type
+        import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         main_routine = ModuleMain(self.filename)
 
         line_to_check = True
@@ -851,13 +854,13 @@ class ObtainSourcefileInfo(ReadSourceFile):
         for line in self.lines:
             if line_to_check:
                 # Check if we are entering a type declaration zone
-                is_type_declaration = re.search(pattern_general_type, line, re.IGNORECASE)
+                is_type_declaration = re.search(RegexPattern.general_type_declaration, line, re.IGNORECASE)
                 if is_type_declaration or is_start_function_statement(line):
                     line_to_check = False
                     continue
             else:
                 # Check if we are exiting a type declaration zone
-                is_end_type_declaration = re.search(pattern_end_type, line, re.IGNORECASE)
+                is_end_type_declaration = re.search(RegexPattern.end_type_statement, line, re.IGNORECASE)
                 if is_end_type_declaration or is_end_function_statement(line):
                     line_to_check = True
                 # Even if we are inside or exiting a type declaration zone, we have to jump to next line

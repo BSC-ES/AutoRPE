@@ -52,7 +52,7 @@ if __name__ == "__main__":
     track = args.omit_tracking
 
     # Set the proper working precision
-    VariablePrecision.wp = VariablePrecision.precisions[wp]
+    VariablePrecision.wp = VariablePrecision.precision2type[wp]
     print("Creating a database from sources found in:\n   %s\n\n" % path_to_input_sources)
 
     # In case no vault has been provided it will create it from the sources in the input sources folder
@@ -81,10 +81,9 @@ if __name__ == "__main__":
     length = len(real_variables)
 
     # Assigning id and precision
-    type_to_precision = {"single": 23, "double": 52}
     for index, var in enumerate(real_variables):
         var.id = index
-        var.precision = type_to_precision[var.type]
+        var.precision = VariablePrecision.type2precision[var.type]
 
     if track:
         # Track dependencies and propagate it
