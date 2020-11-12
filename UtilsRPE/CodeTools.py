@@ -277,7 +277,7 @@ def fix_casts(source_path, vault_path, list_filename=None):
     from AutoRPE.UtilsRPE.Functions import load_vault, calls_to_routines, find_call_arguments, \
         is_keyword_argument, close_brackets, \
         match_arguments_and_interface, load_variable_list
-    from AutoRPE.UtilsRPE.Classes import Interface
+    from AutoRPE.UtilsRPE.BasicStructures import Interface
     from os.path import basename
     import re
     vault = load_vault(vault_path)
@@ -355,99 +355,6 @@ def fix_casts(source_path, vault_path, list_filename=None):
             text = "".join(lines).strip()
             with open(file_path, "w") as f:
                 f.write(text)
-
-
-# The purpose of this function is to read a specific repository of sources and update the precision of the vault
-# variables accordingly.
-# It can be useful to reproduce the results of a specific code implementation using the emulator.
-#
-# This function takes the following inputs:
-# - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
-# - vault_path: Path to a vault database.
-# - lookup_table: dictionary that contains the equivalence between the real types that appear in the code and
-#                 its number of significant bits. i.e.  lookup_table = {"dp": 52, "sp":23}
-# If any lookup table is provided,the function will print a list of the different real type specifications
-# that appear in the code, that should make possible to create the lookup table.
-def update_vault_with_precision_from_source(source_path, vault_path, lookup_table=None):
-    from AutoRPE.UtilsRPE.Functions import load_vault, split_declaration, split_attributes
-    from AutoRPE.UtilsRPE.Classes import ReadSourceFile
-    import re
-    file_paths = expand_sources(source_path=source_path)
-    vault = load_vault(vault_path)
-
-    pattern = ".*REAL.*:: *([^\W]*)\W*"
-    if not lookup_table:
-        used_types = []
-    # We will loop through the modules
-    for module in vault.modules:
-        # For each module in the vault, we will find the file in the sources provided
-        module_file = match_module_and_filename(module.name, file_paths)
-        module_filepath = file_paths[module_file]
-        # Loading the file
-        f = ReadSourceFile(module_filepath)
-
-        # We start in the main block
-        current_block = CurrentBlock(vault[module.name].main())
-
-        # Loop through the file lines
-        for _index, _line in enumerate(f.lines):
-            # Keep track of which block are we currently in
-            if current_block.routine is None:
-                current_block = current_block.in_which_block(_line, vault=vault)
-            else:
-                # Look for declaration lines.
-                # If the file has been pre-processed in each line we will have a single variable
-                m = re.search(pattern, _line, re.I)
-                if m:
-                    # Find variable name
-                    var_name = m.group(1)
-                    found = False
-                    # Match current variable with corresponding variable in the vault routine
-                    for var in current_block.routine.variables:
-                        if var.name == var_name:
-                            found = True
-                            vault_variable = var
-                            break
-                    # Warning in case variable is not found
-                    # It might happen that a variable appearing into the full source code is not contained in the vault
-                    # because the vault was build from preprocessed sources in which this variable has not been defined.
-                    if not found:
-                        pass
-                        # print("%s not found" % var_name)
-                    else:
-                        attributes, arguments = split_declaration(_line)
-                        real_dec = split_attributes(attributes)[0]
-                        pat = "real\((.*)\)"
-                        m = re.match(pat, real_dec, re.I)
-                        if m:
-                            nm = re.match("real\(.*=(.*)\)", real_dec, re.I)
-                            if nm:
-                                var_type = nm.group(1)
-                            else:
-                                var_type = m.group(1)
-
-                        elif re.search("real", real_dec, re.I):
-                            pass
-                            var_type = "default"
-                        else:
-                            raise AssertionError("WTF!")
-                        if not lookup_table:
-                            used_types.append(var_type)
-                        else:
-                            vault_variable.precision = lookup_table[var_type]
-
-
-
-                else:
-                    # If the line is not a declaration, chech if we are switching to a different block
-                    current_block = current_block.in_which_block(_line, vault=vault)
-
-    if not lookup_table:
-        print("You didn't set up the lookup table. "
-              "You have to specify the types of the following cases appearing in the code:")
-        print(set(used_types))
-    return vault
-
 
 # Small function created to easily find the id of variables that appear in the code
 def get_variable_id(vault, variable_name, routine_name=None, module_name=None, ):
