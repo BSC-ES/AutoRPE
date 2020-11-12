@@ -129,7 +129,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             called_procedures.append(find_called_function(function_call))
     # Search for pointer assignment and returns if found
     elif PointerDealer.is_pointer_assignment(line):
-        ptr, target = PointerDealer.get_pointer_target(line, current_block.routine, vault, check)
+        ptr, target = PointerDealer.get_pointer_target(line, current_block.routine, vault)
 
         if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
             return null_return_val
