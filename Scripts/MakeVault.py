@@ -3,6 +3,11 @@ from os import listdir, mkdir
 from shutil import rmtree
 import networkx as nx
 
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
+from AutoRPE.UtilsRPE.Functions import load_vault
+from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
+
 
 def get_command_line_arguments():
     """
@@ -16,7 +21,7 @@ def get_command_line_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("-v", "--vault", default=None,
                         help="name of the input vault pkl file, if any")
-    parser.add_argument("-w", "--working-precision",  default=23,
+    parser.add_argument("-w", "--working-precision", default=23,
                         help="The precision used for real numbers in the parsed code")
     parser.add_argument("-o", "--output-vault", default="vault.pkl",
                         help="Name of the output vault file")
@@ -24,7 +29,7 @@ def get_command_line_arguments():
                         help="Whether or not you are going to track dependency")
     parser.add_argument("-g", "--export-graph", default=False, action="store_true",
                         help="Whether or not you want to store the created graph")
-    parser.add_argument("-s", "--input-source", default=None,
+    parser.add_argument("-i", "--input-source", default=None,
                         help="Path to input fortran files")
 
     args = parser.parse_args()
@@ -45,13 +50,9 @@ if __name__ == "__main__":
     path_to_input_sources = args.input_source
     export_graph = args.export_graph
     track = args.omit_tracking
-    # New way of setting the proper working precision in all the libraries
-    precisions = {52: "double", 23: "single"}
-    import AutoRPE.UtilsRPE.precision_module as precision_module
-    precision_module.working_precision = precisions[wp]
-    from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
-    from AutoRPE.UtilsRPE.Functions import load_vault
-    from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
+
+    # Set the proper working precision
+    VariablePrecision.wp = VariablePrecision.precisions[wp]
     print("Creating a database from sources found in:\n   %s\n\n" % path_to_input_sources)
 
     # In case no vault has been provided it will create it from the sources in the input sources folder
@@ -75,14 +76,7 @@ if __name__ == "__main__":
     else:
         vault = load_vault(vault_path)
 
-    # Lookup table with the significant bits value that correspond to each precision specifier
-    lookup_table = {'WP': wp, 'default': wp, '8': 52, 'dp': 52, 'sp': 23, 'fbsp': 23, 'fbdp': 52, 'wp': wp, 'KIND=dp': 52,
-                    "KIND=wp": wp,  'kind=fbsp': 23, "kind=sp": 23, "kind=wp": wp, "KIND=8": 52,  "wp_out": 23}
-
-    # Searching again through the sources to find the type (single or double) of each variable in the vault
-
-    real_types = ["single", "double"]
-    real_variables = [v for v in vault.variables if v.type in real_types]
+    real_variables = [v for v in vault.variables if v.type in VariablePrecision.real_types]
 
     length = len(real_variables)
 

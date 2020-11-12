@@ -43,8 +43,8 @@ def get_command_line_arguments():
 list_filename, source_path, vault_path, target_precision, working_precision = get_command_line_arguments()
 
 # Setting the working precision
-import AutoRPE.UtilsRPE.precision_module as precision_module
-precision_module.working_precision = working_precision
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+VariablePrecision.wp = working_precision
 
 # Calling to the change_code function
 from AutoRPE.UtilsRPE.CodeTools import change_code

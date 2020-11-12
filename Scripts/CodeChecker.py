@@ -1,8 +1,5 @@
 # New way of setting the proper working precision in all the libraries
-import AutoRPE.UtilsRPE.precision_module as precision_module
-
-precision_module.working_precision = "single"
-
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.Functions import in_which_block, remove_comments, load_vault, \
                                        replace_variable_exact_match, find_call_arguments, \
                                        calls_to_routines, calls_to_functions
@@ -174,7 +171,7 @@ if __name__ == "__main__":
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
-    wp = options.working_precision
+    VariablePrecision.wp = options.working_precision
     target_precision = options.target_precision
     path_to_input_sources = options.input_source
     additional_sources_path = options.additional_source

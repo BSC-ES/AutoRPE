@@ -3,21 +3,8 @@ import re
 import warnings
 from os.path import isfile, join, dirname, abspath
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.precision_module as precision_module
-# We have a problem with the working precision, which can be different in different moments
-# i.e. double when implementing emulator, single when modifying code for final implementation
-single = "single"
-double = "double"
-# Using the precision module to set the working precision
-working = precision_module.working_precision
-real_types = [single, double]
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
-sp = single
-dp = double
-wp = working
-lookup_table = {'WP': wp, 'default': wp, '8': dp, 'dp': dp, 'sp': sp, 'fbsp': sp, 'wp': wp, 'KIND=dp': dp,
-                "KIND=wp": wp, 'kind=fbsp': sp, "kind=sp": sp, "kind=wp": wp, "KIND=fbdp": dp,
-                "KIND=fbsp": sp, "KIND=8": dp, "wp_out": sp}
 
 pattern_real_with_prec = r"^[0-9\.]*_\w+$"
 
@@ -470,9 +457,9 @@ def is_a_number(string):
         # In case the number is a hardcoded real with a type specification,
         # check the lookup table to know to which type it corresponds and return it
         try:
-            new_type = lookup_table[string.split("_")[1]]
+            new_type = VariablePrecision.lookup_table[string.split("_")[1]]
         except IndexError:
-            return working
+            return VariablePrecision.wp
         return new_type
 
     # Check for pure integer and real numbers
@@ -481,7 +468,7 @@ def is_a_number(string):
         if string.isdigit():
             return "integer"
         else:
-            return working
+            return VariablePrecision.wp
     except ValueError:
         return False
 
@@ -652,7 +639,7 @@ def split_read_arguments(string):
 
 
 def resulting_type(type_a, type_b):
-    types = ["rpe_var", "complex", double, single, working, "integer", "char", "logical"]
+    types = ["rpe_var", "complex", VariablePrecision.dp, VariablePrecision.sp, VariablePrecision.wp, "integer", "char", "logical"]
     for t in types:
         if type_a == t:
             return t
@@ -994,10 +981,10 @@ def type_of_real_cast(string):
     # Leave only the arguments
     arguments = find_call_arguments(string)
     if len(arguments) == 1:
-        return working
+        return VariablePrecision.wp
     elif len(arguments) == 2:
         argument, type = arguments
-        return lookup_table[type]
+        return VariablePrecision.lookup_table[type]
 
 
 def type_of_contents(contents, routine=None, vault=None):
@@ -1052,7 +1039,7 @@ def type_of_contents(contents, routine=None, vault=None):
                 if fun_name == "real":
                     return type_of_real_cast(string=contents)
 
-                return working
+                return VariablePrecision.wp
             elif fun_name in ["cmplx"]:
                 return "complex"
             elif fun_name in ["trim", "ctime", "adjustl"]:
@@ -1096,7 +1083,7 @@ def type_of_contents(contents, routine=None, vault=None):
     contents = clean_contents(contents, vault)
 
     if re.match("^" + pattern_exp_DPE_notation + "$", contents):
-        return working
+        return VariablePrecision.wp
 
     if contents.find("nf90_") == 0:
         return "integer"
@@ -1137,7 +1124,7 @@ def type_of_contents(contents, routine=None, vault=None):
         if contents.count("%"):
             # TODO: Strange way of handling errors. Check if there's a better way of doing it
             if contents.split("%")[-1] == "val":
-                return double
+                return VariablePrecision.dp
 
             member = get_structure_member(contents, routine, vault=vault)
             return member.type
@@ -1366,7 +1353,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
     struct = contents[:contents.find("%")]
     var = contents[contents.find("%") + 1:]
     if var == "val":
-        return working
+        return VariablePrecision.wp
 
     if not derived_type:
         derived_type = type_of_contents(struct, routine=routine, vault=vault)
@@ -1380,7 +1367,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
         derived_type = type_of_derived_type_element(struct, routine=routine, derived_type=derived_type, vault=vault)
         var = var[var.find("%") + 1:]
         if var == "val":
-            return working
+            return VariablePrecision.wp
         dt = vault.get_derived_type(derived_type)
         try:
             v = dt.get_variable(var)
@@ -1543,13 +1530,13 @@ def which_type(attributes, variable=None):
         if re.search(pattern, t0, re.I):
             type_specifier = re.search(pattern, t0, re.I).group(1).strip()
             try:
-                return lookup_table[type_specifier]
+                return VariablePrecision.lookup_table[type_specifier]
             except KeyError:
                 print("Key %s not found in lookup table.", type_specifier)
         else:
             if variable is not None:
                 print("Type specifier not found in real variable " + variable + " declaration")
-                return lookup_table['sp']
+                return VariablePrecision.lookup_table['sp']
             else:
                 raise AssertionError("Type specifier not found in real variable declaration")
     else:
@@ -1957,8 +1944,8 @@ def match_argument_info_and_interface(argument_types, interface, argument_dimens
                 dummy_type = procedure.get_variable_by_position(index).type
                 dummy_dimension = procedure.get_variable_by_position(index).dimension
             if dummy_type != argument_type:
-                if (dummy_type in real_types and argument_type == "rpe_var") or (
-                        dummy_type == "rpe_var" and argument_type in real_types):
+                if (dummy_type in VariablePrecision.real_types and argument_type == "rpe_var") or (
+                        dummy_type == "rpe_var" and argument_type in VariablePrecision.real_types):
                     pass
                 else:
                     match = False
@@ -1984,9 +1971,9 @@ def function_type_from_header(header):
         real_declaration = match.group(1)
         nt = re.match(real_type_pattern, real_declaration, re.I)
         try:
-            fun_type = lookup_table[nt.group(1)]
+            fun_type = VariablePrecision.lookup_table[nt.group(1)]
         except AttributeError:
-            fun_type = wp
+            fun_type = VariablePrecision.wp
 
     ret_val = None
     if header.count("result"):
@@ -2402,7 +2389,7 @@ def add_after_call_routines(source_file, vault, counter):
                             if dummy_argument.type != "rpe_var":
                                 # If the argument is not an rpe_var because it's passing the %val element of the struct
                                 # it should be truncated anyway.
-                                if dummy_argument.type in real_types and argument.count("%val"):
+                                if dummy_argument.type in VariablePrecision.real_types and argument.count("%val"):
                                     variables_to_truncate.append(argument.replace("%val", "").strip())
                             elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
                                 variables_to_truncate.append(argument)
@@ -2411,7 +2398,7 @@ def add_after_call_routines(source_file, vault, counter):
                             if not dummy_argument:
                                 raise AssertionError("Variable not found in position: %i" % argument_index)
                             if dummy_argument.type != "rpe_var":
-                                if dummy_argument.type == real_types and argument.count("%val"):
+                                if dummy_argument.type == VariablePrecision.real_types and argument.count("%val"):
                                     # If the argument contains whichever operations, for sure is intent in
                                     is_c2f = is_call_to_function(argument)
                                     has_op = has_operations(argument)
@@ -2431,7 +2418,7 @@ def add_after_call_routines(source_file, vault, counter):
                         argument_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
                         if argument_type == "rpe_var":
                             variables_to_truncate.append(argument)
-                        elif argument_type in real_types and argument.count("%val"):
+                        elif argument_type in VariablePrecision.real_types and argument.count("%val"):
                             variables_to_truncate.append(argument.replace("%val", "").strip())
         i = _index
         for variable in variables_to_truncate:
