@@ -1,5 +1,5 @@
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
-from AutoRPE.UtilsRPE.Classes import ReadSourceFile
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 from AutoRPE.UtilsRPE.Functions import remove_comments, find_call_arguments, close_brackets
 
 import re

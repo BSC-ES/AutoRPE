@@ -14,7 +14,7 @@ from AutoRPE.UtilsRPE.Functions import \
     find_call_arguments, find_kind_of_parameter_exception, find_called_function, find_called_routine,\
     calls_to_routines, calls_to_functions, \
     match_arguments_and_interface
-from AutoRPE.UtilsRPE.Classes import Routine, Interface, Function
+from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface, Function
 from AutoRPE.UtilsRPE.Counter import Counter
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.IntrinsicDealer as IntrinsicDealer

@@ -3,7 +3,10 @@ import pickle
 import warnings
 from os.path import isfile, join
 
-from AutoRPE.UtilsRPE.Classes import Interface, Vault, Module, Routine, Function, ObtainSourcefileInfo, Counter
+from AutoRPE.UtilsRPE.BasicStructures import Interface, Module, Routine, Function
+from AutoRPE.UtilsRPE.Vault import Vault
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ObtainSourcefileInfo
+from AutoRPE.UtilsRPE.Counter import Counter
 from AutoRPE.UtilsRPE.Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
     add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
@@ -125,7 +128,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
 
 def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=[]):
-    from .Classes import ImplementRPE
+    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
     # Read all files sources excluding hidden files ( like vim swp files)
     all_sources = [f for f in listdir_ord(path_to_input_sources) if
                    isfile(join(path_to_input_sources, f)) and f.count(".f90") and f[0][0] != "."]
@@ -149,7 +152,7 @@ def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=
 
 
 def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
-    from .Classes import ImplementRPE
+    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
 
     # List files in source sexcluding hidden files ( like vim swp files)
     all_sources = [f for f in listdir_ord(path_to_input_sources) if

@@ -1,5 +1,6 @@
 from AutoRPE.UtilsRPE.CodeTools import expand_sources
-from AutoRPE.UtilsRPE.Classes import ImplementRPE, Routine, Interface
+from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
+from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_routines, find_called_routine, find_call_arguments, retrieve_variable, save_variable_list
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound

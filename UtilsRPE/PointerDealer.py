@@ -72,7 +72,7 @@ def get_pointer_target(line, routine, vault):
         # Is a pointer to procedure
         if ptr.type == 'procedure':
             try:
-                from AutoRPE.UtilsRPE.Classes import Function
+                from AutoRPE.UtilsRPE.BasicStructures import Function
                 target = vault.get_procedure_by_name(pointers[1].strip(), procedure_type=Function, module_name=routine.module.name)
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target

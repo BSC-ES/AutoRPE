@@ -1,5 +1,5 @@
 from AutoRPE.UtilsRPE.Functions import load_vault
-from AutoRPE.UtilsRPE.Classes import Interface
+from AutoRPE.UtilsRPE.BasicStructures import Interface
 
 # Getting Command line options
 from optparse import OptionParser

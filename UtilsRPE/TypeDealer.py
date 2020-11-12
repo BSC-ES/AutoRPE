@@ -3,7 +3,7 @@ from AutoRPE.UtilsRPE.Functions import remove_literals,\
     calls_to_procedure, \
     type_of_contents, \
     add_rpe_to_argument
-from AutoRPE.UtilsRPE.Classes import Procedure
+from AutoRPE.UtilsRPE.BasicStructures import Procedure
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 
