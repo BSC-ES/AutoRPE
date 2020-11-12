@@ -1,8 +1,37 @@
-from AutoRPE.UtilsRPE.Classes import Current_block
-from AutoRPE.UtilsRPE.Functions import in_which_block, type_of_contents
-import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+from AutoRPE.UtilsRPE.Functions import in_which_block, type_of_contents, \
+    remove_outer_brackets, remove_if_condition, \
+    retrieve_variable, split_attributes, literal_mask
+from AutoRPE.UtilsRPE.CurrentBlock import Current_block
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import AutoRPE.UtilsRPE.Error as Error
 import re
+
+
+def process_pointers(vault):
+    for var in vault.variables:
+        if var.pointer:
+            if var.pointer.count("type"):
+                pointer_name = var.pointer.replace("type", "")
+                pointer_name = remove_outer_brackets(pointer_name)
+                search_array = vault.derived_types
+            elif var.pointer.count("class"):
+                # Same of type, but for compiler reason they have to be declared as classes
+                pointer_name = var.pointer.replace("class", "")
+                pointer_name = remove_outer_brackets(pointer_name)
+                search_array = vault.derived_types
+            elif var.type == "procedure":
+                pointer_name = var.pointer
+                search_array = vault.procedures
+            else:
+                # It is a pointer to real or a pointer to integer
+                continue
+            pointed_obj = [obj for obj in search_array if obj.name == pointer_name]
+            if len(pointed_obj) > 1:
+                raise Error.DuplicatedObject
+            else:
+                var.pointer = pointed_obj
+            continue
 
 
 def fix_pointer_assignations(implement_rpe_file):
@@ -48,11 +77,30 @@ def get_pointer_target(line, routine, vault):
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target
             except Error.ProcedureNotFound:
-                # It is a pointer to subr
+                # It is a pointer to subroutine
                 return [None, None]
         else:
             target = retrieve_variable(pointers[1].strip(), routine=routine, vault=vault)
     return ptr, target
+
+
+def is_pointer(attributes, variables):
+    # Description: Given a list of attributes, check if pointer is among them
+    # Input: List of attributes
+    # Output: boolean
+    if isinstance(attributes, str):
+        attributes = split_attributes(attributes)
+    assert isinstance(attributes, list)
+    if "pointer" in attributes:
+        pointed_object = attributes[0]
+        if pointed_object.count("procedure"):
+            pointed_object = pointed_object.replace("procedure", "")
+            pointed_object = remove_outer_brackets(pointed_object)
+        return pointed_object
+    if variables.count("=>"):
+        pointed_object = variables.split("=>")[1]
+        return pointed_object.strip()
+    return False
 
 
 def is_pointer_assignment(string):

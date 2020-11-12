@@ -1,5 +1,5 @@
 from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
-from AutoRPE.UtilsRPE.Classes import Current_block
+from AutoRPE.UtilsRPE.CurrentBlock import Current_block
 from AutoRPE.UtilsRPE.Functions import remove_comments, in_which_type_definition
 import re
 # This file includes tools to modify the code and make the implementation easier
