@@ -315,7 +315,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
 
 
 # TODO: Improve this function to work properly in all cases.
-def dimension_of_contents(contents, routine=None, vault=None):
+def get_dimension_of_contents(contents, routine=None, vault=None):
     contents = remove_literals(contents)
     contents = contents.lower()
     # it is a Char
@@ -335,7 +335,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
             contents = find_call_arguments(contents)[0]
         elif fun == "sum" or fun == "maxval":
             if contents.count("dim="):
-                dim = dimension_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
+                dim = get_dimension_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 if dim:
                     return dim - 1
                 else:
@@ -349,7 +349,7 @@ def dimension_of_contents(contents, routine=None, vault=None):
             pass
     if has_operations(contents):
         elements = split_elements_in_operations(contents)
-        dimensions = [dimension_of_contents(e, routine=routine, vault=vault) for e in elements]
+        dimensions = [get_dimension_of_contents(e, routine=routine, vault=vault) for e in elements]
         dimensions = [d for d in dimensions if d is not None]
         if dimensions == []:
             dimensions = [0]
@@ -419,7 +419,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
 
 def match_arguments_and_interface(arguments, interface, routine=None, vault=None):
     argument_types = [get_type_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
-    argument_dimensions = [dimension_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
+    argument_dimensions = [get_dimension_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
     return match_argument_info_and_interface(argument_types, interface=interface,
                                              argument_dimensions=argument_dimensions,

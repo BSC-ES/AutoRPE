@@ -167,7 +167,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             if isinstance(procedure, Interface):
                 argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for argument in
                                   called_arguments]
-                argument_dimensions = [dimension_of_contents(argument, routine=current_block.routine, vault=vault) for argument
+                argument_dimensions = [get_dimension_of_contents(argument, routine=current_block.routine, vault=vault) for argument
                                        in called_arguments]
                 keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
                                      called_arguments]
