@@ -1,15 +1,14 @@
+from AutoRPE.UtilsRPE.BasicFunctions import literal_mask, close_brackets
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.Functions import close_brackets,\
-    literal_mask, \
-    type_of_contents, \
-    find_call_arguments, find_argument_intervals, is_call_to_function, \
-    split_elements_in_comparison, split_elements_in_operations, \
-    is_a_number, \
-    replace_variable_exact_match
+from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, is_call_to_function, find_call_arguments
+from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match
+from AutoRPE.UtilsRPE.Splitter import split_elements_in_operations, split_elements_in_comparison
+from AutoRPE.UtilsRPE.Getter import type_of_contents
+
+from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
+
 
 import re
-from os.path import dirname
-from os.path import abspath
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
@@ -20,69 +19,6 @@ list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "eps
                       "dsqrt", "cmplx", "transfer"]
 
 list_of_key = ["dim", "mask", "kind", "back"]
-
-
-def has_intrinsics(string, return_intrinsic_name=False):
-    string = string.lower()
-
-    for key in list_of_key:
-        if string.count(key):
-            key_match = r",\s*[ ,(+-]%s *= *\w" % key
-            string = re.sub(key_match, "", string)
-    # We just need to check the assignation, not the variable name
-    if string.count("="):
-        string = string.split("=")[1].strip()
-
-    # Split parenthesis opening
-    if not string.count("("):
-        return False
-    # piece_to_check = string.split("(")[0].strip()
-
-    for intrinsic in list_of_intrinsics:
-        if re.search(r'\s*%s\s*\(' % intrinsic, string):
-            if return_intrinsic_name:
-                return intrinsic
-            return True
-    return False
-
-
-# Try and remove intrinsics from around a variable
-def clean_from_intrinsics(contents, vault=None):
-    if vault:
-        intrinsics = vault.intrinsics
-    else:
-        intrinsics = list_of_intrinsics
-    pattern = r"(\w+) *\("
-    m = [_m for _m in re.finditer(pattern, contents)]
-    ret_val = contents
-    if m:
-        for mat in reversed(m):
-            function = contents[mat.start(1):mat.end(1)]
-            if function in intrinsics:
-                if function == "null":
-                    continue
-                arg_of_func = contents[mat.end(0):]
-
-                try:
-                    arg_of_intrinsic = close_brackets(arg_of_func)
-                    # Bad workaround to fix the case in which the argument is not a vector
-                    if arg_of_intrinsic.count(",("):
-                        arg_of_intrinsic = arg_of_intrinsic.split(",")[0]
-                    intrinsic_call = close_brackets(contents[mat.start(1):])
-                except ValueError:
-                    return contents
-                ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
-                if has_intrinsics(ret_val):
-                    try:
-                        ret_val = clean_from_intrinsics(ret_val)
-                    except RecursionError:
-                        return contents
-                else:
-                    return ret_val
-            elif function == "real":
-                arguments = find_call_arguments(contents)
-                return arguments[0]
-    return ret_val
 
 
 # Checks that the argument is and rpe_var and returns the right fix
@@ -186,8 +122,29 @@ def fix_intrinsic_calls(implement_rpe_file):
         implement_rpe_file.lines[_index] = _line
 
 
-def load_intrinsics():
-    package_directory = dirname(abspath(__file__))
-    # Hardcoded path to file.
-    with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
-        return [re.search(r"(\w+)", l).groups(0)[0].lower() for l in f]
+def has_intrinsics(string, return_intrinsic_name=False):
+    string = string.lower()
+
+    for key in list_of_key:
+        if string.count(key):
+            key_match = r",\s*[ ,(+-]%s *= *\w" % key
+            string = re.sub(key_match, "", string)
+    # We just need to check the assignation, not the variable name
+    if string.count("="):
+        string = string.split("=")[1].strip()
+
+    # Split parenthesis opening
+    if not string.count("("):
+        return False
+    # piece_to_check = string.split("(")[0].strip()
+
+    for intrinsic in list_of_intrinsics:
+        if re.search(r'\s*%s\s*\(' % intrinsic, string):
+            if return_intrinsic_name:
+                return intrinsic
+            return True
+    return False
+
+
+
+
