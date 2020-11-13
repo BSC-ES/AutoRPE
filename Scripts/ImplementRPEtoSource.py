@@ -1,6 +1,5 @@
 # Import classes and functions from RPE_Utils
-from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
-    create_read_precisions_module_and_add_to_file, preprocess_sources
+from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified
 from os import listdir, mkdir, rename
 from os.path import join, isdir
@@ -64,7 +63,7 @@ if __name__ == "__main__":
 
     # Add the read_precisions module into a file (should be accessible for all the other modules)
     file_to_add_read_precisions_module = None
-    create_read_precisions_module_and_add_to_file(path_to_output_sources, file_to_add_read_precisions_module,
+    insert_read_precisions_module_to_file(path_to_output_sources, file_to_add_read_precisions_module,
                                                   vault=vault)
 
         # Deleting temporary folders

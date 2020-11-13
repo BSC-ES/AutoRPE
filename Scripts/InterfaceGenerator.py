@@ -1,8 +1,7 @@
 # Script that automatically creates different versions of a routine with different precisions
 
 # Import classes and functions from RPE_Utils
-from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
-    create_read_precisions_module_and_add_to_file, preprocess_sources
+from AutoRPE.UtilsRPE.MainFunctions import parse_sources,  preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, remove_comments
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.CodeTools import replace_real_declaration, merge_lines

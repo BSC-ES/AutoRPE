@@ -1,4 +1,5 @@
 from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
+from AutoRPE.UtilsRPE.LoadAndStore import load_source_files
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals
 from AutoRPE.UtilsRPE.Finder import find_file_and_line_of_allocation, \
     find_file_and_line_of_namelist_reading, find_first_use
@@ -7,6 +8,52 @@ from AutoRPE.UtilsRPE.Getter import retrieve_variable
 
 import warnings
 import re
+from os.path import join, isfile
+
+
+def insert_read_precisions_module_to_file(path_to_sources, target_module=None, vault=None):
+    from os.path import dirname, abspath
+    print("\n\nCreating module to read precision namelist...")
+    # Adding the use statement in all the files.
+    line_to_add = "   USE read_precisions\n"
+    source_files = load_source_files(path_to_sources)
+
+    for name, source_file in source_files.items():
+        source_file.lines.insert(1, line_to_add)
+        source_file.rebuild_text()
+        source_file.save_modified_file(join(path_to_sources, source_file.filename))
+
+    # Create module
+    rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
+    assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
+    ids = [var.id for var in assigned_rpe_vars]
+    # Path to template is hardcoded
+    package_directory = dirname(abspath(__file__))
+    filename = package_directory + "/../AdditionalFiles/read_precisions_template"
+
+    with open(filename, "r") as input_file:
+        template = input_file.read()
+    module = template.replace("%NUMBER_OF_RPE_VARS%", "%i" % max(ids))
+    with open(join(path_to_sources, "read_precisions.f90"), "w") as output_file:
+        output_file.write(module)
+    # Put call into target module
+
+    if target_module:
+        if isfile(join(path_to_sources, target_module)):
+            with open(join(path_to_sources, target_module), "r") as input_file:
+                original_source = input_file.read()
+
+            lines = original_source.split("\n")
+            lines.insert(1, "use read_precisions")
+            for index, line in enumerate(lines):
+                if line.lower().strip() == "private":
+                    lines.pop(index)
+            original_source = "\n".join(lines)
+
+            with open(join(path_to_sources, target_module), "w") as output_file:
+                output_file.write(original_source)
+        else:
+            warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
 
 
 def insert_variable_precision_specification(variable, sourcefile, insertion_line, condition=None):
