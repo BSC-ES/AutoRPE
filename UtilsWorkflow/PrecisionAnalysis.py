@@ -48,7 +48,7 @@ class PrecisionAnalysis:
     def run(self):
         from AutoRPE.UtilsWorkflow.WorkflowManagment import BinarySearchJob, ExperimentDriver
         from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint, recover_checkpoint
-        from AutoRPE.UtilsRPE.Functions import save_variable_list
+        from AutoRPE.UtilsRPE.Functions import store_variable_list
         from AutoRPE.EvaluationScripts.result_explorer import create_explorer
         import time
 
@@ -158,8 +158,8 @@ class PrecisionAnalysis:
             return False
 
         # Save lists of variables
-        save_variable_list(starting_job.variable_set, "%s_final_set.txt" % self.experiment_name, vault=self.vault)
-        save_variable_list(starting_job.banned_variables, "%s_banned_variables.txt" % self.experiment_name, vault=self.vault)
+        store_variable_list(starting_job.variable_set, "%s_final_set.txt" % self.experiment_name, vault=self.vault)
+        store_variable_list(starting_job.banned_variables, "%s_banned_variables.txt" % self.experiment_name, vault=self.vault)
 
         create_explorer(experiment=experiment, vault=vault)
         # Saving a last checkpoint

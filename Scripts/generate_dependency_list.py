@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
+from AutoRPE.UtilsRPE.Functions import load_vault, store_variable_list, load_variable_list
 from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
 
 
@@ -61,4 +61,4 @@ if __name__ == "__main__":
             if additional_var.id:
                 list_of_additional_var_id.append(additional_var.id)
 
-    save_variable_list(list_of_additional_var_id, 'equivalent_ids', vault)
+    store_variable_list(list_of_additional_var_id, 'equivalent_ids', vault)

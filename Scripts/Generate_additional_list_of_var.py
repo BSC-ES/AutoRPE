@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
+from AutoRPE.UtilsRPE.Functions import load_vault, store_variable_list, load_variable_list
 
 
 if __name__ == "__main__":
@@ -36,4 +36,4 @@ if __name__ == "__main__":
 
 
     all_variables = list(set(list_of_additional_var_id+id_in_list))
-    save_variable_list(all_variables, path_to_output_list, vault)
+    store_variable_list(all_variables, path_to_output_list, vault)

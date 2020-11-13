@@ -480,7 +480,7 @@ class BinarySearchJob(Job):
         from AutoRPE.EvaluationScripts.plot_result import plot_result
         from AutoRPE.EvaluationScripts.variable_summary import variable_summary
         from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
-        from AutoRPE.UtilsRPE.Functions import save_variable_list
+        from AutoRPE.UtilsRPE.Functions import store_variable_list
         import pickle as pkl
 
         # Setting path to generate the plots
@@ -506,12 +506,12 @@ class BinarySearchJob(Job):
 
         # Save list of analysis variables
         analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
-        save_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
+        store_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
 
         # Save list of forced variables
         if self.forced_variables is not None:
             forced_variables_filename = join(destination_folder, "forced_variables.txt")
-            save_variable_list(self.forced_variables, forced_variables_filename, self.vault)
+            store_variable_list(self.forced_variables, forced_variables_filename, self.vault)
 
         # Save RMSE file.
         rmse_filename = join(destination_folder, "result.pkl")

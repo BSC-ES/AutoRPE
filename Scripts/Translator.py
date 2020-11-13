@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
+from AutoRPE.UtilsRPE.Functions import load_vault, store_variable_list, load_variable_list
 from optparse import OptionParser
 
 
@@ -34,11 +34,11 @@ def translate_vault(list1, path1, path2, output_filename, print_id_not_found=Fal
 
     if output_filename is not False:
         print("Saving translated list into %s" % output_filename )
-    save_variable_list(list_of_equivalent_id, output_filename, vault02)
+    store_variable_list(list_of_equivalent_id, output_filename, vault02)
     if print_id_not_found and len(list_of_jon_doe):
         not_found_filename = "ids_not_found.txt"
         print("Saving list of missing variables in %s" % not_found_filename )
-        save_variable_list(list_of_jon_doe, not_found_filename, vault02)
+        store_variable_list(list_of_jon_doe, not_found_filename, vault02)
 
 
 if __name__ == "__main__":

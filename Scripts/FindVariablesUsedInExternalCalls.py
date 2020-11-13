@@ -2,7 +2,7 @@ from AutoRPE.UtilsRPE.CodeTools import expand_sources
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
 from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_routines, find_called_routine, find_call_arguments, retrieve_variable, save_variable_list
+from AutoRPE.UtilsRPE.Functions import load_variable_list, load_vault, calls_to_routines, find_called_routine, find_call_arguments, retrieve_variable, store_variable_list
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 from os.path import basename
 import re
@@ -113,5 +113,5 @@ for filepath in files:
          current_block = current_block.in_which_block(line, vault=vault)
 print()
 variables = list(set(variables))
-save_variable_list(variables, output_filename, vault)
+store_variable_list(variables, output_filename, vault)
 
