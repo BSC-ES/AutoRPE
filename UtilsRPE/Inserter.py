@@ -10,7 +10,7 @@ from AutoRPE.UtilsRPE.Finder import find_file_and_line_of_allocation, \
 from AutoRPE.UtilsRPE.Splitter import split_vars_by_allocatable, split_by_appearance_in_namelist, \
     split_vars_by_main_or_routine
 from AutoRPE.UtilsRPE.Getter import retrieve_variable, match_arguments_and_interface, is_keyword_argument, \
-    type_of_contents
+    get_type_of_contents
 from AutoRPE.UtilsRPE.Counter import Counter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -156,7 +156,7 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                         for argument_index, argument in enumerate(called_arguments):
                             # TODO: Probably should find a better solution, the code should not identify an array as a
                             # Todo: ... function even if the name coincides.
-                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
+                            argument_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
                             if argument_type == "rpe_var":
                                 variables_to_truncate.append(argument)
                             elif argument_type in VariablePrecision.real_types and argument.count("%val"):

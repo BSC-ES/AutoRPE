@@ -1,7 +1,7 @@
 from AutoRPE.UtilsRPE.Functions import strip_call_arguments, close_brackets,\
     is_start_function_statement, is_end_function_statement, \
     find_call_arguments, find_called_function,\
-    type_of_contents
+    get_type_of_contents
 from AutoRPE.UtilsRPE.Finder import find_function_type_from_header
 from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, get_variable_name
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Variable, ModuleMain, Interface
@@ -421,7 +421,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 call_arguments = find_call_arguments(call)
                 is_function = False
                 for argument in call_arguments:
-                    argument_type = type_of_contents(argument, routine=routine, vault=vault)
+                    argument_type = get_type_of_contents(argument, routine=routine, vault=vault)
                     if argument_type != "integer":
                         is_function = True
                         break
@@ -429,7 +429,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 if is_function:
                     function_name = find_called_function(call)
                     new_function = Function(function_name, module=self.module)
-                    new_function.type = type_of_contents(function_name, routine=routine, vault=vault)
+                    new_function.type = get_type_of_contents(function_name, routine=routine, vault=vault)
                     for argument_index, argument in enumerate(call_arguments):
                         var = routine.get_variable_by_name(argument)
                         var.is_dummy_argument = True

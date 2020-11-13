@@ -15,10 +15,11 @@ import re
 import warnings
 
 
-# TODO: Simplify this function
-# I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-# if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
 def retrieve_variable(contents, routine=None, vault=None):
+
+    # TODO: Simplify this function
+    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
+    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
     if not vault:
         vault = load_vault()
 
@@ -53,8 +54,8 @@ def retrieve_variable(contents, routine=None, vault=None):
     raise Error.VariableNotFound("Did not find this variable: %s" % contents)
 
 
-# Retrieve variable corresponding to a structure member
 def get_structure_member(contents, routine, vault):
+    # Retrieve variable corresponding to a structure member
     contents = contents.lower()
     # Let's check if the structure has been declared in this same routine
     variable_name = contents.split("%")[0]
@@ -113,8 +114,8 @@ def get_member_from_tail(contents, routine, vault):
         raise Error.MemberNotFound
 
 
-# Retrieve variable corresponding to a structure member
 def get_member_from_root(contents, routine, vault):
+    # Retrieve variable corresponding to a structure member
     root = contents.split("%")[0]
     root_variable = [v for v in routine.variables + routine.module.variables if v.name.lower() == root][0]
     try:
@@ -147,11 +148,10 @@ def get_member_from_root(contents, routine, vault):
     return layer
 
 
-# TODO: Simplify this function
-# I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-# if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
-def type_of_contents(contents, routine=None, vault=None):
-
+def get_type_of_contents(contents, routine=None, vault=None):
+    # TODO: Simplify this function
+    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
+    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
     if contents == "*":
         return None
     if not vault:
@@ -161,7 +161,7 @@ def type_of_contents(contents, routine=None, vault=None):
 
     try:
         contents = split_hardcoded_array(contents)[0]
-        return type_of_contents(contents, routine=routine, vault=vault)
+        return get_type_of_contents(contents, routine=routine, vault=vault)
     except Error.IsNotAnArray:
         pass
 
@@ -190,14 +190,14 @@ def type_of_contents(contents, routine=None, vault=None):
             if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
                             "minloc", "huge", "tiny", "transfer", "sign"]:
                 try:
-                    return type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
+                    return get_type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
                     print('Recursion error: {}'.format(rec.args[0]))
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
                 return "integer"
             elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
                 if fun_name == "real":
-                    return type_of_real_cast(string=contents)
+                    return get_type_of_real_cast(string=contents)
 
                 return VariablePrecision.wp
             elif fun_name in ["cmplx"]:
@@ -227,7 +227,7 @@ def type_of_contents(contents, routine=None, vault=None):
     if has_operations(contents):
         split_elements = split_elements_in_operations(contents, routine=routine, vault=vault)
         try:
-            types = [type_of_contents(element, routine, vault) for element in split_elements]
+            types = [get_type_of_contents(element, routine, vault) for element in split_elements]
             return combine_types(types)
         except RecursionError as rec:
             print('Recursion error: {}'.format(rec.args[0]))
@@ -235,7 +235,7 @@ def type_of_contents(contents, routine=None, vault=None):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         try:
-            return type_of_contents(contents, routine=routine, vault=vault)
+            return get_type_of_contents(contents, routine=routine, vault=vault)
         except RecursionError as rec:
             print('Recursion error: {}'.format(rec.args[0]))
 
@@ -256,7 +256,7 @@ def type_of_contents(contents, routine=None, vault=None):
         # Array elements should have the same type, so we will assume that all the elements
         # have the same type than the first element
         first_element = split_attributes(contents)[0]
-        return type_of_contents(first_element, vault=vault)
+        return get_type_of_contents(first_element, vault=vault)
     if contents.count(","):
         raise ValueError("Argument should not contain commas at this point %s" % contents)
 
@@ -384,7 +384,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
         return VariablePrecision.wp
 
     if not derived_type:
-        derived_type = type_of_contents(struct, routine=routine, vault=vault)
+        derived_type = get_type_of_contents(struct, routine=routine, vault=vault)
 
     if derived_type is None:
         raise AssertionError("Did not type of %s" % contents)
@@ -418,7 +418,7 @@ def type_of_derived_type_element(contents, routine=None, derived_type=None, vaul
 
 
 def match_arguments_and_interface(arguments, interface, routine=None, vault=None):
-    argument_types = [type_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
+    argument_types = [get_type_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
     argument_dimensions = [dimension_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
     return match_argument_info_and_interface(argument_types, interface=interface,
@@ -426,10 +426,10 @@ def match_arguments_and_interface(arguments, interface, routine=None, vault=None
                                              keyword_arguments=keyword_arguments, vault=vault)
 
 
-# This function is intended to take the argument info (types and dimensions) and return the subroutine
-# inside the interface that matches it.
 def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None, keyword_arguments=None,
                                       vault=None):
+    # This function is intended to take the argument info (types and dimensions) and return the subroutine
+    # inside the interface that matches it.
     number_of_arguments = len(argument_types)
     if keyword_arguments is None:
         keyword_arguments = [False for _x in argument_types]
@@ -491,8 +491,8 @@ def is_keyword_argument(argument):
         return False
 
 
-# Leave only the arguments
-def type_of_real_cast(string):
+def get_type_of_real_cast(string):
+    # Leave only the arguments
     arguments = find_call_arguments(string)
     if len(arguments) == 1:
         return VariablePrecision.wp
@@ -500,7 +500,7 @@ def type_of_real_cast(string):
         argument, type = arguments
         return VariablePrecision.lookup_table[type]
 
-
+##PRIVATE
 # Try and remove intrinsics from around a variable
 def clean_from_intrinsics(contents, vault=None):
     if vault:

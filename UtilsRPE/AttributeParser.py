@@ -9,7 +9,7 @@ import re
 # Input:
 #       -attributes: string with attributes
 # Output:
-#       -attributes_list: list containig strings with the different attributes
+#       -attributes_list: list containing strings with the different attributes
 def split_attributes(attributes):
     attributes_list = replace_comma_outside_parenthesis_by_hashtag(attributes)
     attributes_list = [l.strip().replace("#", ",") for l in attributes_list.split(",")]
@@ -19,7 +19,7 @@ def split_attributes(attributes):
 # Description: Given a list of attributes, this function returns the type of the variables
 # Input: List of attributes
 # Output: String with type
-def which_type(attributes, variable=None):
+def attribute_type(attributes, variable=None):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
@@ -68,7 +68,7 @@ def which_type(attributes, variable=None):
 # Description: Given a list of attributes, this function returns the dimension of the variables
 # Input: List of attributes
 # Output: Integer with the number of dimensions
-def which_dimension(attributes, variable):
+def attribute_dimension(attributes, variable):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     elif isinstance(attributes, list):
@@ -97,7 +97,7 @@ def which_dimension(attributes, variable):
 # Description: Given a list of attributes, this function returns the intent of the variables
 # Input: List of attributes
 # Output: String with the intent of the variable, if intent is not specified the default is inout
-def which_intent(attributes):
+def attribute_intent(attributes):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     elif isinstance(attributes, list):
@@ -115,7 +115,7 @@ def which_intent(attributes):
 # Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
 # Input: List of attributes
 # Output: Boolean about optionality of variable
-def is_optional(attributes):
+def attribute_is_optional(attributes):
     attributes = split_attributes(attributes)
     optional = False
     for att in attributes:
@@ -128,7 +128,7 @@ def is_optional(attributes):
 # Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
 # Input: List of attributes
 # Output: Boolean about optionality of variable
-def is_parameter(attributes):
+def attribute_is_parameter(attributes):
     attributes = split_attributes(attributes)
     for att in attributes:
         if att.lower().count("parameter"):
@@ -139,7 +139,7 @@ def is_parameter(attributes):
 # Description: Given a list of attributes, this function returns a boolean describing if the variable is allocatable
 # Input: List of attributes
 # Output: Boolean about if variable is allocatable
-def is_allocatable(attributes):
+def attribute_is_allocatable(attributes):
     attributes = split_attributes(attributes)
     for att in attributes:
         if att.lower().count("allocatable"):
@@ -151,13 +151,13 @@ def parse_attributes(attributes, variables):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
-    var_type = which_type(attributes, variables)
-    dimension = which_dimension(attributes, variables)
-    intent = which_intent(attributes)
-    optional = is_optional(attributes)
-    allocatable = is_allocatable(attributes)
+    var_type = attribute_type(attributes, variables)
+    dimension = attribute_dimension(attributes, variables)
+    intent = attribute_intent(attributes)
+    optional = attribute_is_optional(attributes)
+    allocatable = attribute_is_allocatable(attributes)
     pointer = is_pointer(attributes, variables)
-    parameter = is_parameter(attributes)
+    parameter = attribute_is_parameter(attributes)
     return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
 
@@ -166,7 +166,7 @@ def parse_attributes(attributes, variables):
 # Output: List with arguments
 # TODO: If the string of arguments contains parenthesis, we should keep information about the dimensions.
 # TODO: If the argument has a value declaration, we should get rid of this.
-def split_declaration_arguments(attributes):
+def get_variable_name(attributes):
 
     attributes = remove_literals(attributes)
     attributes = replace_comma_outside_parenthesis_by_hashtag(attributes)
@@ -177,6 +177,7 @@ def split_declaration_arguments(attributes):
     return attributes
 
 
+## PRIVATE
 def replace_comma_outside_parenthesis_by_hashtag(string):
     op = [i for i, x in enumerate(string) if x == "("]
     cp = [i for i, x in enumerate(string) if x == ")"]

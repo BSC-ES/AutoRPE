@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Functions import remove_literals
+from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re

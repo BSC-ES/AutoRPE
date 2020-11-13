@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Functions import type_of_contents, \
+from AutoRPE.UtilsRPE.Functions import get_type_of_contents, \
     remove_outer_brackets, remove_if_condition, \
     retrieve_variable, split_attributes, literal_mask
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
@@ -46,8 +46,8 @@ def fix_pointer_assignations(implement_rpe_file):
             # Group 1 contains eventual pointer attributes
             pointer = pointer_assignation.group(2).strip()
             target = pointer_assignation.group(3).strip()
-            pointer_type = type_of_contents(pointer, routine=current_block.routine, vault=implement_rpe_file.source_info)
-            target_type = type_of_contents(target, routine=current_block.routine, vault=implement_rpe_file.source_info)
+            pointer_type = get_type_of_contents(pointer, routine=current_block.routine, vault=implement_rpe_file.source_info)
+            target_type = get_type_of_contents(target, routine=current_block.routine, vault=implement_rpe_file.source_info)
             if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
                 implement_rpe_file.lines[line_index] = line.replace(target, "%s%%val" % target)
 

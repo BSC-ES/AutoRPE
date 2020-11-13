@@ -5,7 +5,7 @@ from AutoRPE.UtilsRPE.Functions import \
     split_semicolon, split_elements_in_operations, split_read_arguments,\
     is_a_number, has_operations, is_keyword_argument,\
     use_temporal_variable, \
-    type_of_contents, close_brackets,\
+    get_type_of_contents, close_brackets,\
     remove_literals, remove_comments,\
     replace_variable_exact_match,\
     add_rpe_to_argument, add_rpe_var_to_arguments, add_real_to_argument, add_val_to_argument,\
@@ -330,10 +330,10 @@ class ImplementRPE(ReadSourceFile):
             if match:
                 spaces, var_name, values = match.groups(0)
                 if var_name.count(","):
-                    var_type = type_of_contents(var_name.split(",")[0], routine=current_block.routine,
+                    var_type = get_type_of_contents(var_name.split(",")[0], routine=current_block.routine,
                                                 vault=self.source_info)
                 else:
-                    var_type = type_of_contents(var_name, routine=current_block.routine, vault=self.source_info)
+                    var_type = get_type_of_contents(var_name, routine=current_block.routine, vault=self.source_info)
                 if var_type != "rpe_var":
                     continue
                 values = ",".join(["rpe_var(52, %s)" % x for x in values.split(",")])
@@ -373,7 +373,7 @@ class ImplementRPE(ReadSourceFile):
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
-                    argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
+                    argument_type = get_type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                     if argument_type == "rpe_var":
                         replacement = replace_variable_exact_match(argument, argument + "%val", replacement)
 
@@ -403,7 +403,7 @@ class ImplementRPE(ReadSourceFile):
                 for argument_index, argument in enumerate(arguments):
                     if mask[line.index(argument) + 1]:
                         continue
-                    argument_type = type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
+                    argument_type = get_type_of_contents(argument, routine=current_block.routine, vault=self.source_info)
                     if argument_type == "rpe_var":
                         arguments[argument_index] = "real( %s )" % argument
                 replacement = ",".join(arguments)
@@ -448,7 +448,7 @@ class ImplementRPE(ReadSourceFile):
                         for argument_index, argument in enumerate(called_arguments):
                             if is_keyword_argument(argument):
                                 [keyword, val] = argument.lower().split("=", 1)
-                                argument_type = type_of_contents(val.strip(), routine=current_block.routine,
+                                argument_type = get_type_of_contents(val.strip(), routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_name(keyword.strip())
                                 if not dummy_argument:
@@ -468,7 +468,7 @@ class ImplementRPE(ReadSourceFile):
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
                             else:
-                                argument_type = type_of_contents(argument, routine=current_block.routine,
+                                argument_type = get_type_of_contents(argument, routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_position(argument_index)
                                 if not dummy_argument:
@@ -501,7 +501,7 @@ class ImplementRPE(ReadSourceFile):
                             # Todo: ... function even if the name coincides.
                             # if argument == ":":
                             #     continue
-                            argument_type = type_of_contents(argument, routine=current_block.routine,
+                            argument_type = get_type_of_contents(argument, routine=current_block.routine,
                                                              vault=self.source_info)
                             if argument_type == "rpe_var":
                                 # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
@@ -578,7 +578,7 @@ class ImplementRPE(ReadSourceFile):
                                 continue
                             if is_keyword_argument(argument):
                                 keyword = argument.split("=")[0].strip()
-                                argument_type = type_of_contents(argument, routine=current_block.routine,
+                                argument_type = get_type_of_contents(argument, routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_name(keyword)
                                 if not dummy_argument:
@@ -598,7 +598,7 @@ class ImplementRPE(ReadSourceFile):
                                     else:
                                         raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
                             else:
-                                argument_type = type_of_contents(argument, routine=current_block.routine,
+                                argument_type = get_type_of_contents(argument, routine=current_block.routine,
                                                                  vault=self.source_info)
                                 dummy_argument = procedure.get_variable_by_position(argument_index)
                                 if not dummy_argument:
@@ -627,7 +627,7 @@ class ImplementRPE(ReadSourceFile):
                             # Todo: ... function even if the name coincides.
                             # if argument == ":":
                             #     continue
-                            argument_type = type_of_contents(argument, routine=current_block.routine,
+                            argument_type = get_type_of_contents(argument, routine=current_block.routine,
                                                              vault=self.source_info)
                             if argument_type == "rpe_var":
                                 # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
@@ -653,7 +653,7 @@ class ImplementRPE(ReadSourceFile):
                 call_arguments = find_call_arguments(call)
                 is_function = False
                 for argument in call_arguments:
-                    argument_type = type_of_contents(argument, routine=routine, vault=self.source_info)
+                    argument_type = get_type_of_contents(argument, routine=routine, vault=self.source_info)
                     if argument_type != "integer":
                         is_function = True
                         break
@@ -661,7 +661,7 @@ class ImplementRPE(ReadSourceFile):
                 if is_function:
                     function_name = find_called_function(call)
                     new_function = Function(function_name, module=self.module)
-                    new_function.type = type_of_contents(function_name, routine=routine, vault=self.source_info)
+                    new_function.type = get_type_of_contents(function_name, routine=routine, vault=self.source_info)
                     for argument_index, argument in enumerate(call_arguments):
                         var = routine.get_variable_by_name(argument)
                         var.is_dummy_argument = True

@@ -3,7 +3,7 @@ from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, is_call_to_function
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match
 from AutoRPE.UtilsRPE.Splitter import split_elements_in_operations, split_elements_in_comparison
-from AutoRPE.UtilsRPE.Getter import type_of_contents
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents
 from AutoRPE.UtilsRPE.LoadAndStore import list_of_intrinsics
 from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
 
@@ -11,14 +11,12 @@ from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
 import re
 
 
-
-
 # Checks that the argument is and rpe_var and returns the right fix
 def fix_intrinsic_call_arguments(implement_rpe_file, argument, replacement, routine, cast=False):
     if argument.lower().count("already_fixed_"):
         return replacement
 
-    argument_type = type_of_contents(argument, routine=routine, vault=implement_rpe_file.source_info)
+    argument_type = get_type_of_contents(argument, routine=routine, vault=implement_rpe_file.source_info)
 
     # No need to fix the argument
     if argument_type != 'rpe_var':

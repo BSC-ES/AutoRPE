@@ -3,7 +3,7 @@ from os.path import isfile, join
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
-    type_of_contents, dimension_of_contents, retrieve_variable, clean_contents, \
+    get_type_of_contents, dimension_of_contents, retrieve_variable, clean_contents, \
     match_argument_info_and_interface
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.BasicStructures import Interface
@@ -165,7 +165,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             indices_to_ignore = []
 
             if isinstance(procedure, Interface):
-                argument_types = [type_of_contents(argument, routine=current_block.routine, vault=vault) for argument in
+                argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for argument in
                                   called_arguments]
                 argument_dimensions = [dimension_of_contents(argument, routine=current_block.routine, vault=vault) for argument
                                        in called_arguments]
@@ -247,9 +247,9 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     [key, argument] = argument.split("=", 1)
                     key = key.strip()
                     argument = argument.strip()
-                    var_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
+                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
                 else:
-                    var_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
+                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
 
                 if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
                     continue

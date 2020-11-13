@@ -1,6 +1,6 @@
 from os.path import isfile, join
 import re
-from AutoRPE.UtilsRPE.Functions import type_of_contents, load_vault, listdir_ord
+from AutoRPE.UtilsRPE.Functions import get_type_of_contents, load_vault, listdir_ord
 import sys
 from os import path
 
@@ -73,7 +73,7 @@ if __name__ == "__main__":
                 if line_is_declaration(_l):
                     m = re.search(pattern, _l)
                     var, value = m.groups()
-                    type_of_var = type_of_contents(var, routine=None, vault=vault)
+                    type_of_var = get_type_of_contents(var, routine=None, vault=vault)
                     if type_of_var == "rpe_var":
                         var = "%s%%val" % var.strip()
                         data[index] = "%s = %s\n" % (var, value)

@@ -1,7 +1,7 @@
 from AutoRPE.UtilsRPE.Functions import remove_literals,\
     find_called_function, find_call_arguments, \
     calls_to_procedure, \
-    type_of_contents, \
+    get_type_of_contents, \
     add_rpe_to_argument
 from AutoRPE.UtilsRPE.BasicStructures import Procedure
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -74,7 +74,7 @@ def fix_type_conversion(implement_rpe_file):
                     # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
                     if argument == ":":
                         continue
-                    argument_type = type_of_contents(argument, routine=current_block.routine,
+                    argument_type = get_type_of_contents(argument, routine=current_block.routine,
                                                      vault=implement_rpe_file.source_info)
                     dummy_argument = procedure.get_variable_by_position(argument_index)
                     if not dummy_argument:

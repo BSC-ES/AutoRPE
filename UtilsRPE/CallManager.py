@@ -1,54 +1,8 @@
-from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask, is_all_inside_parenthesis
+from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask
 from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
 
 import AutoRPE.UtilsRPE.Error as Error
 import re
-
-
-# Given a line containing a call to a write function, it returns the list of the arguments and the
-# remaining of the line without the arguments.
-def separate_line_container_and_arguments(string):
-
-    # Locate start of write call
-    loc = re.search(r"(\W|^)(write)\W", string, re.I).start(2)
-    # Save the part of the string that goes before the call if any
-    pre_text = string[:loc]
-    # Keep the rest of the string
-    post_text = string[loc:]
-    # Temporarily replace write statement with all the parameters
-    write_statement = close_brackets(post_text)
-    line = post_text.replace(write_statement, "write()")
-
-    # Find match (?)
-    pattern = r"^[^\!]* *write\([^()]*\) (.*)"
-    matches = re.search(pattern, line, re.IGNORECASE)
-    to_replace = matches.groups(0)[0]
-
-    # Prepare line container
-    if to_replace.strip():
-        line_container = line.replace(to_replace, "###TOREPLACE###")
-    else:
-        line_container = line
-        return line_container, []
-
-    arguments = to_replace.strip()
-
-    if not arguments:
-        return line_container, []
-
-    # Fix array constructors
-    if arguments.find("(/") == 0:
-        arguments = arguments[2:-2].strip()
-        line_container = line_container.replace("###TOREPLACE###", "(/ ###TOREPLACE### /)")
-
-    if is_all_inside_parenthesis(arguments):
-        arguments = arguments[1:-1].strip()
-        line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
-
-    arguments = split_write_arguments(arguments)
-
-    line_container = pre_text + line_container.replace("write()", write_statement)
-    return line_container, arguments
 
 
 def calls_to_routines(string):
@@ -179,26 +133,6 @@ def is_call_to_function_vault(contents, routine, vault):
     # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
     # TODO: True, this should be fixed.
     return True
-
-
-def split_write_arguments(string):
-    # Given a line containing a call to a read function, it returns the list of the arguments
-    # pattern = "^[^\!]* +read\([^()]*\) *(.*)"
-    # matches = re.search(pattern, string, re.IGNORECASE)
-    arguments = string
-
-    scan_quotation = [arguments[:i].count("'") for i, c in enumerate(arguments)]
-    scan_quotation2 = [arguments[:i].count("\"") for i, c in enumerate(arguments)]
-    scan_op_brackets = [arguments[:i].count("(") for i, c in enumerate(arguments)]
-    scan_cl_brackets = [arguments[:i].count(")") for i, c in enumerate(arguments)]
-    scan_brackets = [i - j for i, j in zip(scan_op_brackets, scan_cl_brackets)]
-    splitted_text = [c for c in arguments]
-    splitted_text = [
-        "#" if c == "," and (scan_quotation[i] % 2 == 0 and scan_quotation2[i] % 2 == 0) and not scan_brackets[i] else c
-        for i, c in enumerate(splitted_text)]
-    arguments = "".join(splitted_text)
-    arguments = [a for a in arguments.split("#") if a.strip()]
-    return arguments
 
 
 def find_called_routine(string):

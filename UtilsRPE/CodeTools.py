@@ -186,12 +186,12 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp", 
 
     attributes, arguments = declaration_line_without_comments.split("::")
     # attributes = split_attributes(attributes)
-    arguments = split_declaration_arguments(arguments)
+    variable_name = get_variable_name(arguments)
 
     # Real statement pattern
     pattern = "real *\(([^\)]*)\)"
 
-    if len(arguments) == 1:
+    if len(variable_name) == 1:
         if declaration_line_without_comments[-1] == "&":
             new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
                                    declaration_line
@@ -212,7 +212,7 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp", 
                                        declaration_line
         return new_declaration_line
     else:
-        if variable.name not in arguments:
+        if variable.name not in variable_name:
             raise AssertionError("Variable %s not found in list of arguments" % variable.name, attributes)
         m = re.search(pattern, attributes, re.I)
         if m:
