@@ -1,3 +1,7 @@
+from AutoRPE.UtilsRPE.BasicStructures import Variable
+from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
+from AutoRPE.UtilsRPE.CallManager import find_argument_intervals
+
 def temporal_variable_allocation_line(condition, temporal_variable_name, original_variable_name, dimension):
     if not dimension:
         assert isinstance(dimension, int)
