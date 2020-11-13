@@ -1,5 +1,5 @@
 import AutoRPE.UtilsRPE.Error as Error
-from AutoRPE.UtilsRPE.TypeDealer import DerivedType
+from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.IntrinsicsDealer import load_intrinsics
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Interface, ModuleMain
 

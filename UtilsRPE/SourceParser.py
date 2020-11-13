@@ -10,7 +10,7 @@ from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Counter import Counter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-from AutoRPE.UtilsRPE.TypeDealer import DerivedType
+from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.Functions import insert_variable_precision_specification_to_allocatable, \
     insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \

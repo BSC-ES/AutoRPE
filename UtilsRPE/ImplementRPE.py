@@ -18,6 +18,7 @@ from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface, Function
 from AutoRPE.UtilsRPE.Counter import Counter
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.IntrinsicDealer as IntrinsicDealer
+import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
 import AutoRPE.UtilsRPE.Error as Error
 
 import re
@@ -203,7 +204,7 @@ class ImplementRPE(ReadSourceFile):
         # Process function calls
         self.fix_functions()
 
-        self.fix_type_conversion()
+        DerivedTypeDealer.fix_type_conversion(self)
 
         self.fix_data_statement()
 

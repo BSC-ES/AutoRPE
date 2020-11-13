@@ -5,7 +5,7 @@ from AutoRPE.UtilsRPE.Functions import strip_call_arguments, close_brackets,\
 from AutoRPE.UtilsRPE.Finder import find_function_type_from_header
 from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, get_variable_name
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Variable, ModuleMain, Interface
-from AutoRPE.UtilsRPE.TypeDealer import DerivedType
+from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 

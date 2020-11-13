@@ -374,49 +374,6 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
         return None
 
 
-def type_of_derived_type_element(contents, routine=None, derived_type=None, vault=None):
-    if not vault:
-        vault = load_vault()
-
-    struct = contents[:contents.find("%")]
-    var = contents[contents.find("%") + 1:]
-    if var == "val":
-        return VariablePrecision.wp
-
-    if not derived_type:
-        derived_type = get_type_of_contents(struct, routine=routine, vault=vault)
-
-    if derived_type is None:
-        raise AssertionError("Did not type of %s" % contents)
-
-    if var.count("%"):
-
-        struct = var[:var.find("%")]
-        derived_type = type_of_derived_type_element(struct, routine=routine, derived_type=derived_type, vault=vault)
-        var = var[var.find("%") + 1:]
-        if var == "val":
-            return VariablePrecision.wp
-        dt = vault.get_derived_type(derived_type)
-        try:
-            v = dt.get_variable(var)
-        except AttributeError:
-            pass
-
-        try:
-            return v.type
-        except AttributeError:
-            pass
-    else:
-        if vault:
-            dt = vault.get_derived_type(derived_type)
-            try:
-                return dt.get_variable(var).type
-            except AttributeError:
-                pass
-
-        return "unknown"
-
-
 def match_arguments_and_interface(arguments, interface, routine=None, vault=None):
     argument_types = [get_type_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
     argument_dimensions = [get_dimension_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
@@ -499,6 +456,7 @@ def get_type_of_real_cast(string):
     elif len(arguments) == 2:
         argument, type = arguments
         return VariablePrecision.lookup_table[type]
+
 
 ##PRIVATE
 # Try and remove intrinsics from around a variable
