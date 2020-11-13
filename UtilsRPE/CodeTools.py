@@ -420,7 +420,7 @@ def case_expand_vault():
 
 
 def case_expand_plus_update_vault_with_precision():
-    from AutoRPE.UtilsRPE.Functions import save_variable_list
+    from AutoRPE.UtilsRPE.Functions import store_variable_list
     source_path = "/home/Earth/otintopr/Workspace/test_codechange/src/OCE"
     vault_path = "/esarchive/scratch/otinto/ExperimentAutoRPE_45days/ConfigurationFiles/vault-NEMO4.0.1.pkl"
 
@@ -439,7 +439,7 @@ def case_expand_plus_update_vault_with_precision():
     variable_ids = [v.id for v in double_precision_variables]
 
     # Save a list with these variables
-    save_variable_list(list_of_variables=variable_ids, filename="/home/Earth/otintopr/test_dp_vars.txt", vault=vault)
+    store_variable_list(list_of_variables=variable_ids, filename="/home/Earth/otintopr/test_dp_vars.txt", vault=vault)
 
     vault.generate_namelist_precisions(filename="/home/Earth/otintopr/test_dp_vars_namelist.txt",
                                        exclude_double_precision=False)

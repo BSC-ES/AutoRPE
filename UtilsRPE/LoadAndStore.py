@@ -44,6 +44,7 @@ def load_intrinsics():
     with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
         return [re.search(r"(\w+)", l).groups(0)[0].lower() for l in f]
 
+
 def load_vault(filename="vault.pkl"):
     try:
         return pickle.load(open(filename, "rb"))
@@ -64,7 +65,7 @@ def load_list_of_files_to_keep_unmodified(filename=None):
         return None
 
 
-def save_variable_list(list_of_variables, filename, vault):
+def store_variable_list(list_of_variables, filename, vault):
     # Save list of variables into a txt file
     # Sort and keep only uniq values
     list_of_variables = list(sorted(set(list_of_variables)))

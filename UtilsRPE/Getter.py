@@ -1,23 +1,24 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
-from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_all_inside_parenthesis
-from AutoRPE.UtilsRPE.LoadAndStore import load_vault
+from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_all_inside_parenthesis, close_brackets
+from AutoRPE.UtilsRPE.LoadAndStore import load_vault, list_of_intrinsics
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
 from AutoRPE.UtilsRPE.AttributeParser import split_attributes
 from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, find_called_function
-from AutoRPE.UtilsRPE.IntrinsicsDealer import clean_from_intrinsics
-from AutoRPE.UtilsRPE.NatureDeterminer import has_operations, is_a_number
+from AutoRPE.UtilsRPE.NatureDeterminer import has_operations, is_a_number, has_intrinsics
+
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+
 import re
 import warnings
 
 
+# TODO: Simplify this function
+# I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
+# if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
 def retrieve_variable(contents, routine=None, vault=None):
-    # TODO: Simplify this function
-    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
     if not vault:
         vault = load_vault()
 
@@ -72,6 +73,7 @@ def get_structure_member(contents, routine, vault):
         return get_member_from_tail(contents, routine, vault)
 
 
+###########CHECK THIS IS ACTUALLY USED
 def get_member_from_tail(contents, routine, vault):
     structure_member = contents.split("%")[-1]
     coincidences = [v for v in vault.get_variable(structure_member) if v.is_member_of is not None]
@@ -145,10 +147,10 @@ def get_member_from_root(contents, routine, vault):
     return layer
 
 
+# TODO: Simplify this function
+# I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
+# if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
 def type_of_contents(contents, routine=None, vault=None):
-    # TODO: Simplify this function
-    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
 
     if contents == "*":
         return None
@@ -312,8 +314,8 @@ def type_of_contents(contents, routine=None, vault=None):
     # raise AssertionError("Did not find type of: %s" % contents)
 
 
+# TODO: Improve this function to work properly in all cases.
 def dimension_of_contents(contents, routine=None, vault=None):
-    # TODO: Improve this function to work properly in all cases.
     contents = remove_literals(contents)
     contents = contents.lower()
     # it is a Char
@@ -488,6 +490,7 @@ def is_keyword_argument(argument):
     else:
         return False
 
+
 # Leave only the arguments
 def type_of_real_cast(string):
     arguments = find_call_arguments(string)
@@ -496,3 +499,42 @@ def type_of_real_cast(string):
     elif len(arguments) == 2:
         argument, type = arguments
         return VariablePrecision.lookup_table[type]
+
+
+# Try and remove intrinsics from around a variable
+def clean_from_intrinsics(contents, vault=None):
+    if vault:
+        intrinsics = vault.intrinsics
+    else:
+        intrinsics = list_of_intrinsics
+    pattern = r"(\w+) *\("
+    m = [_m for _m in re.finditer(pattern, contents)]
+    ret_val = contents
+    if m:
+        for mat in reversed(m):
+            function = contents[mat.start(1):mat.end(1)]
+            if function in intrinsics:
+                if function == "null":
+                    continue
+                arg_of_func = contents[mat.end(0):]
+
+                try:
+                    arg_of_intrinsic = close_brackets(arg_of_func)
+                    # Bad workaround to fix the case in which the argument is not a vector
+                    if arg_of_intrinsic.count(",("):
+                        arg_of_intrinsic = arg_of_intrinsic.split(",")[0]
+                    intrinsic_call = close_brackets(contents[mat.start(1):])
+                except ValueError:
+                    return contents
+                ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
+                if has_intrinsics(ret_val):
+                    try:
+                        ret_val = clean_from_intrinsics(ret_val)
+                    except RecursionError:
+                        return contents
+                else:
+                    return ret_val
+            elif function == "real":
+                arguments = find_call_arguments(contents)
+                return arguments[0]
+    return ret_val

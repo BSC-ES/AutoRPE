@@ -5,9 +5,9 @@ import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
+# Given a line containing a call to a write function, it returns the list of the arguments and the
+# remaining of the line without the arguments.
 def separate_line_container_and_arguments(string):
-    # Given a line containing a call to a write function, it returns the list of the arguments and the
-    # remaining of the line without the arguments.
 
     # Locate start of write call
     loc = re.search(r"(\W|^)(write)\W", string, re.I).start(2)
@@ -180,6 +180,7 @@ def is_call_to_function_vault(contents, routine, vault):
     # TODO: True, this should be fixed.
     return True
 
+
 def split_write_arguments(string):
     # Given a line containing a call to a read function, it returns the list of the arguments
     # pattern = "^[^\!]* +read\([^()]*\) *(.*)"
@@ -199,6 +200,7 @@ def split_write_arguments(string):
     arguments = [a for a in arguments.split("#") if a.strip()]
     return arguments
 
+
 def find_called_routine(string):
     pattern = r"^[^\!']*[\t ]*call +([^\(]*)"
     match = re.search(pattern, string, flags=re.I)
@@ -207,15 +209,16 @@ def find_called_routine(string):
     else:
         return None
 
+
 def find_called_function(string):
     return string[:string.find("(")].strip()
 
 
+# Description: Given a string with a comma separated arguments,
+# extract the list of arguments getting rid of the parenthesis
+# Input: String with subroutine declaration
+# Output: List with arguments
 def strip_call_arguments(_line):
-    # Description: Given a string with a comma separated arguments,
-    # extract the list of arguments getting rid of the parenthesis
-    # Input: String with subroutine declaration
-    # Output: List with arguments
     op = [i for i, x in enumerate(_line) if x == "("]
     cp = [i for i, x in enumerate(_line) if x == ")"]
     _line = _line[op[0] + 1:cp[-1]]
@@ -239,6 +242,7 @@ def find_call_arguments(string):
         return [x for x in arguments if x]
     else:
         return None
+
 
 def find_argument_intervals(string, _field=None):
     # Given a line with a call to a function, give the index intervals of the different arguments.

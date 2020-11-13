@@ -1,5 +1,3 @@
-from AutoRPE.UtilsRPE.BasicFunctions import literal_mask
-
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
 import re
@@ -125,110 +123,6 @@ def find_file_and_line_of_namelist_reading(variable, file_objects):
     return None, None
 
 
-def find_called_routine(string):
-    pattern = r"^[^\!']*[\t ]*call +([^\(]*)"
-    match = re.search(pattern, string, flags=re.I)
-    if match:
-        return match.groups()[0].strip().lower()
-    else:
-        return None
-
-
-    return string[:string.find("(")].strip()
-
-
-def find_call_arguments(string):
-    n_arg, ints = find_argument_intervals(string)
-    if n_arg == 0:
-        return None
-    if ints:
-        arguments = [string[interval[0]:interval[1]].strip() for interval in ints]
-        return [x for x in arguments if x]
-    else:
-        return None
-
-
-def strip_call_arguments(_line):
-    # Description: Given a string with a comma separated arguments,
-    # extract the list of arguments getting rid of the parenthesis
-    # Input: String with subroutine declaration
-    # Output: List with arguments
-    op = [i for i, x in enumerate(_line) if x == "("]
-    cp = [i for i, x in enumerate(_line) if x == ")"]
-    _line = _line[op[0] + 1:cp[-1]]
-    op = [i for i, x in enumerate(_line) if x == "("]
-    cp = [i for i, x in enumerate(_line) if x == ")"]
-    commas = [i for i, x in enumerate(_line) if x == ","]
-    splitted_line = [char for char in _line]
-    for n in commas:
-        if len([x for x in op if x < n]) == len([x for x in cp if x < n]):
-            splitted_line[n] = "#"
-    _line = "".join(splitted_line)
-    return [_x.strip() for _x in _line.split("#")]
-
-
-def find_argument_intervals(string, _field=None):
-    # Given a line with a call to a function, give the index intervals of the different arguments.
-
-    # Mask to avoid scanning inside strings
-    mask = literal_mask(string)
-
-    # Find all opening parenthesis
-    op = [i for i, x in enumerate(string) if x == "(" and not mask[i]]
-    # Find all closing parenthesis
-    cp = [i for i, x in enumerate(string) if x == ")" and not mask[i]]
-
-    if not op and not cp:
-        return 0, None
-
-    # Keep only arguments part
-    arguments_text = string[op[0] + 1:cp[-1]]
-    # Find remaining parenthesis
-    start = op[0] + 1
-    end = cp[-1]
-    op = [i for i, x in enumerate(arguments_text) if x == "("]
-    cp = [i for i, x in enumerate(arguments_text) if x == ")"]
-    osp = [i for i, x in enumerate(arguments_text) if x == "[" and not mask[i]]
-    csp = [i for i, x in enumerate(arguments_text) if x == "]" and not mask[i]]
-
-    # Find commas
-
-    splitted_line = [c for c in arguments_text]
-
-    commas = []
-    mask = literal_mask(arguments_text)
-    for i, c in enumerate(splitted_line):
-        # Had to add this to avoid problems with commas inside strings"
-        if c == ",":
-            if not mask[i]:
-                commas.append(i)
-
-    # For existing commas:
-    argument_separating_commas = []
-    for n in commas:
-        # If comma index n is outside parenthesis (number of openings equal number of closings) substitute
-        if len([x for x in op if x < n]) == len([x for x in cp if x < n]):
-            if len([x for x in osp if x < n]) == len([x for x in csp if x < n]):
-                splitted_line[n] = "#"
-                argument_separating_commas.append(n)
-
-    # Displacing the argument_separating_commas to match the original line
-    argument_separating_commas = [_x + start + 1 for _x in argument_separating_commas]
-    # Adding first and last elements
-    argument_separating_commas = [start] + argument_separating_commas + [end + 1]
-
-    # Constructing intervals
-    intervals = [(argument_separating_commas[i], argument_separating_commas[i + 1] - 1) for i in
-                 range(len(argument_separating_commas) - 1)]
-    if _field is not None:
-        if len(intervals) <= _field:
-            return len(intervals), None
-        else:
-            return len(intervals), intervals[_field]
-    else:
-        return len(intervals), intervals
-
-
 def find_first_use(variable, file_objects):
     routine = variable.routine
     module = routine.module
@@ -333,16 +227,6 @@ def find_routine_text(variable, file_objects):
                     break
 
     return to_return
-
-
-def type_of_real_cast(string):
-    # Leave only the arguments
-    arguments = find_call_arguments(string)
-    if len(arguments) == 1:
-        return VariablePrecision.wp
-    elif len(arguments) == 2:
-        argument, type = arguments
-        return VariablePrecision.lookup_table[type]
 
 
 def is_allocated_inside_declaration_scope(var, file_objects):

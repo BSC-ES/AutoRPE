@@ -188,5 +188,6 @@ def split_semicolon(string):
 
     raise AssertionError("string must contain semi-colon")
 
+
 def is_namelist_line(line):
     return line.lower().strip().find("namelist") == 0

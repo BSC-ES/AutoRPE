@@ -6,13 +6,19 @@ from os.path import isfile, join
 from AutoRPE.UtilsRPE.BasicStructures import Interface, Module, Routine, Function
 from AutoRPE.UtilsRPE.Vault import Vault
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ObtainSourcefileInfo
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Counter import Counter
-from AutoRPE.UtilsRPE.Functions import insert_variable_precision_specification_to_allocatable, \
-    insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
-    add_after_call_routines, load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
-    split_by_appearance_in_namelist
+import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.TypeDealer import DerivedType
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+from AutoRPE.UtilsRPE.Functions import insert_variable_precision_specification_to_allocatable, \
+    insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
+    load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
+    split_by_appearance_in_namelist, calls_to_routines, close_brackets, find_called_routine, find_call_arguments, \
+    is_keyword_argument, match_arguments_and_interface, is_call_to_function, has_operations, type_of_contents, \
+    insert_in_line
+
 
 def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
@@ -206,15 +212,6 @@ def assign_sbits_to_rpe_variables(path_to_sources, vault=None):
     return
 
 
-def insert_variable_precision_after_routine_call(source_files, vault=None, counter=None):
-    for name, source_file in source_files.items():
-        # print name
-        add_after_call_routines(source_file, vault, counter)
-        source_file.rebuild_text()
-        # source_file.save_modified_file(join(path_to_sources, source_file.filename))
-    return
-
-
 def create_read_precisions_module_and_add_to_file(path_to_sources, target_module=None, vault=None):
     from os.path import dirname, abspath
     print("\n\nCreating module to read precision namelist...")
@@ -258,3 +255,108 @@ def create_read_precisions_module_and_add_to_file(path_to_sources, target_module
                 output_file.write(original_source)
         else:
             warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
+
+
+def insert_variable_precision_after_routine_call(source_files, vault, counter):
+    for name, source_file in source_files.items():
+        try:
+            current_block = CurrentBlock(vault[source_file.filename.replace(".f90", "")].main())
+        except AttributeError:
+            warnings.warn("No module %s" % source_file.filename)
+            return
+
+        for _index, _line in enumerate(source_file.lines):
+            # Find routine calls in line
+            routine_calls = calls_to_routines(_line)
+            variables_to_truncate = []
+            if not routine_calls:
+                # If not, look if the code is entering or exiting a routine block
+                current_block = current_block.in_which_block(_line, vault=vault)
+            else:
+                # Keep the condition if exists
+                if _line.lower().strip().find("if(") == 0:
+                    condition = close_brackets(_line)
+
+                else:
+                    condition = None
+                # If there's some call look at each one of them
+                for call in routine_calls:
+                    is_external = False
+                    called_routine = find_called_routine(call)
+                    # If the routine is apply_truncation, continue
+                    if called_routine == "apply_truncation":
+                        continue
+                    called_arguments = find_call_arguments(call)
+                    if not called_arguments:
+                        # If there's no argument, continue
+                        continue
+
+                    # Check that we properly found the routine in the database
+                    try:
+                        # Find the procedure called (object)
+                        procedure = vault.get_procedure_by_name(called_routine)
+                        if isinstance(procedure, Routine):
+                            pass
+                        elif isinstance(procedure, Interface):
+                            procedure = match_arguments_and_interface(called_arguments, interface=procedure,
+                                                                      routine=current_block.routine, vault=vault)
+                    except Error.ProcedureNotFound:
+                        warnings.warn("Routine not found in vault database %s" % called_routine)
+                        is_external = True
+
+                    # If the routine is in the database
+                    if not is_external:
+                        # Check each argument
+                        for argument_index, argument in enumerate(called_arguments):
+                            if argument.count("tmp_var_"):
+                                # Skipping temporal variables
+                                continue
+                            # Look if argument is keyword argument
+                            if is_keyword_argument(argument):
+                                # In case it is a keyword argument, get the dummy argument using the name.
+                                keyword = argument.split("=")[0].strip()
+                                dummy_argument = procedure.get_variable_by_name(keyword)
+                                if not dummy_argument:
+                                    raise AssertionError("Keyword variable not found: %s" % keyword)
+
+                                if dummy_argument.type != "rpe_var":
+                                    # If the argument is not an rpe_var because it's passing the %val element of the struct
+                                    # it should be truncated anyway.
+                                    if dummy_argument.type in VariablePrecision.real_types and argument.count("%val"):
+                                        variables_to_truncate.append(argument.replace("%val", "").strip())
+                                elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
+                                    variables_to_truncate.append(argument)
+                            else:
+                                dummy_argument = procedure.get_variable_by_position(argument_index)
+                                if not dummy_argument:
+                                    raise AssertionError("Variable not found in position: %i" % argument_index)
+                                if dummy_argument.type != "rpe_var":
+                                    if dummy_argument.type == VariablePrecision.real_types and argument.count("%val"):
+                                        # If the argument contains whichever operations, for sure is intent in
+                                        is_c2f = is_call_to_function(argument)
+                                        has_op = has_operations(argument)
+                                        if not is_c2f and not has_op:
+                                            argument = argument.split("%val", 1)[0]
+                                            if argument:
+                                                variables_to_truncate.append(argument.strip())
+                                            else:
+                                                raise AssertionError
+                                elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
+                                    variables_to_truncate.append(argument)
+                    else:
+                        # If the routine is external
+                        for argument_index, argument in enumerate(called_arguments):
+                            # TODO: Probably should find a better solution, the code should not identify an array as a
+                            # Todo: ... function even if the name coincides.
+                            argument_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
+                            if argument_type == "rpe_var":
+                                variables_to_truncate.append(argument)
+                            elif argument_type in VariablePrecision.real_types and argument.count("%val"):
+                                variables_to_truncate.append(argument.replace("%val", "").strip())
+            i = _index
+            for variable in variables_to_truncate:
+                i = insert_in_line(variable, source_file, current_block.routine, counter, i, vault=vault,
+                                   condition=condition)
+
+        source_file.rebuild_text()
+        return

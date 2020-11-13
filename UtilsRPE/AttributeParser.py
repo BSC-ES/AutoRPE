@@ -1,25 +1,25 @@
 from AutoRPE.UtilsRPE.PointerDealer import is_pointer
-from AutoRPE.UtilsRPE.Functions import replace_comma_outside_parenthesis_by_hashtag, remove_literals
+from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import re
 
 
+# Description: Given a string with declaration attributes separates the different attributes and
+# gives back a list of attributes
+# Input:
+#       -attributes: string with attributes
+# Output:
+#       -attributes_list: list containig strings with the different attributes
 def split_attributes(attributes):
-    # Description: Given a string with declaration attributes separates the different attributes and
-    # gives back a list of attributes
-    # Input:
-    #       -attributes: string with attributes
-    # Output:
-    #       -attributes_list: list containg strings with the different attributes
     attributes_list = replace_comma_outside_parenthesis_by_hashtag(attributes)
     attributes_list = [l.strip().replace("#", ",") for l in attributes_list.split(",")]
     return attributes_list
 
 
+# Description: Given a list of attributes, this function returns the type of the variables
+# Input: List of attributes
+# Output: String with type
 def which_type(attributes, variable=None):
-    # Description: Given a list of attributes, this function returns the type of the variables
-    # Input: List of attributes
-    # Output: String with type
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
@@ -65,10 +65,10 @@ def which_type(attributes, variable=None):
     return var_type.lower()
 
 
+# Description: Given a list of attributes, this function returns the dimension of the variables
+# Input: List of attributes
+# Output: Integer with the number of dimensions
 def which_dimension(attributes, variable):
-    # Description: Given a list of attributes, this function returns the dimension of the variables
-    # Input: List of attributes
-    # Output: Integer with the number of dimensions
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     elif isinstance(attributes, list):
@@ -94,10 +94,10 @@ def which_dimension(attributes, variable):
     return dim
 
 
+# Description: Given a list of attributes, this function returns the intent of the variables
+# Input: List of attributes
+# Output: String with the intent of the variable, if intent is not specified the default is inout
 def which_intent(attributes):
-    # Description: Given a list of attributes, this function returns the intent of the variables
-    # Input: List of attributes
-    # Output: String with the intent of the variable, if intent is not specified the default is inout
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     elif isinstance(attributes, list):
@@ -112,10 +112,10 @@ def which_intent(attributes):
     return intent
 
 
+# Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
+# Input: List of attributes
+# Output: Boolean about optionality of variable
 def is_optional(attributes):
-    # Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
-    # Input: List of attributes
-    # Output: Boolean about optionality of variable
     attributes = split_attributes(attributes)
     optional = False
     for att in attributes:
@@ -125,10 +125,10 @@ def is_optional(attributes):
     return optional
 
 
+# Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
+# Input: List of attributes
+# Output: Boolean about optionality of variable
 def is_parameter(attributes):
-    # Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
-    # Input: List of attributes
-    # Output: Boolean about optionality of variable
     attributes = split_attributes(attributes)
     for att in attributes:
         if att.lower().count("parameter"):
@@ -136,10 +136,10 @@ def is_parameter(attributes):
     return False
 
 
+# Description: Given a list of attributes, this function returns a boolean describing if the variable is allocatable
+# Input: List of attributes
+# Output: Boolean about if variable is allocatable
 def is_allocatable(attributes):
-    # Description: Given a list of attributes, this function returns a boolean describing if the variable is allocatable
-    # Input: List of attributes
-    # Output: Boolean about if variable is allocatable
     attributes = split_attributes(attributes)
     for att in attributes:
         if att.lower().count("allocatable"):
@@ -161,12 +161,12 @@ def parse_attributes(attributes, variables):
     return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
 
+# Description: given a string containing arguments, return a list with arguments
+# Input: String with arguments
+# Output: List with arguments
+# TODO: If the string of arguments contains parenthesis, we should keep information about the dimensions.
+# TODO: If the argument has a value declaration, we should get rid of this.
 def split_declaration_arguments(attributes):
-    # Description: given a string containing arguments, return a list with arguments
-    # Input: String with arguments
-    # Output: List with arguments
-    # TODO: If the string of arguments contains parenthesis, we should keep information about the dimensions.
-    # TODO: If the argument has a value declaration, we should get rid of this.
 
     attributes = remove_literals(attributes)
     attributes = replace_comma_outside_parenthesis_by_hashtag(attributes)
@@ -175,3 +175,16 @@ def split_declaration_arguments(attributes):
     attributes = [el[:el.find("=")].strip() if el.count("=") else el for el in attributes]
     attributes = [item.replace(" ", "") for item in attributes]
     return attributes
+
+
+def replace_comma_outside_parenthesis_by_hashtag(string):
+    op = [i for i, x in enumerate(string) if x == "("]
+    cp = [i for i, x in enumerate(string) if x == ")"]
+    line = [c for c in string]
+    for n in range(len(string)):
+        # If comma index n is outside parenthesis (number of openings equal number of closings) substitute
+        if string[n] == ",":
+            if len([x for x in op if x <= n]) != len([x for x in cp if x < n]):
+                line[n] = "#"
+    string = "".join(line)
+    return string

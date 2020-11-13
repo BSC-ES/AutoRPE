@@ -1,6 +1,5 @@
 from AutoRPE.UtilsRPE.BasicFunctions import literal_mask, close_brackets, is_all_inside_parenthesis
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function
-
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 import re

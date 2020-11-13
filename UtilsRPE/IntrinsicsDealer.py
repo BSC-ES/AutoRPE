@@ -1,24 +1,16 @@
 from AutoRPE.UtilsRPE.BasicFunctions import literal_mask, close_brackets
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, is_call_to_function, find_call_arguments
+from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, is_call_to_function
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match
 from AutoRPE.UtilsRPE.Splitter import split_elements_in_operations, split_elements_in_comparison
 from AutoRPE.UtilsRPE.Getter import type_of_contents
-
+from AutoRPE.UtilsRPE.LoadAndStore import list_of_intrinsics
 from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
 
 
 import re
 
-# Hardcoded list, this should be solved
-list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                      "isnan", "count", "abs", "mod", "reshape",
-                      "atanh", "sqrt", "log",
-                      "sum",
-                      "erfc",
-                      "dsqrt", "cmplx", "transfer"]
 
-list_of_key = ["dim", "mask", "kind", "back"]
 
 
 # Checks that the argument is and rpe_var and returns the right fix
@@ -122,28 +114,6 @@ def fix_intrinsic_calls(implement_rpe_file):
         implement_rpe_file.lines[_index] = _line
 
 
-def has_intrinsics(string, return_intrinsic_name=False):
-    string = string.lower()
-
-    for key in list_of_key:
-        if string.count(key):
-            key_match = r",\s*[ ,(+-]%s *= *\w" % key
-            string = re.sub(key_match, "", string)
-    # We just need to check the assignation, not the variable name
-    if string.count("="):
-        string = string.split("=")[1].strip()
-
-    # Split parenthesis opening
-    if not string.count("("):
-        return False
-    # piece_to_check = string.split("(")[0].strip()
-
-    for intrinsic in list_of_intrinsics:
-        if re.search(r'\s*%s\s*\(' % intrinsic, string):
-            if return_intrinsic_name:
-                return intrinsic
-            return True
-    return False
 
 
 
