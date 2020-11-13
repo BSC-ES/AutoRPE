@@ -55,7 +55,7 @@ if __name__ == "__main__":
     postprocess_sources(path_to_preprocessed_sources, path_to_output_sources, vault=vault)
 
     # Insert precision specification
-    assign_sbits_to_rpe_variables(path_to_output_sources, vault=vault)
+    add_sbits_to_rpe_variables(path_to_output_sources, vault=vault)
 
     # Assign ids to variables that still don't have any (can't have it's precision changed online)
     # and set them as mutable=False
