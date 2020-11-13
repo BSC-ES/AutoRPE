@@ -6,7 +6,7 @@ from AutoRPE.UtilsRPE.Functions import remove_comments, load_vault, \
 from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.CodeTools import expand_sources, merge_lines
-from AutoRPE.UtilsRPE.track_dependecy import retrieve_real_in_line
+from AutoRPE.UtilsRPE.TrackDependency import retrieve_real_in_line
 from os.path import basename
 import warnings
 import re

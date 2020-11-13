@@ -6,7 +6,7 @@ import networkx as nx
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault
-from AutoRPE.UtilsRPE.track_dependecy import track_dependencies, propagate_dependencies
+from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
 
 
 def get_command_line_arguments():
