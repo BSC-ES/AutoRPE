@@ -1,6 +1,7 @@
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 from os.path import join
 from os.path import dirname, abspath, isfile
+import pickle
 import re
 
 
