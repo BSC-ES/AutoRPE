@@ -1,6 +1,6 @@
 from AutoRPE.UtilsRPE.Error import LineNotFound, ProcedureNotFound
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.TypeDealer import in_which_type_definition
+from AutoRPE.UtilsRPE.DerivedTypeDealer import in_which_type_definition
 from AutoRPE.UtilsRPE.Functions import remove_comments
 import re
 # This file includes tools to modify the code and make the implementation easier
