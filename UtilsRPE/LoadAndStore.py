@@ -1,3 +1,9 @@
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
+from os.path import join
+from os.path import dirname, abspath, isfile
+import re
+
+
 def load_variable_list(filename):
     # Load list of variables
     from numpy import loadtxt
@@ -20,6 +26,16 @@ def listdir_ord(path):
     file_list = listdir(path)
     file_list.sort()
     return file_list
+
+
+# Hardcoded list, this should be solved
+list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
+                      "isnan", "count", "abs", "mod", "reshape",
+                      "atanh", "sqrt", "log",
+                      "sum",
+                      "erfc",
+                      "dsqrt", "cmplx", "transfer"]
+
 
 def load_intrinsics():
     package_directory = dirname(abspath(__file__))
