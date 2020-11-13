@@ -3,7 +3,7 @@ import warnings
 import re
 
 
-def function_type_from_header(header):
+def find_function_type_from_header(header):
     pattern = "(.*)function"
     real_type_pattern = r"real\((.*)\)"
     match = re.search(pattern, header.strip(), re.IGNORECASE)
@@ -229,6 +229,7 @@ def find_routine_text(variable, file_objects):
     return to_return
 
 
+## PRIVATE
 def is_allocated_inside_declaration_scope(var, file_objects):
     text = find_routine_text(var, file_objects)
     interesting_lines = [line for line in text if

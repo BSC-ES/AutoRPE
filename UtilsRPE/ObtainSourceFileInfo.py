@@ -1,8 +1,9 @@
-from AutoRPE.UtilsRPE.Functions import strip_call_arguments, close_brackets, function_type_from_header,\
+from AutoRPE.UtilsRPE.Functions import strip_call_arguments, close_brackets,\
     is_start_function_statement, is_end_function_statement, \
     find_call_arguments, find_called_function,\
     type_of_contents
-from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, split_declaration_arguments
+from AutoRPE.UtilsRPE.Finder import find_function_type_from_header
+from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, get_variable_name
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Variable, ModuleMain, Interface
 from AutoRPE.UtilsRPE.TypeDealer import DerivedType
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
@@ -175,7 +176,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         if header.count("function"):
             routine_or_function = "function"
             # Retrieve the ret_val name
-            ret_type, ret_val = function_type_from_header(header)
+            ret_type, ret_val = find_function_type_from_header(header)
             if not ret_val:
                 ret_val = routine_name
         elif header.count("subroutine"):
@@ -207,7 +208,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _var_type, _dimension, _intent, _optional, \
             _allocatable, pointer, _is_parameter = parse_attributes(_attributes, variable)
 
-            variable_name = split_declaration_arguments(variable)
+            variable_name = get_variable_name(variable)
 
             if len(variable_name) != 1:
                 raise AssertionError("Problem identifying variable declaration.")
@@ -331,7 +332,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         var_type, dimension, intent, optional, \
                         allocatable, pointer, is_parameter = parse_attributes(attributes, variables)
 
-                        variables = split_declaration_arguments(variables)
+                        variables = get_variable_name(variables)
                         for var in variables:
                             types[type_name][var] = var_type
                             v = Variable(ob, var, var_type, dimension, self.module)
@@ -376,7 +377,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 attributes, variables = match.groups()
                 var_type, dimension, intent, optional, \
                 allocatable, pointer, is_parameter = parse_attributes(attributes, variables)
-                variables = split_declaration_arguments(variables)
+                variables = get_variable_name(variables)
                 if var_type:
                     for variable in variables:
                         v = Variable(main_routine, variable, var_type, dimension, self.module)
