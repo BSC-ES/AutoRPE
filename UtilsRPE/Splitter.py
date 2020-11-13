@@ -1,3 +1,4 @@
+from AutoRPE.UtilsRPE.BasicFunctions import is_all_inside_parenthesis, close_brackets
 from AutoRPE.UtilsRPE.Cleaner import remove_brackets, remove_outer_brackets
 from AutoRPE.UtilsRPE.Finder import find_var_elsewhere
 from AutoRPE.UtilsRPE.CallManager import strip_call_arguments, calls_to_functions
@@ -169,6 +170,72 @@ def split_read_arguments(string):
     return arguments
 
 
+def separate_line_container_and_arguments(string):
+    # Given a line containing a call to a write function, it returns the list of the arguments and the
+    # remaining of the line without the arguments.
+
+    # Locate start of write call
+    loc = re.search(r"(\W|^)(write)\W", string, re.I).start(2)
+    # Save the part of the string that goes before the call if any
+    pre_text = string[:loc]
+    # Keep the rest of the string
+    post_text = string[loc:]
+    # Temporarily replace write statement with all the parameters
+    write_statement = close_brackets(post_text)
+    line = post_text.replace(write_statement, "write()")
+
+    # Find match (?)
+    pattern = r"^[^\!]* *write\([^()]*\) (.*)"
+    matches = re.search(pattern, line, re.IGNORECASE)
+    to_replace = matches.groups(0)[0]
+
+    # Prepare line container
+    if to_replace.strip():
+        line_container = line.replace(to_replace, "###TOREPLACE###")
+    else:
+        line_container = line
+        return line_container, []
+
+    arguments = to_replace.strip()
+
+    if not arguments:
+        return line_container, []
+
+    # Fix array constructors
+    if arguments.find("(/") == 0:
+        arguments = arguments[2:-2].strip()
+        line_container = line_container.replace("###TOREPLACE###", "(/ ###TOREPLACE### /)")
+
+    if is_all_inside_parenthesis(arguments):
+        arguments = arguments[1:-1].strip()
+        line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
+
+    arguments = split_write_arguments(arguments)
+
+    line_container = pre_text + line_container.replace("write()", write_statement)
+    return line_container, arguments
+
+
+def split_write_arguments(string):
+    # Given a line containing a call to a read function, it returns the list of the arguments
+    # pattern = "^[^\!]* +read\([^()]*\) *(.*)"
+    # matches = re.search(pattern, string, re.IGNORECASE)
+    arguments = string
+
+    scan_quotation = [arguments[:i].count("'") for i, c in enumerate(arguments)]
+    scan_quotation2 = [arguments[:i].count("\"") for i, c in enumerate(arguments)]
+    scan_op_brackets = [arguments[:i].count("(") for i, c in enumerate(arguments)]
+    scan_cl_brackets = [arguments[:i].count(")") for i, c in enumerate(arguments)]
+    scan_brackets = [i - j for i, j in zip(scan_op_brackets, scan_cl_brackets)]
+    split_text = [c for c in arguments]
+    split_text = [
+        "#" if c == "," and (scan_quotation[i] % 2 == 0 and scan_quotation2[i] % 2 == 0) and not scan_brackets[i] else c
+        for i, c in enumerate(split_text)]
+    arguments = "".join(split_text)
+    arguments = [a for a in arguments.split("#") if a.strip()]
+    return arguments
+
+
 def split_semicolon(string):
     # Trying to use a rarely used character ({) for the temporal replacement
     if string.count(";"):
@@ -188,6 +255,7 @@ def split_semicolon(string):
 
     raise AssertionError("string must contain semi-colon")
 
-
+## PRIVATE FUNCTION
 def is_namelist_line(line):
     return line.lower().strip().find("namelist") == 0
+
