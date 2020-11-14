@@ -1,17 +1,17 @@
-from os import listdir
-from os.path import isfile, join
+from AutoRPE.UtilsRPE.BasicStructures import Interface
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
     is_keyword_argument, is_a_number, \
     find_called_routine, find_call_arguments, find_called_function, \
     get_type_of_contents, dimension_of_contents, retrieve_variable, clean_contents, \
     match_argument_info_and_interface
-import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-from AutoRPE.UtilsRPE.BasicStructures import Interface
-from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 import networkx as nx
+from os import listdir
+from os.path import isfile, join
 
 
 def track_dependencies(path_to_model_sources, vault, graph):

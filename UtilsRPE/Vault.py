@@ -1,7 +1,7 @@
 import AutoRPE.UtilsRPE.Error as Error
 from AutoRPE.UtilsRPE.LoadAndStore import load_intrinsics
-from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Interface, ModuleMain
+from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 
 
 class Vault:

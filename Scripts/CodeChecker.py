@@ -119,7 +119,7 @@ def code_check_file(filename, vault, fix=False, original_sources=None):
     for line in f.lines:
         # Returns all REAL var on the line which corresponding dummy argument has different type
         procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf = \
-            retrieve_real_in_line(line, vault, current_block=current_block, check=True)
+            get_real_in_line(line, vault, current_block=current_block, check=True)
         # If something was found check if can be fixed
         if [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf] != [None, None, None, None]:
             for p_tf, ap_tf, ai_tf, dv_tf, dv_i_tf in zip(procedure_tf, arguments_proc_tf, argument_index_tf,

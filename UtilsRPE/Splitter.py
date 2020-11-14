@@ -170,7 +170,7 @@ def split_read_arguments(string):
     return arguments
 
 
-def separate_line_container_and_arguments(string):
+def split_line_container_and_arguments(string):
     # Given a line containing a call to a write function, it returns the list of the arguments and the
     # remaining of the line without the arguments.
 
@@ -254,6 +254,7 @@ def split_semicolon(string):
             return string.split(";")
 
     raise AssertionError("string must contain semi-colon")
+
 
 ## PRIVATE FUNCTION
 def is_namelist_line(line):
