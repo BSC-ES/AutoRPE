@@ -4,9 +4,12 @@ from AutoRPE.UtilsRPE.LoadAndStore import load_vault, list_of_intrinsics
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
 from AutoRPE.UtilsRPE.AttributeParser import split_attributes
 from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations
-from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, find_called_function
+from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, \
+    find_called_function, find_called_routine,\
+    calls_to_routines, calls_to_functions
 from AutoRPE.UtilsRPE.NatureDeterminer import has_operations, is_a_number, has_intrinsics
 
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -52,6 +55,200 @@ def retrieve_variable(contents, routine=None, vault=None):
         return retrieve_variable(contents, routine=routine, vault=vault)
 
     raise Error.VariableNotFound("Did not find this variable: %s" % contents)
+
+
+# Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
+def get_real_in_line(line, vault, current_block, check=False):
+    # Vectors to store return values
+    all_var = []
+    all_dummy_var = []
+
+    # If check mode, returns procedures to fix and their arguments
+    procedure_tf = []
+    arguments_proc_tf = []
+    argument_index_tf = []
+    dummy_var_type_tf = []
+    dummy_var_intent_tf = []
+
+    # To store calls and called procedures names
+    procedure_calls = []
+    called_procedures = []
+
+    # Search for calls to subroutines
+    routine_calls = calls_to_routines(line)
+    function_calls = calls_to_functions(line, routine=current_block.routine, vault=vault)
+
+    if check:
+        null_return_val = [None, None, None, None, None]
+    else:
+        null_return_val = [None, None]
+
+    if routine_calls:
+        for routine_call in routine_calls:
+            called_routine = find_called_routine(routine_call)
+            if called_routine == "date_and_time":
+                continue
+            procedure_calls.append(routine_call)
+            called_procedures.append(called_routine)
+    elif function_calls:
+        for function_call in function_calls:
+            procedure_calls.append(function_call)
+            called_procedures.append(find_called_function(function_call))
+    # Search for pointer assignment and returns if found
+    elif PointerDealer.is_pointer_assignment(line):
+        ptr, target = PointerDealer.get_pointer_target(line, current_block.routine, vault)
+
+        if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
+            return null_return_val
+        if ptr.type != target.type:
+            message = "POINTER => " + ptr.name + " is " + ptr.type + " instead of  " + target.type + \
+                      "in procedure" + current_block.routine.name + "in file: " + current_block.module_name + "f90"
+            if check:
+                print(message)
+            else:
+                raise Error.PointerTarged(message)
+        all_var.append(ptr)
+        all_dummy_var.append(target)
+    # Nothing found
+    else:
+        return null_return_val
+
+    # If are there calls to procedures
+    if called_procedures:
+        for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
+            called_arguments = find_call_arguments(procedure_call)
+            if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
+                v, av = manage_loc_exception(called_arguments, vault, routine=current_block.routine)
+                all_var += v
+                all_dummy_var += av
+                continue
+            if not called_arguments:
+                continue
+            try:
+                procedure = vault.get_procedure_by_name(called_procedure, module_name=current_block.module_name)
+            except Error.ProcedureNotFound:
+                continue
+            indices_to_ignore = []
+
+            if isinstance(procedure, Interface):
+                argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for argument in
+                                  called_arguments]
+                argument_dimensions = [get_dimension_of_contents(argument, routine=current_block.routine, vault=vault) for argument
+                                       in called_arguments]
+                keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
+                                     called_arguments]
+                # Checking if some of the arguments does not necessarily need to be bounded to the dummy
+                # because there's already an existing version within the same interface with a different precision
+                alternative_procedures = []
+                for _in, _type in enumerate(argument_types):
+                    new_argument_types = argument_types[:]
+                    if _type == "single":
+                        new_argument_types[_in] = "double"
+                    elif _type == "double":
+                        new_argument_types[_in] = "single"
+                    else:
+                        continue
+                    try:
+                        pp = match_argument_info_and_interface(new_argument_types, procedure,
+                                                               argument_dimensions=argument_dimensions,
+                                                               keyword_arguments=keyword_arguments, vault=vault)
+                        alternative_procedures.append(pp)
+                        if not check:
+                            indices_to_ignore.append(_in)
+                    except AssertionError:
+                        continue
+                # Classical match
+                try:
+                    procedure = match_argument_info_and_interface(argument_types, procedure,
+                                                                  argument_dimensions=argument_dimensions,
+                                                                  keyword_arguments=keyword_arguments, vault=vault)
+                except AssertionError:
+                    if check and not alternative_procedures:
+                        # In case there wasn't a match with the interface, check if through a variable cast it can work
+                        types_to_test = create_type_combinations(argument_types)
+                        matches = []
+                        for t in types_to_test:
+                            try:
+                                m = match_argument_info_and_interface(
+                                                                              t,
+                                                                              procedure,
+                                                                              argument_dimensions=argument_dimensions,
+                                                                              keyword_arguments=keyword_arguments,
+                                                                              vault=vault,
+                                                                              )
+                                matches.append(m)
+                                # break
+                            except AssertionError:
+                                continue
+                        if len(matches) == 1:
+                            procedure = matches[0]
+                        elif len(matches) > 1:
+                            print("Multi-match!")
+                        else:
+                            print("No match!")
+                        if isinstance(procedure, Interface):
+                            print("INTERFACE: ", current_block.routine.name, procedure.name,
+                                  [at for at in argument_types], "file: ")
+                            continue
+                    elif check and alternative_procedures:
+                        procedure = alternative_procedures[0]
+                    else:
+                        # TODO: This workaround here was required because the function dimension_of_contents still
+                        # does not work properly.
+                        # TODO: Probably not needed anymore
+                        try:
+                            procedure = match_argument_info_and_interface(argument_types, procedure,
+                                                                          argument_dimensions=None,
+                                                                          keyword_arguments=keyword_arguments, vault=vault)
+                        except AssertionError:
+                            raise AssertionError
+            if procedure is None:
+                continue
+            for index, argument in enumerate(called_arguments):
+                if not check:
+                    if index in indices_to_ignore:
+                        continue
+                key = None
+                if is_keyword_argument(argument):
+                    [key, argument] = argument.split("=", 1)
+                    key = key.strip()
+                    argument = argument.strip()
+                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+                else:
+                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+
+                if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
+                    continue
+
+                if key is not None:
+                    dummy_var = procedure.get_variable_by_name(key)
+                else:
+                    dummy_var = procedure.get_variable_by_position(index)
+                # In case of the argument being an input, avoid binding the variables.
+                if not check and dummy_var.intent == "in":
+                    continue
+                if not check:
+                    try:
+                        var = retrieve_variable(argument, routine=current_block.routine, vault=vault)
+                        all_var.append(var)
+                        all_dummy_var.append(dummy_var)
+                    except AssertionError:
+                        continue
+                else:
+                    if var_type != dummy_var.type:
+                        var_name = clean_contents(argument)
+                        print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
+                              "in call to", called_procedure, "file: ", current_block.routine.module.name, ".f90")
+                        procedure_tf.append(called_procedure)
+                        arguments_proc_tf.append(argument)
+                        argument_index_tf.append(index)
+                        dummy_var_type_tf.append(dummy_var.type)
+                        dummy_var_intent_tf.append(dummy_var.intent)
+
+    if check:
+        return [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf]
+    else:
+        return [all_var, all_dummy_var]
 
 
 def get_structure_member(contents, routine, vault):
@@ -496,3 +693,21 @@ def clean_from_intrinsics(contents, vault=None):
                 arguments = find_call_arguments(contents)
                 return arguments[0]
     return ret_val
+
+
+def manage_loc_exception(called_arguments, vault, routine):
+    # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
+    called_vars = []
+    for arg in called_arguments:
+        try:
+            var = retrieve_variable(arg, routine=routine, vault=vault)
+            called_vars.append(var)
+        except Error.VariableNotFound:
+            continue
+    argument_variables = []
+    dummies = []
+    for index1 in range(len(called_vars)):
+        for index2 in range(index1 + 1, len(called_vars)):
+            argument_variables.append(called_vars[index1])
+            dummies.append(called_vars[index2])
+    return argument_variables, dummies
