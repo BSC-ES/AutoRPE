@@ -1,10 +1,21 @@
-from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile, ObtainSourcefileInfo
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile, ObtainSourcefileInfo
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface, Function
 from AutoRPE.UtilsRPE.Counter import Counter
+from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
+    split_line_container_and_arguments
+from AutoRPE.UtilsRPE.Cleaner import remove_comments
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents, match_arguments_and_interface, is_keyword_argument
+from AutoRPE.UtilsRPE.NatureDeterminer import find_kind_of_parameter_exception, is_a_number, has_operations
+from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, close_brackets, literal_mask
+from AutoRPE.UtilsRPE.CallManager import find_call_arguments,find_called_routine, calls_to_routines, \
+    calls_to_functions, find_called_function
+from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match, add_rpe_var_to_arguments, \
+    add_rpe_to_argument, add_real_to_argument, add_val_to_argument
+from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
+import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
 import AutoRPE.UtilsRPE.IntrinsicDealer as IntrinsicDealer
 import AutoRPE.UtilsRPE.Error as Error
 

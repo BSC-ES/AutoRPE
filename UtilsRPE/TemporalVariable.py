@@ -3,22 +3,6 @@ from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals
 
 
-def temporal_variable_allocation_line(condition, temporal_variable_name, original_variable_name, dimension):
-    if not dimension:
-        assert isinstance(dimension, int)
-        if dimension == 1:
-            return condition + " allocate(%s( size(%s) ) )" % (temporal_variable_name, original_variable_name)
-        elif dimension < 0:
-            raise AssertionError("Dimension can not be negative!")
-        else:
-            addition = "size(%s,1)" % original_variable_name
-            for i in range(2, dimension + 1):
-                addition += ", size(%s,%i)" % (original_variable_name, i)
-            return condition + " allocate(%s( %s ) )" % (temporal_variable_name, addition)
-    else:
-        return ""
-
-
 def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None, counter=None):
     tmp_var = "tmp_var_%i" % counter.count
     var_object = Variable(routine, tmp_var, "rpe_var", dummy.dimension)
@@ -74,6 +58,23 @@ def use_temporal_variable(sourcefile, line_index, argument, argument_index, rout
 
     # Insert deallocation
     sourcefile.lines.insert(line_index + 2, deallocation)
+
+
+## PRIVATE
+def temporal_variable_allocation_line(condition, temporal_variable_name, original_variable_name, dimension):
+    if not dimension:
+        assert isinstance(dimension, int)
+        if dimension == 1:
+            return condition + " allocate(%s( size(%s) ) )" % (temporal_variable_name, original_variable_name)
+        elif dimension < 0:
+            raise AssertionError("Dimension can not be negative!")
+        else:
+            addition = "size(%s,1)" % original_variable_name
+            for i in range(2, dimension + 1):
+                addition += ", size(%s,%i)" % (original_variable_name, i)
+            return condition + " allocate(%s( %s ) )" % (temporal_variable_name, addition)
+    else:
+        return ""
 
 
 def replace_argument(string, _field, new_argument):
