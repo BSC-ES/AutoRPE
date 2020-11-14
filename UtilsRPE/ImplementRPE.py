@@ -1,24 +1,11 @@
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile, ObtainSourcefileInfo
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from AutoRPE.UtilsRPE.Functions import \
-    split_semicolon, split_elements_in_operations, split_read_arguments,\
-    is_a_number, has_operations, is_keyword_argument,\
-    use_temporal_variable, \
-    get_type_of_contents, close_brackets,\
-    remove_literals, remove_comments,\
-    replace_variable_exact_match,\
-    add_rpe_to_argument, add_rpe_var_to_arguments, add_real_to_argument, add_val_to_argument,\
-    separate_line_container_and_arguments,\
-    literal_mask, \
-    find_call_arguments, find_kind_of_parameter_exception, find_called_function, find_called_routine,\
-    calls_to_routines, calls_to_functions, \
-    match_arguments_and_interface
+
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface, Function
 from AutoRPE.UtilsRPE.Counter import Counter
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.IntrinsicDealer as IntrinsicDealer
-import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
 import AutoRPE.UtilsRPE.Error as Error
 
 import re
@@ -397,7 +384,7 @@ class ImplementRPE(ReadSourceFile):
                 current_block = current_block.in_which_block(line, vault=self.source_info)
             matches = re.search(pattern, line.strip(), re.IGNORECASE)
             if matches:
-                line_container, arguments = separate_line_container_and_arguments(self.lines[line_index])
+                line_container, arguments = split_line_container_and_arguments(self.lines[line_index])
                 if not arguments:
                     continue
                 mask = literal_mask(line)
