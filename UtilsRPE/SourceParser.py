@@ -1,24 +1,13 @@
-from __future__ import print_function
-import pickle
-import warnings
-from os.path import isfile, join
-
 from AutoRPE.UtilsRPE.BasicStructures import Interface, Module, Routine, Function
-from AutoRPE.UtilsRPE.Vault import Vault
+from AutoRPE.UtilsRPE.LoadAndStore import listdir_ord
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ObtainSourcefileInfo
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.Counter import Counter
-import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
-import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from AutoRPE.UtilsRPE.Functions import insert_variable_precision_specification_to_allocatable, \
-    insert_variable_precision_specification_to_namelist_parameter, insert_variable_precision_to_routine_variable, \
-    load_source_files, listdir_ord, split_vars_by_allocatable, split_vars_by_main_or_routine, \
-    split_by_appearance_in_namelist, calls_to_routines, close_brackets, find_called_routine, find_call_arguments, \
-    is_keyword_argument, match_arguments_and_interface, is_call_to_function, has_operations, get_type_of_contents, \
-    insert_in_line
+from AutoRPE.UtilsRPE.Vault import Vault
 
+from __future__ import print_function
+import pickle
+from os.path import isfile, join
 
 def parse_sources(path_to_model_sources, save_vault=False):
     # Find the nemo source-files in sources
