@@ -1,14 +1,13 @@
-from AutoRPE.UtilsRPE.Functions import strip_call_arguments, close_brackets,\
-    is_start_function_statement, is_end_function_statement, \
-    find_call_arguments, find_called_function,\
-    get_type_of_contents
-from AutoRPE.UtilsRPE.Finder import find_function_type_from_header
-from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, get_variable_name
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Variable, ModuleMain, Interface
+from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
+from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_function, strip_call_arguments
+from AutoRPE.UtilsRPE.NatureDeterminer import is_start_function_statement, is_end_function_statement
+from AutoRPE.UtilsRPE.Finder import find_function_type_from_header
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents
+from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, get_variable_name
 from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-
 import re
 
 
