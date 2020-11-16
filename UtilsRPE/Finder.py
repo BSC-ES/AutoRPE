@@ -1,4 +1,8 @@
+from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+from AutoRPE.UtilsRPE.Cleaner import remove_comments
+from AutoRPE.UtilsRPE.DerivedTypeDealer import in_which_type_definition
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.Error as Error
 import warnings
 import re
 
@@ -102,6 +106,87 @@ def find_line_in_sourcefile(variable, sourcefile):
             if re.search(pattern3, line, re.IGNORECASE):
                 return sourcefile, index
     return None, None
+
+
+def find_declaration_line(variable, filepath, vault, additional_files=None):
+    # Finds line at which the variable is declared
+    # WARNING: if the line of the declaration is split, it merges the line in the file
+    #          and therefore this function can modify the file
+    import re
+    # Declaration patterns
+
+    # Standard pattern
+    pattern = r"::.*\b%s\b" % variable.name
+
+    # Exception pattern (line is split)
+    exception_pattern = r"&.*\b%s\b" % variable.name
+    # Common real variable declaration pattern
+    real_pattern = r"real.*::"
+
+    def load_lines(filepath):
+        with open(filepath, "r") as f:
+            # Sometimes people decide that is ok to copy and paste non UTF-8 character in comments. It isn't.
+            try:
+                lines = [l for l in f]
+            except UnicodeDecodeError:
+                raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
+                                         "Please clean, and retry.", filepath)
+        return lines
+
+    # Check if the file contains exceptions and fix them
+    check_for_exceptions = True
+    while check_for_exceptions:
+        # Setting this to False, will only activate this again in case a case is found
+        check_for_exceptions = False
+        lines = load_lines(filepath=filepath)
+        current_block = CurrentBlock(vault[variable.routine.module.name].main())
+        for index, line in enumerate(lines):
+            line = remove_comments(line).strip()
+            if current_block.routine == variable.routine:
+                m = re.search(exception_pattern, line)
+                if m:
+                    declaration_displacement = 1
+                    if remove_comments(lines[index - 1]).strip()[0] == "&":
+                        while remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
+                            declaration_displacement = declaration_displacement + 1
+                    if re.search(real_pattern, lines[index - declaration_displacement], re.I):
+                        merge_lines(filepath, index - declaration_displacement)
+                        check_for_exceptions = True
+                        break
+            current_block = current_block.in_which_block(line, vault=vault)
+
+    # Lines should be already updated since in case being modified it checks for exceptions again.
+
+    # Search for declarations
+    declarations = []
+    current_block = CurrentBlock(vault[variable.routine.module.name].main())
+
+    type_def = None
+    for index, line in enumerate(lines):
+        line = remove_comments(line).strip()
+        type_def = in_which_type_definition(line, type_def)
+        if re.search(pattern, line):
+            if current_block.routine == variable.routine:
+                if variable.is_member_of is None:
+                    declarations.append(index)
+                elif variable.is_member_of == type_def:
+                    declarations.append(index)
+                else:
+                    pass
+        else:
+            current_block = current_block.in_which_block(line, vault=vault)
+    if declarations:
+        return declarations
+
+    include_declaration = [line for line in lines if line.count("#include")]
+    # If no line has been found in this file searches for possible additional files
+    if additional_files is not None:
+        for declaration in include_declaration:
+            h90_file = declaration.split("#include")[1]
+            if h90_file.lower().count("h90"):
+                h90_file = h90_file.strip().replace("\"", "")
+                additional_files.append(h90_file)
+    raise Error.LineNotFound
 
 
 def find_file_and_line_of_namelist_reading(variable, file_objects):
@@ -249,3 +334,30 @@ def remove_brackets_content(string):
         if len([x for x in op if x <= n]) == len([x for x in cp if x < n]):
             _new_line += [string[n]]
     return "".join(_new_line)
+
+
+def merge_lines(file, index, fix_in_file=True):
+    with open(file, "r") as f:
+        lines = [l for l in f]
+        line = remove_comments(lines[index]).strip()
+        n_merged_lines = 1
+        if line.count("&"):
+            while line and line.strip()[-1] == "&":
+                line1 = line
+                while remove_comments(lines[index + n_merged_lines]).strip() == "":
+                    n_merged_lines = n_merged_lines + 1
+                line2 = remove_comments(lines[index + n_merged_lines])
+                line = line1.replace("&", "").rstrip() + line2
+                n_merged_lines = n_merged_lines + 1
+            line = line.replace("&", "")
+            line = re.sub(", +", ", ", line)
+            line = re.sub(":  +", ":  ", line)
+            line = line + "\n"
+            if not fix_in_file:
+                return line
+        lines[index] = line
+        for j in range(1, n_merged_lines):
+            lines[index + j] = ""
+    with open(file, "w") as f:
+        text = "".join(lines)
+        f.write(text)
