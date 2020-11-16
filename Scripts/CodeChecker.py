@@ -1,4 +1,5 @@
 from AutoRPE.UtilsRPE.SourceManager import expand_sources
+from AutoRPE.UtilsRPE.SourceManager import load_vault
 from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Inserter import find_call_in_original_file
