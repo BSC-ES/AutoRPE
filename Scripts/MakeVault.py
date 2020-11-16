@@ -1,12 +1,10 @@
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+from AutoRPE.UtilsRPE.SourceManager import parse_sources, preprocess_sources, load_vault
+from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
 from os.path import isdir, abspath
 from os import listdir, mkdir
 from shutil import rmtree
 import networkx as nx
-
-import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from AutoRPE.UtilsRPE.MainFunctions import parse_sources, preprocess_sources
-from AutoRPE.UtilsRPE.Functions import load_vault
-from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
 
 
 def get_command_line_arguments():
