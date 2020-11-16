@@ -1,51 +1,53 @@
-def get_command_line_arguments():
-    from optparse import OptionParser
-    from os.path import isfile, isdir
-    # Parse and assert command line options
-    parser = OptionParser()
-    parser.add_option("-l", "--variable-list", dest="variable_list",
-                      help="Path to the filename with the list of variables.", default=None, metavar="FILE")
-    parser.add_option("-t", "--target-precision", dest="target_precision",
-                      help="Precision specification at which the variables in the list will be set", default="dp")
-    parser.add_option("-w", "--working-precision", dest="working_precision",
-                      help="Precision used for wp variables in the code. i.e. double for standard runs,"
-                           "single for mixed-precision versions", default="single")
-
-    parser.add_option("-s", "--source", dest="source_path",
-                      help="Path to the source that will be modified.", default=None)
-    parser.add_option("-v", "--vault", dest="vault_path",
-                      help="Path to the vault.", default=None, metavar="FILE")
-
-    (options, args) = parser.parse_args()
-
-    list_filename = options.variable_list
-    source_path = options.source_path
-    vault_path = options.vault_path
-    target_precision = options.target_precision
-    working_precision = options.working_precision
-    try:
-        assert list_filename is not None, "Argument -l/--variable-list required!"
-        assert source_path is not None, "Argument -s/--source required!"
-        assert vault_path is not None, "Argument -v/--vault required!"
-        assert isfile(list_filename), "Argument -l/--variable-list %s is not a file." % list_filename
-        assert isdir(source_path), "Argument -s/--source  %s is not a valid directory." % source_path
-        assert isfile(vault_path), "Argument -v/--vault %s is not a file." % vault_path
-    except AssertionError as error:
-        parser.print_help()
-        print("\n\n")
-        print(error)
-        exit(1)
-
-    return list_filename, source_path, vault_path, target_precision, working_precision
-
-
-# Reading the command line arguments
-list_filename, source_path, vault_path, target_precision, working_precision = get_command_line_arguments()
-
-# Setting the working precision
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-VariablePrecision.wp = working_precision
+from AutoRPE.UtilsRPE.Inserter import change_code
+from os.path import isfile, isdir
 
-# Calling to the change_code function
-from AutoRPE.UtilsRPE.CodeTools import change_code
-change_code(list_filename, source_path, vault_path, target_precision)
+
+def get_command_line_arguments():
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-l", "--variable--file-list", default=None,
+                        help="Path to the filename with the list of variables.")
+    parser.add_argument("-t", "--target-precision", default="dp",
+                        help="Precision specification at which the variables in the list will be set")
+    parser.add_argument("-w", "--working-precision", default="single",
+                        help="Precision used for wp variables in the code. i.e. double for standard runs, "
+                             "single for mixed-precision versions")
+    parser.add_argument("-s", "--source", default=None,
+                        help="Path to the source that will be modified.")
+    parser.add_argument("-v", "--vault", default=None,
+                        help="Path to the vault.")
+
+    args = parser.parse_args()
+
+    if args.variable_file_list is None:
+        parser.error("Argument -l/--variable-file-list required!")
+    if not isfile(args.variable_file_list):
+        parser.error("Argument -l/--variable-list %s is not a file." % args.variable_file_list)
+    if args.source is None:
+        parser.error("Argument -s/--source required!")
+    if not isdir(args.source):
+        parser.error("Argument -s/--source  %s is not a valid directory." % args.source)
+    if args.vault is None:
+        parser.error("Argument -v/--vault required!")
+    if not isfile(args.vault):
+        parser.error("Argument -v/--vault %s is not a file." % args.vault)
+
+    return args
+
+
+if __name__ == "__main__":
+
+    args = get_command_line_arguments()
+
+    list_filename = args.variable_file_list
+    vault_path = args.vault
+    source_path = args.source
+    target_precision = args.target_precision
+    working_precision = args.working_precision
+
+    # Setting the working precision
+    VariablePrecision.wp = working_precision
+
+    change_code(list_filename, source_path, vault_path, target_precision)
