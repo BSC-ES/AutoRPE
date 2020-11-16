@@ -15,7 +15,7 @@ def get_command_line_arguments():
     if args.vault is None:
         parser.error("Argument -v/--vault required!")
 
-    if not isfile(args.vault) is None:
+    if not isfile(args.vault):
         parser.error("Argument -v/--vault %s is not a file." % args.vault)
 
     return args
