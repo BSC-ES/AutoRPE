@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.LoadAndStore import list_of_intrinsics
+from AutoRPE.UtilsRPE.SourceManager import list_of_intrinsics
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern

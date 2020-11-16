@@ -1,7 +1,7 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
 from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_all_inside_parenthesis, close_brackets, \
     create_type_combinations
-from AutoRPE.UtilsRPE.LoadAndStore import load_vault, list_of_intrinsics
+from AutoRPE.UtilsRPE.SourceManager import load_vault, list_of_intrinsics
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
 from AutoRPE.UtilsRPE.AttributeParser import split_attributes
 from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations

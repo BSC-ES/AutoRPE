@@ -1,11 +1,11 @@
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
-from AutoRPE.UtilsRPE.SourceParser import match_module_and_filename, expand_sources
-from AutoRPE.UtilsRPE.LoadAndStore import load_source_files, load_vault, load_variable_list
+from AutoRPE.UtilsRPE.SourceManager import match_module_and_filename, expand_sources,\
+    load_source_files, load_vault, load_variable_list
 from AutoRPE.UtilsRPE.Cleaner import remove_comments
 from AutoRPE.UtilsRPE.AttributeParser import get_variable_name
-from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, find_called_routine, find_call_arguments,\
+from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, find_called_routine, find_call_arguments, \
     is_call_to_function, calls_to_routines
 from AutoRPE.UtilsRPE.NatureDeterminer import has_operations
 from AutoRPE.UtilsRPE.Finder import find_file_and_line_of_allocation, \
@@ -476,8 +476,6 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
             variable.name, variable.id, variable.routine.module.name))
 
 
-
-
 def change_code(list_filename, source_path, vault_path, target_precision="dp"):
     # The purpose of this function is to modify the declarations of several variables in a source-code.
     # As inputs it takes the path to the file with the list of variables, the path to the sources that will be modified
@@ -498,6 +496,7 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
 
 
 ## PRIVATE
+
 # This function takes a declaration line (string) and updates it with the new type
 # If the declaration contains more variables it keeps the other variables with the original attributes.
 def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):

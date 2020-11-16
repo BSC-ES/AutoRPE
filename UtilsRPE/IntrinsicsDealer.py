@@ -4,7 +4,7 @@ from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, is_call_to_fun
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match
 from AutoRPE.UtilsRPE.Splitter import split_elements_in_operations, split_elements_in_comparison
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents
-from AutoRPE.UtilsRPE.LoadAndStore import list_of_intrinsics
+from AutoRPE.UtilsRPE.SourceManager import list_of_intrinsics
 from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
 
 
