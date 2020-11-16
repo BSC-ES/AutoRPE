@@ -1,9 +1,9 @@
-import AutoRPE.UtilsRPE.BasicFunctions
-import AutoRPE.UtilsRPE.CurrentBlock
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
-import AutoRPE.UtilsRPE.CallManager
-import AutoRPE.UtilsRPE.Getter
-import AutoRPE.UtilsRPE.Inserter
+import AutoRPE.UtilsRPE.CallManager as CallManager
+import AutoRPE.UtilsRPE.Getter as Getter
+import AutoRPE.UtilsRPE.Inserter as Inserter
 
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
@@ -24,7 +24,7 @@ class DerivedType(BasicStructures.Procedure):
 
 def in_which_type_definition(_line, type_def):
     _line = _line.strip().lower()
-    _line = remove_literals(_line)
+    _line = BasicFunctions.remove_literals(_line)
     _pattern_type = "^ *type[^(].*::(.*)"
     _pattern_type_alt = "^ *type[^(](.*)"
     _pattern_type_end = "^ *end *type"
@@ -47,9 +47,9 @@ def in_which_type_definition(_line, type_def):
 
 
 def fix_type_conversion(implement_rpe_file):
-    current_block = CurrentBlock(implement_rpe_file.module.main())
+    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main())
     for line_index, line in enumerate(implement_rpe_file.lines):
-        function_calls = calls_to_procedure(line, procedure_type=DerivedType, vault=implement_rpe_file.source_info)
+        function_calls = CallManager.calls_to_procedure(line, procedure_type=DerivedType, vault=implement_rpe_file.source_info)
         if not function_calls:
             # If not, look if the code is entering or exiting a routine block
             current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
@@ -57,8 +57,8 @@ def fix_type_conversion(implement_rpe_file):
             # Fix function calls (line_index
             temporal_line = line
             for call in function_calls:
-                called_function = find_called_function(call)
-                called_arguments = find_call_arguments(call)
+                called_function = CallManager.find_called_function(call)
+                called_arguments = CallManager.find_call_arguments(call)
                 if not called_arguments:
                     continue
 
@@ -74,7 +74,7 @@ def fix_type_conversion(implement_rpe_file):
                     # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
                     if argument == ":":
                         continue
-                    argument_type = get_type_of_contents(argument, routine=current_block.routine,
+                    argument_type = Getter.get_type_of_contents(argument, routine=current_block.routine,
                                                      vault=implement_rpe_file.source_info)
                     dummy_argument = procedure.get_variable_by_position(argument_index)
                     if not dummy_argument:
@@ -82,7 +82,7 @@ def fix_type_conversion(implement_rpe_file):
                     if argument_type == dummy_argument.type:
                         continue
                     elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                        temporal_call = add_rpe_to_argument(temporal_call, argument_index)
+                        temporal_call = Inserter.add_rpe_to_argument(temporal_call, argument_index)
                     else:
                         raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
                             argument_type, dummy_argument.type))

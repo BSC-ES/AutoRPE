@@ -1,15 +1,11 @@
-from AutoRPE.UtilsRPE.BasicStructures import Interface
-from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_all_inside_parenthesis, close_brackets, \
-    create_type_combinations
+import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-from AutoRPE.UtilsRPE.Cleaner import clean_contents
-import AutoRPE.UtilsRPE.AttributeParser
-from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations
-from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, \
-    find_called_function, find_called_routine, \
-    calls_to_routines, calls_to_functions
-from AutoRPE.UtilsRPE.NatureDeterminer import has_operations, is_a_number, has_intrinsics
-
+import AutoRPE.UtilsRPE.Cleaner as Cleaner
+import AutoRPE.UtilsRPE.Splitter as Splitter
+import AutoRPE.UtilsRPE.CallManager as CallManager
+import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
@@ -24,7 +20,7 @@ def get_variable(contents, routine=None, vault=None):
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
     if not vault:
-        vault = load_vault()
+        vault = BasicFunctions.load_vault()
 
     contents = contents.replace(" ", "").lower().strip()
 
@@ -34,7 +30,7 @@ def get_variable(contents, routine=None, vault=None):
     except ValueError:
         print("Not able to clean content ", contents, " from intrinsics")
 
-    contents = clean_contents(contents, vault)
+    contents = Cleaner.clean_contents(contents, vault)
 
     if re.search(r"^\w+$", contents):
         try:
@@ -75,8 +71,8 @@ def get_real_in_line(line, vault, current_block, check=False):
     called_procedures = []
 
     # Search for calls to subroutines
-    routine_calls = calls_to_routines(line)
-    function_calls = calls_to_functions(line, routine=current_block.routine, vault=vault)
+    routine_calls = CallManager.calls_to_routines(line)
+    function_calls = CallManager.calls_to_functions(line, routine=current_block.routine, vault=vault)
 
     if check:
         null_return_val = [None, None, None, None, None]
@@ -85,7 +81,7 @@ def get_real_in_line(line, vault, current_block, check=False):
 
     if routine_calls:
         for routine_call in routine_calls:
-            called_routine = find_called_routine(routine_call)
+            called_routine = CallManager.find_called_routine(routine_call)
             if called_routine == "date_and_time":
                 continue
             procedure_calls.append(routine_call)
@@ -93,7 +89,7 @@ def get_real_in_line(line, vault, current_block, check=False):
     elif function_calls:
         for function_call in function_calls:
             procedure_calls.append(function_call)
-            called_procedures.append(find_called_function(function_call))
+            called_procedures.append(CallManager.find_called_function(function_call))
     # Search for pointer assignment and returns if found
     elif PointerDealer.is_pointer_assignment(line):
         ptr, target = PointerDealer.get_pointer_target(line, current_block.routine, vault)
@@ -116,7 +112,7 @@ def get_real_in_line(line, vault, current_block, check=False):
     # If are there calls to procedures
     if called_procedures:
         for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
-            called_arguments = find_call_arguments(procedure_call)
+            called_arguments = CallManager.find_call_arguments(procedure_call)
             if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
                 v, av = manage_loc_exception(called_arguments, vault, routine=current_block.routine)
                 all_var += v
@@ -130,7 +126,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                 continue
             indices_to_ignore = []
 
-            if isinstance(procedure, Interface):
+            if isinstance(procedure, BasicStructures.Interface):
                 argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for
                                   argument in
                                   called_arguments]
@@ -167,7 +163,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                 except AssertionError:
                     if check and not alternative_procedures:
                         # In case there wasn't a match with the interface, check if through a variable cast it can work
-                        types_to_test = create_type_combinations(argument_types)
+                        types_to_test = BasicFunctions.create_type_combinations(argument_types)
                         matches = []
                         for t in types_to_test:
                             try:
@@ -188,7 +184,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                             print("Multi-match!")
                         else:
                             print("No match!")
-                        if isinstance(procedure, Interface):
+                        if isinstance(procedure, BasicStructures.Interface):
                             print("INTERFACE: ", current_block.routine.name, procedure.name,
                                   [at for at in argument_types], "file: ")
                             continue
@@ -220,7 +216,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                 else:
                     var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
 
-                if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
+                if var_type not in ["single", "double", "rpe_var"] or NatureDeterminer.is_a_number(argument):
                     continue
 
                 if key is not None:
@@ -239,7 +235,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                         continue
                 else:
                     if var_type != dummy_var.type:
-                        var_name = clean_contents(argument)
+                        var_name = Cleaner.clean_contents(argument)
                         print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
                               "in call to", called_procedure, "file: ", current_block.routine.module.name, ".f90")
                         procedure_tf.append(called_procedure)
@@ -355,17 +351,17 @@ def get_type_of_contents(contents, routine=None, vault=None):
     if contents == "*":
         return None
     if not vault:
-        vault = load_vault()
+        vault = BasicFunctions.load_vault()
     if contents[0] == "-" or contents[0] == "+":
         contents = contents[1:]
 
     try:
-        contents = split_hardcoded_array(contents)[0]
+        contents = Splitter.split_hardcoded_array(contents)[0]
         return get_type_of_contents(contents, routine=routine, vault=vault)
     except Error.IsNotAnArray:
         pass
 
-    if is_all_inside_parenthesis(contents):
+    if NatureDeterminer.is_all_inside_parenthesis(contents):
         contents = contents.strip()[1:-1]
         # raise AssertionError("Remove the first and last bracket")
 
@@ -378,19 +374,19 @@ def get_type_of_contents(contents, routine=None, vault=None):
     if contents[0] in ["'", '"'] or contents[:4] == 'trim':
         return "char"
 
-    is_a_comparison = split_elements_in_comparison(contents)
+    is_a_comparison = Splitter.split_elements_in_comparison(contents)
     if is_a_comparison is not None:
         return "logical"
 
     contents = contents.replace(" ", "").strip()
 
-    if is_call_to_function(contents):
-        fun_name = find_called_function(contents)
+    if CallManager.is_call_to_function(contents):
+        fun_name = CallManager.find_called_function(contents)
         if fun_name in vault.intrinsics:
             if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
                             "minloc", "huge", "tiny", "transfer", "sign"]:
                 try:
-                    return get_type_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
+                    return get_type_of_contents(CallManager.find_call_arguments(contents)[0], routine=routine, vault=vault)
                 except RecursionError as rec:
                     print('Recursion error: {}'.format(rec.args[0]))
             elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
@@ -415,7 +411,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
         else:
             try:
                 fun = vault.get_procedure_by_name(fun_name)
-                if isinstance(fun, Interface):
+                if isinstance(fun, BasicStructures.Interface):
                     return fun.procedures[0].type
                 else:
                     return fun.type
@@ -424,11 +420,11 @@ def get_type_of_contents(contents, routine=None, vault=None):
             # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
             # return type_of_contents(fun_name, routine=routine, vault=vault)
 
-    if has_operations(contents):
-        split_elements = split_elements_in_operations(contents, routine=routine, vault=vault)
+    if NatureDeterminer.has_operations(contents):
+        split_elements = Splitter.split_elements_in_operations(contents, routine=routine, vault=vault)
         try:
             types = [get_type_of_contents(element, routine, vault) for element in split_elements]
-            return combine_types(types)
+            return BasicFunctions.combine_types(types)
         except RecursionError as rec:
             print('Recursion error: {}'.format(rec.args[0]))
     if is_keyword_argument(contents):
@@ -439,7 +435,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
         except RecursionError as rec:
             print('Recursion error: {}'.format(rec.args[0]))
 
-    contents = clean_contents(contents, vault)
+    contents = Cleaner.clean_contents(contents, vault)
 
     if re.match("^" + RegexPattern.number_exp_DPE_notation + "$", contents):
         return VariablePrecision.wp
@@ -455,7 +451,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
         # If there are commas at this point, it must correspond with a temporal array
         # Array elements should have the same type, so we will assume that all the elements
         # have the same type than the first element
-        first_element = attribute_split(contents)[0]
+        first_element = AttributeParser.attribute_split(contents)[0]
         return get_type_of_contents(first_element, vault=vault)
     if contents.count(","):
         raise ValueError("Argument should not contain commas at this point %s" % contents)
@@ -469,7 +465,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
         return "logical"
 
     # Checks if it is a number
-    num_type = is_a_number(contents)
+    num_type = NatureDeterminer.is_a_number(contents)
     if num_type:
         return num_type
 
@@ -514,7 +510,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
 
 def get_dimension_of_contents(contents, routine=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
-    contents = remove_literals(contents)
+    contents = Cleaner.remove_literals(contents)
     contents = contents.lower()
     # it is a Char
     if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
@@ -527,32 +523,32 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
     if array_match:
         return 1
     # Adding a workaround for casts
-    if is_call_to_function(contents):
-        fun = find_called_function(contents)
+    if CallManager.is_call_to_function(contents):
+        fun = CallManager.find_called_function(contents)
         if fun == "real":
-            contents = find_call_arguments(contents)[0]
+            contents = CallManager.find_call_arguments(contents)[0]
         elif fun == "sum" or fun == "maxval":
             if contents.count("dim="):
-                dim = get_dimension_of_contents(find_call_arguments(contents)[0], routine=routine, vault=vault)
+                dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], routine=routine, vault=vault)
                 if dim:
                     return dim - 1
                 else:
                     return dim
             else:
-                contents = find_call_arguments(contents)[0]
+                contents = CallManager.find_call_arguments(contents)[0]
         elif fun in ["sqrt", "min", "max"]:
-            contents = find_call_arguments(contents)[0]
+            contents = CallManager.find_call_arguments(contents)[0]
         else:
             # it was not a cast?
             pass
-    if has_operations(contents):
-        elements = split_elements_in_operations(contents)
+    if NatureDeterminer.has_operations(contents):
+        elements = Splitter.split_elements_in_operations(contents)
         dimensions = [get_dimension_of_contents(e, routine=routine, vault=vault) for e in elements]
         dimensions = [d for d in dimensions if d is not None]
         if dimensions == []:
             dimensions = [0]
         return max(dimensions)
-    if is_a_number(contents):
+    if NatureDeterminer.is_a_number(contents):
         return 0
     if contents.count(":"):
         return contents.count(":")
@@ -668,7 +664,7 @@ def is_keyword_argument(argument):
 
 def get_type_of_real_cast(string):
     # Leave only the arguments
-    arguments = find_call_arguments(string)
+    arguments = CallManager.find_call_arguments(string)
     if len(arguments) == 1:
         return VariablePrecision.wp
     elif len(arguments) == 2:
@@ -696,15 +692,15 @@ def clean_from_intrinsics(contents, vault=None):
                 arg_of_func = contents[mat.end(0):]
 
                 try:
-                    arg_of_intrinsic = close_brackets(arg_of_func)
+                    arg_of_intrinsic = BasicFunctions.close_brackets(arg_of_func)
                     # Bad workaround to fix the case in which the argument is not a vector
                     if arg_of_intrinsic.count(",("):
                         arg_of_intrinsic = arg_of_intrinsic.split(",")[0]
-                    intrinsic_call = close_brackets(contents[mat.start(1):])
+                    intrinsic_call = BasicFunctions.close_brackets(contents[mat.start(1):])
                 except ValueError:
                     return contents
                 ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
-                if has_intrinsics(ret_val):
+                if NatureDeterminer.has_intrinsics(ret_val):
                     try:
                         ret_val = clean_from_intrinsics(ret_val)
                     except RecursionError:
@@ -712,7 +708,7 @@ def clean_from_intrinsics(contents, vault=None):
                 else:
                     return ret_val
             elif function == "real":
-                arguments = find_call_arguments(contents)
+                arguments = CallManager.find_call_arguments(contents)
                 return arguments[0]
     return ret_val
 
