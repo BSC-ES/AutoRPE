@@ -88,53 +88,6 @@ def is_call_to_function(contents, routine=None, vault=None):
     return False
 
 
-def is_call_to_function_no_vault(contents):
-    """
-    This function tries to identify if a certain string is a call to a function or it's an array.
-    We don't rely on nothing else than the string itself.
-    """
-    arguments = find_call_arguments(contents)
-    for argument in arguments:
-        if argument == ":":
-            return False
-    # TODO: This will wrongly identify arrays with integer incices as functions.
-    return True
-
-
-def is_call_to_function_vault(contents, routine, vault):
-    """
-    This function tries to identify if a certain string is a call to a function or it's an array.
-    We rely on knowing in which routine we are and having a vault available.
-    """
-    pattern = r"[-+]* *(\w+) *\("
-    function_name = re.match(pattern, contents).group(1)
-
-    # Check if the name matches with the name of a variable in the actual routine
-    if any([v for v in routine.variables if v.name == function_name]):
-        return False
-    # Search for a procedure with the same name
-    try:
-        fun = vault.get_procedure_by_name(function_name)
-    except Error.ProcedureNotFound:
-        fun = None
-    if fun:
-        return True
-
-    # Search for a variable with the same name
-    try:
-        var = retrieve_variable(function_name, routine, vault)
-    except Error.VariableNotFound:
-        var = None
-    if var:
-        if var.name == var.routine.name:
-            print("Wait a minute!")
-        return False
-    # TODO: Here we are assuming that if it has not been identified neither as a function existing in the vault
-    # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
-    # TODO: True, this should be fixed.
-    return True
-
-
 def find_called_routine(string):
     pattern = r"^[^\!']*[\t ]*call +([^\(]*)"
     match = re.search(pattern, string, flags=re.I)
@@ -146,44 +99,6 @@ def find_called_routine(string):
 
 def find_called_function(string):
     return string[:string.find("(")].strip()
-
-
-def retrieve_variable(contents, routine=None, vault=None):
-    # TODO: Simplify this function
-    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
-    if not vault:
-        vault = load_vault()
-
-    contents = contents.replace(" ", "").lower().strip()
-
-    try:
-        purged_contents = clean_from_intrinsics(contents)
-        contents = purged_contents
-    except ValueError:
-        print("Not able to clean content ", contents, " from intrinsics")
-
-    contents = clean_contents(contents, vault)
-
-    if re.search(r"^\w+$", contents):
-        try:
-            return vault.get_variable(contents, routine=routine)
-        except Error.VariableNotFound:
-            raise Error.VariableNotFound
-    if contents.count("%val"):
-        contents = contents.replace("%val", "")
-    if contents.count("%"):
-        try:
-            return get_structure_member(contents, routine, vault=vault)
-        except Error.MemberNotFound:
-            raise Error.VariableNotFound
-
-    if is_keyword_argument(contents):
-        # Removing before first =
-        contents = contents[contents.find("=") + 1:].strip()
-        return retrieve_variable(contents, routine=routine, vault=vault)
-
-    raise Error.VariableNotFound("Did not find this variable: %s" % contents)
 
 
 # Description: Given a string with a comma separated arguments,
@@ -276,3 +191,51 @@ def find_argument_intervals(string, _field=None):
             return len(intervals), intervals[_field]
     else:
         return len(intervals), intervals
+
+
+def is_call_to_function_no_vault(contents):
+    """
+    This function tries to identify if a certain string is a call to a function or it's an array.
+    We don't rely on nothing else than the string itself.
+    """
+    arguments = find_call_arguments(contents)
+    for argument in arguments:
+        if argument == ":":
+            return False
+    # TODO: This will wrongly identify arrays with integer incices as functions.
+    return True
+
+
+def is_call_to_function_vault(contents, routine, vault):
+    from AutoRPE.UtilsRPE.Getter import retrieve_variable
+    """
+    This function tries to identify if a certain string is a call to a function or it's an array.
+    We rely on knowing in which routine we are and having a vault available.
+    """
+    pattern = r"[-+]* *(\w+) *\("
+    function_name = re.match(pattern, contents).group(1)
+
+    # Check if the name matches with the name of a variable in the actual routine
+    if any([v for v in routine.variables if v.name == function_name]):
+        return False
+    # Search for a procedure with the same name
+    try:
+        fun = vault.get_procedure_by_name(function_name)
+    except Error.ProcedureNotFound:
+        fun = None
+    if fun:
+        return True
+
+    # Search for a variable with the same name
+    try:
+        var = retrieve_variable(function_name, routine, vault)
+    except Error.VariableNotFound:
+        var = None
+    if var:
+        if var.name == var.routine.name:
+            print("Wait a minute!")
+        return False
+    # TODO: Here we are assuming that if it has not been identified neither as a function existing in the vault
+    # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
+    # TODO: True, this should be fixed.
+    return True
