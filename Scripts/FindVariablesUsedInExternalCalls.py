@@ -26,9 +26,9 @@ def get_command_line_arguments():
         parser.error("Argument -s/--source required!")
     if args.vault_path is not None:
         parser.error("Argument -v/--vault required!")
-    if not isdir(source_path):
+    if not isdir(args.source_path):
         parser.error("Argument -s/--source  %s is not a valid directory." % source_path)
-    if not isfile(vault_path):
+    if not isfile(args.vault_path):
         parser.error("Argument -v/--vault %s is not a file." % vault_path)
 
     return args
