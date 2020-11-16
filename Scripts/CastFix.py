@@ -1,6 +1,5 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
-from AutoRPE.UtilsRPE.LoadAndStore import load_variable_list, load_vault
-from AutoRPE.UtilsRPE.SourceParser import expand_sources
+from AutoRPE.UtilsRPE.SourceManager import load_variable_list, load_vault, expand_sources
 from os.path import basename
 import re
 
