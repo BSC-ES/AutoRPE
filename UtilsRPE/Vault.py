@@ -1,7 +1,7 @@
-import AutoRPE.UtilsRPE.Error as Error
 from AutoRPE.UtilsRPE.LoadAndStore import load_intrinsics
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Interface, ModuleMain
 from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
+import AutoRPE.UtilsRPE.Error as Error
 
 
 class Vault:
@@ -93,7 +93,6 @@ class Vault:
                     else:
                         self.dictionary_of_variables[variable.name.lower()] += [variable]
 
-
     def index_variables(self):
         if not self.variables:
             self.process_variables()
@@ -137,7 +136,6 @@ class Vault:
                 print("A global variable has been shadowed " + var[0].name)
         else:
             raise Error.VariableNotFound
-
 
     def get_variable_by_id(self, var_id):
         # Purpose: Retrieve a variable by id
