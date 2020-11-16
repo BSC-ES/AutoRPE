@@ -101,11 +101,11 @@ def find_called_function(string):
     return string[:string.find("(")].strip()
 
 
-# Description: Given a string with a comma separated arguments,
-# extract the list of arguments getting rid of the parenthesis
-# Input: String with subroutine declaration
-# Output: List with arguments
 def strip_call_arguments(_line):
+    # Description: Given a string with a comma separated arguments,
+    # extract the list of arguments getting rid of the parenthesis
+    # Input: String with subroutine declaration
+    # Output: List with arguments
     op = [i for i, x in enumerate(_line) if x == "("]
     cp = [i for i, x in enumerate(_line) if x == ")"]
     _line = _line[op[0] + 1:cp[-1]]

@@ -261,7 +261,6 @@ def store_variable_list(list_of_variables, filename, vault):
             output_file.write(line_format % (v.id, v.name, v.routine.name, v.routine.module.name))
 
 
-
 def store_lines_into_file(_lines, filename):
     to_write = "\n".join(_lines).strip()
     with open(filename, "w") as f:

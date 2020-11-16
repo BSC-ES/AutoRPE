@@ -437,6 +437,98 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
     return str
 
 
+def remove_keywords(arguments):
+    patt = "[a-zA-Z_0-9]*=(.*)"
+    for index, argument in enumerate(arguments):
+        m = re.match(patt, argument)
+        if m:
+            arguments[index] = m.group(1)
+    return arguments
+
+
+def find_call_in_original_file(routine, argument, argument_index, _file, target_type="dp", fix=False):
+    # Add a cast to the proper type
+    new_argument = "REAL(%s, %s)" % (argument, target_type)
+    # Fix in case the argument already had a cast, in which case we'll only change the type of the cast
+    if new_argument.count("REAL(REAL("):
+        patt = "REAL\((.*),(.*)\)"
+        m = re.search(patt, argument)
+        new_argument = "REAL(%s, %s)" % (m.group(1), target_type)
+    # Fix the pattern to account for regex rules
+    pattern = r"\b%s\b####\b%s" % (routine, argument)
+    pattern = pattern.replace("(", "\(")
+    pattern = pattern.replace(")", "\)")
+    pattern = pattern.replace("+", "\+")
+    pattern = pattern.replace("*", "\*")
+    pattern = pattern.replace("####", ".*")
+    pattern += r"(\b|[, )])"
+
+    # Initialize found to False
+    found = False
+
+    # Open file
+    with open(_file, "r") as f:
+        lines = [l for l in f]
+        for line_index, line in enumerate(lines):
+            if line.lower().count("subroutine") or line.lower().count("function"):
+                continue
+
+            # In case there's a call to the target routine with a line continuation, fix it and call again the function
+            if line.lower().count(routine):
+                # The line contains the routine name but the pattern doesn't match
+                line = remove_comments(lines[line_index]).strip()
+                # Check if it is a call with split args
+                if line and line.strip()[-1] == "&":
+                    line = merge_line_range(_file, line_index, fix_in_file=False)
+                    m = re.search(pattern, line, re.I)
+                    if m:
+                        # It merge the split call in one single line
+                        merge_line_range(_file, line_index, fix_in_file=True)
+                        # Now the function can properly fix the call
+                        return find_call_in_original_file(routine, argument, argument_index, _file, target_type, fix)
+            else:
+                continue
+
+            # Look for the call to the routine with the proper arguments
+            m = re.search(pattern, line, re.I)
+            if m:
+                # The args have already been fixed
+
+                # TODO: Check whether this is still necessary
+                # if line.count(new_argument) > 0:
+                #    continue
+                calls = calls_to_routines(line)
+                if len(calls) == 0:
+                  calls = calls_to_functions(line, vault=vault)
+
+                if len(calls) > 1:
+                    print("Now what?")
+                arguments = remove_keywords(find_call_arguments(calls[0]))
+                # Check if the argument is placed in the proper place
+                try:
+                    if arguments.index(argument) != argument_index:
+                        continue
+                except ValueError:
+                    # It seems that this can happen if the exact same combination
+                    # of routine argument has been fixed before.
+                    continue
+                found = True
+                # TODO: Need to account for the possibility of having the same argument in different positions.
+                new_line = replace_variable_exact_match(argument, new_argument, line)
+                lines[line_index] = new_line+"\n"
+
+    # In case we found the call overwrite the file with the fix
+    # Otherwise return False
+    if found:
+        if fix:
+            code = "".join(lines).strip()
+            with open(_file, "w") as output:
+                output.write(code)
+        return True
+    else:
+        return False
+
+
 # This function will find the file where a variable is declared and will replace the declaration
 # with a new one using the new precision spec.
 def replace_declaration(variable, file_paths, vault, target_precision="dp"):
