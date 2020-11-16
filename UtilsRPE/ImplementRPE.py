@@ -16,7 +16,7 @@ from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
-import AutoRPE.UtilsRPE.IntrinsicDealer as IntrinsicDealer
+import AutoRPE.UtilsRPE.IntrinsicsDealer as IntrinsicDealer
 import AutoRPE.UtilsRPE.Error as Error
 
 import re

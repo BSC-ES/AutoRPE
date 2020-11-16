@@ -1,20 +1,15 @@
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
-from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
-from AutoRPE.UtilsRPE.SourceManager import match_module_and_filename, expand_sources,\
-    load_source_files, load_vault, load_variable_list
-from AutoRPE.UtilsRPE.Cleaner import remove_comments
-from AutoRPE.UtilsRPE.AttributeParser import get_variable_name
-from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, find_called_routine, find_call_arguments, \
-    is_call_to_function, calls_to_routines
-from AutoRPE.UtilsRPE.NatureDeterminer import has_operations
-from AutoRPE.UtilsRPE.Finder import find_file_and_line_of_allocation, \
-    find_file_and_line_of_namelist_reading, find_first_use, find_declaration_line
-from AutoRPE.UtilsRPE.Splitter import split_vars_by_allocatable, split_by_appearance_in_namelist, \
-    split_vars_by_main_or_routine
-from AutoRPE.UtilsRPE.Getter import get_variable, get_interface_from_arguments, is_keyword_argument, \
-    get_type_of_contents
-from AutoRPE.UtilsRPE.Counter import Counter
+import AutoRPE.UtilsRPE.CurrentBlock
+import AutoRPE.UtilsRPE.BasicFunctions
+import AutoRPE.UtilsRPE.BasicStructures
+import AutoRPE.UtilsRPE.SourceManager
+import AutoRPE.UtilsRPE.Cleaner
+import AutoRPE.UtilsRPE.AttributeParser
+import AutoRPE.UtilsRPE.CallManager
+import AutoRPE.UtilsRPE.NatureDeterminer
+import AutoRPE.UtilsRPE.Finder
+import AutoRPE.UtilsRPE.Splitter
+import AutoRPE.UtilsRPE.Getter
+import AutoRPE.UtilsRPE.Counter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings

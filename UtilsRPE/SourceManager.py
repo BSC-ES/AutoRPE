@@ -1,9 +1,8 @@
 from __future__ import print_function
 from AutoRPE.UtilsRPE.BasicStructures import Interface, Module, Routine, Function
-from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ObtainSourcefileInfo
+import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainsSourceFileInfo
 from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.Vault import Vault
-from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import pickle
 from os.path import dirname, abspath, isfile, join
@@ -29,7 +28,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
     # parsing the routines and storing both things in dictionaries.
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
-        sourcefiles[module_name] = ObtainSourcefileInfo(join(path_to_model_sources, filename))
+        sourcefiles[module_name] = ObtainsSourceFileInfo.ObtainSourcefileInfo(join(path_to_model_sources, filename))
         module = Module(module_name)
         f = sourcefiles[module_name]
         f.module = module
@@ -190,7 +189,7 @@ def load_variable_list(filename):
 
 
 def load_source_files(path):
-    filelist = [ReadSourceFile(join(path, filename)) for filename in listdir_ord(path) if filename.count(".f90")]
+    filelist = [ObtainsSourceFileInfo.ReadSourceFile(join(path, filename)) for filename in listdir_ord(path) if filename.count(".f90")]
     filedict = {}
     for f in filelist:
         filedict[f.filename] = f

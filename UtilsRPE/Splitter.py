@@ -1,8 +1,8 @@
-from AutoRPE.UtilsRPE.BasicFunctions import is_all_inside_parenthesis, close_brackets
-from AutoRPE.UtilsRPE.Cleaner import remove_brackets, remove_outer_brackets
-from AutoRPE.UtilsRPE.Finder import find_var_elsewhere
-from AutoRPE.UtilsRPE.CallManager import strip_call_arguments, calls_to_functions
-from AutoRPE.UtilsRPE.NatureDeterminer import has_operations
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunction
+import AutoRPE.UtilsRPE.Cleaner as Cleaner
+import AutoRPE.UtilsRPE.Finder as Finder
+import AutoRPE.UtilsRPE.CallManager as CallManager
+import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
@@ -16,11 +16,11 @@ def split_hardcoded_array(string):
         string = string.replace(match.group(2), "")
     else:
         raise Error.IsNotAnArray
-    return strip_call_arguments("(" + remove_outer_brackets(string) + ")")
+    return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
 
 
 def split_elements_in_operations(string, routine=None, vault=None):
-    if not has_operations(string):
+    if not NatureDeterminer.has_operations(string):
         return None
     operations = ["+", "-", "*", "/"]
     exponentials_DPE = re.findall(RegexPattern.number_exp_DPE_notation, string, re.I)
@@ -34,7 +34,7 @@ def split_elements_in_operations(string, routine=None, vault=None):
     for index, exponential_DPE in enumerate(exponentials_DPE):
         string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
 
-    string = remove_brackets(string)
+    string = Cleaner.remove_brackets(string)
 
     split_elements = split_elements_by_symbols(string, operations, routine=routine, vault=vault)
 
@@ -55,7 +55,7 @@ def split_elements_in_comparison(string):
     comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".or.", ".and."]
     elements_in_comparison = []
 
-    string = remove_brackets(string.lower())
+    string = Cleaner.remove_brackets(string.lower())
 
     for operators in comparison_operators:
         if string.count(operators):
@@ -75,7 +75,7 @@ def split_by_function(variables, fun, files=None):
     vars_false = []
 
     for var in variables:
-        appears_in = find_var_elsewhere(var, files)
+        appears_in = Finder.find_var_elsewhere(var, files)
         found = False
         for f in appears_in:
             appears_in_lines = [line for line in f.lines if
@@ -91,7 +91,7 @@ def split_by_function(variables, fun, files=None):
 
 
 def split_elements_by_symbols(string, symbols, routine=None, vault=None):
-    functions = calls_to_functions(string, routine=routine, vault=vault)
+    functions = CallManager.calls_to_functions(string, routine=routine, vault=vault)
     dictionary_of_replacements = {}
     if functions:
         for index, function in enumerate(functions):
@@ -181,7 +181,7 @@ def split_line_container_and_arguments(string):
     # Keep the rest of the string
     post_text = string[loc:]
     # Temporarily replace write statement with all the parameters
-    write_statement = close_brackets(post_text)
+    write_statement = BasicFunction.close_brackets(post_text)
     line = post_text.replace(write_statement, "write()")
 
     # Find match (?)
@@ -206,7 +206,7 @@ def split_line_container_and_arguments(string):
         arguments = arguments[2:-2].strip()
         line_container = line_container.replace("###TOREPLACE###", "(/ ###TOREPLACE### /)")
 
-    if is_all_inside_parenthesis(arguments):
+    if BasicFunction.is_all_inside_parenthesis(arguments):
         arguments = arguments[1:-1].strip()
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 

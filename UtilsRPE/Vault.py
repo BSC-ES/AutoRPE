@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.LoadAndStore import load_intrinsics
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Interface, ModuleMain
 from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 import AutoRPE.UtilsRPE.Error as Error
@@ -15,7 +15,7 @@ class Vault:
         self.functions = []
         self.interfaces = []
         self.derived_types = []
-        self.intrinsics = load_intrinsics()
+        self.intrinsics = SourceManager.load_intrinsics()
         self.indexed_variables = None
 
     def add_module(self, module):

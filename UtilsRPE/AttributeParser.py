@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.PointerDealer import is_pointer
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import re
@@ -156,7 +156,7 @@ def parse_attributes(attributes, variables):
     intent = attribute_intent(attributes)
     optional = attribute_is_optional(attributes)
     allocatable = attribute_is_allocatable(attributes)
-    pointer = is_pointer(attributes, variables)
+    pointer = PointerDealer.is_pointer(attributes, variables)
     parameter = attribute_is_parameter(attributes)
     return var_type, dimension, intent, optional, allocatable, pointer, parameter
 

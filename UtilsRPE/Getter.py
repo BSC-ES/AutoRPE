@@ -1,9 +1,9 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
 from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_all_inside_parenthesis, close_brackets, \
     create_type_combinations
-from AutoRPE.UtilsRPE.SourceManager import load_vault, list_of_intrinsics
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
-from AutoRPE.UtilsRPE.AttributeParser import attribute_split
+import AutoRPE.UtilsRPE.AttributeParser
 from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, \
     find_called_function, find_called_routine, \
@@ -683,7 +683,7 @@ def clean_from_intrinsics(contents, vault=None):
     if vault:
         intrinsics = vault.intrinsics
     else:
-        intrinsics = list_of_intrinsics
+        intrinsics = SourceManager.list_of_intrinsics
     pattern = r"(\w+) *\("
     m = [_m for _m in re.finditer(pattern, contents)]
     ret_val = contents

@@ -1,16 +1,16 @@
-from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.BasicStructures import Procedure
-from AutoRPE.UtilsRPE.CallManager import find_called_function, find_call_arguments, calls_to_procedure
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents
-from AutoRPE.UtilsRPE.Inserter import add_rpe_to_argument
+import AutoRPE.UtilsRPE.BasicFunctions
+import AutoRPE.UtilsRPE.CurrentBlock
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.CallManager
+import AutoRPE.UtilsRPE.Getter
+import AutoRPE.UtilsRPE.Inserter
 
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
 import re
 
 
-class DerivedType(Procedure):
+class DerivedType(BasicStructures.Procedure):
     def __init__(self, _name, module, _extended_structure=None, ):
         super(DerivedType, self).__init__(_name, module)
         self.extended_structure = _extended_structure

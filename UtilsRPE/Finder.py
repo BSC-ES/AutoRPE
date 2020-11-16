@@ -1,6 +1,6 @@
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.Cleaner import remove_comments
-from AutoRPE.UtilsRPE.DerivedTypeDealer import in_which_type_definition
+import AutoRPE.UtilsRPE.DerivedTypeDealer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
@@ -164,7 +164,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
     type_def = None
     for index, line in enumerate(lines):
         line = remove_comments(line).strip()
-        type_def = in_which_type_definition(line, type_def)
+        type_def = Finder.in_which_type_definition(line, type_def)
         if re.search(pattern, line):
             if current_block.routine == variable.routine:
                 if variable.is_member_of is None:
