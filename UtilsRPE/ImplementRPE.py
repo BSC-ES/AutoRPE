@@ -6,7 +6,7 @@ from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operati
     split_line_container_and_arguments
 from AutoRPE.UtilsRPE.Cleaner import remove_comments
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
-from AutoRPE.UtilsRPE.NatureDeterminer import find_kind_of_parameter_exception, is_a_number, has_operations
+from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, close_brackets, literal_mask
 from AutoRPE.UtilsRPE.CallManager import find_call_arguments,find_called_routine, calls_to_routines, \
     calls_to_functions, find_called_function
@@ -240,7 +240,7 @@ class ImplementRPE(ReadSourceFile):
             if re.search('^[^\!]*type\(rpe_var\).*::.*=', line, flags=re.I):
                 arguments = line.split("::")[1]
 
-                type_of_exception = find_kind_of_parameter_exception(arguments)
+                type_of_exception = self.find_kind_of_parameter_exception(arguments)
 
                 # The assignation is made through a real number
                 if type_of_exception == 'is_a_number':
@@ -729,3 +729,31 @@ class ImplementRPE(ReadSourceFile):
         self.lines.insert(insertion_line, function_declaration)
 
         self.rebuild_text()
+
+    def find_kind_of_parameter_exception(arguments):
+        if not arguments.count(","):
+            argument = arguments.split("=")[1]
+            num_type = is_a_number(arguments)
+            if num_type:
+                return "is_a_number"
+            if has_operations(argument):
+                type_of_exception = 'has_operation'
+            elif has_intrinsics(argument):
+                type_of_exception = 'has_intrinsics'
+            else:
+                type_of_exception = "regular"
+        else:
+            if arguments.count("=") > 1:
+                type_of_exception = "multiple_variables"
+            elif arguments.count("(/"):
+                type_of_exception = "array_initialization"
+            elif arguments.count("RESHAPE(["):
+                type_of_exception = "array_reshape"
+            elif re.search(r"= *\[.*\]", arguments):
+                type_of_exception = "array_reshape"
+            elif arguments.count("rpe_var("):
+                type_of_exception = "already_fixed"
+            else:
+                raise TypeError("Unexpected kind of exception")
+        return type_of_exception
+

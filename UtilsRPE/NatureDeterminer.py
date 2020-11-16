@@ -7,34 +7,6 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import re
 
 
-def find_kind_of_parameter_exception(arguments):
-    if not arguments.count(","):
-        argument = arguments.split("=")[1]
-        num_type = is_a_number(arguments)
-        if num_type:
-            return "is_a_number"
-        if has_operations(argument):
-            type_of_exception = 'has_operation'
-        elif has_intrinsics(argument):
-            type_of_exception = 'has_intrinsics'
-        else:
-            type_of_exception = "regular"
-    else:
-        if arguments.count("=") > 1:
-            type_of_exception = "multiple_variables"
-        elif arguments.count("(/"):
-            type_of_exception = "array_initialization"
-        elif arguments.count("RESHAPE(["):
-            type_of_exception = "array_reshape"
-        elif re.search(r"= *\[.*\]", arguments):
-            type_of_exception = "array_reshape"
-        elif arguments.count("rpe_var("):
-            type_of_exception = "already_fixed"
-        else:
-            raise TypeError("Unexpected kind of exception")
-    return type_of_exception
-
-
 def is_start_function_statement(line):
     # Remove matches inside write(*,*) statements
     line = remove_literals(line)
@@ -141,14 +113,30 @@ def has_operations(string):
     return False
 
 
-def elements_are_equal(iterator):
-    iterator = iter(iterator)
-    try:
-        first = next(iterator)
-    except StopIteration:
-        return True
-    return all(first == rest for rest in iterator)
+def has_intrinsics(string, return_intrinsic_name=False):
+    string = string.lower()
 
+    for key in list_of_key:
+        if string.count(key):
+            key_match = r",\s*[ ,(+-]%s *= *\w" % key
+            string = re.sub(key_match, "", string)
+    # We just need to check the assignation, not the variable name
+    if string.count("="):
+        string = string.split("=")[1].strip()
+
+    # Split parenthesis opening
+    if not string.count("("):
+        return False
+
+    for intrinsic in list_of_intrinsics:
+        if re.search(r'\s*%s\s*\(' % intrinsic, string):
+            if return_intrinsic_name:
+                return intrinsic
+            return True
+    return False
+
+
+# PRIVATE
 
 # Substitutes arrays and structures, then deletes useless brackets
 # Used in has_operations
@@ -178,25 +166,3 @@ def remove_arrays_and_structures(string, ret_rep_list=False):
 
 list_of_key = ["dim", "mask", "kind", "back"]
 
-
-def has_intrinsics(string, return_intrinsic_name=False):
-    string = string.lower()
-
-    for key in list_of_key:
-        if string.count(key):
-            key_match = r",\s*[ ,(+-]%s *= *\w" % key
-            string = re.sub(key_match, "", string)
-    # We just need to check the assignation, not the variable name
-    if string.count("="):
-        string = string.split("=")[1].strip()
-
-    # Split parenthesis opening
-    if not string.count("("):
-        return False
-
-    for intrinsic in list_of_intrinsics:
-        if re.search(r'\s*%s\s*\(' % intrinsic, string):
-            if return_intrinsic_name:
-                return intrinsic
-            return True
-    return False
