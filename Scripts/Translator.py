@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Functions import load_vault, store_variable_list, load_variable_list
+from AutoRPE.UtilsRPE.SourceManager import load_vault, store_variable_list, load_variable_list
 from optparse import OptionParser
 
 
