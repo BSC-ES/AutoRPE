@@ -19,7 +19,7 @@ import re
 import warnings
 
 
-def retrieve_variable(contents, routine=None, vault=None):
+def get_variable(contents, routine=None, vault=None):
     # TODO: Simplify this function
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
@@ -52,13 +52,13 @@ def retrieve_variable(contents, routine=None, vault=None):
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
-        return retrieve_variable(contents, routine=routine, vault=vault)
+        return get_variable(contents, routine=routine, vault=vault)
 
     raise Error.VariableNotFound("Did not find this variable: %s" % contents)
 
 
-# Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
 def get_real_in_line(line, vault, current_block, check=False):
+    # Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
     # Vectors to store return values
     all_var = []
     all_dummy_var = []
@@ -232,7 +232,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                     continue
                 if not check:
                     try:
-                        var = retrieve_variable(argument, routine=current_block.routine, vault=vault)
+                        var = get_variable(argument, routine=current_block.routine, vault=vault)
                         all_var.append(var)
                         all_dummy_var.append(dummy_var)
                     except AssertionError:
@@ -512,8 +512,8 @@ def get_type_of_contents(contents, routine=None, vault=None):
     # raise AssertionError("Did not find type of: %s" % contents)
 
 
-# TODO: Improve this function to work properly in all cases.
 def get_dimension_of_contents(contents, routine=None, vault=None):
+    # TODO: Improve this function to work properly in all cases.
     contents = remove_literals(contents)
     contents = contents.lower()
     # it is a Char
@@ -562,7 +562,7 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
     if re.search(r"\w *\([0-9\w]+\)", contents):
         return 0
     try:
-        var = retrieve_variable(contents, routine=routine, vault=vault)
+        var = get_variable(contents, routine=routine, vault=vault)
         # Checking if we have the var + slice specification... if it is a slice and does not have any colon
         # then it must be an scalar
         if re.search(r"%s *\(.*\)" % var.name, contents):
@@ -572,8 +572,8 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
         return None
 
 
-# Small function created to easily find the id of variables that appear in the code
 def get_variable_id(vault, variable_name, routine_name=None, module_name=None, ):
+    # Small function created to easily find the id of variables that appear in the code
     vs = [v for v in vault.variables if v.name == variable_name]
 
     if module_name is not None:
@@ -678,8 +678,8 @@ def get_type_of_real_cast(string):
 
 ##PRIVATE
 
-# Try and remove intrinsics from around a variable
 def clean_from_intrinsics(contents, vault=None):
+    # Try and remove intrinsics from around a variable
     if vault:
         intrinsics = vault.intrinsics
     else:
@@ -722,7 +722,7 @@ def manage_loc_exception(called_arguments, vault, routine):
     called_vars = []
     for arg in called_arguments:
         try:
-            var = retrieve_variable(arg, routine=routine, vault=vault)
+            var = get_variable(arg, routine=routine, vault=vault)
             called_vars.append(var)
         except Error.VariableNotFound:
             continue

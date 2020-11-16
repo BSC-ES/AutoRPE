@@ -207,7 +207,7 @@ def is_call_to_function_no_vault(contents):
 
 
 def is_call_to_function_vault(contents, routine, vault):
-    from AutoRPE.UtilsRPE.Getter import retrieve_variable
+    from AutoRPE.UtilsRPE.Getter import get_variable
     """
     This function tries to identify if a certain string is a call to a function or it's an array.
     We rely on knowing in which routine we are and having a vault available.
@@ -228,7 +228,7 @@ def is_call_to_function_vault(contents, routine, vault):
 
     # Search for a variable with the same name
     try:
-        var = retrieve_variable(function_name, routine, vault)
+        var = get_variable(function_name, routine, vault)
     except Error.VariableNotFound:
         var = None
     if var:

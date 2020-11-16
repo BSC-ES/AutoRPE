@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents, retrieve_variable
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_variable
 from AutoRPE.UtilsRPE.BasicFunctions import literal_mask
 from AutoRPE.UtilsRPE.AttributeParser import attribute_split
 from AutoRPE.UtilsRPE.Cleaner import remove_outer_brackets, remove_if_condition
@@ -60,7 +60,7 @@ def get_pointer_target(line, routine, vault):
         line = line.split("::")[1]
     pointers = line.strip().split("=>")
     try:
-        ptr = retrieve_variable(pointers[0].strip(), routine=routine, vault=vault)
+        ptr = get_variable(pointers[0].strip(), routine=routine, vault=vault)
     except Error.VariableNotFound:
         # Is a pointer to routine
         if vault.get_procedure_by_name(pointers[1].strip(), module_name=routine.module.name):
@@ -81,7 +81,7 @@ def get_pointer_target(line, routine, vault):
                 # It is a pointer to subroutine
                 return [None, None]
         else:
-            target = retrieve_variable(pointers[1].strip(), routine=routine, vault=vault)
+            target = get_variable(pointers[1].strip(), routine=routine, vault=vault)
     return ptr, target
 
 

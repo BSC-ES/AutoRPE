@@ -12,7 +12,7 @@ from AutoRPE.UtilsRPE.Finder import find_file_and_line_of_allocation, \
     find_file_and_line_of_namelist_reading, find_first_use, find_declaration_line
 from AutoRPE.UtilsRPE.Splitter import split_vars_by_allocatable, split_by_appearance_in_namelist, \
     split_vars_by_main_or_routine
-from AutoRPE.UtilsRPE.Getter import retrieve_variable, get_interface_from_arguments, is_keyword_argument, \
+from AutoRPE.UtilsRPE.Getter import get_variable, get_interface_from_arguments, is_keyword_argument, \
     get_type_of_contents
 from AutoRPE.UtilsRPE.Counter import Counter
 import AutoRPE.UtilsRPE.Error as Error
@@ -249,7 +249,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
 
 def insert_in_line(var, source_file, routine, counter, line_index, vault=None, condition=None):
     inner_index = line_index
-    var_object = retrieve_variable(var, routine=routine, vault=vault)
+    var_object = get_variable(var, routine=routine, vault=vault)
     # Need to solve parameter issue here
     if var_object.is_parameter:
         return inner_index

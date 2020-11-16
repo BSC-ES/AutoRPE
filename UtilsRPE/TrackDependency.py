@@ -3,7 +3,7 @@ from AutoRPE.UtilsRPE.BasicFunctions import create_type_combinations
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 from AutoRPE.UtilsRPE.Getter import get_dimension_of_contents, get_type_of_contents,\
-    get_interface_from_arguments_and_info, is_keyword_argument, retrieve_variable
+    get_interface_from_arguments_and_info, is_keyword_argument, get_variable
 from AutoRPE.UtilsRPE.CallManager import calls_to_routines, calls_to_functions, \
     find_called_routine, find_called_function, find_call_arguments
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
@@ -56,7 +56,7 @@ def manage_loc_exception(called_arguments, vault, routine):
     called_vars = []
     for arg in called_arguments:
         try:
-            var = retrieve_variable(arg, routine=routine, vault=vault)
+            var = get_variable(arg, routine=routine, vault=vault)
             called_vars.append(var)
         except Error.VariableNotFound:
             continue
@@ -241,7 +241,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     continue
                 if not check:
                     try:
-                        var = retrieve_variable(argument, routine=current_block.routine, vault=vault)
+                        var = get_variable(argument, routine=current_block.routine, vault=vault)
                         all_var.append(var)
                         all_dummy_var.append(dummy_var)
                     except AssertionError:
