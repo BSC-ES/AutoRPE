@@ -42,6 +42,10 @@ def remove_outer_brackets(string):
         return string
 
 
+def remove_empty_lines(_lines):
+    # Remove empty lines
+    return [_l for _l in _lines if _l.strip()]
+
 # Used in split_elements_in_operations
 def remove_brackets(string):
     replacement_index = 0
@@ -84,6 +88,33 @@ def remove_brackets(string):
         string = string.replace("REPLACEMENT" + str(index), replacement)
 
     return string
+
+
+
+# Merge lines
+# Definition:  given a file, puts back on the same line commands split with a &
+def merge_lines(_lines):
+    for _index, _line in enumerate(_lines):
+
+        line = _lines[_index]
+        if not line:
+            continue
+        if line[0] == "#":
+            continue
+        if line.count("&"):
+            i = 1
+            while line and line.strip()[-1] == "&":
+                line1 = line
+                line2 = _lines[_index + i]
+                line = line1.replace("&", "").rstrip() + line2
+                i += 1
+            line = line.replace("&", "")
+            # A commands to delete unnecessary spaces (gives some problems right now)
+            #line = re.sub(" +", " ", line)
+            _lines[_index] = line
+            for j in range(1, i):
+                _lines[_index + j] = ""
+    return _lines
 
 
 def clean_contents(contents, vault=None):

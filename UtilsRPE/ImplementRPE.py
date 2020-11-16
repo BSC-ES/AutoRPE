@@ -4,7 +4,7 @@ from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface, Function
 from AutoRPE.UtilsRPE.Counter import Counter
 from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
     split_line_container_and_arguments
-from AutoRPE.UtilsRPE.Cleaner import remove_comments
+from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
 from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, close_brackets, literal_mask
@@ -56,7 +56,7 @@ class ImplementRPE(ReadSourceFile):
                 for j in range(1, i):
                     self.lines[_index + j] = ""
         # now the file is full of empty lines
-        self.remove_empty_lines()
+        self.lines = remove_empty_lines(self.lines)
 
     # Split lines which contains more than one command
     # TODO: We should be sure that we are not splitting by characters in literals
@@ -103,10 +103,6 @@ class ImplementRPE(ReadSourceFile):
         for _index, _line in enumerate(self.lines):
             self.lines[_index] = remove_comments(_line)
 
-    # Remove empty lines from a file
-    def remove_empty_lines(self):
-        lines = [line for line in self.lines if line.strip()]
-        self.lines = lines
 
     # If parameter declaration is made in Fortran 77 style
     def remove_F77_parameter_declaration(self):
@@ -166,7 +162,7 @@ class ImplementRPE(ReadSourceFile):
         # Remove all comments from all the lines
         self.remove_all_comments()
         # Deletes all the empty lines
-        self.remove_empty_lines()
+        self.lines = remove_empty_lines(self.lines)
         # Merges commands split on multiples lines
         self.merge_lines()
         # Split multiple command lines
@@ -702,7 +698,7 @@ class ImplementRPE(ReadSourceFile):
                         n_var -= 1
                         break
         # Now remove these lines
-        ImplementRPE.remove_empty_lines(self)
+        self.lines = remove_empty_lines(self.lines)
 
         # Search for a line to insert the new function definition
         fun_end = ObtainSourcefileInfo.find_next_end(self, line_index, "end subroutine")
