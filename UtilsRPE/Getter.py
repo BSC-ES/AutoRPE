@@ -1,11 +1,12 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
-from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_all_inside_parenthesis, close_brackets
+from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_all_inside_parenthesis, close_brackets, \
+    create_type_combinations
 from AutoRPE.UtilsRPE.LoadAndStore import load_vault, list_of_intrinsics
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
 from AutoRPE.UtilsRPE.AttributeParser import split_attributes
 from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, \
-    find_called_function, find_called_routine,\
+    find_called_function, find_called_routine, \
     calls_to_routines, calls_to_functions
 from AutoRPE.UtilsRPE.NatureDeterminer import has_operations, is_a_number, has_intrinsics
 
@@ -19,7 +20,6 @@ import warnings
 
 
 def retrieve_variable(contents, routine=None, vault=None):
-
     # TODO: Simplify this function
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
@@ -40,7 +40,7 @@ def retrieve_variable(contents, routine=None, vault=None):
         try:
             return vault.get_variable(contents, routine=routine)
         except Error.VariableNotFound:
-           raise Error.VariableNotFound
+            raise Error.VariableNotFound
     if contents.count("%val"):
         contents = contents.replace("%val", "")
     if contents.count("%"):
@@ -131,9 +131,11 @@ def get_real_in_line(line, vault, current_block, check=False):
             indices_to_ignore = []
 
             if isinstance(procedure, Interface):
-                argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for argument in
+                argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for
+                                  argument in
                                   called_arguments]
-                argument_dimensions = [get_dimension_of_contents(argument, routine=current_block.routine, vault=vault) for argument
+                argument_dimensions = [get_dimension_of_contents(argument, routine=current_block.routine, vault=vault)
+                                       for argument
                                        in called_arguments]
                 keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
                                      called_arguments]
@@ -170,12 +172,12 @@ def get_real_in_line(line, vault, current_block, check=False):
                         for t in types_to_test:
                             try:
                                 m = match_argument_info_and_interface(
-                                                                              t,
-                                                                              procedure,
-                                                                              argument_dimensions=argument_dimensions,
-                                                                              keyword_arguments=keyword_arguments,
-                                                                              vault=vault,
-                                                                              )
+                                    t,
+                                    procedure,
+                                    argument_dimensions=argument_dimensions,
+                                    keyword_arguments=keyword_arguments,
+                                    vault=vault,
+                                )
                                 matches.append(m)
                                 # break
                             except AssertionError:
@@ -199,7 +201,8 @@ def get_real_in_line(line, vault, current_block, check=False):
                         try:
                             procedure = match_argument_info_and_interface(argument_types, procedure,
                                                                           argument_dimensions=None,
-                                                                          keyword_arguments=keyword_arguments, vault=vault)
+                                                                          keyword_arguments=keyword_arguments,
+                                                                          vault=vault)
                         except AssertionError:
                             raise AssertionError
             if procedure is None:
@@ -470,7 +473,6 @@ def get_type_of_contents(contents, routine=None, vault=None):
     if num_type:
         return num_type
 
-
     if vault:
         abs_content = contents
         # in case a variable's name is preceded from unary operator
@@ -492,7 +494,6 @@ def get_type_of_contents(contents, routine=None, vault=None):
             except Error.VariableNotFound:
                 raise Error.VariableNotFound
             return var.type
-
 
     if contents.count(">") or contents.count("<") or contents.count("=="):
         return "logical"
@@ -568,6 +569,26 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
             return 0
         return var.dimension
     except AssertionError:
+        return None
+
+
+# Small function created to easily find the id of variables that appear in the code
+def get_variable_id(vault, variable_name, routine_name=None, module_name=None, ):
+    vs = [v for v in vault.variables if v.name == variable_name]
+
+    if module_name is not None:
+        vs = [v for v in vs if v.routine.module.name == module_name]
+    if routine_name is not None:
+        vs = [v for v in vs if v.routine.name == routine_name]
+
+    if len(vs) == 1:
+        print("Variable found! ID: %i" % vs[0].id)
+        return vs[0].id
+    elif len(vs) > 1:
+        print("More than one variable!")
+        return None
+    else:
+        print("Not a single variable found!")
         return None
 
 
@@ -656,6 +677,7 @@ def get_type_of_real_cast(string):
 
 
 ##PRIVATE
+
 # Try and remove intrinsics from around a variable
 def clean_from_intrinsics(contents, vault=None):
     if vault:
