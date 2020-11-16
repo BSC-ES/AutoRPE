@@ -510,7 +510,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
 
 def get_dimension_of_contents(contents, routine=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
-    contents = Cleaner.remove_literals(contents)
+    contents = BasicFunctions.remove_literals(contents)
     contents = contents.lower()
     # it is a Char
     if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
