@@ -1,5 +1,5 @@
-from AutoRPE.UtilsRPE.Cleaner import remove_empty_lines, merge_lines
-from AutoRPE.UtilsRPE.SourceManager import store_lines_into_file, load_file
+from AutoRPE.UtilsRPE.Cleaner import remove_empty_lines, merge_lines, remove_comments
+from AutoRPE.UtilsRPE.SourceManager import store_lines_into_file, load_file, expand_sources
 
 
 if __name__ == "__main__":
