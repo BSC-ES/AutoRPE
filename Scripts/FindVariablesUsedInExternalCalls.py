@@ -13,11 +13,11 @@ def get_command_line_arguments():
     import argparse
     # Parse and assert command line options
     parser = argparse.ArgumentParser()
-    parser.add_argument("-s", "--source", dest="source_path",
+    parser.add_argument("-s", "--source",
                         help="Path to the source that will be modified.", default=None)
-    parser.add_argument("-v", "--vault", dest="vault_path",
+    parser.add_argument("-v", "--vault",
                         help="Path to the vault.", default=None, metavar="FILE")
-    parser.add_argument("-o", "--output", dest="output",
+    parser.add_argument("-o", "--output",
                         help="Output filename", default=None, metavar="FILE")
 
     args = parser.parse_args()
@@ -27,9 +27,9 @@ def get_command_line_arguments():
     if args.vault_path is not None:
         parser.error("Argument -v/--vault required!")
     if not isdir(args.source_path):
-        parser.error("Argument -s/--source  %s is not a valid directory." % source_path)
-    if not isfile(args.vault_path):
-        parser.error("Argument -v/--vault %s is not a file." % vault_path)
+        parser.error("Argument -s/--source  %s is not a valid directory." % args.source)
+    if not isfile(args.vault):
+        parser.error("Argument -v/--vault %s is not a file." % args.vault)
 
     return args
 
@@ -103,9 +103,9 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
 
 if __name__ == "__main__":
     args = get_command_line_arguments()
-    source_path = args.source_path
-    vault_path = args.vault_path
-    output_filename = args.output_filename
+    source_path = args.source
+    vault_path = args.vault
+    output_filename = args.output
 
     exceptions = ["mpi_", "xios_", "agrif_", "cice", "ice_", "wheneq", "trc_", "flush"]
 
