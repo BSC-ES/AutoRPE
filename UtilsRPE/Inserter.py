@@ -1,12 +1,13 @@
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
+from AutoRPE.UtilsRPE.SourceParser import match_module_and_filename
 from AutoRPE.UtilsRPE.LoadAndStore import load_source_files
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, find_called_routine, find_call_arguments,\
     is_call_to_function, calls_to_routines
 from AutoRPE.UtilsRPE.NatureDeterminer import has_operations
 from AutoRPE.UtilsRPE.Finder import find_file_and_line_of_allocation, \
-    find_file_and_line_of_namelist_reading, find_first_use
+    find_file_and_line_of_namelist_reading, find_first_use, find_declaration_line
 from AutoRPE.UtilsRPE.Splitter import split_vars_by_allocatable, split_by_appearance_in_namelist, \
     split_vars_by_main_or_routine
 from AutoRPE.UtilsRPE.Getter import retrieve_variable, match_arguments_and_interface, is_keyword_argument, \
@@ -128,8 +129,8 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                                     raise AssertionError("Keyword variable not found: %s" % keyword)
 
                                 if dummy_argument.type != "rpe_var":
-                                    # If the argument is not an rpe_var because it's passing the %val element of the struct
-                                    # it should be truncated anyway.
+                                    # If the argument is not an rpe_var because it's passing the %val element
+                                    # of the struct it should be truncated anyway.
                                     if dummy_argument.type in VariablePrecision.real_types and argument.count("%val"):
                                         variables_to_truncate.append(argument.replace("%val", "").strip())
                                 elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
@@ -432,3 +433,141 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
     # Replace string using regex
     str = re.sub(piece_to_replace, replacement, str)
     return str
+
+
+# This function will find the file where a variable is declared and will replace the declaration
+# with a new one using the new precision spec.
+def replace_declaration(variable, file_paths, vault, target_precision="dp"):
+    files = file_paths
+    module = variable.routine.module.name
+    module_file_paths = match_module_and_filename(module, files)
+    replacement_done = False
+    for filepath in module_file_paths:
+        try:
+            additional_files = []
+            declaration_line_indexes = find_declaration_line(variable, filepath, vault, additional_files)
+        except Error.LineNotFound:
+            if len(additional_files):
+                for h90_file in additional_files:
+                    h90_file_path = [file for file in file_paths if file.count(h90_file)]
+                    module_file_paths.extend(h90_file_path)
+            else:
+                pass
+            continue
+        replacement_done = True
+        with open(filepath, "r") as f:
+            try:
+                data = [l for l in f]
+            except UnicodeDecodeError:
+                raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
+                                         "Please clean, and retry.", filepath)
+            for declaration_line_index in declaration_line_indexes:
+                declaration_line = data[declaration_line_index]
+                new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
+                                                    filename=filepath)
+                data[declaration_line_index] = new_line
+            updated_text = "".join(data)
+        with open(filepath, "w") as output:
+            output.write(updated_text)
+    if not replacement_done:
+        print("Declaration of variable %s with id %i not found in module %s" % (
+            variable.name, variable.id, variable.routine.module.name))
+
+
+
+
+def change_code(list_filename, source_path, vault_path, target_precision="dp"):
+    # The purpose of this function is to modify the declarations of several variables in a source-code.
+    # As inputs it takes the path to the file with the list of variables, the path to the sources that will be modified
+    # and the path to the vault database containing information about the code.
+    #
+    # This function takes the following inputs:
+    # - list_filename: Path to a file that contains a list of variables that will be modified in the code
+    # - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
+    # - vault_path: Path to a vault database.
+    from AutoRPE.UtilsRPE.Functions import load_vault, load_variable_list
+
+    vault = load_vault(vault_path)
+    variable_ids = load_variable_list(list_filename)
+    file_paths = expand_sources(source_path=source_path)
+
+    variables = [vault.get_variable_by_id(_id) for _id in variable_ids]
+    for variable in variables:
+        replace_declaration(variable, file_paths, vault, target_precision=target_precision)
+
+
+## PRIVATE
+# This function takes a declaration line (string) and updates it with the new type
+# If the declaration contains more variables it keeps the other variables with the original attributes.
+def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
+    declaration_line_without_comments = remove_comments(declaration_line).strip()
+
+    attributes, arguments = declaration_line_without_comments.split("::")
+    # attributes = split_attributes(attributes)
+    variable_name = get_variable_name(arguments)
+
+    # Real statement pattern
+    pattern = "real *\(([^\)]*)\)"
+
+    if len(variable_name) == 1:
+        if declaration_line_without_comments[-1] == "&":
+            new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
+                                   declaration_line
+            print("WARNING!! the declaration of %s in %s hasn't been properly fixed!" % (variable.name, filename))
+        else:
+            m = re.search(pattern, declaration_line_without_comments, re.I)
+            if m:
+                real_statement = m.group(0)
+                precision_specification = m.group(1)
+                new_real_statement = real_statement.replace(precision_specification, target_precision)
+                new_declaration_line_without_comments = \
+                    declaration_line_without_comments.replace(real_statement, new_real_statement)
+                new_declaration_line = \
+                    declaration_line.replace(declaration_line_without_comments, new_declaration_line_without_comments)
+            else:
+                warnings.warn("Problems finding real statement:\n%s" % declaration_line)
+                new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
+                                       declaration_line
+        return new_declaration_line
+    else:
+        if variable.name not in variable_name:
+            raise AssertionError("Variable %s not found in list of arguments" % variable.name, attributes)
+        m = re.search(pattern, attributes, re.I)
+        if m:
+            real_statement = m.group(0)
+            precision_specification = m.group(1)
+            new_real_statement = real_statement.replace(precision_specification, target_precision)
+            new_attributes = attributes.replace(real_statement, new_real_statement)
+            additional_declaration = "%s :: %s" % (new_attributes, variable.name)
+            m = re.search(r"(.*\b)%s(\b.*)" % variable.name, declaration_line_without_comments)
+            if m:
+
+                declaration_line_without_selected_var = "".join(m.groups(0))
+            else:
+                warnings.warn("WTF?")
+
+            # Comma patterns to remove the extra comma
+            beginning_pat = "::( *\,)"
+            beginning_pat_substitution = "::"
+            middle_pat = ",( *,)"
+            middle_pat_sub = ","
+            last_pat = "(, *)$"
+            last_pat_sub = ""
+
+            for pat, sub in [(beginning_pat, beginning_pat_substitution), (middle_pat, middle_pat_sub),
+                             (last_pat, last_pat_sub)]:
+                m = re.search(pat, declaration_line_without_selected_var)
+                if m:
+                    new_declaration_line_without_comments = re.sub(pat, sub, declaration_line_without_selected_var)
+                    new_declaration_line = declaration_line.replace(declaration_line_without_comments,
+                                                                    new_declaration_line_without_comments)
+                    break
+        else:
+            pass
+
+        # Adding proper indentation
+        leading_spaces = (len(new_declaration_line) - len(new_declaration_line.lstrip()))
+        new_declaration_line = "%s%s\n%s" % (
+            leading_spaces * " ", additional_declaration.lstrip(), new_declaration_line)
+
+        return new_declaration_line
