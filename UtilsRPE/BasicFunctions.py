@@ -83,6 +83,30 @@ def combine_types(list_of_types):
     return to_return
 
 
+def create_type_combinations(case_types):
+    """
+    Given a list of variable types, it creates all the possible combinations casting real types.
+    :param case_types: list of variable types
+    :return: list of all the possible variations of variable types
+    """
+    import itertools
+    real_types = ["single", "double"]
+    syn_types = ["real" if x in real_types else x for x in case_types]
+
+    number_of_reals = syn_types.count("real")
+
+    a = ["single", "double"] * number_of_reals
+    combinations = list(set(itertools.permutations(a, number_of_reals)))
+
+    new_types = []
+    for comb in combinations:
+        comb_types = syn_types[:]
+        for i in range(number_of_reals):
+            comb_types[comb_types.index("real")] = comb[i]
+        new_types.append(comb_types)
+    return new_types
+
+
 def resulting_type(type_a, type_b):
     types = ["rpe_var", "complex", VariablePrecision.dp, VariablePrecision.sp, VariablePrecision.wp, "integer", "char", "logical"]
     for t in types:
