@@ -1,13 +1,15 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
+from AutoRPE.UtilsRPE.BasicFunctions import create_type_combinations
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
-import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-from AutoRPE.UtilsRPE.Functions import calls_to_routines, calls_to_functions, \
-    is_keyword_argument, is_a_number, \
-    find_called_routine, find_call_arguments, find_called_function, \
-    get_type_of_contents, dimension_of_contents, retrieve_variable, clean_contents, \
-    match_argument_info_and_interface
+from AutoRPE.UtilsRPE.Getter import get_dimension_of_contents, retrieve_variable, get_type_of_contents,\
+    match_argument_info_and_interface, is_keyword_argument
+from AutoRPE.UtilsRPE.CallManager import calls_to_routines, calls_to_functions, \
+    find_called_routine, find_called_function, find_call_arguments
+from AutoRPE.UtilsRPE.Cleaner import clean_contents
+from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
 import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import warnings
 import networkx as nx
 from os import listdir
@@ -47,30 +49,6 @@ def create_edges(argument, dummy, graph):
                    kind=str(v2.intent),
                    weight=1 + dim / 4.
                    )
-
-
-def create_type_combinations(case_types):
-    """
-    Given a list of variable types, it creates all the possible combinations casting real types.
-    :param case_types: list of variable types
-    :return: list of all the possible variations of variable types
-    """
-    import itertools
-    real_types = ["single", "double"]
-    syn_types = ["real" if x in real_types else x for x in case_types]
-
-    number_of_reals = syn_types.count("real")
-
-    a = ["single", "double"] * number_of_reals
-    combinations = list(set(itertools.permutations(a, number_of_reals)))
-
-    new_types = []
-    for comb in combinations:
-        comb_types = syn_types[:]
-        for i in range(number_of_reals):
-            comb_types[comb_types.index("real")] = comb[i]
-        new_types.append(comb_types)
-    return new_types
 
 
 def manage_loc_exception(called_arguments, vault, routine):
