@@ -1,38 +1,48 @@
-# Import classes and functions from RPE_Utils
-from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, preprocess_sources
-from AutoRPE.UtilsRPE.Functions import load_vault, load_list_of_files_to_keep_unmodified
-from os import listdir, mkdir, rename
-from os.path import join, isdir
+from AutoRPE.UtilsRPE.SourceManager import load_list_of_files_to_keep_unmodified, load_vault, \
+    preprocess_sources, postprocess_sources, parse_sources
+from AutoRPE.UtilsRPE.Inserter import add_sbits_to_rpe_variables, insert_read_precisions_module_to_file
+from os import mkdir, rename
+from os.path import isdir
 from shutil import rmtree
+
+
+def get_command_line_arguments():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-i", "--input-source", default=None,
+                        help="Path to a folder that contains the preprocessed code source")
+    parser.add_argument("-o", "--output-vault", default="vault.pkl",
+                        help="Filename of the output database")
+
+    args = parser.parse_args()
+
+    if args.input_source is None:
+        parser.error("Argument -i/--input-sources required!")
+
+    if not isdir(args.vault):
+        parser.error("Argument -v/--vault %s is not a file." % args.vault)
+
+    return args
+
 
 if __name__ == "__main__":
 
-    from optparse import OptionParser
-    parser = OptionParser()
-    parser.add_option("-i", "--input-source", dest="input_source", default=None, metavar="FILE", help="Path to a folder that contains the preprocessed code source")
-    parser.add_option("-o", "--output-vault", dest="output_vault", default="vault.pkl", help="Filename of the output database. Default=vault.pkl")
+    args = get_command_line_arguments()
 
-    (options, args) = parser.parse_args()
-    path_to_input_sources = options.input_source
-    output_vault=options.output_vault
-    
-    if path_to_input_sources is None:
-       print("\n\nArgument -s/--input-source is required\n\n")
-       parser.print_help()
-       exit(1)
+    path_to_input_sources = args.input_source
+    output_vault = args.output_vault
 
     # Paths to source folders
-    #path_to_input_sources = "./ModelSources/Input/"
     path_to_preprocessed_sources = "./tmp_processedsources/"
     path_to_output_sources = "./tmp_outputsources/"
 
-    if not isdir(path_to_preprocessed_sources):
-       mkdir(path_to_preprocessed_sources)
-    if not isdir(path_to_output_sources):
-       mkdir(path_to_output_sources)
+    if isdir(path_to_preprocessed_sources):
+        rmtree(path_to_preprocessed_sources)
+    if isdir(path_to_output_sources):
+        rmtree(path_to_output_sources)
 
-#   path_to_preprocessed_sources = "./ModelSources/Processed/"
-#   path_to_output_sources = "./ModelSources/Output/"
+    mkdir(path_to_output_sources)
+    mkdir(path_to_preprocessed_sources)
 
     print("Starting the implementation of the reduced precision emulator in:\n   %s\n\n" % path_to_input_sources)
 
@@ -64,15 +74,14 @@ if __name__ == "__main__":
     # Add the read_precisions module into a file (should be accessible for all the other modules)
     file_to_add_read_precisions_module = None
     insert_read_precisions_module_to_file(path_to_output_sources, file_to_add_read_precisions_module,
-                                                  vault=vault)
+                                          vault=vault)
 
-        # Deleting temporary folders
+    # Deleting temporary folders
     if isdir(path_to_preprocessed_sources):
-       rmtree(path_to_preprocessed_sources)
+        rmtree(path_to_preprocessed_sources)
 
     output_folder = "SourcesWithRPE"
     if isdir(output_folder):
-       rmtree(output_folder)
+        rmtree(output_folder)
     if isdir(path_to_output_sources):
-       rename(path_to_output_sources, output_folder)
-
+        rename(path_to_output_sources, output_folder)
