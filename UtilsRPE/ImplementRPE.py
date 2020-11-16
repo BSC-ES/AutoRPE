@@ -4,7 +4,7 @@ from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface, Function
 from AutoRPE.UtilsRPE.Counter import Counter
 from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
     split_line_container_and_arguments
-from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines
+from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines, merge_lines
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
 from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, close_brackets, literal_mask
@@ -143,7 +143,7 @@ class ImplementRPE(ReadSourceFile):
         # Deletes all the empty lines
         self.lines = remove_empty_lines(self.lines)
         # Merges commands split on multiples lines
-        self.lines =merge_lines(self.lines)
+        self.lines = merge_lines(self.lines)
         # Split multiple command lines
         self.split_lines()
         # Split lines with more than one declaration
