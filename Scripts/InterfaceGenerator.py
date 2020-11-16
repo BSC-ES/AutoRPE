@@ -1,10 +1,10 @@
 # Script that automatically creates different versions of a routine with different precisions
 
-# Import classes and functions from RPE_Utils
+from AutoRPE.UtilsRPE.Cleaner import merge_lines
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources,  preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, remove_comments
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.CodeTools import replace_real_declaration, merge_lines
+from AutoRPE.UtilsRPE.CodeTools import replace_real_declaration
 from os import listdir, mkdir
 from os.path import join, isdir, isfile
 from shutil import rmtree

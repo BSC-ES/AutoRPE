@@ -37,27 +37,6 @@ class ImplementRPE(ReadSourceFile):
         else:
             self.module = None
 
-    # Definition:  given a file, puts back on the same line commands split with a &
-    def merge_lines(self):
-        for _index, _line in enumerate(self.lines):
-            line = self.lines[_index]
-            if line.count("&"):
-                i = 1
-                while line and line.strip()[-1] == "&":
-                    line1 = line
-                    line2 = self.lines[_index + i]
-                    line = line1.replace("&", "").rstrip() + line2
-
-                    i += 1
-                line = line.replace("&", "")
-                line = re.sub(", +", ", ", line)
-                line = re.sub(":  +", ":  ", line)
-                self.lines[_index] = line
-                for j in range(1, i):
-                    self.lines[_index + j] = ""
-        # now the file is full of empty lines
-        self.lines = remove_empty_lines(self.lines)
-
     # Split lines which contains more than one command
     # TODO: We should be sure that we are not splitting by characters in literals
     def split_lines(self):
@@ -164,7 +143,7 @@ class ImplementRPE(ReadSourceFile):
         # Deletes all the empty lines
         self.lines = remove_empty_lines(self.lines)
         # Merges commands split on multiples lines
-        self.merge_lines()
+        self.lines =merge_lines(self.lines)
         # Split multiple command lines
         self.split_lines()
         # Split lines with more than one declaration

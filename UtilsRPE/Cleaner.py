@@ -46,6 +46,7 @@ def remove_empty_lines(_lines):
     # Remove empty lines
     return [_l for _l in _lines if _l.strip()]
 
+
 # Used in split_elements_in_operations
 def remove_brackets(string):
     replacement_index = 0
@@ -84,11 +85,10 @@ def remove_brackets(string):
     string = string.replace(")", " ")
 
     # Substitute back the original structures
-    for index, replacement in reversed(list(enumerate((replacement_list)))):
+    for index, replacement in reversed(list(enumerate(replacement_list))):
         string = string.replace("REPLACEMENT" + str(index), replacement)
 
     return string
-
 
 
 # Merge lines
@@ -110,10 +110,13 @@ def merge_lines(_lines):
                 i += 1
             line = line.replace("&", "")
             # A commands to delete unnecessary spaces (gives some problems right now)
-            #line = re.sub(" +", " ", line)
+            _lines[_index] = line
+            line = re.sub(", +", ", ", line)
+            line = re.sub(":  +", ":  ", line)
             _lines[_index] = line
             for j in range(1, i):
                 _lines[_index + j] = ""
+    _lines = remove_empty_lines(_lines)
     return _lines
 
 
@@ -156,6 +159,3 @@ def clean_contents(contents, vault=None):
         contents = contents.replace("(/", "")
         contents = contents.replace("/)", "")
     return contents
-
-
-
