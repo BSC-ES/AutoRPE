@@ -1,8 +1,6 @@
-from os.path import isfile, join
+from AutoRPE.UtilsRPE.SourceManager import load_vault
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents
 import re
-from AutoRPE.UtilsRPE.Functions import get_type_of_contents, load_vault, listdir_ord
-import sys
-from os import path
 
 # Few functions needed
 def line_is_declaration(_line):
