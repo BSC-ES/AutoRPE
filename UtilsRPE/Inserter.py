@@ -1,8 +1,10 @@
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
-from AutoRPE.UtilsRPE.SourceParser import match_module_and_filename
-from AutoRPE.UtilsRPE.LoadAndStore import load_source_files
+from AutoRPE.UtilsRPE.SourceParser import match_module_and_filename, expand_sources
+from AutoRPE.UtilsRPE.LoadAndStore import load_source_files, load_vault, load_variable_list
+from AutoRPE.UtilsRPE.Cleaner import remove_comments
+from AutoRPE.UtilsRPE.AttributeParser import get_variable_name
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, find_called_routine, find_call_arguments,\
     is_call_to_function, calls_to_routines
 from AutoRPE.UtilsRPE.NatureDeterminer import has_operations
@@ -485,7 +487,6 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
     # - list_filename: Path to a file that contains a list of variables that will be modified in the code
     # - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
     # - vault_path: Path to a vault database.
-    from AutoRPE.UtilsRPE.Functions import load_vault, load_variable_list
 
     vault = load_vault(vault_path)
     variable_ids = load_variable_list(list_filename)

@@ -110,9 +110,3 @@ def fix_intrinsic_calls(implement_rpe_file):
                 # Starting from the end, and substituting just first match we avoid re-substituting matches
                 _line = _line.replace(piece_to_replace, replacement, 1)
         implement_rpe_file.lines[_index] = _line
-
-
-
-
-
-
