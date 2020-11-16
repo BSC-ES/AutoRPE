@@ -1,16 +1,17 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface, Module, Routine, Function
 from AutoRPE.UtilsRPE.LoadAndStore import listdir_ord
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ObtainSourcefileInfo
-import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.Vault import Vault
+import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 
 from __future__ import print_function
 import pickle
 from os.path import isfile, join
 
+
 def parse_sources(path_to_model_sources, save_vault=False):
-    # Find the nemo source-files in sources
+    # Find source-files in sources
     # (Using the sources that already modified replacing real declarations by type(rpe_var) )
     sources = [f for f in listdir_ord(path_to_model_sources) if
                isfile(join(path_to_model_sources, f)) and f.count(".f90")]
@@ -26,7 +27,6 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
     # Going over all the source-files loading the files,
     # parsing the routines and storing both things in dictionaries.
-
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         sourcefiles[module_name] = ObtainSourcefileInfo(join(path_to_model_sources, filename))
@@ -54,7 +54,6 @@ def parse_sources(path_to_model_sources, save_vault=False):
                 vault.functions.append(procedure)
                 for var in procedure.variables:
                     vault.variables.append(var)
-
 
     # Going over all the source-files parsing the interfaces and storing them in dictionary.
     for index, filename in enumerate(sources):
@@ -160,3 +159,22 @@ def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
         f.save_modified_file(join(path_to_output_sources, filename))
 
 
+# Get all files contained in a source path (recursive)
+def expand_sources(source_path):
+    from os import walk
+    from os.path import join
+    import re
+    pattern = ".*\.[fFh90]"
+    files = [join(dp, f) for dp, dn, fn in walk(source_path) for f in fn]
+    files = [f for f in files if re.search(pattern, f)]
+    # Sorting the list to solve the random-like behaviour of walk
+    files = list(sorted(files))
+    return files
+
+
+# Gets the filepath of the corresponding module
+def match_module_and_filename(module, filenames):
+    import re
+    pattern = ".*/%s\.[fFh90]" % module
+    matches = [fn for fn in filenames if re.match(pattern, fn)]
+    return matches
