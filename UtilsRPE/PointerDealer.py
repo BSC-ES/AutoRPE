@@ -1,5 +1,4 @@
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents
-from AutoRPE.UtilsRPE.CallManager import  retrieve_variable
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents, retrieve_variable
 from AutoRPE.UtilsRPE.BasicFunctions import literal_mask
 from AutoRPE.UtilsRPE.AttributeParser import split_attributes
 from AutoRPE.UtilsRPE.Cleaner import remove_outer_brackets, remove_if_condition
