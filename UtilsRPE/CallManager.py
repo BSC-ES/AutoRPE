@@ -148,6 +148,44 @@ def find_called_function(string):
     return string[:string.find("(")].strip()
 
 
+def retrieve_variable(contents, routine=None, vault=None):
+    # TODO: Simplify this function
+    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
+    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
+    if not vault:
+        vault = load_vault()
+
+    contents = contents.replace(" ", "").lower().strip()
+
+    try:
+        purged_contents = clean_from_intrinsics(contents)
+        contents = purged_contents
+    except ValueError:
+        print("Not able to clean content ", contents, " from intrinsics")
+
+    contents = clean_contents(contents, vault)
+
+    if re.search(r"^\w+$", contents):
+        try:
+            return vault.get_variable(contents, routine=routine)
+        except Error.VariableNotFound:
+            raise Error.VariableNotFound
+    if contents.count("%val"):
+        contents = contents.replace("%val", "")
+    if contents.count("%"):
+        try:
+            return get_structure_member(contents, routine, vault=vault)
+        except Error.MemberNotFound:
+            raise Error.VariableNotFound
+
+    if is_keyword_argument(contents):
+        # Removing before first =
+        contents = contents[contents.find("=") + 1:].strip()
+        return retrieve_variable(contents, routine=routine, vault=vault)
+
+    raise Error.VariableNotFound("Did not find this variable: %s" % contents)
+
+
 # Description: Given a string with a comma separated arguments,
 # extract the list of arguments getting rid of the parenthesis
 # Input: String with subroutine declaration

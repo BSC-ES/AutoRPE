@@ -2,10 +2,10 @@ from AutoRPE.UtilsRPE.BasicStructures import Interface
 from AutoRPE.UtilsRPE.BasicFunctions import create_type_combinations
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
-from AutoRPE.UtilsRPE.Getter import get_dimension_of_contents, retrieve_variable, get_type_of_contents,\
+from AutoRPE.UtilsRPE.Getter import get_dimension_of_contents, get_type_of_contents,\
     match_argument_info_and_interface, is_keyword_argument
 from AutoRPE.UtilsRPE.CallManager import calls_to_routines, calls_to_functions, \
-    find_called_routine, find_called_function, find_call_arguments
+    find_called_routine, find_called_function, find_call_arguments, retrieve_variable
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
 from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
 import AutoRPE.UtilsRPE.Error as Error

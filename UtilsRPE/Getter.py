@@ -7,7 +7,7 @@ from AutoRPE.UtilsRPE.AttributeParser import split_attributes
 from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, \
     find_called_function, find_called_routine, \
-    calls_to_routines, calls_to_functions
+    calls_to_routines, calls_to_functions, retrieve_variable
 from AutoRPE.UtilsRPE.NatureDeterminer import has_operations, is_a_number, has_intrinsics
 
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
@@ -19,46 +19,9 @@ import re
 import warnings
 
 
-def retrieve_variable(contents, routine=None, vault=None):
-    # TODO: Simplify this function
-    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
-    if not vault:
-        vault = load_vault()
-
-    contents = contents.replace(" ", "").lower().strip()
-
-    try:
-        purged_contents = clean_from_intrinsics(contents)
-        contents = purged_contents
-    except ValueError:
-        print("Not able to clean content ", contents, " from intrinsics")
-
-    contents = clean_contents(contents, vault)
-
-    if re.search(r"^\w+$", contents):
-        try:
-            return vault.get_variable(contents, routine=routine)
-        except Error.VariableNotFound:
-            raise Error.VariableNotFound
-    if contents.count("%val"):
-        contents = contents.replace("%val", "")
-    if contents.count("%"):
-        try:
-            return get_structure_member(contents, routine, vault=vault)
-        except Error.MemberNotFound:
-            raise Error.VariableNotFound
-
-    if is_keyword_argument(contents):
-        # Removing before first =
-        contents = contents[contents.find("=") + 1:].strip()
-        return retrieve_variable(contents, routine=routine, vault=vault)
-
-    raise Error.VariableNotFound("Did not find this variable: %s" % contents)
-
-
-# Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
 def get_real_in_line(line, vault, current_block, check=False):
+    # Scan the line to retrieve all real numbers used in
+    # routine calls or pointers assignation, and corresponding targets
     # Vectors to store return values
     all_var = []
     all_dummy_var = []
