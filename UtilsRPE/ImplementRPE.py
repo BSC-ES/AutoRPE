@@ -5,7 +5,7 @@ from AutoRPE.UtilsRPE.Counter import Counter
 from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
     split_line_container_and_arguments
 from AutoRPE.UtilsRPE.Cleaner import remove_comments
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents, match_arguments_and_interface, is_keyword_argument
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
 from AutoRPE.UtilsRPE.NatureDeterminer import find_kind_of_parameter_exception, is_a_number, has_operations
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, close_brackets, literal_mask
 from AutoRPE.UtilsRPE.CallManager import find_call_arguments,find_called_routine, calls_to_routines, \
@@ -433,9 +433,9 @@ class ImplementRPE(ReadSourceFile):
                         if isinstance(procedure, Routine):
                             pass
                         elif isinstance(procedure, Interface):
-                            procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                                      routine=current_block.routine,
-                                                                      vault=self.source_info)
+                            procedure = get_interface_from_arguments(called_arguments, interface=procedure,
+                                                                     routine=current_block.routine,
+                                                                     vault=self.source_info)
                     except Error.ProcedureNotFound:
                         warnings.warn("Routine not found in vault database %s" % called_routine)
                         is_external = True
@@ -561,9 +561,9 @@ class ImplementRPE(ReadSourceFile):
                         if isinstance(procedure, Routine):
                             pass
                         elif isinstance(procedure, Interface):
-                            procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                                      routine=current_block.routine,
-                                                                      vault=self.source_info)
+                            procedure = get_interface_from_arguments(called_arguments, interface=procedure,
+                                                                     routine=current_block.routine,
+                                                                     vault=self.source_info)
                     except Error.ProcedureNotFound:
                         warnings.warn("Routine not found in vault database %s" % called_function)
                         is_external = True

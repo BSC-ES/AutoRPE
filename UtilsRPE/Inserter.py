@@ -12,7 +12,7 @@ from AutoRPE.UtilsRPE.Finder import find_file_and_line_of_allocation, \
     find_file_and_line_of_namelist_reading, find_first_use, find_declaration_line
 from AutoRPE.UtilsRPE.Splitter import split_vars_by_allocatable, split_by_appearance_in_namelist, \
     split_vars_by_main_or_routine
-from AutoRPE.UtilsRPE.Getter import retrieve_variable, match_arguments_and_interface, is_keyword_argument, \
+from AutoRPE.UtilsRPE.Getter import retrieve_variable, get_interface_from_arguments, is_keyword_argument, \
     get_type_of_contents
 from AutoRPE.UtilsRPE.Counter import Counter
 import AutoRPE.UtilsRPE.Error as Error
@@ -109,8 +109,8 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                         if isinstance(procedure, Routine):
                             pass
                         elif isinstance(procedure, Interface):
-                            procedure = match_arguments_and_interface(called_arguments, interface=procedure,
-                                                                      routine=current_block.routine, vault=vault)
+                            procedure = get_interface_from_arguments(called_arguments, interface=procedure,
+                                                                     routine=current_block.routine, vault=vault)
                     except Error.ProcedureNotFound:
                         warnings.warn("Routine not found in vault database %s" % called_routine)
                         is_external = True

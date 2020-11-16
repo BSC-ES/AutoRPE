@@ -3,7 +3,7 @@ from AutoRPE.UtilsRPE.BasicFunctions import create_type_combinations
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 from AutoRPE.UtilsRPE.Getter import get_dimension_of_contents, get_type_of_contents,\
-    match_argument_info_and_interface, is_keyword_argument, retrieve_variable
+    get_interface_from_arguments_and_info, is_keyword_argument, retrieve_variable
 from AutoRPE.UtilsRPE.CallManager import calls_to_routines, calls_to_functions, \
     find_called_routine, find_called_function, find_call_arguments
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
@@ -161,9 +161,9 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     else:
                         continue
                     try:
-                        pp = match_argument_info_and_interface(new_argument_types, procedure,
-                                                               argument_dimensions=argument_dimensions,
-                                                               keyword_arguments=keyword_arguments, vault=vault)
+                        pp = get_interface_from_arguments_and_info(new_argument_types, procedure,
+                                                                   argument_dimensions=argument_dimensions,
+                                                                   keyword_arguments=keyword_arguments, vault=vault)
                         alternative_procedures.append(pp)
                         if not check:
                             indices_to_ignore.append(_in)
@@ -171,9 +171,9 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                         continue
                 # Classical match
                 try:
-                    procedure = match_argument_info_and_interface(argument_types, procedure,
-                                                                  argument_dimensions=argument_dimensions,
-                                                                  keyword_arguments=keyword_arguments, vault=vault)
+                    procedure = get_interface_from_arguments_and_info(argument_types, procedure,
+                                                                      argument_dimensions=argument_dimensions,
+                                                                      keyword_arguments=keyword_arguments, vault=vault)
                 except AssertionError:
                     if check and not alternative_procedures:
                         # In case there wasn't a match with the interface, check if through a variable cast it can work
@@ -181,7 +181,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                         matches = []
                         for t in types_to_test:
                             try:
-                                m = match_argument_info_and_interface(
+                                m = get_interface_from_arguments_and_info(
                                                                               t,
                                                                               procedure,
                                                                               argument_dimensions=argument_dimensions,
@@ -209,9 +209,9 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                         # does not work properly.
                         # TODO: Probably not needed anymore
                         try:
-                            procedure = match_argument_info_and_interface(argument_types, procedure,
-                                                                          argument_dimensions=None,
-                                                                          keyword_arguments=keyword_arguments, vault=vault)
+                            procedure = get_interface_from_arguments_and_info(argument_types, procedure,
+                                                                              argument_dimensions=None,
+                                                                              keyword_arguments=keyword_arguments, vault=vault)
                         except AssertionError:
                             raise AssertionError
             if procedure is None:

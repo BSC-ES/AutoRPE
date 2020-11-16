@@ -151,9 +151,9 @@ def get_real_in_line(line, vault, current_block, check=False):
                     else:
                         continue
                     try:
-                        pp = match_argument_info_and_interface(new_argument_types, procedure,
-                                                               argument_dimensions=argument_dimensions,
-                                                               keyword_arguments=keyword_arguments, vault=vault)
+                        pp = get_interface_from_arguments_and_info(new_argument_types, procedure,
+                                                                   argument_dimensions=argument_dimensions,
+                                                                   keyword_arguments=keyword_arguments, vault=vault)
                         alternative_procedures.append(pp)
                         if not check:
                             indices_to_ignore.append(_in)
@@ -161,9 +161,9 @@ def get_real_in_line(line, vault, current_block, check=False):
                         continue
                 # Classical match
                 try:
-                    procedure = match_argument_info_and_interface(argument_types, procedure,
-                                                                  argument_dimensions=argument_dimensions,
-                                                                  keyword_arguments=keyword_arguments, vault=vault)
+                    procedure = get_interface_from_arguments_and_info(argument_types, procedure,
+                                                                      argument_dimensions=argument_dimensions,
+                                                                      keyword_arguments=keyword_arguments, vault=vault)
                 except AssertionError:
                     if check and not alternative_procedures:
                         # In case there wasn't a match with the interface, check if through a variable cast it can work
@@ -171,7 +171,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                         matches = []
                         for t in types_to_test:
                             try:
-                                m = match_argument_info_and_interface(
+                                m = get_interface_from_arguments_and_info(
                                     t,
                                     procedure,
                                     argument_dimensions=argument_dimensions,
@@ -199,10 +199,10 @@ def get_real_in_line(line, vault, current_block, check=False):
                         # does not work properly.
                         # TODO: Probably not needed anymore
                         try:
-                            procedure = match_argument_info_and_interface(argument_types, procedure,
-                                                                          argument_dimensions=None,
-                                                                          keyword_arguments=keyword_arguments,
-                                                                          vault=vault)
+                            procedure = get_interface_from_arguments_and_info(argument_types, procedure,
+                                                                              argument_dimensions=None,
+                                                                              keyword_arguments=keyword_arguments,
+                                                                              vault=vault)
                         except AssertionError:
                             raise AssertionError
             if procedure is None:
@@ -592,17 +592,17 @@ def get_variable_id(vault, variable_name, routine_name=None, module_name=None, )
         return None
 
 
-def match_arguments_and_interface(arguments, interface, routine=None, vault=None):
+def get_interface_from_arguments(arguments, interface, routine=None, vault=None):
     argument_types = [get_type_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
     argument_dimensions = [get_dimension_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
-    return match_argument_info_and_interface(argument_types, interface=interface,
-                                             argument_dimensions=argument_dimensions,
-                                             keyword_arguments=keyword_arguments, vault=vault)
+    return get_interface_from_arguments_and_info(argument_types, interface=interface,
+                                                 argument_dimensions=argument_dimensions,
+                                                 keyword_arguments=keyword_arguments, vault=vault)
 
 
-def match_argument_info_and_interface(argument_types, interface, argument_dimensions=None, keyword_arguments=None,
-                                      vault=None):
+def get_interface_from_arguments_and_info(argument_types, interface, argument_dimensions=None, keyword_arguments=None,
+                                          vault=None):
     # This function is intended to take the argument info (types and dimensions) and return the subroutine
     # inside the interface that matches it.
     number_of_arguments = len(argument_types)
