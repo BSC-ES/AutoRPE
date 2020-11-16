@@ -1,9 +1,24 @@
-from AutoRPE.UtilsRPE.Functions import load_vault
-import math
-import sys
-from os.path import realpath
+from AutoRPE.UtilsRPE.SourceManager import load_vault
+from os.path import isfile
 
-ceil = math.ceil
+
+def get_command_line_arguments():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-v", "--vault", default=None,
+                        help="Path to the vault.")
+    parser.add_argument("-o", "--output-namelist", default="namelist_precisions",
+                        help="Filename for the output namelist.")
+
+    args = parser.parse_args()
+
+    if args.vault is None:
+        parser.error("Argument -v/--vault required!")
+
+    if not isfile(args.vault) is None:
+        parser.error("Argument -v/--vault %s is not a file." % args.vault)
+
+    return args
 
 
 def set_precision_to(value, _vault):
@@ -13,22 +28,10 @@ def set_precision_to(value, _vault):
 
 
 if __name__ == "__main__":
-    from optparse import OptionParser
-    parser = OptionParser()
-    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE",
-                      help="Path to the vault database")
-    parser.add_option("-o", "--output-namelist", dest="output", default="namelist_precisions", metavar="FILE",
-                      help="Filename for the output namelist. Default=namelist_precisions")
 
-    (options, args) = parser.parse_args()
-    vault_path = options.vault
-    output_filename = options.output
-
-    if vault_path is None:
-        print("\nArgument -v/--vault is mandatory\n")
-        parser.print_help()
-        exit(1)
-
+    args = get_command_line_arguments()
+    vault_path = args.vault
+    output_filename = args.output_namelist
 
     vault = load_vault(vault_path)
 
