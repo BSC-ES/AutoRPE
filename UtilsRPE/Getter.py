@@ -361,7 +361,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
     except Error.IsNotAnArray:
         pass
 
-    if NatureDeterminer.is_all_inside_parenthesis(contents):
+    if BasicFunctions.is_all_inside_parenthesis(contents):
         contents = contents.strip()[1:-1]
         # raise AssertionError("Remove the first and last bracket")
 
