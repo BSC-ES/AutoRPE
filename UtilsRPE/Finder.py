@@ -150,7 +150,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
                         while remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
                             declaration_displacement = declaration_displacement + 1
                     if re.search(real_pattern, lines[index - declaration_displacement], re.I):
-                        merge_lines(filepath, index - declaration_displacement)
+                        merge_line_range(filepath, index - declaration_displacement)
                         check_for_exceptions = True
                         break
             current_block = current_block.in_which_block(line, vault=vault)
@@ -336,7 +336,8 @@ def remove_brackets_content(string):
     return "".join(_new_line)
 
 
-def merge_lines(file, index, fix_in_file=True):
+# Merge calls split on multiple lines and remove comments
+def merge_line_range(file, index, fix_in_file=True):
     with open(file, "r") as f:
         lines = [l for l in f]
         line = remove_comments(lines[index]).strip()

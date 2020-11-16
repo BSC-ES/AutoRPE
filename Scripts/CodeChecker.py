@@ -1,11 +1,10 @@
-# New way of setting the proper working precision in all the libraries
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.Functions import remove_comments, load_vault, \
                                        replace_variable_exact_match, find_call_arguments, \
                                        calls_to_routines, calls_to_functions
 from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
-from AutoRPE.UtilsRPE.CodeTools import expand_sources, merge_lines
+from AutoRPE.UtilsRPE.Cleaner import expand_source, merge_line_range
 from AutoRPE.UtilsRPE.TrackDependency import retrieve_real_in_line
 from os.path import basename
 import warnings
@@ -54,11 +53,11 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
                 line = remove_comments(lines[line_index]).strip()
                 # Check if it is a call with split args
                 if line and line.strip()[-1] == "&":
-                    line = merge_lines(_file, line_index, fix_in_file=False)
+                    line = merge_line_range(_file, line_index, fix_in_file=False)
                     m = re.search(pattern, line, re.I)
                     if m:
                         # It merge the split call in one single line
-                        merge_lines(_file, line_index, fix_in_file=True)
+                        merge_line_range(_file, line_index, fix_in_file=True)
                         # Now the function can properly fix the call
                         return find_call_in_original_file(routine, argument, argument_index, _file, target_type, fix)
             else:
