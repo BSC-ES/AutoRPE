@@ -503,7 +503,6 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp", 
     declaration_line_without_comments = remove_comments(declaration_line).strip()
 
     attributes, arguments = declaration_line_without_comments.split("::")
-    # attributes = split_attributes(attributes)
     variable_name = get_variable_name(arguments)
 
     # Real statement pattern

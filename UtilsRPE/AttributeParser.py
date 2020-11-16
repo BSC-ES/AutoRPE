@@ -10,7 +10,7 @@ import re
 #       -attributes: string with attributes
 # Output:
 #       -attributes_list: list containing strings with the different attributes
-def split_attributes(attributes):
+def attribute_split(attributes):
     attributes_list = replace_comma_outside_parenthesis_by_hashtag(attributes)
     attributes_list = [l.strip().replace("#", ",") for l in attributes_list.split(",")]
     return attributes_list
@@ -21,7 +21,7 @@ def split_attributes(attributes):
 # Output: String with type
 def attribute_type(attributes, variable=None):
     if isinstance(attributes, str):
-        attributes = split_attributes(attributes)
+        attributes = attribute_split(attributes)
     assert isinstance(attributes, list)
     possible_types = ["real", "integer", "type", "class", "char", "logical", "complex", "double precision",
                       "procedure",
@@ -70,7 +70,7 @@ def attribute_type(attributes, variable=None):
 # Output: Integer with the number of dimensions
 def attribute_dimension(attributes, variable):
     if isinstance(attributes, str):
-        attributes = split_attributes(attributes)
+        attributes = attribute_split(attributes)
     elif isinstance(attributes, list):
         pass
     else:
@@ -99,7 +99,7 @@ def attribute_dimension(attributes, variable):
 # Output: String with the intent of the variable, if intent is not specified the default is inout
 def attribute_intent(attributes):
     if isinstance(attributes, str):
-        attributes = split_attributes(attributes)
+        attributes = attribute_split(attributes)
     elif isinstance(attributes, list):
         pass
     intent = "inout"
@@ -116,7 +116,7 @@ def attribute_intent(attributes):
 # Input: List of attributes
 # Output: Boolean about optionality of variable
 def attribute_is_optional(attributes):
-    attributes = split_attributes(attributes)
+    attributes = attribute_split(attributes)
     optional = False
     for att in attributes:
         if att.lower().count("optional"):
@@ -129,7 +129,7 @@ def attribute_is_optional(attributes):
 # Input: List of attributes
 # Output: Boolean about optionality of variable
 def attribute_is_parameter(attributes):
-    attributes = split_attributes(attributes)
+    attributes = attribute_split(attributes)
     for att in attributes:
         if att.lower().count("parameter"):
             return True
@@ -140,7 +140,7 @@ def attribute_is_parameter(attributes):
 # Input: List of attributes
 # Output: Boolean about if variable is allocatable
 def attribute_is_allocatable(attributes):
-    attributes = split_attributes(attributes)
+    attributes = attribute_split(attributes)
     for att in attributes:
         if att.lower().count("allocatable"):
             return True
@@ -149,7 +149,7 @@ def attribute_is_allocatable(attributes):
 
 def parse_attributes(attributes, variables):
     if isinstance(attributes, str):
-        attributes = split_attributes(attributes)
+        attributes = attribute_split(attributes)
     assert isinstance(attributes, list)
     var_type = attribute_type(attributes, variables)
     dimension = attribute_dimension(attributes, variables)

@@ -3,7 +3,7 @@ from AutoRPE.UtilsRPE.BasicFunctions import combine_types, remove_literals, is_a
     create_type_combinations
 from AutoRPE.UtilsRPE.SourceManager import load_vault, list_of_intrinsics
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
-from AutoRPE.UtilsRPE.AttributeParser import split_attributes
+from AutoRPE.UtilsRPE.AttributeParser import attribute_split
 from AutoRPE.UtilsRPE.Splitter import split_hardcoded_array, split_elements_in_comparison, split_elements_in_operations
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function, find_call_arguments, \
     find_called_function, find_called_routine, \
@@ -455,7 +455,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
         # If there are commas at this point, it must correspond with a temporal array
         # Array elements should have the same type, so we will assume that all the elements
         # have the same type than the first element
-        first_element = split_attributes(contents)[0]
+        first_element = attribute_split(contents)[0]
         return get_type_of_contents(first_element, vault=vault)
     if contents.count(","):
         raise ValueError("Argument should not contain commas at this point %s" % contents)

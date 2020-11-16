@@ -1,6 +1,6 @@
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, retrieve_variable
 from AutoRPE.UtilsRPE.BasicFunctions import literal_mask
-from AutoRPE.UtilsRPE.AttributeParser import split_attributes
+from AutoRPE.UtilsRPE.AttributeParser import attribute_split
 from AutoRPE.UtilsRPE.Cleaner import remove_outer_brackets, remove_if_condition
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -90,7 +90,7 @@ def is_pointer(attributes, variables):
     # Input: List of attributes
     # Output: boolean
     if isinstance(attributes, str):
-        attributes = split_attributes(attributes)
+        attributes = attribute_split(attributes)
     assert isinstance(attributes, list)
     if "pointer" in attributes:
         pointed_object = attributes[0]
