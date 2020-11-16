@@ -1,12 +1,12 @@
+from __future__ import print_function
 from AutoRPE.UtilsRPE.BasicStructures import Interface, Module, Routine, Function
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ObtainSourcefileInfo
 from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.Vault import Vault
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
-from os.path import dirname, abspath, isfile, join
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-from __future__ import print_function
 import pickle
+from os.path import dirname, abspath, isfile, join
 import re
 
 

@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.SourceManager import list_of_intrinsics
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -128,7 +128,7 @@ def has_intrinsics(string, return_intrinsic_name=False):
     if not string.count("("):
         return False
 
-    for intrinsic in list_of_intrinsics:
+    for intrinsic in SourceManager.list_of_intrinsics:
         if re.search(r'\s*%s\s*\(' % intrinsic, string):
             if return_intrinsic_name:
                 return intrinsic
