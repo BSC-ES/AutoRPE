@@ -356,6 +356,7 @@ def get_type_of_contents(contents, routine=None, vault=None):
         contents = contents[1:]
 
     try:
+        # suppose that all the elements are of the same type
         contents = Splitter.split_hardcoded_array(contents)[0]
         return get_type_of_contents(contents, routine=routine, vault=vault)
     except Error.IsNotAnArray:
