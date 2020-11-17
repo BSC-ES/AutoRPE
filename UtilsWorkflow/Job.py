@@ -6,7 +6,7 @@ class Job(object):
     def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None, vault=None,
                  template=None):
         # Import some stuff
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import generate_jobscript
+        from AutoRPE.UtilsWorkflow.Utils import generate_jobscript
         # Init variables
         self.vault = vault
         self.analysis_set = analysis_set
@@ -58,7 +58,7 @@ class Job(object):
 
     @property
     def remote_status(self):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import job_status
+        from AutoRPE.UtilsWorkflow.Utils import job_status
         _status, _time = job_status(self.job_id, self.communicator)
         _status = _status.strip()
         return _status
@@ -95,7 +95,7 @@ class Job(object):
 
     @property
     def hash(self):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import hash_from_list
+        from AutoRPE.UtilsWorkflow.Utils import hash_from_list
         return hash_from_list(self.variable_set)
 
     def recover_job_id(self):
@@ -137,7 +137,7 @@ class Job(object):
         return None
 
     def submit(self, force=False):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import generate_namelist, submit_job
+        from AutoRPE.UtilsWorkflow.Utils import generate_namelist, submit_job
         # Check if result already exists
         if force is False:
             completed = self.check_if_result_already_exists()
@@ -163,7 +163,7 @@ class Job(object):
             pass
 
     def update_parameters(self):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import generate_jobscript
+        from AutoRPE.UtilsWorkflow.Utils import generate_jobscript
         from os.path import isdir
         from os import mkdir
         self.remote_rundir = "%s/Test%i" % (self.remote_scratch, self.hash)

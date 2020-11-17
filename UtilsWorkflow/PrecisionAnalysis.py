@@ -78,7 +78,8 @@ class PrecisionAnalysis:
             #     self.limit_file = None
 
     def run(self):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import BinarySearchJob, ExperimentDriver
+        from AutoRPE.UtilsWorkflow.BinaryJob import BinarySearchJob
+        from AutoRPE.UtilsWorkflow.Driver import ExperimentDriver
         from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint, recover_checkpoint
         from AutoRPE.UtilsRPE.Functions import save_variable_list
         from AutoRPE.EvaluationScripts.result_explorer import create_explorer

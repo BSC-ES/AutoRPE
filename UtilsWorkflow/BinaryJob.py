@@ -38,7 +38,7 @@ class BinarySearchJob(Job):
         self.accuracy_test = accuracy_test
 
     def identifier(self):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import var_set_identifier
+        from AutoRPE.UtilsWorkflow.Utils import var_set_identifier
         return var_set_identifier(self)
 
     # The following functions have been extracted from this code and are now provided as an Evaluator class, which
@@ -97,7 +97,7 @@ class BinarySearchJob(Job):
         # return list_of_failed_variables(self._result, self.limit_file), destination_folder
 
     def result(self):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import obtain_result
+        from AutoRPE.UtilsWorkflow.Utils import obtain_result
         if self._result is None:
             result_filename = self.accuracy_test.result_filename
             self._result = obtain_result(self.remote_rundir, self.communicator, result_name=result_filename)
@@ -127,7 +127,7 @@ class BinarySearchJob(Job):
         return to_return
 
     def spawn_children(self, queue):
-        from AutoRPE.UtilsWorkflow.WorkflowManagment import divide_set
+        from AutoRPE.UtilsWorkflow.Utils import divide_set
         # In case the set has not been divided already
         if self.child is None:
 
