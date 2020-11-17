@@ -2,11 +2,11 @@ from AutoRPE.UtilsRPE.BasicFunctions import literal_mask, close_brackets
 from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, is_call_to_function
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match
-from AutoRPE.UtilsRPE.Splitter import split_elements_in_operations, split_elements_in_comparison
+from AutoRPE.UtilsRPE.Splitter import split_elements_in_operations, split_elements_in_comparison, split_hardcoded_array
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents
 from AutoRPE.UtilsRPE.SourceManager import list_of_intrinsics
 from AutoRPE.UtilsRPE.NatureDeterminer import is_a_number
-
+import AutoRPE.UtilsRPE.Error as Error
 
 import re
 
@@ -84,10 +84,26 @@ def fix_intrinsic_calls(implement_rpe_file):
                     if is_a_number(argument):
                         continue
 
-                    # Check if the argument has to be split
-                    elements = split_elements_in_comparison(argument)
-                    if elements is None:
-                        elements = split_elements_in_operations(argument)
+                    # Check if the argument is an hardcoded array
+                    try:
+                        elements = split_hardcoded_array(argument)
+                        for el in elements:
+                            split_el = split_elements_in_comparison(el)
+                            if split_el is not None:
+                                elements.remove(el)
+                                for se in split_el:
+                                    elements.append(se)
+                            else:
+                                split_el = split_elements_in_operations(el)
+                                if split_el:
+                                    elements.remove(el)
+                                    for se in split_el:
+                                        elements.append(se)
+
+                    except Error.IsNotAnArray:
+                        elements = split_elements_in_comparison(argument)
+                        if elements is None:
+                            elements = split_elements_in_operations(argument)
 
                     if elements:
                         for element in elements:
