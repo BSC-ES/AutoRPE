@@ -188,9 +188,8 @@ class ImplementRPE(ReadSourceFile):
         # Add use rp_emulator statement
         self.add_use_rpe_statement()
 
-
-    # Look at each line for REAL variable declarations and replace it with type(rpe_var)
     def replace_real_declaration(self):
+        # Look at each line for REAL variable declarations and replace it with type(rpe_var)
         for _index, line in enumerate(self.lines):
             _match = re.search('[^\!]*(real).*(::|(function))', line, flags=re.I)
             if _match:
@@ -656,9 +655,8 @@ class ImplementRPE(ReadSourceFile):
             else:
                 current_block = current_block.in_which_block(line, vault=self.source_info)
 
-    # Transform an implicit function in a normal function
     def insert_function(self, new_function, line_index):
-
+        # Transform an implicit function in a normal function
         function_declaration, function_definition = self.lines[line_index].split("=")
 
         # Now that we stored the function we can delete its usage
@@ -705,7 +703,7 @@ class ImplementRPE(ReadSourceFile):
 
         self.rebuild_text()
 
-    def find_kind_of_parameter_exception(arguments):
+    def find_kind_of_parameter_exception(self, arguments):
         if not arguments.count(","):
             argument = arguments.split("=")[1]
             num_type = is_a_number(arguments)
