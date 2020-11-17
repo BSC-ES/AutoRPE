@@ -91,23 +91,6 @@ def find_file_and_line_of_allocation(variable, file_objects):
         return None, None
 
 
-def find_line_in_sourcefile(variable, sourcefile):
-    pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
-    namelist_name = None
-    for line in sourcefile.lines:
-        if re.search(pattern, line, re.IGNORECASE):
-            pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
-            match = re.search(pattern2, line, re.IGNORECASE)
-            namelist_name = match.group(1)
-            break
-    if namelist_name:
-        for index, line in enumerate(sourcefile.lines):
-            pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
-            if re.search(pattern3, line, re.IGNORECASE):
-                return sourcefile, index
-    return None, None
-
-
 def find_declaration_line(variable, filepath, vault, additional_files=None):
     # Finds line at which the variable is declared
     # WARNING: if the line of the declaration is split, it merges the line in the file
@@ -283,6 +266,24 @@ def find_first_use(variable, file_objects):
     return None, None
 
 
+## PRIVATE
+def find_line_in_sourcefile(variable, sourcefile):
+    pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
+    namelist_name = None
+    for line in sourcefile.lines:
+        if re.search(pattern, line, re.IGNORECASE):
+            pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
+            match = re.search(pattern2, line, re.IGNORECASE)
+            namelist_name = match.group(1)
+            break
+    if namelist_name:
+        for index, line in enumerate(sourcefile.lines):
+            pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
+            if re.search(pattern3, line, re.IGNORECASE):
+                return sourcefile, index
+    return None, None
+
+
 def find_routine_text(variable, file_objects):
     routine = variable.routine
     module = routine.module
@@ -314,7 +315,6 @@ def find_routine_text(variable, file_objects):
     return to_return
 
 
-## PRIVATE
 def is_allocated_inside_declaration_scope(var, file_objects):
     text = find_routine_text(var, file_objects)
     interesting_lines = [line for line in text if

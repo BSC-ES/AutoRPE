@@ -315,7 +315,7 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
 
 def add_function_to_argument(string, field_index, _function, number_of_fields=None):
     # Given a line with a call, add a call to a function in a specific field by index.
-    num_arguments, interval = Finder.find_argument_intervals(string, field_index)
+    num_arguments, interval = CallManager.find_argument_intervals(string, field_index)
     if num_arguments <= field_index:
         return string
     if number_of_fields:
@@ -358,7 +358,7 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
 
 def add_val_to_argument(string, _field):
     for i in [_field]:
-        num_arguments, intervals = Finder.find_argument_intervals(string)
+        num_arguments, intervals = CallManager.find_argument_intervals(string)
         interval = intervals[i]
         start = interval[0]
         end = interval[1]
@@ -386,9 +386,9 @@ def add_rpe_to_argument(string, field_index, number_of_fields=None):
 
 
 def add_rpe_var_to_arguments(string):
-    num_arguments, intervals = Finder.find_argument_intervals(string)
+    num_arguments, intervals = CallManager.find_argument_intervals(string)
     for i in range(num_arguments):
-        num_arguments, intervals = Finder.find_argument_intervals(string)
+        num_arguments, intervals = CallManager.find_argument_intervals(string)
         interval = intervals[i]
         start = interval[0]
         end = interval[1]

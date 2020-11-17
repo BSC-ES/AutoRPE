@@ -270,7 +270,7 @@ class ImplementRPE(ReadSourceFile):
                 elif type_of_exception == 'has_intrinsics':
 
                     # Get the name of the intrinsic to split the line
-                    intrinsic_name = IntrinsicDealer.has_intrinsics(arguments, True)
+                    intrinsic_name = has_intrinsics(arguments, True)
                     piece_to_replace = arguments.lower().split(intrinsic_name)[1].strip()
 
                     # Match the name of the RPE variable inside the parenthesis
