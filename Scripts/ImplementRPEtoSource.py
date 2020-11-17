@@ -19,7 +19,7 @@ def get_command_line_arguments():
     if args.input_source is None:
         parser.error("Argument -i/--input-sources required!")
 
-    if not isdir(args.vault):
+    if not isdir(args.input_source):
         parser.error("Argument -v/--vault %s is not a file." % args.vault)
 
     return args
