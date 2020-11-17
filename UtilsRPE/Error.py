@@ -3,6 +3,9 @@ class Error(Exception):
     """Base class for other exceptions"""
     pass
 
+class SplitElementError(Error):
+    """Raised when the split_element function does not split the element"""
+    pass
 
 class ValueTooSmallError(Error):
     """Raised when the input value is too small"""

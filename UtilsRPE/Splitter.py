@@ -24,12 +24,10 @@ def split_elements_in_operations(string, routine=None, vault=None):
         return None
     operations = ["+", "-", "*", "/"]
     exponentials_DPE = re.findall(RegexPattern.number_exp_DPE_notation, string, re.I)
-    pattern_pow = r'\*\*\d+\.?'
-    # pows = re.findall(pattern_pow, string, re.I)
-    # for pow in pows:
-    #     string = string.replace(pow, "")
-    string.replace("(/", "BEGIN_VECTOR")
-    string.replace("/)", "END_VECTOR")
+
+    string = string.replace("(/", "BEGIN_VECTOR")
+    string = string.replace("/)", "END_VECTOR")
+
     # Substitute exponential with string
     for index, exponential_DPE in enumerate(exponentials_DPE):
         string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
@@ -38,9 +36,9 @@ def split_elements_in_operations(string, routine=None, vault=None):
 
     split_elements = split_elements_by_symbols(string, operations, routine=routine, vault=vault)
 
-    for element in split_elements:
-        element.replace("BEGIN_VECTOR", "(/")
-        element.replace("END_VECTOR", "/)")
+    for index, element in enumerate(split_elements):
+        split_elements[index] = element.replace("BEGIN_VECTOR", "(/")
+        split_elements[index] = split_elements[index].replace("END_VECTOR", "/)")
 
     # Substitute back expontenials.
     for index, exponential_DPE in enumerate(exponentials_DPE):
@@ -48,6 +46,8 @@ def split_elements_in_operations(string, routine=None, vault=None):
         for element in split_elements:
             if element.count(sub):
                 split_elements[split_elements.index(element)] = element.replace(sub, exponential_DPE)
+    if len(split_elements) == 1:
+        raise Error.SplitElementError("Not able to split element " + split_elements[0])
     return split_elements
 
 
