@@ -57,39 +57,13 @@ def job_status(job_id, communicator):
     return status, time
 
 
-def obtain_result(remote_rundir, communicator, accuracy_file=True):
-    if accuracy_file is True:
-        try:
-            result = {}
-            with communicator.sftp.open("%s/accuracy.txt" % remote_rundir) as f:
-                data = [l for l in f]
-                for l in data:
-                    elements = l.split()
-                    if len(elements) == 1:
-                        result["error"] = float(elements[0])
-                    elif len(elements) == 2:
-                        key = elements[0].strip()
-                        value = float(elements[1])
-                        result[key] = value
-                    else:
-                        raise AssertionError("accuracy.txt file has not the proper format")
-
-                return result
-        except FileNotFoundError as err:
-            print("Error retrieving results: file %s does not exist" % ("%s/accuracy.txt" % remote_rundir))
-            raise err
-    else:
-        try:
-            import pickle as pkl
-            remote_filename = "%s/simulation_RMSE.pkl" % remote_rundir
-            # Setting the buffer size to deal with outputs bigger than few kB
-            buffer_size = 3 * 1024 * 1024
-            with communicator.sftp.open(remote_filename, "rb", bufsize=buffer_size) as f:
-                return pkl.load(f)
-
-        except FileNotFoundError as err:
-            print("Error retrieving results: file %s does not exist" % ("%s/simulation_RMSE.pkl" % remote_rundir))
-            raise err
+def obtain_result(remote_rundir, communicator, result_name=None):
+        import pickle as pkl
+        remote_filename = "%s/%s" % (remote_rundir, result_name)
+        # Setting the buffer size to deal with outputs bigger than few kB
+        buffer_size = 3 * 1024 * 1024
+        with communicator.sftp.open(remote_filename, "rb", bufsize=buffer_size) as f:
+            return pkl.load(f)
 
 
 def generate_namelist(variable_set, filename, _vault, reduced_precision_level=10):
@@ -221,8 +195,6 @@ class Job(object):
 
         self.reduced_precision_level = reduced_precision_level
 
-        self.assertion_job = None
-
         # The default status is PENDING
         self._status = "PENDING"
 
@@ -253,12 +225,10 @@ class Job(object):
         # PENDING: The job has been created and ready to be launched.
         # A PENDING JOB CAN ONLY HAVE SUSPENDED ANCESTORS AND SUCCESS OR FAILED DESCENDANTS
         # RUNNING: The job is RUNNING.
-        # A RUNNING JOB CAN ONLY HAVE SUSPENDED ANCESTORS AND SUCCESS OR FAILED DESCENDANTS
-        # ASSERTION_PENDING: A Job that has been completed with successful results but still needs assertion.
-        # A ASSERTION_PENDING JOB CAN ONLY HAVE SUSPENDED ANCESTORS AND SUCCESS OR FAILED DESCENDANTS
+        # A RUNNING JOB CAN ONLY HAVE SUSPENDED ANCESTORS AND SUCCESS OR FAILED DESCENDANTS.
         # SUCCESS: A job that has been completed with successful results and asserted.
         # A SUCCESS job can not have both descendants FAILED
-        # FAILED: A job that has been completed with unsuccessful results or a failed assertion and that can not be
+        # FAILED: A job that has been completed with unsuccessful results and that can not be
         # split ( Already was or a single variable set).
         # SUSPENDED: A job that has been completed with unsuccessful results that has been split and depends on the
         # results of descendant jobs.
@@ -269,17 +239,10 @@ class Job(object):
         else:
             raise AssertionError("Unknown status")
 
-    # @property
-    def result(self, accuracy_file=True):
-        self._result = obtain_result(self.remote_rundir, self.communicator, accuracy_file=accuracy_file)
+    def result(self):
+        # This method will be over-written in BinarySearchJob
+        #self._result = obtain_result(self.remote_rundir, self.communicator, result_name=self.analysis_set.result_name)
         return self._result
-        # try:
-        #     self._result = obtain_result(self.remote_rundir, self.communicator, accuracy_file=accuracy_file)
-        #     return self._result
-        # except FileNotFoundError:
-        #     # time.sleep(1)
-        #     # return self.result(level=level+1)
-        #     return None
 
     @property
     def hash(self):
@@ -427,11 +390,23 @@ class Job(object):
 
 
 class BinarySearchJob(Job):
-    def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None,
-                 vault=None, template="", assertion_template="", limit_file=None, local_folder=None):
-        super().__init__(analysis_set, forced_variables=forced_variables,
+    def __init__(self,
+                 analysis_set,
+                 forced_variables=None,
+                 reduced_precision_level=10,
+                 communicator=None,
+                 vault=None,
+                 template="",
+                 limit_file=None,
+                 local_folder=None,
+                 accuracy_test=None,
+                 ):
+        super().__init__(analysis_set,
+                         forced_variables=forced_variables,
                          reduced_precision_level=reduced_precision_level,
-                         communicator=communicator, vault=vault, template=template)
+                         communicator=communicator,
+                         vault=vault,
+                         template=template)
         # This class extends the classical job putting some extra variables that define the relations
         self.parent = None
         self.child = None
@@ -443,93 +418,71 @@ class BinarySearchJob(Job):
         self.local_folder = local_folder
         self.max_retrials = 1
         self.retrials = 0
-        if assertion_template:
-            self.asserting = True
-            self.assertion_template = assertion_template
-        else:
-            self.asserting = False
-            self.assertion_template = ""
+        self.accuracy_test = accuracy_test
 
     def identifier(self):
         return var_set_identifier(self)
 
+    # The following funtions have been extracted from this code and are now provided as an Evaluator class, which
+    # is stored in self.accuracy_test, and which has the evaluate_success, evaluate_fitness and plot methods that are
+    # used here.
     def evaluate_success(self):
-        if self.limit_file is not None:
-            from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import evaluate_dictionaries
-            self.result(accuracy_file=False)
-            success = evaluate_dictionaries(self._result, self.limit_file)
-            return success
-        else:
-            success = True
-            self.result(accuracy_file=True)
-            try:
-                for key in self.thresholds.keys():
-                    if self._result[key] >= self.thresholds[key]:
-                        success = False
-            except TypeError:
-                success = False
-            return success
+        return self.accuracy_test.evaluate_success(self.result())
 
     def evaluate_fitness(self):
-        if self.limit_file is not None:
-            from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import evaluate_fitness_from_dictionaries
-            self.result(accuracy_file=False)
-            fitness = evaluate_fitness_from_dictionaries(self._result, self.limit_file)
-            return fitness
+        return self.accuracy_test.evaluate_fitness(self.result())
 
     def create_plots(self, force=False):
-        from os.path import join, isdir
-        from os import makedirs
-        from AutoRPE.EvaluationScripts.plot_result import plot_result
-        from AutoRPE.EvaluationScripts.variable_summary import variable_summary
-        from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
-        from AutoRPE.UtilsRPE.Functions import save_variable_list
-        import pickle as pkl
+        return self.accuracy_test.plot(self.result())
+        # from os.path import join, isdir
+        # from os import makedirs
+        # from AutoRPE.EvaluationScripts.plot_result import plot_result
+        # from AutoRPE.EvaluationScripts.variable_summary import variable_summary
+        # from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
+        # from AutoRPE.UtilsRPE.Functions import save_variable_list
+        # import pickle as pkl
+        #
+        # # Setting path to generate the plots
+        # path_in_folder = "Plots/%s/%s" % (self.identifier(), self.hash)
+        # # Removing spaces and colons for clarity
+        # path_in_folder = path_in_folder.replace(" ", "")
+        # path_in_folder = path_in_folder.replace(":", "_")
+        # destination_folder = join(self.local_folder, path_in_folder)
+        #
+        # # Check that output folder exists and otherwise create folder
+        # if isdir(destination_folder):
+        #     if not force:
+        #         print("%s already exists" % destination_folder)
+        #         return list_of_failed_variables(self.result(accuracy_file=False), self.limit_file), destination_folder
+        # else:
+        #     makedirs(destination_folder)
+        #
+        # self.result(accuracy_file=False)
+        #
+        # # Create summary to add a description of the experiment variables in the viewer.
+        # summary = variable_summary(self.variables())
+        # plot_result(self._result, destination_folder, limits=self.limit_file, variable_summary=summary)
+        #
+        # # Save list of analysis variables
+        # analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
+        # save_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
+        #
+        # # Save list of forced variables
+        # if self.forced_variables is not None:
+        #     forced_variables_filename = join(destination_folder, "forced_variables.txt")
+        #     save_variable_list(self.forced_variables, forced_variables_filename, self.vault)
+        #
+        # # Save RMSE file.
+        # rmse_filename = join(destination_folder, "result.pkl")
+        # pkl.dump(self._result, open(rmse_filename, "wb"))
+        #
+        # return list_of_failed_variables(self._result, self.limit_file), destination_folder
 
-        # Setting path to generate the plots
-        path_in_folder = "Plots/%s/%s" % (self.identifier(), self.hash)
-        # Removing spaces and colons for clarity
-        path_in_folder = path_in_folder.replace(" ", "")
-        path_in_folder = path_in_folder.replace(":", "_")
-        destination_folder = join(self.local_folder, path_in_folder)
-
-        # Check that output folder exists and otherwise create folder
-        if isdir(destination_folder):
-            if not force:
-                print("%s already exists" % destination_folder)
-                return list_of_failed_variables(self.result(accuracy_file=False), self.limit_file), destination_folder
-        else:
-            makedirs(destination_folder)
-
-        self.result(accuracy_file=False)
-
-        # Create summary to add a description of the experiment variables in the viewer.
-        summary = variable_summary(self.variables())
-        plot_result(self._result, destination_folder, limits=self.limit_file, variable_summary=summary)
-
-        # Save list of analysis variables
-        analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
-        save_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
-
-        # Save list of forced variables
-        if self.forced_variables is not None:
-            forced_variables_filename = join(destination_folder, "forced_variables.txt")
-            save_variable_list(self.forced_variables, forced_variables_filename, self.vault)
-
-        # Save RMSE file.
-        rmse_filename = join(destination_folder, "result.pkl")
-        pkl.dump(self._result, open(rmse_filename, "wb"))
-
-        return list_of_failed_variables(self._result, self.limit_file), destination_folder
-
-    def normalized_error(self):
-        values = self.result()
-        error = 0
-        if values is None:
-            return None
-        for key in values:
-            error += (values[key] / self.thresholds[key]) ** 2
-        return (error / len(values)) ** .5
+    def result(self):
+        if self._result is None:
+            result_filename = self.accuracy_test.result_filename
+            self._result = obtain_result(self.remote_rundir, self.communicator, result_name=result_filename)
+        return self._result
 
     def ancestors(self):
         to_return = []
@@ -577,11 +530,15 @@ class BinarySearchJob(Job):
                 _set1, _set2 = divide_set(self.analysis_set, self.vault)
                 self.child = []
                 for index, var_set in enumerate([_set1, _set2]):
-                    job = BinarySearchJob(var_set, forced_variables=self.forced_variables,
+                    job = BinarySearchJob(var_set,
+                                          forced_variables=self.forced_variables,
                                           reduced_precision_level=self.reduced_precision_level,
-                                          communicator=self.communicator, vault=self.vault, template=self.template,
-                                          assertion_template=self.assertion_template, limit_file=self.limit_file,
-                                          local_folder=self.local_folder)
+                                          communicator=self.communicator,
+                                          vault=self.vault,
+                                          template=self.template,
+                                          accuracy_test=self.accuracy_test,
+                                          local_folder=self.local_folder,
+                                          )
                     job.parent = self
                     job.child_number = index
                     job.level = self.level + 1
@@ -603,8 +560,6 @@ class BinarySearchJob(Job):
                 queue.running.append(self)
         elif self.status == "RUNNING":
             self.check_running(queue)
-        elif self.status == "ASSERTION_PENDING":
-            self.check_assertion(queue)
         elif self.status == "SUSPENDED":
             self.check_child(queue)
 
@@ -647,14 +602,8 @@ class BinarySearchJob(Job):
         self.status = "SUCCESS"
         queue.success.append(self)
 
-    def qualify(self, queue, from_assertion=False):
-        if from_assertion:
-            self.move_to_success(queue)
-        else:
-            if self.asserting:
-                self.double_check_result(queue)
-            else:
-                self.move_to_success(queue)
+    def qualify(self, queue):
+        self.move_to_success(queue)
 
     def fail(self, queue):
 
@@ -707,34 +656,6 @@ class BinarySearchJob(Job):
                     if job not in queue.disinherited:
                         queue.disinherited.append(job)
 
-    def check_assertion(self, queue):
-        job = self.assertion_job
-        status = job.remote_status
-        if status == "COMPLETED":
-            success = job.evaluate_success()
-            if success:
-                self.qualify(queue, from_assertion=True)
-            else:
-                self.fail(queue)
-        elif status == "FAILED":
-            self.fail(queue)
-
-    def double_check_result(self, queue):
-        if self.normalized_error() > 0:
-            # Launching Assertion Job!
-            assertion_job = AssertionJob(self.variable_set[:],
-                                         reduced_precision_level=self.reduced_precision_level,
-                                         communicator=self.communicator, vault=self.vault,
-                                         template=self.assertion_template, year=1, member=3,
-                                         original_job=self)
-            self.assertion_job = assertion_job
-            assertion_job.submit()
-            queue[self.status].remove(self)
-            self.status = "ASSERTION_PENDING"
-            queue.assertion_pending.append(self)
-        else:
-            self.qualify(queue, from_assertion=True)
-
     def check_child(self, queue):
         statuses = list(sorted([c.status for c in self.child]))
         if statuses == ["FAILED", "SUCCESS"]:
@@ -784,69 +705,6 @@ class BinarySearchJob(Job):
         return InterModule
 
 
-class AssertionJob(Job):
-    def __init__(self, analysis_set=[], reduced_precision_level=10, communicator=None, vault=None,
-                 template="Templates/singleJobscript.sh", year=1, member=0, hash_prefix="", original_job=None):
-        self.year = year
-        self.member = member
-        self.hash_prefix = hash_prefix
-        self.original_job = original_job
-        super().__init__(analysis_set, reduced_precision_level=reduced_precision_level,
-                         communicator=communicator, vault=vault, template=template)
-
-    def update_parameters(self):
-        super().update_parameters()
-        # parameters to replace:
-        self.parameters = {"JOBNAME": self.job_name,
-                           "RUNDIR": self.remote_rundir,
-                           "LOGDIR": self.remote_logdir,
-                           "NAMELIST_PATH": self.remote_namelist,
-                           "NUMPROC": "48",
-                           "YEAR": "%02i" % self.year,
-                           "MEMBER": "%i" % self.member
-                           }
-        self.jobscript = generate_jobscript(self.template, self.parameters)
-
-    @property
-    def hash(self):
-        variable_set_part = str(hash_from_list(self.variable_set))
-        year_and_member_part = "%s%02i%i" % (self.hash_prefix, self.year, self.member)
-        final_hash = int(year_and_member_part + variable_set_part)
-        return final_hash
-
-    def compare_with_reference(self, outputs_file_name="ORCA2_1d_[0-9]+_[0-9]+_grid_T",
-                               script="EvaluationScripts/single_file.py"):
-        self.update_parameters()
-        results_folder = "/gpfs/scratch/pr1egi00/pr1egi23/MP-Repo/EnsemblesN4/results/year_%02i_ic%i/" % (
-            self.year, self.member)
-        files = self.communicator.list_dir(results_folder)
-        results_filename = [f for f in files if re.match(outputs_file_name, f)][0]
-        results_filepath = "%s/%s" % (results_folder, results_filename)
-        return self.compare_with_file(results_filepath, outputs_file_name=outputs_file_name, script=script)
-
-    def identifier(self):
-        if self.original_job:
-            return self.original_job.identifier()
-
-    @property
-    def level(self):
-        return self.original_job.level
-
-    def check_if_result_already_exists(self, last_time_step=150):
-        self.update_parameters()
-        time_step_filename = "%s/time.step" % self.remote_rundir
-        try:
-            with self.communicator.sftp.open(time_step_filename) as f:
-                data = int(f.read())
-                if data != last_time_step:
-                    return False
-            self.recover_job_id()
-            return True
-        except IOError:
-            return False
-
-    def evaluate_success(self):
-        return evaluate_success(self.original_job.thresholds, self.compare_with_reference(), 1)
 
 
 class ExperimentDriver(object):
@@ -854,22 +712,25 @@ class ExperimentDriver(object):
         # The list of possible status shall cover all the possible situations in which a job can be found.
         # PENDING: The job has been created and ready to be launched.
         # RUNNING: The job is RUNNING.
-        # ASSERTION_PENDING: A Job that has been completed with successful results but still needs assertion.
         # SUCCESS: A job that has been completed with successful results and asserted.
-        # FAILED: A job that has been completed with unsuccessful results or a failed assertion and that can not be
+        # FAILED: A job that has been completed with unsuccessful results and that can not be
         # split ( Already was or a single variable set).
         # SUSPENDED: A job that has been completed with unsuccessful results that has been split and depends on the
         # results of descendant jobs.
         self.loop = 0
         self.pending = []
         self.running = []
-        self.assertion_pending = []
         self.success = []
         self.failed = []
         self.suspended = []
         self.disinherited = []
-        self.__dict = {"PENDING": self.pending, "RUNNING": self.running, "ASSERTION_PENDING": self.assertion_pending,
-                       "SUCCESS": self.success, "FAILED": self.failed, "SUSPENDED": self.suspended}
+        self.__dict = {"PENDING": self.pending,
+                       "RUNNING": self.running,
+                       "SUCCESS": self.success,
+                       "FAILED": self.failed,
+                       "SUSPENDED": self.suspended,
+                       "DISINHERITED": self.disinherited,
+                       }
         self.seed_job = seed_job
         self.max_running_jobs = max_running_jobs
         if self.seed_job is not None:
@@ -885,7 +746,7 @@ class ExperimentDriver(object):
             self.pending.sort(key=lambda _x: - _x.level)
 
     def all(self):
-        return self.running + self.assertion_pending + self.pending + self.success + self.failed + self.suspended
+        return self.running + self.pending + self.success + self.failed + self.suspended
 
     def __getitem__(self, item):
         return self.__dict[item]

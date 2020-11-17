@@ -24,10 +24,32 @@ class PrecisionAnalysis:
     """
     The precision analysis class has the purpose of
     """
-    def __init__(self, remote_hostname=None, remote_user=None, remote_scratch=None, job_template=None, vault=None,
-                 reduced_precision_level=10, max_running_jobs=10, experiment_name="PrecisionAnalysis",
-                 dummy=False, checkpoint_name=None, assertion_template=None,
-                 limit_file=None, analysis_variables=None, forced_variables=None, local_folder=None):
+    def __init__(self,
+                 # Few parameters needed to start a remote connection
+                 remote_hostname=None,
+                 remote_user=None,
+                 remote_scratch=None,
+                 local_folder=None,
+
+                 # Few experiment details
+                 job_template=None,
+                 assertion_template=None,
+
+                 reduced_precision_level=10,
+                 max_running_jobs=10,
+                 experiment_name="PrecisionAnalysis",
+
+                 vault=None,
+                 checkpoint_name=None,
+                 limit_file=None,
+                 accuracy_test=None,
+
+                 # Ids of the variables involved in the experiment
+                 analysis_variables=None,
+                 forced_variables=None,
+
+                 dummy=False,
+                 ):
         if dummy is False:
             from AutoRPE.UtilsWorkflow.Communicator import SSH
 
@@ -48,11 +70,12 @@ class PrecisionAnalysis:
                 self.forced_variables = forced_variables[:]
             else:
                 self.forced_variables = None
-            if limit_file is not None:
-                import pickle as pkl
-                self.limit_file = pkl.load(open(limit_file, "rb"))
-            else:
-                self.limit_file = None
+            self.accuracy_test = accuracy_test
+            # if limit_file is not None:
+            #     import pickle as pkl
+            #     self.limit_file = pkl.load(open(limit_file, "rb"))
+            # else:
+            #     self.limit_file = None
 
     def run(self):
         from AutoRPE.UtilsWorkflow.WorkflowManagment import BinarySearchJob, ExperimentDriver
@@ -74,10 +97,13 @@ class PrecisionAnalysis:
 
         if self.checkpoint_name is None:
             # Creating the first set that will include all the variables
-            starting_job = BinarySearchJob(analysis_set=original_set, forced_variables=self.forced_variables,
+            starting_job = BinarySearchJob(analysis_set=original_set,
+                                           forced_variables=self.forced_variables,
                                            reduced_precision_level=self.reduced_precision_level,
-                                           communicator=self.communicator, vault=vault, template=self.job_template,
-                                           assertion_template=self.assertion_template, limit_file=self.limit_file,
+                                           communicator=self.communicator,
+                                           vault=vault,
+                                           template=self.job_template,
+                                           accuracy_test=self.accuracy_test,
                                            local_folder=self.local_folder)
             # Defining it's level to 0
             starting_job.level = 0
@@ -106,8 +132,7 @@ class PrecisionAnalysis:
             communicator=self.communicator,
             vault=vault,
             template=self.job_template,
-            assertion_template=self.assertion_template,
-            limit_file=self.limit_file,
+            accuracy_test=self.accuracy_test,
             local_folder=self.local_folder
         )
         # Submit job and wait until it finishes
