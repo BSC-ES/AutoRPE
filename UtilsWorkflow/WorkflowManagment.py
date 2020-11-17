@@ -1,27 +1,23 @@
-import re
-import sys
-from os.path import isdir, isfile
-from os import mkdir
-
-
-def evaluate_success(control_results, case_results, factor=0.001):
-    success = True
-    try:
-        for key in case_results:
-            if case_results[key] >= control_results[key] * factor:
-                success = False
-    except TypeError:
-        success = False
-    return success
-
-
+# Functions
 def hash_from_list(_list):
+    """
+    Given a list of integers corresponding to variable ids, it generates a uniq hash that identifies it.
+    """
+    import sys
     _list = list(sorted(_list))
     val = (sys.maxsize + 1) * 2
     return hash(tuple(_list)) + val
 
 
 def generate_jobscript(template, parameters):
+    """
+    Replaces a list of parameters from a provided dictionary in a job template.
+    Inputs:
+         - template (str): A text job with has some parameters between %% (i.e. %USERNAME%) which will be replaced.
+         - parameters (dictionary): A dictionary including keys and values.
+    Returns:
+         - job (str): text corresponding to a job that can be submited to the compute nodes.
+    """
     with open(template) as f:
         job = f.read()
         for parameter, value in parameters.items():
@@ -30,22 +26,48 @@ def generate_jobscript(template, parameters):
 
 
 def submit_job(job, remote_jobscript, communicator):
+    """
+    Saves a job (text) to a file in the remote machine and submits it to the scheduler.
+    """
+    import re
+    # Creates a new text file in the remote machine and saves the job into it.
     with communicator.sftp.file(remote_jobscript, "w") as jobscript:
         jobscript.write(job)
 
-    submit_command = "sbatch"
-    command = "%s %s" % (submit_command, remote_jobscript)
+    # Defining the scheduler submit command
+    # TODO: To use this tool with other schedulers, it might be convenient to define it somewhere else.
+    scheduler_submit_command = "sbatch"
+
+    # Defining the command to submit the job
+    command = "%s %s" % (scheduler_submit_command, remote_jobscript)
+
+    # Executing the command using the communicator
     stdin, stdout, stderr = communicator.execute(command)
     output = str(stdout.read())
 
-    jobid_pattern = "Submitted batch job +([0-9]+)"
-    jobid = re.search(jobid_pattern, output).group(1)
-    return jobid
+    # Read the job id of the submitted job
+    job_id_pattern = "Submitted batch job +([0-9]+)"
+    job_id = re.search(job_id_pattern, output).group(1)
+
+    # Return job id
+    return job_id
 
 
 def job_status(job_id, communicator):
-    command = 'sacct --job %s --format="State,Elapsed"' % job_id
+    """
+    Given a job id, it returns the status of the job in the remote machine.
+    """
+    # Defining the scheduler status command
+    # TODO: To use this tool with other schedulers, it might be convenient to define it somewhere else.
+    scheduler_status_command = 'sacct  --format="State,Elapsed"'
+
+    # Defining the command that will be sent to the remote machine
+    command = '%s --job %s' % (scheduler_status_command, job_id)
+
+    # Executing the command using the communicator
     stdin, stdout, stderr = communicator.execute(command)
+
+    # Read status and time in the output received.
     output = stdout.read().decode()
     try:
         split_output = output.split("\n")[2].split()
@@ -54,37 +76,67 @@ def job_status(job_id, communicator):
     except IndexError:
         status = "PENDING"
         time = "00:00"
+    # Return status and time
     return status, time
 
 
 def obtain_result(remote_rundir, communicator, result_name=None):
-        import pickle as pkl
-        remote_filename = "%s/%s" % (remote_rundir, result_name)
-        # Setting the buffer size to deal with outputs bigger than few kB
-        buffer_size = 3 * 1024 * 1024
-        with communicator.sftp.open(remote_filename, "rb", bufsize=buffer_size) as f:
-            return pkl.load(f)
+    """
+    Retrieve the results of a simulation from the remote machine.
+
+    As it is right now, we expect the results to be a pickle object, which contents are returned.
+    """
+    # Import pickle
+    import pickle as pkl
+
+    # Define the path in which the result will be located in the remote machine.
+    remote_filename = "%s/%s" % (remote_rundir, result_name)
+
+    # Paramiko has severe speed issues if the files that are being opened are bigger than few kBytes,
+    # for this reason, we are setting a bigger buffer size in order to avoid this issue.
+    buffer_size = 3 * 1024 * 1024
+    # Opening a remote file, loading the contents using pickle and returing it
+    with communicator.sftp.open(remote_filename, "rb", bufsize=buffer_size) as f:
+        return pkl.load(f)
 
 
 def generate_namelist(variable_set, filename, _vault, reduced_precision_level=10):
+    """
+    It takes a list of variable ids and generates a RPE namelist which sets the variables's precision to
+    the reduced precision level provided as argument.
+
+    """
+    # Get the complete list of variables contained in the vault whose precision can be modified
     variables = [v for v in _vault.variables if v.mutable]
+
+    # Loop over all the variables:
+    # If he id is in the list of variables, set the precision to the provided one.
+    # Otherwise, set it to double precision (52 significant bits )
     for index, v in enumerate(variables):
         if v.id in variable_set:
             v.precision = reduced_precision_level
         else:
             v.precision = 52
+    # Create the namelist and save it into the filename provided
     _vault.generate_namelist_precisions(filename=filename, exclude_double_precision=True)
 
 
-def var_set_identifier(var_set):
+def var_set_identifier(job):
+    """
+    Given a BinarySearchJob, it creates a meaningful identifier that can help us to identify an experiment
+    """
     to_return = ""
-    current_var_set = var_set
+    current_var_set = job
+
+    # Start from the original job, add a character that identifies if the job is the child 0 or 1.
+    # Change the current job for the parent and keep doing it until we reach the root of the tree.
+    # This will give us a map of where the job is located in the binary tree.
     while current_var_set.parent is not None:
         if len(to_return) > 100:
             raise AssertionError("Something strange happens here!")
         to_return += str(current_var_set.child_number)
         current_var_set = current_var_set.parent
-    to_return = "l%02s:%s" % (str(var_set.level), to_return[::-1])
+    to_return = "l%02s:%s" % (str(job.level), to_return[::-1])
     return to_return
 
 
@@ -156,6 +208,7 @@ def simple_divide_set(set0):
     return set1, set2
 
 
+# Classes
 class Job(object):
     def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None, vault=None,
                  template="Templates/singleJobscript.sh"):
@@ -312,6 +365,8 @@ class Job(object):
             pass
 
     def update_parameters(self):
+        from os.path import isdir
+        from os import mkdir
         self.remote_rundir = "%s/Test%i" % (self.remote_scratch, self.hash)
         self.job_name = "BinarySearch%i" % self.hash
 
@@ -333,6 +388,7 @@ class Job(object):
         self.jobscript = generate_jobscript(self.template, self.parameters)
 
     def compare_with_job(self, other_job, outputs_file_name="", script=""):
+        import re
         folder_files_2 = other_job.communicator.list_dir(other_job.remote_rundir)
         filename_2 = [f for f in folder_files_2 if re.search(outputs_file_name, f)][0]
         results_2 = "%s/%s" % (other_job.remote_rundir, filename_2)
@@ -340,6 +396,7 @@ class Job(object):
         return self.compare_with_file(results_2, outputs_file_name, script)
 
     def compare_with_file(self, file_path, outputs_file_name="", script=""):
+        import re
         folder_files_1 = self.communicator.list_dir(self.remote_rundir)
         filename_1 = [f for f in folder_files_1 if re.search(outputs_file_name, f)][0]
         results_1 = "%s/%s" % (self.remote_rundir, filename_1)
@@ -703,8 +760,6 @@ class BinarySearchJob(Job):
         if len(ch1_modules.union(ch2_modules)) == 1:
             return IntraModule
         return InterModule
-
-
 
 
 class ExperimentDriver(object):
