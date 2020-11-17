@@ -81,7 +81,10 @@ def obtain_result(remote_rundir, communicator, accuracy_file=True):
     else:
         try:
             import pickle as pkl
-            with communicator.sftp.open("%s/simulation_RMSE.pkl" % remote_rundir, "rb") as f:
+            remote_filename = "%s/simulation_RMSE.pkl" % remote_rundir
+            # Setting the buffer size to deal with outputs bigger than few kB
+            buffer_size = 3 * 1024 * 1024
+            with communicator.sftp.open(remote_filename, "rb", bufsize=buffer_size) as f:
                 return pkl.load(f)
 
         except FileNotFoundError as err:
@@ -554,6 +557,14 @@ class BinarySearchJob(Job):
     def spawn_children(self, queue):
         # In case the set has not been divided already
         if self.child is None:
+
+            # Trying new thing, set the minimum unit to explore to modules
+            # Check if all variables are from the same module
+            variables = [self.vault.get_variable_by_id(_id) for _id in self.analysis_set]
+            routines = set([v.routine for v in variables])
+            modules = set([r.module for r in routines])
+            if len(modules) == 1:
+                return False
             if len(self.analysis_set) >= 2:
                 if self.thresholds is not None:
                     child_thresholds = dict(self.thresholds)
@@ -619,6 +630,9 @@ class BinarySearchJob(Job):
             else:
                 raise AssertionError("SLURM job failed!")
             # self.fail(queue)
+        elif remote_status == 'CANCELLED+':
+            self.submit(force=True)
+            self.retrials = 0
         elif remote_status == "RUNNING":
             pass
         elif remote_status == "PENDING":

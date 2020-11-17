@@ -52,6 +52,9 @@ def create_type_combinations(case_types):
     :param case_types: list of variable types
     :return: list of all the possible variations of variable types
     """
+    # TODO: In some cases a big number of arguments can make this approach crash. Here we add a security check.
+    if len(case_types) > 10:
+        raise AssertionError("Too much arguments to use a combinatorial approach.")
     import itertools
     real_types = ["single", "double"]
     syn_types = ["real" if x in real_types else x for x in case_types]
@@ -107,7 +110,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
 
     # Search for calls to subroutines
     routine_calls = calls_to_routines(line)
-    function_calls = calls_to_functions(line, vault)
+    function_calls = calls_to_functions(line, vault, current_routine=current_block.routine)
 
     if check:
         null_return_val = [None, None, None, None, None]
@@ -196,7 +199,11 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                 except AssertionError:
                     if check and not alternative_procedures:
                         # In case there wasn't a match with the interface, check if through a variable cast it can work
-                        types_to_test = create_type_combinations(argument_types)
+                        # TODO: Workaround added to deal with the issue of lbc_lnk_multi in bdyice which has tons of parameters and brakes the combinatorial approach.
+                        if called_procedure == "lbc_lnk_multi":
+                            types_to_test = []
+                        else:
+                            types_to_test = create_type_combinations(argument_types)
                         matches = []
                         for t in types_to_test:
                             try:
