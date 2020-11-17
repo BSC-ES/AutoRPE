@@ -15,7 +15,8 @@ array_with_member = array + r"[%\w]*"
 array_with_array_member = array + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
 
 # Matches with the (/old, style, vec /) or the new [array, style]
-hardcoded_array = r"(\(\/|\[)\s*[\w\s,%.()\+\-=*]*\s*(\/\)|\])"
+# hardcoded_array = r"(\(\/|\[)\s*[\w\s,%.()\+\-=*]*\s*(\/\)|\])"
+hardcoded_array = r"(\(\/|\[)(\s*[\w\s,%.()\+\-=*]*\s*)(\/\)|\])"
 
 
 #### DECLARATION

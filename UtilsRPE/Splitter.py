@@ -12,8 +12,7 @@ def split_hardcoded_array(string):
     match = re.search(RegexPattern.hardcoded_array, string)
     if match:
         # Remove the parenthesis
-        string = string.replace(match.group(1), "")
-        string = string.replace(match.group(2), "")
+        string = match.group(2)
     else:
         raise Error.IsNotAnArray
     return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
