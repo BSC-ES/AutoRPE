@@ -1,15 +1,15 @@
-import AutoRPE.UtilsRPE.CurrentBlock
-import AutoRPE.UtilsRPE.BasicFunctions
-import AutoRPE.UtilsRPE.BasicStructures
-import AutoRPE.UtilsRPE.SourceManager
-import AutoRPE.UtilsRPE.Cleaner
-import AutoRPE.UtilsRPE.AttributeParser
-import AutoRPE.UtilsRPE.CallManager
-import AutoRPE.UtilsRPE.NatureDeterminer
-import AutoRPE.UtilsRPE.Finder
-import AutoRPE.UtilsRPE.Splitter
-import AutoRPE.UtilsRPE.Getter
-import AutoRPE.UtilsRPE.Counter
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
+import AutoRPE.UtilsRPE.Cleaner as Cleaner
+import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
+import AutoRPE.UtilsRPE.CallManager as CallManager
+import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+import AutoRPE.UtilsRPE.Finder as Finder
+import AutoRPE.UtilsRPE.Splitter as Splitter
+import AutoRPE.UtilsRPE.Getter as Getter
+import AutoRPE.UtilsRPE.Counter as Counter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
@@ -23,7 +23,7 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
     print("\n\nCreating module to read precision namelist...")
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
-    source_files = load_source_files(path_to_sources)
+    source_files = SourceManager.load_source_files(path_to_sources)
 
     for name, source_file in source_files.items():
         source_file.lines.insert(1, line_to_add)
@@ -73,7 +73,7 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
 
         for _index, _line in enumerate(source_file.lines):
             # Find routine calls in line
-            routine_calls = calls_to_routines(_line)
+            routine_calls = CallManager.calls_to_routines(_line)
             variables_to_truncate = []
             if not routine_calls:
                 # If not, look if the code is entering or exiting a routine block
@@ -81,18 +81,18 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
             else:
                 # Keep the condition if exists
                 if _line.lower().strip().find("if(") == 0:
-                    condition = close_brackets(_line)
+                    condition = BasicFunctions.close_brackets(_line)
 
                 else:
                     condition = None
                 # If there's some call look at each one of them
                 for call in routine_calls:
                     is_external = False
-                    called_routine = find_called_routine(call)
+                    called_routine = CallManager.find_called_routine(call)
                     # If the routine is apply_truncation, continue
                     if called_routine == "apply_truncation":
                         continue
-                    called_arguments = find_call_arguments(call)
+                    called_arguments = CallManager.find_call_arguments(call)
                     if not called_arguments:
                         # If there's no argument, continue
                         continue
@@ -101,10 +101,10 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                     try:
                         # Find the procedure called (object)
                         procedure = vault.get_procedure_by_name(called_routine)
-                        if isinstance(procedure, Routine):
+                        if isinstance(procedure, BasicStructures.Routine):
                             pass
-                        elif isinstance(procedure, Interface):
-                            procedure = get_interface_from_arguments(called_arguments, interface=procedure,
+                        elif isinstance(procedure, BasicStructures.Interface):
+                            procedure = Getter.get_interface_from_arguments(called_arguments, interface=procedure,
                                                                      routine=current_block.routine, vault=vault)
                     except Error.ProcedureNotFound:
                         warnings.warn("Routine not found in vault database %s" % called_routine)
@@ -118,7 +118,7 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                                 # Skipping temporal variables
                                 continue
                             # Look if argument is keyword argument
-                            if is_keyword_argument(argument):
+                            if NatureDeterminer.is_keyword_argument(argument):
                                 # In case it is a keyword argument, get the dummy argument using the name.
                                 keyword = argument.split("=")[0].strip()
                                 dummy_argument = procedure.get_variable_by_name(keyword)
@@ -139,8 +139,8 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                                 if dummy_argument.type != "rpe_var":
                                     if dummy_argument.type == VariablePrecision.real_types and argument.count("%val"):
                                         # If the argument contains whichever operations, for sure is intent in
-                                        is_c2f = is_call_to_function(argument)
-                                        has_op = has_operations(argument)
+                                        is_c2f = CallManager.is_call_to_function(argument)
+                                        has_op = NatureDeterminer.has_operations(argument)
                                         if not is_c2f and not has_op:
                                             argument = argument.split("%val", 1)[0]
                                             if argument:
@@ -154,7 +154,7 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                         for argument_index, argument in enumerate(called_arguments):
                             # TODO: Probably should find a better solution, the code should not identify an array as a
                             # Todo: ... function even if the name coincides.
-                            argument_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+                            argument_type = Getter.get_type_of_contents(argument, routine=current_block.routine, vault=vault)
                             if argument_type == "rpe_var":
                                 variables_to_truncate.append(argument)
                             elif argument_type in VariablePrecision.real_types and argument.count("%val"):
@@ -202,7 +202,7 @@ def insert_variable_truncation(variable, sourcefile, insertion_line, condition=N
 
 
 def insert_variable_precision_specification_to_allocatable(variable, file_objects, counter_object):
-    sourcefile, allocation_line = find_file_and_line_of_allocation(variable, file_objects)
+    sourcefile, allocation_line = Finder.find_file_and_line_of_allocation(variable, file_objects)
     if sourcefile:
         variable.id = counter_object.count
         variable.mutable = True
@@ -212,7 +212,7 @@ def insert_variable_precision_specification_to_allocatable(variable, file_object
 
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, file_objects, counter_object):
-    sourcefile, reading_line = find_file_and_line_of_namelist_reading(variable, file_objects)
+    sourcefile, reading_line = Finder.find_file_and_line_of_namelist_reading(variable, file_objects)
     if sourcefile:
         variable.id = counter_object.count
         variable.mutable = True
@@ -224,14 +224,14 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, file
 
 
 def insert_variable_precision_to_routine_variable(variable, file_objects, counter_object):
-    sourcefile, first_use_line = find_first_use(variable, file_objects)
+    sourcefile, first_use_line = Finder.find_first_use(variable, file_objects)
     if sourcefile:
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
         _line = sourcefile.lines[first_use_line]
         if re.search(r'^\s*if\s*\(', _line, re.I):
-            condition = close_brackets(_line)
+            condition = BasicStructures.close_brackets(_line)
         else:
             condition = None
         insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
@@ -244,7 +244,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
 
 def insert_in_line(var, source_file, routine, counter, line_index, vault=None, condition=None):
     inner_index = line_index
-    var_object = get_variable(var, routine=routine, vault=vault)
+    var_object = Getter.get_variable(var, routine=routine, vault=vault)
     # Need to solve parameter issue here
     if var_object.is_parameter:
         return inner_index
@@ -278,19 +278,19 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
     def condition(v):
         return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
 
-    source_files = load_source_files(path_to_sources)
+    source_files = SourceManager.load_source_files(path_to_sources)
     rpe_variables = [var for var in vault.variables if condition(var) and not var.dimension == None]
-    allocatable, non_allocatable = split_vars_by_allocatable(rpe_variables)
+    allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
     var_counter = Counter()
     # Allocatables:
     for variable in allocatable:
         insert_variable_precision_specification_to_allocatable(variable, source_files, var_counter)
 
     # Non allocatables that appear in a namelist:
-    na_in_namelist, na_not_in_namelist = split_by_appearance_in_namelist(non_allocatable, source_files)
+    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable, source_files)
     for variable in na_in_namelist:
         insert_variable_precision_specification_to_namelist_parameter(variable, source_files, var_counter)
-    in_main, not_in_main = split_vars_by_main_or_routine(na_not_in_namelist)
+    in_main, not_in_main = Splitter.split_vars_by_main_or_routine(na_not_in_namelist)
 
     # Variables inside routines
     for variable in not_in_main:
@@ -315,7 +315,7 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
 
 def add_function_to_argument(string, field_index, _function, number_of_fields=None):
     # Given a line with a call, add a call to a function in a specific field by index.
-    num_arguments, interval = find_argument_intervals(string, field_index)
+    num_arguments, interval = Finder.find_argument_intervals(string, field_index)
     if num_arguments <= field_index:
         return string
     if number_of_fields:
@@ -357,9 +357,8 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
 
 
 def add_val_to_argument(string, _field):
-    num_arguments, intervals = find_argument_intervals(string)
     for i in [_field]:
-        num_arguments, intervals = find_argument_intervals(string)
+        num_arguments, intervals = Finder.find_argument_intervals(string)
         interval = intervals[i]
         start = interval[0]
         end = interval[1]
@@ -387,9 +386,9 @@ def add_rpe_to_argument(string, field_index, number_of_fields=None):
 
 
 def add_rpe_var_to_arguments(string):
-    num_arguments, intervals = find_argument_intervals(string)
+    num_arguments, intervals = Finder.find_argument_intervals(string)
     for i in range(num_arguments):
-        num_arguments, intervals = find_argument_intervals(string)
+        num_arguments, intervals = Finder.find_argument_intervals(string)
         interval = intervals[i]
         start = interval[0]
         end = interval[1]
@@ -471,14 +470,14 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
             # In case there's a call to the target routine with a line continuation, fix it and call again the function
             if line.lower().count(routine):
                 # The line contains the routine name but the pattern doesn't match
-                line = remove_comments(lines[line_index]).strip()
+                line = Cleaner.remove_comments(lines[line_index]).strip()
                 # Check if it is a call with split args
                 if line and line.strip()[-1] == "&":
-                    line = merge_line_range(_file, line_index, fix_in_file=False)
+                    line = Finder.merge_line_range(_file, line_index, fix_in_file=False)
                     m = re.search(pattern, line, re.I)
                     if m:
                         # It merge the split call in one single line
-                        merge_line_range(_file, line_index, fix_in_file=True)
+                        Finder.merge_line_range(_file, line_index, fix_in_file=True)
                         # Now the function can properly fix the call
                         return find_call_in_original_file(routine, argument, argument_index, _file, target_type, fix)
             else:
@@ -492,13 +491,13 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
                 # TODO: Check whether this is still necessary
                 # if line.count(new_argument) > 0:
                 #    continue
-                calls = calls_to_routines(line)
+                calls = CallManager.calls_to_routines(line)
                 if len(calls) == 0:
-                  calls = calls_to_functions(line, vault=vault)
+                  calls = CallManager.calls_to_functions(line, vault=vault)
 
                 if len(calls) > 1:
                     print("Now what?")
-                arguments = remove_keywords(find_call_arguments(calls[0]))
+                arguments = remove_keywords(CallManager.find_call_arguments(calls[0]))
                 # Check if the argument is placed in the proper place
                 try:
                     if arguments.index(argument) != argument_index:
@@ -529,12 +528,12 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
 def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     files = file_paths
     module = variable.routine.module.name
-    module_file_paths = match_module_and_filename(module, files)
+    module_file_paths = SourceManager.match_module_and_filename(module, files)
     replacement_done = False
     for filepath in module_file_paths:
         try:
             additional_files = []
-            declaration_line_indexes = find_declaration_line(variable, filepath, vault, additional_files)
+            declaration_line_indexes = Finder.find_declaration_line(variable, filepath, vault, additional_files)
         except Error.LineNotFound:
             if len(additional_files):
                 for h90_file in additional_files:
@@ -573,9 +572,9 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
     # - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
     # - vault_path: Path to a vault database.
 
-    vault = load_vault(vault_path)
-    variable_ids = load_variable_list(list_filename)
-    file_paths = expand_sources(source_path=source_path)
+    vault = SourceManager.load_vault(vault_path)
+    variable_ids = SourceManager.load_variable_list(list_filename)
+    file_paths = SourceManager.expand_sources(source_path=source_path)
 
     variables = [vault.get_variable_by_id(_id) for _id in variable_ids]
     for variable in variables:
@@ -587,10 +586,10 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
 # This function takes a declaration line (string) and updates it with the new type
 # If the declaration contains more variables it keeps the other variables with the original attributes.
 def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
-    declaration_line_without_comments = remove_comments(declaration_line).strip()
+    declaration_line_without_comments = BasicFunctions.remove_comments(declaration_line).strip()
 
     attributes, arguments = declaration_line_without_comments.split("::")
-    variable_name = get_variable_name(arguments)
+    variable_name = Getter.get_variable_name(arguments)
 
     # Real statement pattern
     pattern = "real *\(([^\)]*)\)"
