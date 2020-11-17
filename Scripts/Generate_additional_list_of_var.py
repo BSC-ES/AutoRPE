@@ -1,3 +1,14 @@
+############################################
+# Purpose:
+# This script takes a list of variables and outputs all the additional variables that need to keep the same type.
+#
+# Inputs:
+#
+#    -v, --vault : Path to the vault.
+#    -i, --input-list: path to input variable list
+#    -o, --output-list : name of output variable list
+#
+############################################
 from AutoRPE.UtilsRPE.Functions import load_vault, save_variable_list, load_variable_list
 
 
@@ -14,26 +25,32 @@ if __name__ == "__main__":
     path_to_input_list = options.path_input_list
     path_to_output_list = options.path_to_output_list
 
-    if path_to_input_list is None and vault_path is None:
-       print("\nOne of the arguments -s/--input-source or -v/--vault is mandatory\n")
+    if path_to_input_list is None or vault_path is None:
+       print("\nThe arguments -s/--input-source and -v/--vault are mandatory\n")
        parser.print_help()
        exit(1)
 
-    print("Creates a list of additional variables that needs change in precision to be ble to compile")
-    
-    # In case no vault has been provided it will create it from the sources in the input sources folder
-    # path_to_preprocessed_sources = "./tmp_processedsources/"
+    # Load vault
     vault = load_vault(vault_path)
-    id_in_list = load_variable_list(path_to_input_list)
-    list_of_additional_var_id = []
-    for _id in id_in_list:
+
+    # Load list of variables
+    list_of_variable_ids = load_variable_list(path_to_input_list)
+
+    # Initialize empty list of additional variables
+    list_of_additional_variable_ids = []
+
+    # Loop over input list of variables
+    for _id in list_of_variable_ids:
+        # Obtain variable object from id
         var = vault.get_variable_by_id(_id)
+        # Loop over variables that are in the object .same_as list.
         for additional_var in var.same_as:
+            # If the variable has an id, add it to the additional var list.
             if additional_var.id:
-                list_of_additional_var_id.append(additional_var.id)
+                list_of_additional_variable_ids.append(additional_var.id)
 
+    # Keep unique values
+    all_variables = list(set(list_of_additional_variable_ids + list_of_variable_ids))
 
-
-
-    all_variables = list(set(list_of_additional_var_id+id_in_list))
+    # Save variable list
     save_variable_list(all_variables, path_to_output_list, vault)

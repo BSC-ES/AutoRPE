@@ -1,3 +1,14 @@
+############################################
+# Purpose:
+# This script takes a vault and creates a namelist_precisions for that vault.
+#
+# Inputs:
+#
+#    -v, --vault : Path to the vault.
+#    -o, --output-namelist : name of output namelist to specify the precision of each variable.
+#
+############################################
+
 # Import classes and functions from RPE_Utils
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
     create_read_precisions_module_and_add_to_file, preprocess_sources

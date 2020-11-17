@@ -13,6 +13,7 @@ import re
 from math import factorial
 import itertools
 
+
 # Few functions
 def merge_declaration_lines(code_text):
     lines = [ l for l in code_text.split("\n")]
@@ -32,6 +33,7 @@ def merge_declaration_lines(code_text):
             for j in range(1, i):
                 lines[_index + j] = ""
     return "\n".join(lines).strip()
+
 
 def replace_routine_name(old_name, new_name, code_text):
     pattern = r"(subroutine +\b)%s\b" % old_name

@@ -13,7 +13,7 @@ if __name__ == "__main__":
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
-    wp = options.working_precision
+    wp = int(options.working_precision)
     output_vault = options.output_vault
     path_to_input_sources = options.input_source
     export_graph = options.export_graph
@@ -44,8 +44,8 @@ if __name__ == "__main__":
     if vault_path is None:
         # Paths to source folders
         # Path_to_input_sources
-        path_to_preprocessed_sources = "./tmp_processedsources/"
-        path_to_output_sources = "./tmp_outputsources/"
+        path_to_preprocessed_sources = "tmp_processedsources/"
+        path_to_output_sources = "tmp_outputsources/"
         if not isdir(path_to_preprocessed_sources):
             mkdir(path_to_preprocessed_sources)
         if not isdir(path_to_output_sources):
