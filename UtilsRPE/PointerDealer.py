@@ -40,7 +40,9 @@ def fix_pointer_assignations(implement_rpe_file):
 
     for line_index, line in enumerate(implement_rpe_file.lines):
         if is_pointer_assignment(line):
-            pointer_assignation = re.search(RegexPattern.pointers_assignation, line)
+            # Remove if condition to better search for the pointer target
+            clean_line = Cleaner.remove_if_condition(line)
+            pointer_assignation = re.search(RegexPattern.pointers_assignation, clean_line)
             if pointer_assignation:
                 # Group 1 contains possible pointer attributes
                 pointer = pointer_assignation.group(2).strip()
