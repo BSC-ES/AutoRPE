@@ -39,18 +39,19 @@ def fix_pointer_assignations(implement_rpe_file):
     current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main())
 
     for line_index, line in enumerate(implement_rpe_file.lines):
-        pointer_assignation = re.search(RegexPattern.pointers_assignation, line)
-        if not pointer_assignation:
-            current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
+        if is_pointer_assignment(line):
+            pointer_assignation = re.search(RegexPattern.pointers_assignation, line)
+            if pointer_assignation:
+                # Group 1 contains possible pointer attributes
+                pointer = pointer_assignation.group(2).strip()
+                target = pointer_assignation.group(3).strip()
+                pointer_type = Getter.get_type_of_contents(pointer, routine=current_block.routine, vault=implement_rpe_file.source_info)
+                target_type = Getter.get_type_of_contents(target, routine=current_block.routine, vault=implement_rpe_file.source_info)
+                if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
+                    implement_rpe_file.lines[line_index] = line.replace(target, "%s%%val" % target)
         else:
+            current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
 
-            # Group 1 contains eventual pointer attributes
-            pointer = pointer_assignation.group(2).strip()
-            target = pointer_assignation.group(3).strip()
-            pointer_type = Getter.get_type_of_contents(pointer, routine=current_block.routine, vault=implement_rpe_file.source_info)
-            target_type = Getter.get_type_of_contents(target, routine=current_block.routine, vault=implement_rpe_file.source_info)
-            if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
-                implement_rpe_file.lines[line_index] = line.replace(target, "%s%%val" % target)
 
 
 def get_pointer_target(line, routine, vault):
