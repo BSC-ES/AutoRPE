@@ -527,7 +527,7 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
     if CallManager.is_call_to_function(contents):
         fun = CallManager.find_called_function(contents)
         if fun == "real":
-            contents = CallManager.find_call_arguments(contents)[0]
+            return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], routine=routine, vault=vault)
         elif fun == "sum" or fun == "maxval":
             if contents.count("dim="):
                 dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], routine=routine, vault=vault)
