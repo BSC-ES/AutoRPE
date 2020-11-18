@@ -334,7 +334,7 @@ def get_member_from_root(contents, routine, vault):
                 raise IndexError("Variable %s not found", contents)
 
         try:
-            root_derived_type = [dt for dt in vault.derived_types if dt.name == layer.type][0]
+            root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
         except IndexError:
             if l == contents.split("%")[-1]:
                 pass
