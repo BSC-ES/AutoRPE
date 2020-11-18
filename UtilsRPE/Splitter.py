@@ -52,16 +52,18 @@ def split_elements_in_operations(string, routine=None, vault=None):
 
 def split_elements_in_comparison(string):
     comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".or.", ".and."]
-    elements_in_comparison = []
 
     string = Cleaner.remove_brackets(string.lower())
 
+    elements_in_comparison = [string]
     for operators in comparison_operators:
-        if string.count(operators):
-            for el in string.split(operators):
-                elements_in_comparison.append(el.strip())
-            break
-    if elements_in_comparison:
+        # Loop through all operators, because there can be more than one: a == b  .OR. c == 0
+        for element in elements_in_comparison:
+            if element.count(operators):
+                elements_in_comparison.remove(element)
+                elements_in_comparison.extend([e for e in element.split(operators)])
+    # Something has been splitted
+    if len(elements_in_comparison) > 1:
         return elements_in_comparison
     else:
         return None
