@@ -146,8 +146,8 @@ def split_read_arguments(string):
     # Now for vectors
     match_vec = re.findall(RegexPattern.array_with_member, string, re.I)
     for vec in match_vec:
-        arguments.append(RegexPattern.array)
-        string = string.replace(RegexPattern.array, "")
+        arguments.append(vec)
+        string = string.replace(vec, "")
         if not string:
             return arguments
 
