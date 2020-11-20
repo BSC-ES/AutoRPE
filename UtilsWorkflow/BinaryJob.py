@@ -8,17 +8,16 @@ from AutoRPE.UtilsWorkflow.Job import Job
 # Extend it
 class BinarySearchJob(Job):
     def __init__(self,
-                 analysis_set,
+                 analysis_variables,
                  forced_variables=None,
                  reduced_precision_level=10,
                  communicator=None,
                  vault=None,
                  template="",
-                 limit_file=None,
                  local_folder=None,
                  accuracy_test=None,
                  ):
-        super().__init__(analysis_set,
+        super().__init__(analysis_variables,
                          forced_variables=forced_variables,
                          reduced_precision_level=reduced_precision_level,
                          communicator=communicator,
@@ -29,13 +28,13 @@ class BinarySearchJob(Job):
         self.child = None
         self.child_number = None
         self.level = None
+
+        # Other thinks that need to be saved
+        self.accuracy_test = accuracy_test
         self.banned_variables = []
-        self.thresholds = {}
-        self.limit_file = limit_file
         self.local_folder = local_folder
         self.max_retrials = 1
         self.retrials = 0
-        self.accuracy_test = accuracy_test
 
     def identifier(self):
         from AutoRPE.UtilsWorkflow.Utils import var_set_identifier
@@ -51,50 +50,50 @@ class BinarySearchJob(Job):
         return self.accuracy_test.evaluate_fitness(self.result())
 
     def create_plots(self, force=False):
-        return self.accuracy_test.plot(self.result())
-        # from os.path import join, isdir
-        # from os import makedirs
-        # from AutoRPE.EvaluationScripts.plot_result import plot_result
-        # from AutoRPE.EvaluationScripts.variable_summary import variable_summary
-        # from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
-        # from AutoRPE.UtilsRPE.Functions import save_variable_list
-        # import pickle as pkl
-        #
-        # # Setting path to generate the plots
-        # path_in_folder = "Plots/%s/%s" % (self.identifier(), self.hash)
-        # # Removing spaces and colons for clarity
-        # path_in_folder = path_in_folder.replace(" ", "")
-        # path_in_folder = path_in_folder.replace(":", "_")
-        # destination_folder = join(self.local_folder, path_in_folder)
-        #
-        # # Check that output folder exists and otherwise create folder
-        # if isdir(destination_folder):
-        #     if not force:
-        #         print("%s already exists" % destination_folder)
-        #         return list_of_failed_variables(self.result(accuracy_file=False), self.limit_file), destination_folder
-        # else:
-        #     makedirs(destination_folder)
-        #
-        # self.result(accuracy_file=False)
-        #
-        # # Create summary to add a description of the experiment variables in the viewer.
-        # summary = variable_summary(self.variables())
-        # plot_result(self._result, destination_folder, limits=self.limit_file, variable_summary=summary)
-        #
-        # # Save list of analysis variables
-        # analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
-        # save_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
-        #
-        # # Save list of forced variables
-        # if self.forced_variables is not None:
-        #     forced_variables_filename = join(destination_folder, "forced_variables.txt")
-        #     save_variable_list(self.forced_variables, forced_variables_filename, self.vault)
-        #
-        # # Save RMSE file.
-        # rmse_filename = join(destination_folder, "result.pkl")
-        # pkl.dump(self._result, open(rmse_filename, "wb"))
-        #
-        # return list_of_failed_variables(self._result, self.limit_file), destination_folder
+        # return self.accuracy_test.plot(self.result())
+        from os.path import join, isdir
+        from os import makedirs
+        from AutoRPE.EvaluationScripts.plot_result import plot_result
+        from AutoRPE.EvaluationScripts.variable_summary import variable_summary
+        from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
+        from AutoRPE.UtilsRPE.Functions import save_variable_list
+        import pickle as pkl
+
+        # Setting path to generate the plots
+        path_in_folder = "Plots/%s/%s" % (self.identifier(), self.hash)
+        # Removing spaces and colons for clarity
+        path_in_folder = path_in_folder.replace(" ", "")
+        path_in_folder = path_in_folder.replace(":", "_")
+        destination_folder = join(self.local_folder, path_in_folder)
+
+        # Check that output folder exists and otherwise create folder
+        if isdir(destination_folder):
+            if not force:
+                print("%s already exists" % destination_folder)
+                return list_of_failed_variables(self.result(), self.accuracy_test.limits), destination_folder
+        else:
+            makedirs(destination_folder)
+
+        self.result()
+
+        # Create summary to add a description of the experiment variables in the viewer.
+        summary = variable_summary(self.variables())
+        plot_result(self._result, destination_folder, limits=self.accuracy_test.limits, variable_summary=summary)
+
+        # Save list of analysis variables
+        analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
+        save_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
+
+        # Save list of forced variables
+        if self.forced_variables is not None:
+            forced_variables_filename = join(destination_folder, "forced_variables.txt")
+            save_variable_list(self.forced_variables, forced_variables_filename, self.vault)
+
+        # Save RMSE file.
+        rmse_filename = join(destination_folder, "result.pkl")
+        pkl.dump(self._result, open(rmse_filename, "wb"))
+
+        return list_of_failed_variables(self._result, self.accuracy_test.limits, destination_folder)
 
     def result(self):
         from AutoRPE.UtilsWorkflow.Utils import obtain_result
@@ -113,20 +112,16 @@ class BinarySearchJob(Job):
         return list(to_return)
 
     def descendants(self):
+        # Using a recursive approach to obtain the full list of descendants
         if self.child is None:
             return []
-        to_return = []
-        pre_list = [child for child in self.child]
-        while len(pre_list) > 0:
-            cv = pre_list.pop(0)
-            if cv.child is not None:
-                for child in cv.child:
-                    if child not in pre_list:
-                        pre_list.append(child)
-                to_return.append(cv)
-        return to_return
+        else:
+            # Getting the two lists of descendants of the two child and merging them in a single list
+            child_descendants = sum([child.descendants() for child in self.child], [])
+            # Returning the child plus their descendants
+            return self.child[:] + child_descendants
 
-    def spawn_children(self, queue):
+    def spawn_children(self):
         from AutoRPE.UtilsWorkflow.Utils import divide_set
         # In case the set has not been divided already
         if self.child is None:
@@ -139,14 +134,6 @@ class BinarySearchJob(Job):
             if len(modules) == 1:
                 return False
             if len(self.analysis_set) >= 2:
-                if self.thresholds is not None:
-                    child_thresholds = dict(self.thresholds)
-                    for key in child_thresholds:
-                        factor = (3. / 4.)
-                        child_thresholds[key] = child_thresholds[key] * factor
-                    child_thresholds = dict(child_thresholds)
-                else:
-                    child_thresholds = None
                 _set1, _set2 = divide_set(self.analysis_set, self.vault)
                 self.child = []
                 for index, var_set in enumerate([_set1, _set2]):
@@ -162,7 +149,6 @@ class BinarySearchJob(Job):
                     job.parent = self
                     job.child_number = index
                     job.level = self.level + 1
-                    job.thresholds = child_thresholds
                     self.child.append(job)
                 return True
             else:
@@ -204,7 +190,6 @@ class BinarySearchJob(Job):
                 self.retrials += 1
             else:
                 raise AssertionError("SLURM job failed!")
-            # self.fail(queue)
         elif remote_status == 'CANCELLED+':
             self.submit(force=True)
             self.retrials = 0
@@ -228,7 +213,7 @@ class BinarySearchJob(Job):
     def fail(self, queue):
         from AutoRPE.UtilsWorkflow.Errors import NoException, IntraRoutine, InterModule, IntraModule
         # If the set can be split
-        if self.spawn_children(queue):
+        if self.spawn_children():
             print("Job %s %s suspended with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
             queue[self.status].remove(self)
             queue.suspended.append(self)
@@ -277,16 +262,18 @@ class BinarySearchJob(Job):
                         queue.disinherited.append(job)
 
     def check_child(self, queue):
-        statuses = list(sorted([c.status for c in self.child]))
-        if statuses == ["FAILED", "SUCCESS"]:
-            pass
-
+        # Check if all the child jobs have finished
         all_finished = all([c.status == "FAILED" or c.status == "SUCCESS" for c in self.child])
         if all_finished:
             for child in self.child:
+                # Get the banned variables from all the child
                 self.banned_variables += child.banned_variables
+
+                # In case the child job failed, include its analysis variables in the banned variables
                 if child.status == "FAILED":
                     self.banned_variables += child.analysis_set
+                    # Keep unique values only
+                    self.banned_variables = list(set(self.banned_variables))
             self.analysis_set = [var for var in self.analysis_set if var not in self.banned_variables]
 
             if self.analysis_set is []:
