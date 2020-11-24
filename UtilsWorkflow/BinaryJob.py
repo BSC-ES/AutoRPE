@@ -22,7 +22,8 @@ class BinarySearchJob(Job):
                          reduced_precision_level=reduced_precision_level,
                          communicator=communicator,
                          vault=vault,
-                         template=template)
+                         template=template,
+                         result_filename=accuracy_test.result_filename)
         # This class extends the classical job putting some extra variables that define the relations
         self.parent = None
         self.child = None
