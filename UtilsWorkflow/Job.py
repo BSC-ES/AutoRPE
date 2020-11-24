@@ -90,9 +90,8 @@ class Job(object):
 
     def result(self):
         from AutoRPE.UtilsWorkflow.Utils import obtain_result
-        if self._result is None:
-            result_filename = self.result_filename
-            self._result = obtain_result(self.remote_rundir, self.communicator, result_name=result_filename)
+        result_filename = self.result_filename
+        self._result = obtain_result(self.remote_rundir, self.communicator, result_name=result_filename)
         return self._result
 
     @property
