@@ -4,7 +4,7 @@
 
 class Job(object):
     def __init__(self, analysis_set, forced_variables=None, reduced_precision_level=10, communicator=None, vault=None,
-                 template=None):
+                 template=None, result_filename=None):
         # Import some stuff
         from AutoRPE.UtilsWorkflow.Utils import generate_jobscript
         # Init variables
@@ -19,7 +19,6 @@ class Job(object):
         self.remote_scratch = self.communicator.remote_scratch
         self.remote_logdir = "%s/LOGS" % self.remote_scratch
         self.remote_namelist_dir = "%s/Namelists" % self.remote_logdir
-
         self.remote_rundir = "%s/Test%i" % (self.remote_scratch, self.hash)
 
         self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
@@ -27,6 +26,7 @@ class Job(object):
         self.local_namelist = "NewWorlds/namelist_precisions"
 
         self.template = template
+        self.result_filename = result_filename
         # parameters to replace:
         self.parameters = {"JOBNAME": self.job_name,
                            "RUNDIR": self.remote_rundir,
@@ -89,8 +89,10 @@ class Job(object):
             raise AssertionError("Unknown status")
 
     def result(self):
-        # This method will be over-written in BinarySearchJob
-        #self._result = obtain_result(self.remote_rundir, self.communicator, result_name=self.analysis_set.result_name)
+        from AutoRPE.UtilsWorkflow.Utils import obtain_result
+        if self._result is None:
+            result_filename = self.result_filename
+            self._result = obtain_result(self.remote_rundir, self.communicator, result_name=result_filename)
         return self._result
 
     @property
@@ -104,12 +106,9 @@ class Job(object):
 
     def check_if_result_already_exists(self):
         self.update_parameters()
-        # TODO: find a way to extract accuracy test from the core code. The way of testing a result should be provided
-        # as an argument.
-        filename = "simulation_RMSE.pkl"
-        accuracy_filename = "%s/%s" % (self.remote_rundir, filename)
+        result_path = "%s/%s" % (self.remote_rundir, self.result_filename)
         try:
-            self.communicator.sftp.open(accuracy_filename)
+            self.communicator.sftp.open(result_path)
             # Recovering job_id
             self.recover_job_id()
             return True

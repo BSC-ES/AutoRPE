@@ -49,58 +49,8 @@ class BinarySearchJob(Job):
     def evaluate_fitness(self):
         return self.accuracy_test.evaluate_fitness(self.result())
 
-    def create_plots(self, force=False):
-        # return self.accuracy_test.plot(self.result())
-        from os.path import join, isdir
-        from os import makedirs
-        from AutoRPE.EvaluationScripts.plot_result import plot_result
-        from AutoRPE.EvaluationScripts.variable_summary import variable_summary
-        from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
-        from AutoRPE.UtilsRPE.Functions import save_variable_list
-        import pickle as pkl
-
-        # Setting path to generate the plots
-        path_in_folder = "Plots/%s/%s" % (self.identifier(), self.hash)
-        # Removing spaces and colons for clarity
-        path_in_folder = path_in_folder.replace(" ", "")
-        path_in_folder = path_in_folder.replace(":", "_")
-        destination_folder = join(self.local_folder, path_in_folder)
-
-        # Check that output folder exists and otherwise create folder
-        if isdir(destination_folder):
-            if not force:
-                print("%s already exists" % destination_folder)
-                return list_of_failed_variables(self.result(), self.accuracy_test.limits), destination_folder
-        else:
-            makedirs(destination_folder)
-
-        self.result()
-
-        # Create summary to add a description of the experiment variables in the viewer.
-        summary = variable_summary(self.variables())
-        plot_result(self._result, destination_folder, limits=self.accuracy_test.limits, variable_summary=summary)
-
-        # Save list of analysis variables
-        analysis_variables_filename = join(destination_folder, "analysis_variables.txt")
-        save_variable_list(self.analysis_set, analysis_variables_filename, self.vault)
-
-        # Save list of forced variables
-        if self.forced_variables is not None:
-            forced_variables_filename = join(destination_folder, "forced_variables.txt")
-            save_variable_list(self.forced_variables, forced_variables_filename, self.vault)
-
-        # Save RMSE file.
-        rmse_filename = join(destination_folder, "result.pkl")
-        pkl.dump(self._result, open(rmse_filename, "wb"))
-
-        return list_of_failed_variables(self._result, self.accuracy_test.limits, destination_folder)
-
-    def result(self):
-        from AutoRPE.UtilsWorkflow.Utils import obtain_result
-        if self._result is None:
-            result_filename = self.accuracy_test.result_filename
-            self._result = obtain_result(self.remote_rundir, self.communicator, result_name=result_filename)
-        return self._result
+    def create_plots(self):
+        return self.accuracy_test.plot(self.result())
 
     def ancestors(self):
         to_return = []
@@ -108,7 +58,6 @@ class BinarySearchJob(Job):
         while cv.parent is not None:
             to_return.append(cv.parent)
             cv = cv.parent
-        # return list(reversed(to_return))
         return list(to_return)
 
     def descendants(self):
