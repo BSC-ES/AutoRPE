@@ -1529,15 +1529,8 @@ def is_pointer(attributes, variables):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
     assert isinstance(attributes, list)
-    if "pointer" in attributes:
-        pointed_object = attributes[0]
-        if pointed_object.count("procedure"):
-            pointed_object = pointed_object.replace("procedure", "")
-            pointed_object = close_brackets(pointed_object)
-        return pointed_object
-    if variables.count("=>"):
-        pointed_object = variables.split("=>")[1]
-        return pointed_object.strip()
+    if "pointer" in attributes or "POINTER" in attributes:
+        return True
     return False
 
 
