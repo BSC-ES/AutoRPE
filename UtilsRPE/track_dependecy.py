@@ -263,7 +263,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                 else:
                     dummy_var = procedure.get_variable_by_position(index)
                 # In case of the argument being an input, avoid binding the variables.
-                if not check and dummy_var.intent == "in":
+                # The exception is when the dummy argument has the pointer attribute.
+                if not check and dummy_var.intent == "in" and not dummy_var.is_pointer:
                     continue
                 if not check:
                     try:

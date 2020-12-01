@@ -1522,6 +1522,25 @@ def is_allocatable(attributes):
     return False
 
 
+def is_pointer(attributes, variables):
+    # Description: Given a list of attributes, check if pointer is among them
+    # Input: List of attributes
+    # Output: boolean
+    if isinstance(attributes, str):
+        attributes = split_attributes(attributes)
+    assert isinstance(attributes, list)
+    if "pointer" in attributes:
+        pointed_object = attributes[0]
+        if pointed_object.count("procedure"):
+            pointed_object = pointed_object.replace("procedure", "")
+            pointed_object = close_brackets(pointed_object)
+        return pointed_object
+    if variables.count("=>"):
+        pointed_object = variables.split("=>")[1]
+        return pointed_object.strip()
+    return False
+
+
 def parse_attributes(attributes, variables):
     if isinstance(attributes, str):
         attributes = split_attributes(attributes)
@@ -1532,8 +1551,8 @@ def parse_attributes(attributes, variables):
     optional = is_optional(attributes)
     allocatable = is_allocatable(attributes)
     parameter = is_parameter(attributes)
-    return var_type, dimension, intent, optional, allocatable, parameter
-
+    pointer = is_pointer(attributes, variables)
+    return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
 def split_declaration_arguments(string):
     # Description: given a string containing arguments, return a list with arguments

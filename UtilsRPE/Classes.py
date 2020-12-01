@@ -384,14 +384,12 @@ class Interface:
 
 
 class Variable:
-    def __init__(self, _routine, _name, _type, _dimension):
+    def __init__(self, _routine, _name, _type, _dimension, _is_pointer=False):
         self.id = None
         self.module = None
         self.routine = _routine
         self.name = _name
         self.type = _type
-        if self.type == "real":
-           print("A real has been declared: %s" % _name)
         self.dimension = _dimension
         self.is_dummy_argument = False
         self.intent = None
@@ -403,6 +401,7 @@ class Variable:
         self.is_member_of = None
         self.mutable = None
         self.same_as = []
+        self.is_pointer = _is_pointer
 
     def set_precision(self, precision):
         assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
@@ -591,7 +590,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     main = obj
                     break
             for member in structure.variables:
-                _v_member = Variable(obj, member.name, member.type, member.dimension)
+                _v_member = Variable(obj, member.name, member.type, member.dimension, member.is_pointer)
                 _v_member.is_member_of = structure.name
                 main.add_variable(_v_member)
 
@@ -626,7 +625,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _attributes, variable = m.groups()
             # Check if the dummy argument is inside the declaration arguments
             # If it is, take the type, dimension, intent and optional
-            _var_type, _dimension, _intent, _optional, _allocatable, _is_parameter = parse_attributes(_attributes,
+            _var_type, _dimension, _intent, _optional, _allocatable, _is_pointer, _is_parameter = parse_attributes(
+                                                                                                      _attributes,
                                                                                                       variable)
 
             variable_name = split_declaration_arguments(variable)
@@ -635,7 +635,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 raise AssertionError("Problem identifying variable declaration.")
             variable_name = variable_name[0]
 
-            _v = Variable(ob, variable_name, _var_type, _dimension)
+            _v = Variable(ob, variable_name, _var_type, _dimension, _is_pointer)
             _v.allocatable = _allocatable
             _v.is_parameter = _is_parameter
 
@@ -739,7 +739,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     m = re.search(pattern, line)
                     if m:
                         attributes, variables = m.groups()
-                        var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes,
+                        var_type, dimension, intent, optional, allocatable, is_pointer, is_parameter = parse_attributes(
+                                                                                                            attributes,
                                                                                                             variables)
 
                         variables = split_declaration_arguments(variables)
@@ -785,12 +786,12 @@ class ObtainSourcefileInfo(ReadSourceFile):
             match = re.search(pattern, line)
             if match:
                 attributes, variables = match.groups()
-                var_type, dimension, intent, optional, allocatable, is_parameter = parse_attributes(attributes,
-                                                                                                    variables)
+                var_type, dimension, intent, optional, allocatable, is_pointer, is_parameter = parse_attributes(
+                                                                                            attributes, variables)
                 variables = split_declaration_arguments(variables)
                 if var_type:
                     for variable in variables:
-                        v = Variable(main_routine, variable, var_type, dimension)
+                        v = Variable(main_routine, variable, var_type, dimension, is_pointer)
                         v.allocatable = allocatable
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
