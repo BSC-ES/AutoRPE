@@ -157,7 +157,7 @@ def code_check_file(filename, vault, fix=False, original_sources=None):
                     continue
                 # If the intent is inout or out it can not be fixed with a cast
                 if fix:
-                    if dv_i_tf.count("out"):
+                    if dv_i_tf in ["out", "inout"]:
                         fix_this = False
                     else:
                         fix_this = True
