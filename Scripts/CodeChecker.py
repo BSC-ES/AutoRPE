@@ -69,7 +69,7 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
     pattern = pattern.replace("+", "\+")
     pattern = pattern.replace("*", "\*")
     pattern = pattern.replace("####", ".*")
-    pattern = pattern.replace("$$$$", "(\b|, *)")
+    pattern = pattern.replace("$$$$", r"(\b|, *)")
     pattern += r"(\b|[, )])"
 
     # Initialize found to False
