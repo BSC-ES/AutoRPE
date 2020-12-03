@@ -166,8 +166,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             indices_to_ignore = []
 
             if isinstance(procedure, Interface):
-                procedure = find_proper_procedure_from_interface(procedure, current_block, vault, called_arguments, check,
-                                          indices_to_ignore, called_procedure )
+                 procedure = find_proper_procedure_from_interface(procedure, current_block, vault, called_arguments, check,
+                                                                 indices_to_ignore, called_procedure )
             if procedure is None:
                 continue
             for index, argument in enumerate(called_arguments):
@@ -334,7 +334,7 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
                     matches.append(m)
                     # break
                 except AssertionError:
-                    return None
+                    continue
             if len(matches) == 1:
                 return matches[0]
             elif len(matches) > 1:
