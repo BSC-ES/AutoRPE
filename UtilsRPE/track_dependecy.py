@@ -255,7 +255,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                 else:
                     var_type = type_of_contents(argument, routine=current_block.routine, vault=vault)
 
-                if var_type not in ["single", "double", "rpe_var"] or is_a_number(argument):
+                if var_type not in ["single", "double", "rpe_var"]:
                     continue
 
                 if key is not None:
