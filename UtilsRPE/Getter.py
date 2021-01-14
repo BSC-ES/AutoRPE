@@ -256,7 +256,8 @@ def get_structure_member(contents, routine, vault):
     contents = contents.lower()
     # Let's check if the structure has been declared in this same routine
     variable_name = contents.split("%")[0]
-    variable = [v for v in routine.variables + routine.module.variables if v.name.lower() == variable_name]
+    variable = [v for v in
+                routine.variables + routine.module.variables + routine.use_only_variables if v.name.lower() == variable_name]
     if not variable:
         try:
             variable = [[var for var in m.accessible_var if var.name.lower() == variable_name][0]
@@ -313,8 +314,17 @@ def get_member_from_tail(contents, routine, vault):
 
 def get_member_from_root(contents, routine, vault):
     # Retrieve variable corresponding to a structure member
+
     root = contents.split("%")[0]
-    root_variable = [v for v in routine.variables + routine.module.variables if v.name.lower() == root][0]
+    try:
+        root_variable = [v for v in
+                         routine.variables + routine.module.variables
+                         if v.name.lower() == root][0]
+    except IndexError:
+        # Case of routine or function with a use module, only var statement
+        root_variable = [v for v in
+                         routine.use_only_variables
+                         if v.name.lower() == root][0]
     try:
         root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
     except IndexError:

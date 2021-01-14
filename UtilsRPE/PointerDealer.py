@@ -11,18 +11,18 @@ import re
 
 def process_pointers(vault):
     for var in vault.variables:
-        if var.pointer:
-            if var.pointer.count("type"):
-                pointer_name = var.pointer.replace("type", "")
+        if var.is_pointer:
+            if var.is_pointer.count("type"):
+                pointer_name = var.is_pointer.replace("type", "")
                 pointer_name = Cleaner.remove_outer_brackets(pointer_name)
                 search_array = vault.derived_types
-            elif var.pointer.count("class"):
+            elif var.is_pointer.count("class"):
                 # Same of type, but for compiler reason they have to be declared as classes
-                pointer_name = var.pointer.replace("class", "")
+                pointer_name = var.is_pointer.replace("class", "")
                 pointer_name = Cleaner.remove_outer_brackets(pointer_name)
                 search_array = vault.derived_types
             elif var.type == "procedure":
-                pointer_name = var.pointer
+                pointer_name = var.is_pointer
                 search_array = vault.procedures
             else:
                 # It is a pointer to real or a pointer to integer
@@ -31,7 +31,7 @@ def process_pointers(vault):
             if len(pointed_obj) > 1:
                 raise Error.DuplicatedObject
             else:
-                var.pointer = pointed_obj
+                var.is_pointer = pointed_obj
             continue
 
 

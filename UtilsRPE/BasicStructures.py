@@ -33,7 +33,6 @@ class Procedure(object):
         self.interface = None
         self.dummy_arguments = None
         self.uses = []
-        self._accessible_variables = None
 
     def add_variable(self, _variable):
         try:
@@ -115,12 +114,15 @@ class ModuleMain(Procedure):
 class Routine(Procedure):
     def __init__(self, _name, module):
         super(Routine, self).__init__(_name, module)
+        # Case in which a use statement is found inside a subroutine definition
+        self.use_only_variables = []
 
 
 class Function(Procedure):
     def __init__(self, _name, module):
         super(Function, self).__init__(_name, module)
         self.type = None
+        self.use_only_variables = []
 
 
 class Interface:

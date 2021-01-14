@@ -115,11 +115,18 @@ class Vault:
             return variables[0]
         elif len(variables) > 1 and routine is not None:
             var = [c for c in variables if c in routine.module.accessible_var +
-                   routine.module.variables +
-                   routine.variables]
+                       routine.module.variables +
+                       routine.variables]
             if len(var) == 1:
                 return var[0]
             if not len(var):
+                try:
+                    # Check if a use module, only var has been made
+                    var = [c for c in variables if c in routine.use_only_variables]
+                    if len(var) == 1:
+                        return var[0]
+                except AttributeError:
+                    pass
                 # Import are not done in a proper way, but use some sort of inheritance, I am not happy
                 var = [c for c in variables if c in routine.module.indirect_accessible_var]
                 if len(var) == 1:
@@ -245,6 +252,28 @@ class Vault:
                 if len(used_module.variables):
                     for var in used_module.variables:
                         module.indirect_accessible_var.append(var)
+
+        # Add info when a Func or a Sbr is using a use statement:
+        for procedure in self.functions + self.routines:
+            list_of_accessible_variables = []
+            if len(procedure.use_only_variables):
+                for index, module in enumerate(procedure.use_only_variables):
+                    if module.count("only"):
+                        used_var = module.split("only")[1].replace(":", "").strip()
+                        module = module.split("only")[0].replace(",", "").strip()
+                        for var in used_var.split(","):
+                            used_module = [m for m in self.modules if m.name == module][0]
+                            variable = [v for v in used_module.variables if v.name == var.strip()]
+                            if variable:
+                                list_of_accessible_variables.append(variable[0])
+                    else:
+                        used_module = [m for m in self.modules if m.name == module]
+                        if used_module:
+                            list_of_accessible_variables.extend(used_module[0].variables)
+                if list_of_accessible_variables:
+                    procedure.use_only_variables = list_of_accessible_variables
+                else:
+                    procedure.use_only_variables = []
 
     def expand_derived_types(self):
         for derived_type in self.derived_types:

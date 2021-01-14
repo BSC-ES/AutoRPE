@@ -132,8 +132,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     #       -_routine_start: integer with line number where the routine starts
     #       -_routine_end: integer with line number where the routine ends
     # Output: list of strings containing declarations
-    def find_routine_declarations(self, _routine_start, _routine_end):
-
+    def find_routine_declarations(self, _routine_start, _routine_end, obj_to_find="::"):
         # Check if there is some statement inside
         # TODO find a better way of parsing this: actually we can take advantage of the fact that
         # Cases in which a routine contains other functions declarations.
@@ -148,7 +147,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         _routine_lines = self.lines[_routine_start:_routine_end + 1]
 
         # Lines that are variable declarations
-        _all_declaration = [_l.strip() for _l in _routine_lines if _l.count("::")]
+        _all_declaration = [_l.strip() for _l in _routine_lines if _l.count(obj_to_find)]
 
         return _all_declaration
 
@@ -171,31 +170,25 @@ class ObtainSourcefileInfo(ReadSourceFile):
         except UnboundLocalError:
             print("Main not found for structure %s", structure.name)
 
-    def find_procedure_variables(self, routine_name, dummy_arguments, declarations, header):
-        if header.count("function"):
-            routine_or_function = "function"
+    def find_procedure_variables(self, header, routine_name, dummy_arguments, var_declarations, obj_type, used_modules):
+        if obj_type == Function:
             # Retrieve the ret_val name
             ret_type, ret_val = Finder.find_function_type_from_header(header)
             if not ret_val:
                 ret_val = routine_name
-        elif header.count("subroutine"):
+        elif obj_type == Routine:
             ret_val = None
-            routine_or_function = "routine"
         else:
             raise ValueError("Header does not correspond to function or routine")
 
-        if routine_or_function == "routine":
-            obj_type = Routine
-        elif routine_or_function == "function":
-            obj_type = Function
-        else:
-            raise ValueError("routine_or_function must be 'routine' or 'function'")
-
         ob = obj_type(routine_name, self.module)
 
+        # ob.used_modules = [m.split("use")[1].split("only")[0].replace(",", "").strip() for m in used_modules]
+        if len(used_modules):
+            ob.use_only_variables = [m.split("use")[1].strip() for m in used_modules]
         # Reverse approach
         dummy_arguments = [x.lower() for x in dummy_arguments]
-        for declaration in declarations:
+        for declaration in var_declarations:
             pattern = "(.*)::(.*)"
             m = re.search(pattern, declaration)
             # In this case is not a variable declaration
@@ -218,6 +211,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             # If the variable name is the same of the function or is return statement
             if ret_val is not None and _v.name.lower() == ret_val.lower():
                 _v.is_retval = True
+                ob.type = _var_type
             _v.is_pointer = is_pointer
             if variable_name.lower() in dummy_arguments:
                 _v.intent = _intent
@@ -248,20 +242,17 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _v.position = index
             _v.is_parameter = False
             ob.add_variable(_v)
-        # Save object
-        if routine_or_function == "function":
+
+        if obj_type == Function:
             # In case of function  declaration like INTEGER FUNCTION name() without variables declaration
-            if not [var for var in ob.variables if var.is_retval == True]:
+            if not [var for var in ob.variables if var.is_retval==True]:
+                # Add the return value to functions variables
                 _v = Variable(ob, ret_val, ret_type, 0, self.module)
                 _v.is_retval = True
                 ob.add_variable(_v)
-            if ret_type:
+                # Specify the type of the function
                 ob.type = ret_type
-            else:
-                for variable in ob.variables:
-                    if variable.name.lower() == ret_val.lower():
-                        ob.type = variable.type
-                        break
+        # Save object
         self.objects.append(ob)
 
     # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
@@ -281,10 +272,12 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 # Find name and dummy arguments
                 routine_name, dummy_arguments = self.get_dummy_arguments(_index)
                 # Find declarations
-                declarations = self.find_routine_declarations(routine_start, routine_end)
+                var_declarations = self.find_routine_declarations(routine_start, routine_end, obj_to_find="::")
+                used_modules = self.find_routine_declarations(routine_start, routine_end, obj_to_find="use ")
                 header = self.lines[routine_start].lower()
                 # Parse everything and store
-                self.find_procedure_variables(routine_name.lower(), dummy_arguments, declarations, header)
+                self.find_procedure_variables(header, routine_name.lower(), dummy_arguments, var_declarations,
+                                              obj_type=Routine, used_modules=used_modules)
 
     # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
@@ -339,7 +332,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                             v.is_dummy_argument = True
                             v.allocatable = allocatable
                             v.is_parameter = is_parameter
-                            v.pointer = is_pointer
+                            v.is_pointer = is_pointer
                             v.is_member_of = type_name
                             ob.add_variable(v)
                             variable_counter += 1
@@ -381,7 +374,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     for variable in variables:
                         v = Variable(main_routine, variable, var_type, dimension, self.module)
                         v.allocatable = allocatable
-                        v.pointer = is_pointer
+                        v.is_pointer = is_pointer
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
 
@@ -398,10 +391,12 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 # Find name and dummy arguments
                 function_name, dummy_arguments = self.get_dummy_arguments(_index)
                 # Find declarations
-                declarations = self.find_routine_declarations(function_start, function_end)
+                variables_declarations = self.find_routine_declarations(function_start, function_end)
+                used_modules = self.find_routine_declarations(function_start, function_end, obj_to_find="use")
                 # Parse everything and store
                 header = self.lines[function_start].lower()
-                self.find_procedure_variables(function_name.lower(), dummy_arguments, declarations, header)
+                self.find_procedure_variables(header, function_name.lower(), dummy_arguments, variables_declarations,
+                                              obj_type=Function, used_modules=used_modules)
 
     def find_implicit_functions(self, vault):
         try:

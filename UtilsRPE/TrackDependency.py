@@ -11,13 +11,13 @@ import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import warnings
 import networkx as nx
-from os import listdir
 from os.path import isfile, join
 
 
 def track_dependencies(path_to_model_sources, vault, graph):
+    from AutoRPE.UtilsRPE.SourceManager import listdir_ord
     # Find files in sources
-    all_sources = [f for f in listdir(path_to_model_sources) if
+    all_sources = [f for f in listdir_ord(path_to_model_sources) if
                    isfile(join(path_to_model_sources, f)) and f.count(".f90")]
     # Process Sources
     total = len(all_sources)
