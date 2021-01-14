@@ -1,3 +1,14 @@
+############################################
+# Purpose:
+# This script is indented to identify which variables are used in calls to external functions or routines.
+#
+# Inputs:
+#
+#    -s, --source : Path to the preprocessed sources.
+#    -v, --vault : Path to the vault.
+#    -o, --output : Output filename for the list of variables used in external calls.
+#
+############################################
 from AutoRPE.UtilsRPE.SourceManager import expand_sources, load_vault, store_variable_list
 from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
 from AutoRPE.UtilsRPE.CallManager import calls_to_routines, find_called_routine, find_call_arguments
@@ -11,8 +22,9 @@ from os.path import basename, isfile, isdir
 
 def get_command_line_arguments():
     import argparse
-    # Parse and assert command line options
+
     parser = argparse.ArgumentParser()
+
     parser.add_argument("-s", "--source",
                         help="Path to the source that will be modified.", default=None)
     parser.add_argument("-v", "--vault",

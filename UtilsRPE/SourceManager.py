@@ -261,6 +261,9 @@ def store_variable_list(list_of_variables, filename, vault):
 
 
 def store_lines_into_file(_lines, filename):
+    """
+       Saves a list of lines into a file with a given filename.
+       """
     to_write = "\n".join(_lines).strip()
     with open(filename, "w") as f:
         f.write(to_write)

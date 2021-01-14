@@ -3,7 +3,8 @@ import numpy as np
 
 applying_filter = True
 #variables_to_test = ["tos", "sos", "vos", "uos", "zos"]
-variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t"]
+#variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t", "bgvolssh"]
+variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t", "bgvolssh", "e3t"]
 
 
 def load_limits(filename="limits.pkl"):

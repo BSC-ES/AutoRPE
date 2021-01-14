@@ -216,8 +216,11 @@ def is_call_to_function_vault(contents, routine, vault):
     function_name = re.match(pattern, contents).group(1)
 
     # Check if the name matches with the name of a variable in the actual routine
-    if any([v for v in routine.variables if v.name == function_name]):
-        return False
+    # TODO: ideally routine should never be None. In some cases it happens
+    if routine is not None:
+        if any([v for v in routine.variables if v.name == function_name]):
+            return False
+
     # Search for a procedure with the same name
     try:
         fun = vault.get_procedure_by_name(function_name)

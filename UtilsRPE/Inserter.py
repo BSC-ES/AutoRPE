@@ -14,6 +14,7 @@ import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
 import re
+import itertools
 import pickle
 from os.path import join, isfile
 
@@ -425,22 +426,55 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
             piece_to_replace = piece_to_replace.replace(")", "\)")
     else:
         piece_to_replace = piece_to_replace + "\\b(?!%val)"
+        piece_to_replace = piece_to_replace + "\\b(?! *\()"
+        # Before performing the substitution remove strings to avoid substitution inside them
+    mask = BasicFunctions.literal_mask(str)
+    literal_part = []
+    n_of_literal = -1
 
-    # Replace string using regex
+    # Transforms the string in a list of char (strings are immutable and cannot be modified)
+    str = list(itertools.chain.from_iterable([list(piece) for piece in list(str)]))
+    for index, i in enumerate(mask):
+        if i:
+            # A new literal is beginning, add a list to store its value
+            if index == 0 or not mask[index - 1]:
+                n_of_literal += 1
+                literal_part.append([])
+            # The char is stored for late substitution
+            literal_part[n_of_literal].append(str[index])
+            # The char is overwrite with a placeholder
+            str[index] = "#"
+
+    # Reconvert the list to string and substitute the fix
+    str = "".join(str)
     str = re.sub(piece_to_replace, replacement, str)
+
+    # Substitutes one at a time the placeholder for the char
+    for index, substitution in enumerate(literal_part):
+        str = re.sub("#+", "".join(literal_part[index]), str, 1)
+
     return str
 
 
 def remove_keywords(arguments):
-    patt = "[a-zA-Z_0-9]*=(.*)"
+    """
+        In case there's a keyword argument, return only the value.
+        """
+    patt = "[a-zA-Z_0-9]* *=(.*)"
     for index, argument in enumerate(arguments):
-        m = re.match(patt, argument)
+        m = re.match(patt, argument.strip())
         if m:
-            arguments[index] = m.group(1)
+            arguments[index] = m.group(1).strip()
     return arguments
 
 
 def find_call_in_original_file(routine, argument, argument_index, _file, target_type="dp", fix=False):
+    """
+        Open a file and look for a specific line that contains the routine and the arguments.
+    """
+    # TODO: Probably shouldn't use sp and wp since those are model specific.
+    if target_type == "sp":
+        target_type = "wp"
     # Add a cast to the proper type
     new_argument = "REAL(%s, %s)" % (argument, target_type)
     # Fix in case the argument already had a cast, in which case we'll only change the type of the cast
@@ -449,12 +483,13 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
         m = re.search(patt, argument)
         new_argument = "REAL(%s, %s)" % (m.group(1), target_type)
     # Fix the pattern to account for regex rules
-    pattern = r"\b%s\b####\b%s" % (routine, argument)
+    pattern = r"\b%s\b####$$$$%s" % (routine, argument)
     pattern = pattern.replace("(", "\(")
     pattern = pattern.replace(")", "\)")
     pattern = pattern.replace("+", "\+")
     pattern = pattern.replace("*", "\*")
     pattern = pattern.replace("####", ".*")
+    pattern = pattern.replace("$$$$", r"(\b|, *)")
     pattern += r"(\b|[, )])"
 
     # Initialize found to False
@@ -486,14 +521,7 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
             # Look for the call to the routine with the proper arguments
             m = re.search(pattern, line, re.I)
             if m:
-                # The args have already been fixed
-
-                # TODO: Check whether this is still necessary
-                # if line.count(new_argument) > 0:
-                #    continue
                 calls = CallManager.calls_to_routines(line)
-                if len(calls) == 0:
-                  calls = CallManager.calls_to_functions(line, vault=vault)
 
                 if len(calls) > 1:
                     print("Now what?")

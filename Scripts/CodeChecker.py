@@ -1,3 +1,24 @@
+############################################
+# Purpose: This script has multiple purposes:
+#             Firstly, it can be used to check whether a code has coherency in the types
+#             of function and routine calls.
+#
+#             Secondly, it can fix the code whenever it can be solved with a cast.
+#
+#             Thirdly, in case we want not only to apply these fixes into the preprocessed source-code but also into
+#             the original source-code, using the option --additional-source we can provide a folder with the
+#             original source-code that will be modified.
+#
+#
+#
+# Inputs:
+#   -v FILE, --vault = FILE
+#   -s FILE, --input - source = FILE
+#   --additional - source = FILE
+#   -w WORKING_PRECISION, --working - precision = WORKING_PRECISION
+#   -t TARGET_PRECISION, --target - precision = TARGET_PRECISION
+#   -f, --fix - dependencies
+############################################
 from AutoRPE.UtilsRPE.SourceManager import expand_sources
 from AutoRPE.UtilsRPE.SourceManager import load_vault
 from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
@@ -9,8 +30,10 @@ from os.path import basename
 import warnings
 
 
-
 def code_check_file(filename, vault, fix=False, original_sources=None):
+    """
+    Check that all functions and routines in a source code have coherent types.
+    """
     try:
         current_block = CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
     except AttributeError:
@@ -37,7 +60,7 @@ def code_check_file(filename, vault, fix=False, original_sources=None):
                     continue
                 # If the intent is inout or out it can not be fixed with a cast
                 if fix:
-                    if dv_i_tf.count("out"):
+                    if dv_i_tf in ["out", "inout"]:
                         fix_this = False
                     else:
                         fix_this = True
@@ -71,10 +94,10 @@ if __name__ == "__main__":
     parser = OptionParser()
     parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
     parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
-    parser.add_option("--additional-source", dest="additional_source", default=None, metavar="FILE")
     parser.add_option("-w", "--working-precision", dest="working_precision", default="single")
     parser.add_option("-t", "--target-precision", dest="target_precision", default="double")
     parser.add_option("-f", "--fix-dependencies", dest="fix_dependencies", default=False, action="store_true")
+    parser.add_option("--additional-source", dest="additional_source", default=None, metavar="FILE")
 
     (options, args) = parser.parse_args()
     vault_path = options.vault
@@ -95,6 +118,8 @@ if __name__ == "__main__":
     # Find all files in sources
     all_sources = expand_sources(path_to_input_sources)
 
+    # In case the argument additional sources is provided,
+    # create a dictionary to know which file from this folder corresponds to each preprocessed file.
     if additional_sources_path is not None:
         additional_sources = expand_sources(additional_sources_path)
 

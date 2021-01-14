@@ -1,3 +1,13 @@
+############################################
+# Purpose:
+# This script takes a vault and creates a namelist_precisions for that vault.
+#
+# Inputs:
+#
+#    -v, --vault : Path to the vault.
+#    -o, --output-namelist : name of output namelist to specify the precision of each variable.
+#
+############################################
 from AutoRPE.UtilsRPE.SourceManager import load_vault
 from os.path import isfile
 
@@ -20,8 +30,10 @@ def get_command_line_arguments():
 
     return args
 
-
 def set_precision_to(value, _vault):
+    """
+    Function to loop over all variables where we can change the precision to set the precision value.
+    """
     for variable in _vault.variables:
         if variable.mutable:
             variable.precision = value
@@ -39,8 +51,8 @@ if __name__ == "__main__":
         print("Not able to load %s !\nUnable to create namelist!" % vault_path)
         exit(1)
 
-    variables = sorted([var for var in vault.variables if var.mutable], key=lambda x: x.id)
-
+    # Change the precision of all the vault variables to 52 ( the number of significant bits of a double precision real)
     set_precision_to(52, vault)
 
+    # Generate the namelist
     vault.generate_namelist_precisions(filename=output_filename, exclude_double_precision=False)

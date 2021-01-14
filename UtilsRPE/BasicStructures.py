@@ -5,14 +5,12 @@ class Variable:
         self.routine = _routine
         self.name = _name
         self.type = _type
-        if self.type == "real":
-            print("A real has been declared: %s" % _name)
         self.dimension = _dimension
         self.is_dummy_argument = False
         self.intent = None
         self.is_optional = None
         self.is_retval = False
-        self.pointer = None
+        self.is_pointer = False
         self.position = None
         self.allocatable = False
         self.precision = None

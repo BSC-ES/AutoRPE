@@ -19,7 +19,7 @@ def get_command_line_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("-v", "--vault", default=None,
                         help="name of the input vault pkl file, if any")
-    parser.add_argument("-w", "--working-precision", default=23,
+    parser.add_argument("-w", "--working-precision", default=23, type=int,
                         help="The precision used for real numbers in the parsed code")
     parser.add_argument("-o", "--output-vault", default="vault.pkl",
                         help="Name of the output vault file")
@@ -57,8 +57,8 @@ if __name__ == "__main__":
     if vault_path is None:
         # Paths to source folders
         # Path_to_input_sources
-        path_to_preprocessed_sources = "./tmp_processedsources/"
-        path_to_output_sources = "./tmp_outputsources/"
+        path_to_preprocessed_sources = "tmp_processedsources/"
+        path_to_output_sources = "tmp_outputsources/"
         if not isdir(path_to_preprocessed_sources):
             mkdir(path_to_preprocessed_sources)
         if not isdir(path_to_output_sources):

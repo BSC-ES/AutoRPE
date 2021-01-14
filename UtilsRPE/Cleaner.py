@@ -43,7 +43,9 @@ def remove_outer_brackets(string):
 
 
 def remove_empty_lines(_lines):
-    # Remove empty lines
+    """
+      Remove empty strings from list of strings
+    """
     return [_l for _l in _lines if _l.strip()]
 
 
@@ -91,9 +93,10 @@ def remove_brackets(string):
     return string
 
 
-# Merge lines
-# Definition:  given a file, puts back on the same line commands split with a &
 def merge_lines(_lines):
+    """
+    Given a file, puts back on the same line commands split with a &
+    """
     for _index, _line in enumerate(_lines):
 
         line = _lines[_index]
@@ -109,11 +112,11 @@ def merge_lines(_lines):
                 line = line1.replace("&", "").rstrip() + line2
                 i += 1
             line = line.replace("&", "")
-            # A commands to delete unnecessary spaces (gives some problems right now)
             _lines[_index] = line
-            line = re.sub(", +", ", ", line)
-            line = re.sub(":  +", ":  ", line)
-            _lines[_index] = line
+            # # A commands to delete unnecessary spaces (gives some problems right now)
+            # line = re.sub(", +", ", ", line)
+            # line = re.sub(":  +", ":  ", line)
+            # _lines[_index] = line
             for j in range(1, i):
                 _lines[_index + j] = ""
     _lines = remove_empty_lines(_lines)

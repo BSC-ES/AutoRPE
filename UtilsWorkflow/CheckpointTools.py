@@ -7,9 +7,6 @@ def checkpoint(queue, iteration, save=True, filename="checkpoint.pkl"):
 
         all_jobs = queue.all() + queue.disinherited
 
-        for job in all_jobs:
-            if job.assertion_job is not None:
-                all_jobs.append(job.assertion_job)
         # Save the communicator
         communicator = all_jobs[0].communicator
         # vault = all_jobs[0].vault

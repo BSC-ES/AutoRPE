@@ -89,6 +89,10 @@ def create_type_combinations(case_types):
     :param case_types: list of variable types
     :return: list of all the possible variations of variable types
     """
+    # TODO: In some cases a big number of arguments can make this approach crash. Here we add a security check.
+    if len(case_types) > 10:
+        raise AssertionError("Too much arguments to use a combinatorial approach.")
+    import itertools
     import itertools
     real_types = ["single", "double"]
     syn_types = ["real" if x in real_types else x for x in case_types]

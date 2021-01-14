@@ -205,7 +205,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             # Check if the dummy argument is inside the declaration arguments
             # If it is, take the type, dimension, intent and optional
             _var_type, _dimension, _intent, _optional, \
-            _allocatable, pointer, _is_parameter = parse_attributes(_attributes, variable)
+            _allocatable, is_pointer, is_parameter = parse_attributes(_attributes, variable)
 
             variable_name = get_variable_name(variable)
 
@@ -214,11 +214,11 @@ class ObtainSourcefileInfo(ReadSourceFile):
             variable_name = variable_name[0]
             _v = Variable(ob, variable_name, _var_type, _dimension, self.module)
             _v.allocatable = _allocatable
-            _v.is_parameter = _is_parameter
+            _v.is_parameter = is_parameter
             # If the variable name is the same of the function or is return statement
             if ret_val is not None and _v.name.lower() == ret_val.lower():
                 _v.is_retval = True
-            _v.pointer = pointer
+            _v.is_pointer = is_pointer
             if variable_name.lower() in dummy_arguments:
                 _v.intent = _intent
                 _v.is_optional = _optional
@@ -329,7 +329,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     if m:
                         attributes, variables = m.groups()
                         var_type, dimension, intent, optional, \
-                        allocatable, pointer, is_parameter = parse_attributes(attributes, variables)
+                        allocatable, is_pointer, is_parameter = parse_attributes(attributes, variables)
 
                         variables = get_variable_name(variables)
                         for var in variables:
@@ -339,7 +339,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                             v.is_dummy_argument = True
                             v.allocatable = allocatable
                             v.is_parameter = is_parameter
-                            v.pointer = pointer
+                            v.pointer = is_pointer
                             v.is_member_of = type_name
                             ob.add_variable(v)
                             variable_counter += 1
@@ -375,13 +375,13 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if match:
                 attributes, variables = match.groups()
                 var_type, dimension, intent, optional, \
-                allocatable, pointer, is_parameter = parse_attributes(attributes, variables)
+                allocatable, is_pointer, is_parameter = parse_attributes(attributes, variables)
                 variables = get_variable_name(variables)
                 if var_type:
                     for variable in variables:
                         v = Variable(main_routine, variable, var_type, dimension, self.module)
                         v.allocatable = allocatable
-                        v.pointer = pointer
+                        v.pointer = is_pointer
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
 

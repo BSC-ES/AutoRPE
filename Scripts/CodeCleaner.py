@@ -1,8 +1,20 @@
+############################################
+# Purpose:
+# This script can be used to remove all the contents of a Fortran code that can make it harder to parse.
+# It will merge split lines, remove comments and empty lines.
+#
+# Inputs:
+#
+# "-s", "--input-source" path to a source-code folder which code will be cleaned.
+#
+#
+############################################
+
 from AutoRPE.UtilsRPE.Cleaner import remove_empty_lines, merge_lines, remove_comments
 from AutoRPE.UtilsRPE.SourceManager import store_lines_into_file, load_file, expand_sources
 
-
 if __name__ == "__main__":
+    # Use OptionParser to parse command line arguments.
     from optparse import OptionParser
     parser = OptionParser()
 
@@ -17,8 +29,10 @@ if __name__ == "__main__":
         parser.print_help()
         exit(0)
 
+    # Find all files inside the provided path
     files = expand_sources(path)
 
+    # Loop over files
     for index, fn in enumerate(files):
         # Read file
         lines = load_file(fn)
@@ -34,5 +48,6 @@ if __name__ == "__main__":
         lines = merge_lines(lines)
         # Remove empty lines again
         lines = remove_empty_lines(lines)
+        # Overwrite file with clean source
         store_lines_into_file(lines, fn)
 
