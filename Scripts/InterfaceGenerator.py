@@ -4,8 +4,8 @@
 from AutoRPE.UtilsRPE.MainFunctions import parse_sources, postprocess_sources, assign_sbits_to_rpe_variables, \
     create_read_precisions_module_and_add_to_file, preprocess_sources
 from AutoRPE.UtilsRPE.Functions import load_vault, remove_comments
-from AutoRPE.UtilsRPE.Classes import Current_block
-from AutoRPE.UtilsRPE.CodeTools import replace_real_declaration, merge_lines
+from AutoRPE.UtilsRPE.CurrentBlock import Current_block
+from AutoRPE.UtilsRPE.Inserter import replace_real_declaration
 from os import listdir, mkdir
 from os.path import join, isdir, isfile
 from shutil import rmtree
@@ -35,7 +35,7 @@ def merge_declaration_lines(code_text):
     return "\n".join(lines).strip()
 
 
-def replace_routine_name(old_name, new_name, code_text):
+def replace_subroutine_name(old_name, new_name, code_text):
     pattern = r"(subroutine +\b)%s\b" % old_name
     pat = re.compile(pattern, re.I)
     replacement = r"\1 %s" % new_name
@@ -54,17 +54,17 @@ def find_declaration_line(variable, routine_code):
     real_pattern = r"real.*::"
     lines = [l for l in routine_code.split("\n")]
 
-    current_block = Current_block(vault[variable.routine.module.name].main())
+    current_block = Current_block(vault[variable.procedure.module.name].main())
 
     for _index, _line in enumerate(lines):
         _line = remove_comments(_line).strip()
         if re.search(pattern, _line):
-            if current_block.routine == variable.routine:
+            if current_block.procedure == variable.procedure:
                 return _index
         else:
             current_block = in_which_block(_line, current_block, vault=vault)
 
-    print("Declaration of variable %s with id %i not found in module %s" % (variable.name,variable.id, variable.routine.module.name))
+    print("Declaration of variable %s with id %i not found in module %s" % (variable.name,variable.id, variable.procedure.module.name))
     return None
 
 

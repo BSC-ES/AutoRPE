@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.Cleaner import remove_comments
 import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -7,63 +7,51 @@ import warnings
 import re
 
 
-def find_function_type_from_header(header):
+def find_function_type_from_header(header, var_declaration):
+    # Get the function name
+    fun_name = header.lower().split('function')[1]
+    fun_name = fun_name.split("(")[0]
+    fun_name = fun_name.replace("(", "")
+    fun_name = fun_name.strip()
+
+    # Check if a return val is declared
+    if header.lower().count("result"):
+        ret_val = header.lower().split('result')[1]
+        ret_val = ret_val.replace('results', '')
+        ret_val = ret_val.replace('(', '')
+        ret_val = ret_val.replace(')', '').strip()
+    else:
+        ret_val = fun_name
+
+    # Check if the return_val typ is specified among the function variables
+    declaration_of_retval = [v.split("::")[1].lower().strip() for v in var_declaration
+                             if v.split("::")[1].lower().strip() in [fun_name, ret_val]]
+    if declaration_of_retval:
+        return None, declaration_of_retval[0]
+    # The type is specified in front of the function
     pattern = "(.*)function"
-    real_type_pattern = r"real\((.*)\)"
     match = re.search(pattern, header.strip(), re.IGNORECASE)
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
     if fun_type == "real":
         real_declaration = match.group(1)
+        real_type_pattern = r"real\((.*)\)"
         nt = re.match(real_type_pattern, real_declaration, re.I)
         try:
             fun_type = VariablePrecision.lookup_table[nt.group(1)]
         except AttributeError:
             fun_type = VariablePrecision.wp
 
-    ret_val = None
-    if header.count("result"):
-        ret_val = header.lower().split('result')[1]
-        ret_val = ret_val.replace('results', '')
-        ret_val = ret_val.replace('(', '')
-        ret_val = ret_val.replace(')', '')
-    if fun_type:
-        fun_name = header.lower().split('function')[1]
-        fun_name = fun_name.split("(")[0]
-        fun_name = fun_name.replace("(", "")
-        fun_name = fun_name.strip()
-        if not ret_val:
-            if match.group(0).count('rpe_var'):
-                return 'rpe_var', fun_name
-            else:
-                return fun_type, fun_name
-        else:
-            if match.group(0).count('rpe_var'):
-                return 'rpe_var', ret_val
-            else:
-                return fun_type, ret_val
+    if match.group(0).count('rpe_var'):
+        return 'rpe_var', fun_name
     else:
-        if header.count("result"):
-            pattern = r"result *\((.*)\)"
-            match = re.search(pattern, header, re.IGNORECASE)
-            if match:
-                return None, remove_brackets_content(match.groups(0)[0].strip().lower())
-            else:
-                raise ValueError("Not finding function result")
-
-        else:
-            pattern = r"function (.*)\("
-            match = re.search(pattern, header, re.IGNORECASE)
-            if match:
-                return None, remove_brackets_content(match.groups(0)[0].strip().lower())
-            else:
-                raise ValueError("Not finding function result")
+        return fun_type, fun_name
 
 
 def find_var_elsewhere(variable, file_objects):
     pattern = r"[^\w]%s[^\w]"
 
-    files = ["%s.f90" % module.name for module in variable.routine.module.used_by]
-    files.append("%s.f90" % variable.routine.module.name)
+    files = ["%s.f90" % module.name for module in variable.procedure.module.used_by]
+    files.append("%s.f90" % variable.procedure.module.name)
     files_to_search = []
     for f in file_objects:
         if f in files:
@@ -76,7 +64,7 @@ def find_var_elsewhere(variable, file_objects):
 
 def find_file_and_line_of_allocation(variable, file_objects):
     if is_allocated_inside_declaration_scope(variable, file_objects):
-        f = file_objects["%s.f90" % variable.routine.module.name]
+        f = file_objects["%s.f90" % variable.procedure.module.name]
         for line_index, line in enumerate(f.lines):
             if re.search("allocate.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
                 return f, line_index
@@ -122,10 +110,10 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         # Setting this to False, will only activate this again in case a case is found
         check_for_exceptions = False
         lines = load_lines(filepath=filepath)
-        current_block = CurrentBlock(vault[variable.routine.module.name].main())
+        current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main())
         for index, line in enumerate(lines):
             line = remove_comments(line).strip()
-            if current_block.routine == variable.routine:
+            if current_block.procedure == variable.procedure:
                 m = re.search(exception_pattern, line)
                 if m:
                     declaration_displacement = 1
@@ -142,14 +130,14 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 
     # Search for declarations
     declarations = []
-    current_block = CurrentBlock(vault[variable.routine.module.name].main())
+    current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main())
 
     type_def = None
     for index, line in enumerate(lines):
         line = remove_comments(line).strip()
         type_def = DerivedTypeDealer.in_which_type_definition(line, type_def)
         if re.search(pattern, line):
-            if current_block.routine == variable.routine:
+            if current_block.procedure == variable.procedure:
                 if variable.is_member_of is None:
                     declarations.append(index)
                 elif variable.is_member_of == type_def:
@@ -173,8 +161,8 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 
 
 def find_file_and_line_of_namelist_reading(variable, file_objects):
-    routine = variable.routine
-    module = routine.module
+    procedure = variable.procedure
+    module = procedure.module
     sourcefile = file_objects["%s.f90" % module.name]
 
     sourcefile, index = find_line_in_sourcefile(variable, sourcefile)
@@ -192,8 +180,8 @@ def find_file_and_line_of_namelist_reading(variable, file_objects):
 
 
 def find_first_use(variable, file_objects):
-    routine = variable.routine
-    module = routine.module
+    procedure = variable.procedure
+    module = procedure.module
 
     sourcefile = file_objects["%s.f90" % module.name]
 
@@ -212,8 +200,8 @@ def find_first_use(variable, file_objects):
         if not searching:
             match = re.search(r"(subroutine|function) *(\w*)", line, re.IGNORECASE)
             if match:
-                called_routine = match.group(2)
-                if called_routine.lower() == routine.name.lower():
+                called_subprogram = match.group(2)
+                if called_subprogram.lower() == procedure.name.lower():
                     searching = True
         # In the subroutine
         else:
@@ -285,13 +273,13 @@ def find_line_in_sourcefile(variable, sourcefile):
 
 
 def find_routine_text(variable, file_objects):
-    routine = variable.routine
-    module = routine.module
+    procedure = variable.procedure
+    module = procedure.module
 
     f = file_objects["%s.f90" % module.name]
     to_return = []
     lines = f.lines
-    if routine.name == "main":
+    if procedure.name == "main":
         for line in lines[:]:
             if line.lower().count("contains"):
                 break
@@ -303,8 +291,8 @@ def find_routine_text(variable, file_objects):
         for line in lines:
             if not printing:
                 if line.lower().count("subroutine"):
-                    called_routine = re.search(r"subroutine *(\w*)", line, re.IGNORECASE).group(1)
-                    if called_routine.lower() == routine.name.lower():
+                    called_subroutine = re.search(r"subroutine *(\w*)", line, re.IGNORECASE).group(1)
+                    if called_subroutine.lower() == procedure.name.lower():
                         to_return.append(line)
                         printing = True
             else:

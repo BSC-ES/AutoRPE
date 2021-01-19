@@ -47,26 +47,27 @@ def fix_pointer_assignations(implement_rpe_file):
                 # Group 1 contains possible pointer attributes
                 pointer = pointer_assignation.group(2).strip()
                 target = pointer_assignation.group(3).strip()
-                pointer_type = Getter.get_type_of_contents(pointer, routine=current_block.routine, vault=implement_rpe_file.source_info)
-                target_type = Getter.get_type_of_contents(target, routine=current_block.routine, vault=implement_rpe_file.source_info)
+                pointer_type = Getter.get_type_of_contents(pointer, current_block.procedure,
+                                                           vault=implement_rpe_file.source_info)
+                target_type = Getter.get_type_of_contents(target, current_block.procedure,
+                                                          vault=implement_rpe_file.source_info)
                 if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
                     implement_rpe_file.lines[line_index] = line.replace(target, "%s%%val" % target)
         else:
             current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
 
 
-
-def get_pointer_target(line, routine, vault):
+def get_pointer_target(line, procedure, vault):
     # Ignore the if condition. This is not an ideal solution, but the easier for the moment
     line = Cleaner.remove_if_condition(line)
     if line.count("::"):
         line = line.split("::")[1]
     pointers = line.strip().split("=>")
     try:
-        ptr = Getter.get_variable(pointers[0].strip(), routine=routine, vault=vault)
+        ptr = Getter.get_variable(pointers[0].strip(), procedure=procedure, vault=vault)
     except Error.VariableNotFound:
-        # Is a pointer to routine
-        if vault.get_procedure_by_name(pointers[1].strip(), module_name=routine.module.name):
+        # Is a pointer to procedure
+        if vault.get_procedure_by_name(pointers[1].strip(), module_name=procedure.module.name):
             return [None, None]
         else:
             raise Error.VariableNotFound
@@ -77,14 +78,15 @@ def get_pointer_target(line, routine, vault):
         if ptr.type == 'procedure':
             try:
                 from AutoRPE.UtilsRPE.BasicStructures import Function
-                target = vault.get_procedure_by_name(pointers[1].strip(), procedure_type=Function, module_name=routine.module.name)
+                target = vault.get_procedure_by_name(pointers[1].strip(), procedure_type=Function,
+                                                     module_name=procedure.module.name)
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target
             except Error.ProcedureNotFound:
                 # It is a pointer to subroutine
                 return [None, None]
         else:
-            target = Getter.get_variable(pointers[1].strip(), routine=routine, vault=vault)
+            target = Getter.get_variable(pointers[1].strip(), procedure=procedure, vault=vault)
     return ptr, target
 
 

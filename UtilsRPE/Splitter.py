@@ -18,7 +18,7 @@ def split_hardcoded_array(string):
     return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
 
 
-def split_elements_in_operations(string, routine=None, vault=None):
+def split_elements_in_operations(string, procedure=None, vault=None):
     if not NatureDeterminer.has_operations(string):
         return None
     operations = ["+", "-", "*", "/"]
@@ -33,7 +33,7 @@ def split_elements_in_operations(string, routine=None, vault=None):
 
     string = Cleaner.remove_brackets(string)
 
-    split_elements = split_elements_by_symbols(string, operations, routine=routine, vault=vault)
+    split_elements = split_elements_by_symbols(string, operations, procedure, vault)
 
     for index, element in enumerate(split_elements):
         split_elements[index] = element.replace("BEGIN_VECTOR", "(/")
@@ -91,8 +91,8 @@ def split_by_function(variables, fun, files=None):
     return vars_true, vars_false
 
 
-def split_elements_by_symbols(string, symbols, routine=None, vault=None):
-    functions = CallManager.calls_to_functions(string, routine=routine, vault=vault)
+def split_elements_by_symbols(string, symbols, procedure, vault):
+    functions = CallManager.calls_to_functions(string, procedure, vault)
     dictionary_of_replacements = {}
     if functions:
         for index, function in enumerate(functions):
@@ -128,9 +128,9 @@ def split_by_appearance_in_namelist(variables, files=None):
     return split_by_function(variables, is_namelist_line, files=files)
 
 
-def split_vars_by_main_or_routine(variables):
-    in_main = [var for var in variables if var.routine.name == "main"]
-    not_in_main = [var for var in variables if var.routine.name != "main"]
+def split_vars_by_main_or_not(variables):
+    in_main = [var for var in variables if var.procedure.name == "main"]
+    not_in_main = [var for var in variables if var.procedure.name != "main"]
 
     return in_main, not_in_main
 
@@ -237,6 +237,11 @@ def split_write_arguments(string):
     return arguments
 
 
+def split_array_in_write_arguments(string):
+    if BasicFunction.is_all_inside_parenthesis(string):
+        return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
+
+
 def split_semicolon(string):
     # Trying to use a rarely used character ({) for the temporal replacement
     if string.count(";"):
@@ -260,4 +265,3 @@ def split_semicolon(string):
 ## PRIVATE FUNCTION
 def is_namelist_line(line):
     return line.lower().strip().find("namelist") == 0
-

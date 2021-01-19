@@ -33,34 +33,34 @@ def fix_casts(source_path, vault_path, list_filename=None):
                 # Check if there's a routine call with a cast to real
                 if re.search(pattern, line, re.I):
                     try:
-                        calls = calls_to_routines(line)
+                        calls = call_to_subroutine(line)
                     except ValueError:
                         continue
                     for call in calls:
                         arguments = find_call_arguments(call)
-                        routine_name = re.search(call_pattern, call, re.I).group(1)
+                        procedure_name = re.search(call_pattern, call, re.I).group(1)
                         try:
-                            routine = vault.get_procedure_by_name(routine_name)
+                            procedure = vault.get_procedure_by_name(procedure_name)
                         except ProcedureNotFound:
                             continue
-                        # If it is an interface, find the specific routine being used
-                        if isinstance(routine, Interface):
+                        # If it is an interface, find the specific procedure being used
+                        if isinstance(procedure, Interface):
                             try:
-                                routine = match_arguments_and_interface(arguments, interface=routine, vault=vault)
+                                procedure = match_arguments_and_interface(arguments, interface=procedure, vault=vault)
                             except AssertionError:
-                                routine = None
+                                procedure = None
                         for index, argument in enumerate(arguments):
                             if re.search(cast_pattern, argument, re.I):
-                                if routine is not None:
+                                if procedure is not None:
                                     if not is_keyword_argument(argument):
-                                        target_precision = routine.get_variable_by_position(index).precision
+                                        target_precision = procedure.get_variable_by_position(index).precision
                                     else:
                                         key = argument.split("=")[0].strip()
-                                        target_precision = routine.get_variable_by_name(key).precision
+                                        target_precision = procedure.get_variable_by_name(key).precision
                                 else:
                                     # For now we will assume that in this case it is not necessary to change the cast
                                     continue
-                                    # Problematic to assume that the precision of an external routine is either double or single
+                                    # Problematic to assume that the precision of an external procedure is either double or single
                                     # target_precision = 52
                                     target_precision = 23
                                 try:

@@ -1,7 +1,6 @@
 from __future__ import print_function
-from AutoRPE.UtilsRPE.BasicStructures import Interface, Module, Routine, Function
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainsSourceFileInfo
-from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
 from AutoRPE.UtilsRPE.Vault import Vault
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import pickle
@@ -29,7 +28,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         sourcefiles[module_name] = ObtainsSourceFileInfo.ObtainSourcefileInfo(join(path_to_model_sources, filename))
-        module = Module(module_name)
+        module = BasicStructures.Module(module_name)
         f = sourcefiles[module_name]
         f.module = module
         f.find_routines()
@@ -45,11 +44,11 @@ def parse_sources(path_to_model_sources, save_vault=False):
         vault.add_module(module)
         for procedure in f.objects:
             vault.procedures.append(procedure)
-            if isinstance(procedure, Routine):
-                vault.routines.append(procedure)
+            if isinstance(procedure, BasicStructures.SubRoutine):
+                vault.subroutines.append(procedure)
                 for var in procedure.variables:
                     vault.variables.append(var)
-            if isinstance(procedure, Function):
+            if isinstance(procedure, BasicStructures.Function):
                 vault.functions.append(procedure)
                 for var in procedure.variables:
                     vault.variables.append(var)
@@ -63,7 +62,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
         f.module = vault[module_name]
         f.find_used_modules(vault)
         for interface in f.objects:
-            if isinstance(interface, Interface):
+            if isinstance(interface, BasicStructures.Interface):
                 object_oriented_dictionary["interfaces"][interface.name] = interface
                 vault[module_name].procedures.append(interface)
                 vault.interfaces.append(interface)
@@ -71,14 +70,13 @@ def parse_sources(path_to_model_sources, save_vault=False):
 
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
     vault.expand_use_statement()
-
     # Going over all the source-files parsing the derived types and storing them in dictionary.
     for index, filename in enumerate(sources):
         module_name = filename.replace(".f90", "")
         f = sourcefiles[module_name]
         f.find_types()
         for derived_type in f.objects:
-            if isinstance(derived_type, DerivedType):
+            if isinstance(derived_type, BasicStructures.DerivedType):
                 object_oriented_dictionary["derivedtypes"][derived_type.name] = derived_type
                 vault[module_name].procedures.append(derived_type)
                 vault.derived_types.append(derived_type)
@@ -87,10 +85,11 @@ def parse_sources(path_to_model_sources, save_vault=False):
                     vault.variables.append(var)
 
     # Fill a dictionary to speed up search of variables
-    vault.process_variables()
+    vault.fill_dictionary_of_variables()
     # Now that vault.derived_types is full add extension to derived types if any
     vault.expand_derived_types()
-
+    # Store the external used data types
+    vault.store_external_datastructures()
     # Passing to pointed objects the actual function/subroutine they points to
     PointerDealer.process_pointers(vault)
 
@@ -105,7 +104,7 @@ def parse_sources(path_to_model_sources, save_vault=False):
     #             vault.procedures.append(procedure)
 
     print("number of functions " + str(len(vault.functions)) + "\n" +
-          "number or routines " + str(len(vault.routines)) + "\n" +
+          "number or subroutines " + str(len(vault.subroutines)) + "\n" +
           "number or interfaces " + str(len(vault.interfaces)) + "\n" +
           "number or main " + str(len(vault.modules)) + "\n" +
           "number or procedures " + str(len(vault.procedures)) + "\n" +
@@ -120,24 +119,45 @@ def parse_sources(path_to_model_sources, save_vault=False):
     return vault
 
 
-def preprocess_sources(path_to_input_sources, path_to_output_sources, blacklist=[]):
+# Remove comments, empty lines and old style declaration
+def preprocess_sources(path_to_input_sources, path_to_output_sources):
     from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
     # Read all files sources excluding hidden files ( like vim swp files)
     all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and f.count(".f90") and f[0][0] != "."]
-    total = len(all_sources)
+                   isfile(join(path_to_input_sources, f)) and
+                   f.count(".f90") and
+                   f[0][0] != "."]
+    n_of_file = len(all_sources)
     if len(all_sources):
-        # Load and format files
         for index, filename in enumerate(all_sources):
             f = ImplementRPE(join(path_to_input_sources, filename), None)
-            # Remove comments, empty lines and old style declarations
-            if filename in blacklist:
-                print("\rFormatting file %i/%i  %20s" % (index + 1, total, filename), end="")
-                f.pre_process()
-            # Additionally reals are replaced with rpe_var type
-            else:
-                print("\rFormatting file and replacing reals %i/%i  %20s" % (index + 1, total, filename), end="")
-                f.pre_process(replace_reals=True)
+            print("\rFormatting file %i/%i  %20s" % (index + 1, n_of_file, filename), end="")
+            f.pre_process()
+            f.save_modified_file(join(path_to_output_sources, filename))
+    else:
+        # Sources is an empty folder
+        raise ValueError("No files found in %s folder", path_to_input_sources)
+
+
+def replace_real_with_RPE_declaration(path_to_input_sources, path_to_output_sources, blacklist=[]):
+    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
+    # Read all files sources excluding hidden files ( like vim swp files)
+    all_sources = [f for f in listdir_ord(path_to_input_sources) if
+                   isfile(join(path_to_input_sources, f)) and
+                   f.count(".f90") and
+                   f[0][0] != "." ]
+    n_of_file = len(all_sources)
+    if len(all_sources):
+        for index, filename in enumerate(all_sources):
+            f = ImplementRPE(join(path_to_input_sources, filename), None)
+            if f not in blacklist:
+                print("\rFormatting file and replacing reals %i/%i  %20s" % (index + 1, n_of_file, filename), end="")
+
+                # Replace real declarations with type(rpe_var)
+                f.replace_real_declaration_with_RPE()
+
+                # Workaround for parameters
+                f.replace_parameter_declaration_with_RPE()
             f.save_modified_file(join(path_to_output_sources, filename))
     else:
         # Sources is an empty folder
@@ -149,7 +169,7 @@ def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
 
     # List files in source sexcluding hidden files ( like vim swp files)
     all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and f.count(".f90")and f[0][0] != "."]
+                   isfile(join(path_to_input_sources, f)) and f.count(".f90") and f[0][0] != "."]
     total = len(all_sources)
     for index, filename in enumerate(all_sources):
         f = ImplementRPE(join(path_to_input_sources, filename), vault)
@@ -189,7 +209,8 @@ def load_variable_list(filename):
 
 
 def load_source_files(path):
-    filelist = [ObtainsSourceFileInfo.ReadSourceFile(join(path, filename)) for filename in listdir_ord(path) if filename.count(".f90")]
+    filelist = [ObtainsSourceFileInfo.ReadSourceFile(join(path, filename)) for filename in listdir_ord(path) if
+                filename.count(".f90")]
     filedict = {}
     for f in filelist:
         filedict[f.filename] = f
@@ -257,7 +278,7 @@ def store_variable_list(list_of_variables, filename, vault):
         # Add variables
         for var_id in list_of_variables:
             v = vault.get_variable_by_id(var_id)
-            output_file.write(line_format % (v.id, v.name, v.routine.name, v.routine.module.name))
+            output_file.write(line_format % (v.id, v.name, v.procedure.name, v.procedure.module.name))
 
 
 def store_lines_into_file(_lines, filename):

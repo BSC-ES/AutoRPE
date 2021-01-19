@@ -1,5 +1,5 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from AutoRPE.UtilsRPE.SourceManager import parse_sources, preprocess_sources, load_vault
+from AutoRPE.UtilsRPE.SourceManager import parse_sources, load_vault
 from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
 from os.path import isdir, abspath
 from os import listdir, mkdir
@@ -55,22 +55,8 @@ if __name__ == "__main__":
 
     # In case no vault has been provided it will create it from the sources in the input sources folder
     if vault_path is None:
-        # Paths to source folders
-        # Path_to_input_sources
-        path_to_preprocessed_sources = "tmp_processedsources/"
-        path_to_output_sources = "tmp_outputsources/"
-        if not isdir(path_to_preprocessed_sources):
-            mkdir(path_to_preprocessed_sources)
-        if not isdir(path_to_output_sources):
-            mkdir(path_to_output_sources)
-        # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
-        preprocess_blacklist = listdir(path_to_input_sources)
-
-        # Format text + replace real declarations with type(rpe_var)
-        preprocess_sources(path_to_input_sources, path_to_preprocessed_sources, blacklist=preprocess_blacklist)
-
         # Obtain source information
-        vault = parse_sources(path_to_preprocessed_sources, save_vault=False)
+        vault = parse_sources(path_to_input_sources, save_vault=False)
     else:
         vault = load_vault(vault_path)
 
@@ -87,7 +73,7 @@ if __name__ == "__main__":
         # Track dependencies and propagate it
         # Create empty graph
         graph = nx.DiGraph()
-        track_dependencies(path_to_preprocessed_sources, vault, graph=graph)
+        track_dependencies(path_to_input_sources, vault, graph=graph)
         if export_graph:
             nx.readwrite.gexf.write_gexf(graph, "./graph.gexf")
         propagate_dependencies(vault, graph=graph)
@@ -100,9 +86,3 @@ if __name__ == "__main__":
     sys.setrecursionlimit(20000)
     pickle.dump(vault, open(output_vault, "wb"))
     print("Vault successfully dumped to ", abspath(output_vault))
-
-    # Deleting temporary folders
-    if isdir(path_to_preprocessed_sources):
-        rmtree(path_to_preprocessed_sources)
-    if isdir(path_to_output_sources):
-        rmtree(path_to_output_sources)

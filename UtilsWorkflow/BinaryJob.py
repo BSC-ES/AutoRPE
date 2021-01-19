@@ -79,7 +79,7 @@ class BinarySearchJob(Job):
             # Trying new thing, set the minimum unit to explore to modules
             # Check if all variables are from the same module
             variables = [self.vault.get_variable_by_id(_id) for _id in self.analysis_set]
-            routines = set([v.routine for v in variables])
+            routines = set([v.procedure for v in variables])
             modules = set([r.module for r in routines])
             if len(modules) == 1:
                 return False
@@ -252,12 +252,12 @@ class BinarySearchJob(Job):
         # We'll focus only on the analysis_set
         ch1_variables = [self.vault.get_variable_by_id(_id) for _id in child_1.analysis_set]
         ch2_variables = [self.vault.get_variable_by_id(_id) for _id in child_2.analysis_set]
-        ch1_routines = set([v.routine for v in ch1_variables])
-        ch2_routines = set([v.routine for v in ch2_variables])
+        ch1_routines = set([v.procedure for v in ch1_variables])
+        ch2_routines = set([v.procedure for v in ch2_variables])
         if len(ch1_routines.union(ch2_routines)) == 1:
             return IntraRoutine
-        ch1_modules = set([v.routine.module for v in ch1_variables])
-        ch2_modules = set([v.routine.module for v in ch2_variables])
+        ch1_modules = set([v.procedure.module for v in ch1_variables])
+        ch2_modules = set([v.procedure.module for v in ch2_variables])
         if len(ch1_modules.union(ch2_modules)) == 1:
             return IntraModule
         return InterModule

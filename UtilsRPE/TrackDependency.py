@@ -1,11 +1,10 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
 from AutoRPE.UtilsRPE.BasicFunctions import create_type_combinations
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
-from AutoRPE.UtilsRPE.Getter import get_dimension_of_contents, get_type_of_contents, \
-    get_interface_from_arguments_and_info, is_keyword_argument, get_variable
-from AutoRPE.UtilsRPE.CallManager import calls_to_routines, calls_to_functions, \
-    find_called_routine, find_called_function, find_call_arguments
+from AutoRPE.UtilsRPE.CallManager import call_to_subroutine, calls_to_functions, \
+    find_called_subroutine, find_called_function, find_call_arguments
+import AutoRPE.UtilsRPE.Getter as Getter
 from AutoRPE.UtilsRPE.Cleaner import clean_contents
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
@@ -34,8 +33,8 @@ def create_nodes(variables, graph):
             dim = v.dimension if v.dimension is not None else 0
             graph.add_node(var_identifier(v),
                            dimension=dim,
-                           routine=str(v.routine.name),
-                           module=str(v.routine.module.name),
+                           routine=str(v.procedure.name),
+                           module=str(v.procedure.module.name),
                            intent=str(v.intent),
                            type=str(v.type))
 
@@ -44,29 +43,10 @@ def create_edges(argument, dummy, graph):
     v1, v2 = argument, dummy
     dim = v1.dimension if v1.dimension is not None else 0
     graph.add_edge(var_identifier(v1), var_identifier(v2),
-                   routine=str(v2.routine.name),
+                   routine=str(v2.procedure.name),
                    kind=str(v2.intent),
                    weight=1 + dim / 4.
                    )
-
-
-def manage_loc_exception(called_arguments, vault, routine):
-    # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
-    called_vars = []
-    for arg in called_arguments:
-        try:
-            var = get_variable(arg, routine=routine, vault=vault)
-            called_vars.append(var)
-        except Error.VariableNotFound:
-            continue
-    argument_variables = []
-    dummies = []
-    for index1 in range(len(called_vars)):
-        for index2 in range(index1 + 1, len(called_vars)):
-            argument_variables.append(called_vars[index1])
-            dummies.append(called_vars[index2])
-    return argument_variables, dummies
-
 
 # Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
 def retrieve_real_in_line(line, vault, current_block, check=False):
@@ -86,34 +66,34 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     called_procedures = []
 
     # Search for calls to subroutines
-    routine_calls = calls_to_routines(line)
-    function_calls = calls_to_functions(line, routine=current_block.routine, vault=vault)
+    sbr_calls = call_to_subroutine(line)
+    function_calls = calls_to_functions(line, current_block.procedure, vault=vault)
 
     if check:
         null_return_val = [None, None, None, None, None]
     else:
         null_return_val = [None, None]
 
-    if routine_calls:
-        for routine_call in routine_calls:
-            called_routine = find_called_routine(routine_call)
-            if called_routine == "date_and_time":
+    if sbr_calls:
+        for sbr_call in sbr_calls:
+            called_subroutine = find_called_subroutine(sbr_call)
+            if called_subroutine == "date_and_time":
                 continue
-            procedure_calls.append(routine_call)
-            called_procedures.append(called_routine)
+            procedure_calls.append(sbr_call)
+            called_procedures.append(called_subroutine)
     elif function_calls:
         for function_call in function_calls:
             procedure_calls.append(function_call)
             called_procedures.append(find_called_function(function_call))
     # Search for pointer assignment and returns if found
     elif PointerDealer.is_pointer_assignment(line):
-        ptr, target = PointerDealer.get_pointer_target(line, current_block.routine, vault)
+        ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
 
         if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
             return null_return_val
         if ptr.type != target.type:
             message = "POINTER => " + ptr.name + " is " + ptr.type + " instead of  " + target.type + \
-                      "in procedure" + current_block.routine.name + "in file: " + current_block.module_name + "f90"
+                      "in procedure" + current_block.procedure.name + "in file: " + current_block.module_name + "f90"
             if check:
                 print(message)
             else:
@@ -130,7 +110,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             called_arguments = find_call_arguments(procedure_call)
             # TODO: NEMO specific workaround, need to be solved in a different way.
             if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
-                v, av = manage_loc_exception(called_arguments, vault, routine=current_block.routine)
+                v, av = Getter.manage_loc_exception(called_arguments, vault, subprogram=current_block.procedure)
                 all_var += v
                 all_dummy_var += av
                 continue
@@ -153,13 +133,13 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     if index in indices_to_ignore:
                         continue
                 key = None
-                if is_keyword_argument(argument):
+                if Getter.is_keyword_argument(argument):
                     [key, argument] = argument.split("=", 1)
                     key = key.strip()
                     argument = argument.strip()
-                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+                    var_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
                 else:
-                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+                    var_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
 
                 if var_type not in ["single", "double", "rpe_var"]:
                     continue
@@ -174,7 +154,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     continue
                 if not check:
                     try:
-                        var = get_variable(argument, routine=current_block.routine, vault=vault)
+                        var = Getter.get_variable(argument, procedure=current_block.procedure, vault=vault)
                         all_var.append(var)
                         all_dummy_var.append(dummy_var)
                     except AssertionError:
@@ -183,7 +163,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                     if var_type != dummy_var.type:
                         var_name = clean_contents(argument)
                         print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
-                              "in call to", called_procedure, "file: ", current_block.routine.module.name, ".f90")
+                              "in call to", called_procedure, "file: ", current_block.procedure.module.name, ".f90")
                         procedure_tf.append(called_procedure)
                         arguments_proc_tf.append(argument)
                         argument_index_tf.append(index)
@@ -198,7 +178,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
 
 def track_dependencies_in_file(filename, vault, graph):
     try:
-        current_block = CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
+        current_block = CurrentBlock.CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
     except AttributeError:
         warnings.warn("No module %s" % filename)
         return
@@ -232,7 +212,7 @@ def propagate_dependencies(vault, graph=None):
 
 
 def var_identifier(var):
-    return "%s#%s#%s#%s" % (var.name, var.routine.name, var.routine.module.name, str(var.id))
+    return "%s#%s#%s#%s" % (var.name, var.procedure.name, var.procedure.module.name, str(var.id))
 
 
 def find_alternative_procedures(interface, argument_types, argument_dimensions,
@@ -248,7 +228,7 @@ def find_alternative_procedures(interface, argument_types, argument_dimensions,
         else:
             continue
         try:
-            pp = get_interface_from_arguments_and_info(new_argument_types, interface,
+            pp = Getter.get_interface_from_arguments_and_info(new_argument_types, interface,
                                                        argument_dimensions=argument_dimensions,
                                                        keyword_arguments=keyword_arguments, vault=vault)
             alternative_procedures.append(pp)
@@ -263,11 +243,11 @@ def find_alternative_procedures(interface, argument_types, argument_dimensions,
 
 def find_proper_procedure_from_interface(interface, current_block, vault, called_arguments,
                                          check, indices_to_ignore, called_procedure):
-    argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for argument in
+    argument_types = [Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault) for argument in
                       called_arguments]
-    argument_dimensions = [get_dimension_of_contents(argument, routine=current_block.routine, vault=vault) for argument
+    argument_dimensions = [Getter.get_dimension_of_contents(argument, procedure=current_block.procedure, vault=vault) for argument
                            in called_arguments]
-    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
+    keyword_arguments = [_x.split("=")[0].strip() if Getter.is_keyword_argument(_x) else False for _x in
                          called_arguments]
     # Checking if some of the arguments does not necessarily need to be bounded to the dummy
     # because there's already an existing version within the same interface with a different precision
@@ -279,10 +259,10 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
     # dimensions_of_procedures = [[dim[0] for dim in dof] for dof in dimensions_of_procedures]
 
     dimensions_of_procedures = [[v.dimension for v in [_v for _v in p.variables if _v.is_dummy_argument]]
-                                for p in interface.procedures]
+                                for p in interface.subprogram]
     have_the_same_dimensions = [dims == argument_dimensions for dims in dimensions_of_procedures]
     if sum(have_the_same_dimensions) == 1:
-        for procedure, coincides in zip(interface.procedures, have_the_same_dimensions):
+        for procedure, coincides in zip(interface.subprogram, have_the_same_dimensions):
             if coincides:
                 return procedure
     # Alternative procedures
@@ -291,7 +271,7 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
 
     # Classical match
     try:
-        interface = get_interface_from_arguments_and_info(argument_types, interface,
+        interface = Getter.get_interface_from_arguments_and_info(argument_types, interface,
                                                           argument_dimensions=argument_dimensions,
                                                           keyword_arguments=keyword_arguments, vault=vault)
         return interface
@@ -308,7 +288,7 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
             matches = []
             for t in types_to_test:
                 try:
-                    m = get_interface_from_arguments_and_info(
+                    m = Getter.get_interface_from_arguments_and_info(
                         t,
                         interface,
                         argument_dimensions=argument_dimensions,
@@ -326,7 +306,7 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
             else:
                 print("No match!")
             if isinstance(interface, Interface):
-                print("INTERFACE: ", current_block.routine.name, interface.name,
+                print("INTERFACE: ", current_block.procedure.name, interface.name,
                       [at for at in argument_types], "file: ")
                 return None
         else:
@@ -334,7 +314,7 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
             # does not work properly.
             # TODO: Probably not needed anymore
             try:
-                interface = get_interface_from_arguments_and_info(argument_types, interface,
+                interface = Getter.get_interface_from_arguments_and_info(argument_types, interface,
                                                                   argument_dimensions=None,
                                                                   keyword_arguments=keyword_arguments, vault=vault)
                 return interface

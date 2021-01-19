@@ -152,7 +152,7 @@ def smart_divide(variable_set, vault):
     variables = [vault.get_variable_by_id(_id) for _id in variable_set]
 
     # Dividing by modules
-    modules = [var.routine.module.name for var in variables]
+    modules = [var.procedure.module.name for var in variables]
     # It is necessary to sort the modules otherwise the order can be different in different runs
     # leading to different groups with different hashes, which prevents reproducibility
     unique_modules = list(sorted(set(modules)))
@@ -170,12 +170,12 @@ def smart_divide(variable_set, vault):
             else:
                 g2["val"] += value
                 g2["mod"].append(key)
-        set1 = [v.id for v in variables if v.routine.module.name in g1["mod"]]
-        set2 = [v.id for v in variables if v.routine.module.name in g2["mod"]]
+        set1 = [v.id for v in variables if v.procedure.module.name in g1["mod"]]
+        set2 = [v.id for v in variables if v.procedure.module.name in g2["mod"]]
         return set1, set2
     else:
         # Separate by routines
-        routines = [var.routine.name for var in variables]
+        routines = [var.procedure.name for var in variables]
         unique_routines = list(sorted(set(routines)))
         if len(unique_routines) > 1:
             d = {}
@@ -191,8 +191,8 @@ def smart_divide(variable_set, vault):
                 else:
                     g2["val"] += value
                     g2["mod"].append(key)
-            set1 = [v.id for v in variables if v.routine.name in g1["mod"]]
-            set2 = [v.id for v in variables if v.routine.name in g2["mod"]]
+            set1 = [v.id for v in variables if v.procedure.name in g1["mod"]]
+            set2 = [v.id for v in variables if v.procedure.name in g2["mod"]]
             return set1, set2
         else:
             # Just separate in two halves

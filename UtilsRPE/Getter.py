@@ -15,17 +15,17 @@ import re
 import warnings
 
 
-def get_variable(contents, routine=None, vault=None):
+def get_variable(contents, procedure=None, vault=None):
     # TODO: Simplify this function
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
     if not vault:
         vault = BasicFunctions.load_vault()
 
-    contents = contents.replace(" ", "").lower().strip()
+    contents = contents.replace(" ", "").strip()
 
     try:
-        purged_contents = clean_from_intrinsics(contents)
+        purged_contents = _clean_from_intrinsics(contents)
         contents = purged_contents
     except ValueError:
         print("Not able to clean content ", contents, " from intrinsics")
@@ -34,24 +34,24 @@ def get_variable(contents, routine=None, vault=None):
 
     if re.search(r"^\w+$", contents):
         try:
-            return vault.get_variable(contents, routine=routine)
+            return vault.get_variable_by_name(var_name=contents, procedure=procedure)
         except Error.VariableNotFound:
             raise Error.VariableNotFound
     if contents.count("%val"):
         contents = contents.replace("%val", "")
-        return get_variable(contents, routine=routine, vault=vault)
+        return get_variable(contents, procedure, vault)
     if contents.count("%"):
         try:
-            return get_structure_member(contents, routine, vault=vault)
+            return get_structure_member(contents, procedure, vault)
         except Error.MemberNotFound:
             raise Error.VariableNotFound
 
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
-        return get_variable(contents, routine=routine, vault=vault)
+        return get_variable(contents, procedure, vault)
 
-    raise Error.VariableNotFound("Did not find this variable: %s" % contents)
+    raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
 def get_real_in_line(line, vault, current_block, check=False):
@@ -72,34 +72,34 @@ def get_real_in_line(line, vault, current_block, check=False):
     called_procedures = []
 
     # Search for calls to subroutines
-    routine_calls = CallManager.calls_to_routines(line)
-    function_calls = CallManager.calls_to_functions(line, routine=current_block.routine, vault=vault)
+    subroutine_calls = CallManager.call_to_subroutine(line)
+    function_calls = CallManager.calls_to_functions(line, current_block.procedure, vault=vault)
 
     if check:
         null_return_val = [None, None, None, None, None]
     else:
         null_return_val = [None, None]
 
-    if routine_calls:
-        for routine_call in routine_calls:
-            called_routine = CallManager.find_called_routine(routine_call)
-            if called_routine == "date_and_time":
+    if subroutine_calls:
+        for sbr_call in subroutine_calls:
+            called_subroutine = CallManager.find_called_subroutine(sbr_call)
+            if called_subroutine == "date_and_time":
                 continue
-            procedure_calls.append(routine_call)
-            called_procedures.append(called_routine)
+            procedure_calls.append(sbr_call)
+            called_procedures.append(called_subroutine)
     elif function_calls:
         for function_call in function_calls:
             procedure_calls.append(function_call)
             called_procedures.append(CallManager.find_called_function(function_call))
     # Search for pointer assignment and returns if found
     elif PointerDealer.is_pointer_assignment(line):
-        ptr, target = PointerDealer.get_pointer_target(line, current_block.routine, vault)
+        ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
 
         if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
             return null_return_val
         if ptr.type != target.type:
             message = "POINTER => " + ptr.name + " is " + ptr.type + " instead of  " + target.type + \
-                      "in procedure" + current_block.routine.name + "in file: " + current_block.module_name + "f90"
+                      "in procedure" + current_block.procedure.name + "in file: " + current_block.module_name + "f90"
             if check:
                 print(message)
             else:
@@ -115,7 +115,7 @@ def get_real_in_line(line, vault, current_block, check=False):
         for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
             called_arguments = CallManager.find_call_arguments(procedure_call)
             if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
-                v, av = manage_loc_exception(called_arguments, vault, routine=current_block.routine)
+                v, av = manage_loc_exception(called_arguments, vault, subprogram=current_block.procedure)
                 all_var += v
                 all_dummy_var += av
                 continue
@@ -128,10 +128,10 @@ def get_real_in_line(line, vault, current_block, check=False):
             indices_to_ignore = []
 
             if isinstance(procedure, BasicStructures.Interface):
-                argument_types = [get_type_of_contents(argument, routine=current_block.routine, vault=vault) for
+                argument_types = [get_type_of_contents(argument, procedure=current_block.procedure, vault=vault) for
                                   argument in
                                   called_arguments]
-                argument_dimensions = [get_dimension_of_contents(argument, routine=current_block.routine, vault=vault)
+                argument_dimensions = [get_dimension_of_contents(argument, procedure=current_block.procedure, vault=vault)
                                        for argument
                                        in called_arguments]
                 keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
@@ -186,7 +186,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                         else:
                             print("No match!")
                         if isinstance(procedure, BasicStructures.Interface):
-                            print("INTERFACE: ", current_block.routine.name, procedure.name,
+                            print("INTERFACE: ", current_block.procedure.name, procedure.name,
                                   [at for at in argument_types], "file: ")
                             continue
                     elif check and alternative_procedures:
@@ -213,9 +213,9 @@ def get_real_in_line(line, vault, current_block, check=False):
                     [key, argument] = argument.split("=", 1)
                     key = key.strip()
                     argument = argument.strip()
-                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+                    var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
                 else:
-                    var_type = get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+                    var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
 
                 if var_type not in ["single", "double", "rpe_var"] or NatureDeterminer.is_a_number(argument):
                     continue
@@ -229,7 +229,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                     continue
                 if not check:
                     try:
-                        var = get_variable(argument, routine=current_block.routine, vault=vault)
+                        var = get_variable(argument, procedure=current_block.procedure, vault=vault)
                         all_var.append(var)
                         all_dummy_var.append(dummy_var)
                     except AssertionError:
@@ -238,7 +238,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                     if var_type != dummy_var.type:
                         var_name = Cleaner.clean_contents(argument)
                         print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
-                              "in call to", called_procedure, "file: ", current_block.routine.module.name, ".f90")
+                              "in call to", called_procedure, "file: ", current_block.procedure.module.name, ".f90")
                         procedure_tf.append(called_procedure)
                         arguments_proc_tf.append(argument)
                         argument_index_tf.append(index)
@@ -251,84 +251,27 @@ def get_real_in_line(line, vault, current_block, check=False):
         return [all_var, all_dummy_var]
 
 
-def get_structure_member(contents, routine, vault):
-    # Retrieve variable corresponding to a structure member
-    contents = contents.lower()
-    # Let's check if the structure has been declared in this same routine
-    variable_name = contents.split("%")[0]
-    variable = [v for v in
-                routine.variables + routine.module.variables + routine.use_only_variables if v.name.lower() == variable_name]
-    if not variable:
-        try:
-            variable = [[var for var in m.accessible_var if var.name.lower() == variable_name][0]
-                        for m in vault.modules if m.name == routine.module.name.lower()][0]
-        except IndexError:
-            raise Error.VariableNotFound
-
-        routine = variable.routine
-    if variable:
-        return get_member_from_root(contents, routine, vault)
-    else:
-        return get_member_from_tail(contents, routine, vault)
-
-
-###########CHECK THIS IS ACTUALLY USED
-def get_member_from_tail(contents, routine, vault):
-    structure_member = contents.split("%")[-1]
-    coincidences = [v for v in vault.get_variable(structure_member) if v.is_member_of is not None]
-    if len(coincidences) == 1:
-        # Just one structure has such a member
-        return coincidences[0]
-    else:
-        # More than one structure has such a member
-        for match in coincidences:
-            index = 2
-            member_of = match.is_member_of
-            # Checks the different member going backward, and looks at the compatibility with available structures
-            while index <= len(contents.split("%")):
-                structure_member = contents.split("%")[-index]
-                # Structures which has member of the same type
-                struct = [v for v in vault.get_variable(structure_member) if v.type == member_of]
-                # No structures correspond to this match, go to the next
-                if len(struct) == 0:
-                    break
-                if len(struct) == 1:
-                    # Just one structure matches, but we need to check that the parent structure type coincides
-                    if struct[0].is_member_of is not None:
-                        member_of = struct[0].is_member_of
-                        index = index + 1
-                    # One match is found and there is no parent structure
-                    else:
-                        return match
-                # More than one struct is found, check parent
-                if len(struct) > 1:
-                    # Reached the root member we still have more than a match: check if the routine coincide
-                    if index == len(contents.split("%")):
-                        struct_filter = [s for s in struct if s.routine == routine]
-                        if len(struct_filter) == 1:
-                            return match
-                    index = index + 1
-        # Something went wrong in the search
-        raise Error.MemberNotFound
-
-
-def get_member_from_root(contents, routine, vault):
-    # Retrieve variable corresponding to a structure member
-
+# Retrieve variable corresponding to a structure member
+def get_structure_member(contents, procedure, vault):
     root = contents.split("%")[0]
     try:
-        root_variable = [v for v in
-                         routine.variables + routine.module.variables
-                         if v.name.lower() == root][0]
-    except IndexError:
-        # Case of routine or function with a use module, only var statement
-        root_variable = [v for v in
-                         routine.use_only_variables
-                         if v.name.lower() == root][0]
+        root_variable = procedure.accessible_var[root][0]
+    except KeyError:
+        # Case of procedure or function with a use module, only var statement
+        try:
+            root_variable = [v for v in
+                             procedure.use_only_variables
+                             if v.name.lower() == root][0]
+        except IndexError:
+            raise Error.VariableNotFound
     try:
         root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
     except IndexError:
-        raise Error.DerivedTypeNotFound
+        try:
+            root_derived_type = [dt for dt in vault.external_type if dt.lower() == root_variable.type.lower()][0]
+            raise Error.ExternalTypeUsed("The external type %s has been used" % root_derived_type)
+        except IndexError:
+            raise Error.DerivedTypeNotFound
     layers = contents.split("%")[1:]
     for l in layers:
         try:
@@ -342,7 +285,7 @@ def get_member_from_root(contents, routine, vault):
             if layer:
                 pass
             else:
-                raise IndexError("Variable %s not found", contents)
+                raise Error.VariableNotFound("Variable %s not found", contents)
 
         try:
             root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
@@ -350,218 +293,205 @@ def get_member_from_root(contents, routine, vault):
             if l == contents.split("%")[-1]:
                 pass
             else:
-                raise IndexError("Variable %s not found", contents)
+                raise Error.VariableNotFound("Variable %s not found", contents)
 
     return layer
 
 
-def get_type_of_contents(contents, routine=None, vault=None):
+def get_type_of_contents(contents, procedure=None, vault=None):
     # TODO: Simplify this function
     # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
     # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
-    if contents == "*":
-        return None
-    if not vault:
-        vault = BasicFunctions.load_vault()
+
+    contents = contents.replace(" ", "").strip()
+    contents_lower = contents.lower()
+
+    # Basic check
     if contents[0] == "-" or contents[0] == "+":
         contents = contents[1:]
 
+    if contents_lower[0] in ["'", '"'] or contents_lower[:4].strip() == 'trim':
+        return "char"
+    if contents.count("'") or contents.count("\""):
+        return "char"
+    if contents_lower.find("nf90_") == 0:
+        return "integer"
+    if contents_lower.find("set_nf90_") == 0:
+        return "integer"
+    is_a_comparison = Splitter.split_elements_in_comparison(contents)
+    if is_a_comparison is not None:
+        return "logical"
+    if contents_lower.count(".false.") or contents_lower.count(".true."):
+        return "logical"
+
+    # Check if is an array
     try:
         # suppose that all the elements are of the same type
         contents = Splitter.split_hardcoded_array(contents)[0]
-        return get_type_of_contents(contents, routine=routine, vault=vault)
+        return get_type_of_contents(contents, procedure, vault)
     except Error.IsNotAnArray:
         pass
 
+    # After checking it is not an array we remove parenthesis
     if BasicFunctions.is_all_inside_parenthesis(contents):
         contents = contents.strip()[1:-1]
-        # raise AssertionError("Remove the first and last bracket")
 
     # Case with call to a function with array arguments after call foo(a(1:3), b)
     match = re.search(r"(\w* *\([^=]*\)) *(\(.*\))", contents)
     if match:
         contents = match.group(1)
 
-    contents = contents.lower().strip()
-    if contents[0] in ["'", '"'] or contents[:4] == 'trim':
-        return "char"
-
-    is_a_comparison = Splitter.split_elements_in_comparison(contents)
-    if is_a_comparison is not None:
-        return "logical"
-
-    contents = contents.replace(" ", "").strip()
-
-    is_a_function_not_found = False
-    if CallManager.is_call_to_function(contents):
-        fun_name = CallManager.find_called_function(contents)
-        if fun_name in vault.intrinsics:
-            if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
-                            "minloc", "huge", "tiny", "transfer", "sign"]:
-                try:
-                    return get_type_of_contents(CallManager.find_call_arguments(contents)[0], routine=routine, vault=vault)
-                except RecursionError as rec:
-                    print('Recursion error: {}'.format(rec.args[0]))
-            elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
-                return "integer"
-            elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
-                if fun_name == "real":
-                    return get_type_of_real_cast(string=contents)
-
-                return VariablePrecision.wp
-            elif fun_name in ["cmplx"]:
-                return "complex"
-            elif fun_name in ["trim", "ctime", "adjustl"]:
-                return "char"
-            elif fun_name in ["present"]:
-                return "logical"
-            elif fun_name in ["null", "c_loc"]:
-                return "pointer"
-            elif fun_name in ["rpe"]:
-                return "rpe_var"
-            else:
-                raise ValueError("This intrinsic should be considered too: %s" % fun_name)
-        else:
-            try:
-                fun = vault.get_procedure_by_name(fun_name)
-                if isinstance(fun, BasicStructures.Interface):
-                    return fun.procedures[0].type
-                else:
-                    return fun.type
-            except Error.ProcedureNotFound:
-                is_a_function_not_found = True
-            # warnings.warn("If its a function should be on the library or an intrinsic, isn't it? %s|nLooking if its a variable... " % contents)
-            # return type_of_contents(fun_name, routine=routine, vault=vault)
+    # Check if is a call to function, and in this case if is external
+    is_an_external_function = False
+    if CallManager.is_call_to_function(contents, procedure, vault):
+        try:
+            return get_function_type(contents, procedure, vault)
+        except Error.ProcedureNotFound:
+            is_an_external_function = True
 
     if NatureDeterminer.has_operations(contents):
-        split_elements = Splitter.split_elements_in_operations(contents, routine=routine, vault=vault)
-        try:
-            types = [get_type_of_contents(element, routine, vault) for element in split_elements]
-            return BasicFunctions.combine_types(types)
-        except RecursionError as rec:
-            print('Recursion error: {}'.format(rec.args[0]))
+        split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
+        types = [get_type_of_contents(element, procedure, vault) for element in
+                 split_elements]
+        return BasicFunctions.combine_types(types)
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         try:
-            return get_type_of_contents(contents, routine=routine, vault=vault)
-        except RecursionError as rec:
-            print('Recursion error: {}'.format(rec.args[0]))
+            return get_type_of_contents(contents, procedure, vault)
+        except Error.VariableNotFound:
+            warnings.warn('External variable %s used' % contents)
+            return None
 
+    # Remove the index from array and DT:
+    #   ght_abl <-- ght_abl(2:jpka)
+    #   todelay%z1d <-- todelay(ji)%z1d(:)
     contents = Cleaner.clean_contents(contents, vault)
-
     if re.match("^" + RegexPattern.number_exp_DPE_notation + "$", contents):
         return VariablePrecision.wp
 
-    if contents.find("nf90_") == 0:
-        return "integer"
-    if contents.find("set_nf90_") == 0:
-        return "integer"
-
-    if contents.count("'") or contents.count("\""):
-        return "char"
     if contents.count(","):
         # If there are commas at this point, it must correspond with a temporal array
         # Array elements should have the same type, so we will assume that all the elements
         # have the same type than the first element
         first_element = AttributeParser.attribute_split(contents)[0]
-        return get_type_of_contents(first_element, vault=vault)
-    if contents.count(","):
-        raise ValueError("Argument should not contain commas at this point %s" % contents)
-
-    if contents.count("(") or contents.count(")"):
-        warnings.warn("WARNING: Argument should not contain brackets at this point % s" % contents)
-        contents = contents.replace("(", "")
-        contents = contents.replace(")", "")
-
-    if contents.count(".false.") or contents.count(".true."):
-        return "logical"
+        return get_type_of_contents(first_element, procedure, vault)
 
     # Checks if it is a number
     num_type = NatureDeterminer.is_a_number(contents)
     if num_type:
         return num_type
 
-    if vault:
-        abs_content = contents
-        # in case a variable's name is preceded from unary operator
-        if contents[0] == '-' or contents[0] == '+':
-            abs_content = contents[1:]
+    # Check if is a Derived data type
+    if contents.count("%"):
+        if contents.split("%")[-1] == "val":
+            return VariablePrecision.dp
+        try:
+            member = get_structure_member(contents, procedure, vault)
+        except Error.ExternalTypeUsed:
+            return None
+        return member.type
 
-        if contents.count("%"):
-            # TODO: Strange way of handling errors. Check if there's a better way of doing it
-            if contents.split("%")[-1] == "val":
-                return VariablePrecision.dp
+    # Search if is a simple variable
+    if re.search(r"^\w+$", contents):
+        try:
+            var = vault.get_variable_by_name(var_name=contents, procedure=procedure)
+            return var.type
+        except Error.VariableNotFound:
+            if contents_lower.count("mpi_"):
+                return "integer"
+            elif contents_lower == "rpe":
+                return "rpe_var"
+            elif is_an_external_function:
+                warnings.warn("Not able to find type! :(  |%s|" % contents)
+                return None
+            else:
+                try:
+                    vault.get_procedure_by_name(contents)
+                    # A function is being passed as an arg, as in CALL MPI_OP_CREATE(func,[...] )
+                    return None
+                except Error.ProcedureNotFound:
+                    raise Error.VariableNotFound(contents)
 
-            member = get_structure_member(contents, routine, vault=vault)
-            return member.type
-            # return type_of_derived_type_element(contents, routine=routine, vault=vault)
+    raise Error.TypeOfContent("Type of content for the argument %s: not found", contents)
 
-        if re.search(r"^\w+$", abs_content):
-            try:
-                var = vault.get_variable(abs_content, routine=routine)
-                return var.type
-            except Error.VariableNotFound:
-                if is_a_function_not_found:
-                    pass
-                else:
-                    raise Error.VariableNotFound
 
-    if contents.count(">") or contents.count("<") or contents.count("=="):
-        return "logical"
-
-    if vault:
-        if contents.count("mpi_"):
+def get_function_type(function_call, procedure, vault):
+    fun_name = CallManager.find_called_function(function_call)
+    fun_name = fun_name.lower()
+    if fun_name in vault.intrinsics:
+        if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
+                        "minloc", "huge", "tiny", "transfer", "sign"]:
+            return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
+        elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
             return "integer"
-        elif contents == "rpe":
+        elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
+            if fun_name == "real":
+                return get_type_of_real_cast(function_call)
+
+            return VariablePrecision.wp
+        elif fun_name in ["cmplx"]:
+            return "complex"
+        elif fun_name in ["trim", "ctime", "adjustl"]:
+            return "char"
+        elif fun_name in ["present"]:
+            return "logical"
+        elif fun_name in ["null", "c_loc"]:
+            return "pointer"
+        elif fun_name in ["rpe"]:
             return "rpe_var"
         else:
-            warnings.warn("Not able to find type! :(  |%s|" % contents)
+            raise ValueError("This intrinsic should be considered too: %s" % fun_name)
     else:
-        pass
+        try:
+            fun = vault.get_procedure_by_name(fun_name)
+            if isinstance(fun, BasicStructures.Interface):
+                return fun.procedures[0].type
+            else:
+                return fun.type
+        except Error.ProcedureNotFound:
+            raise Error.ProcedureNotFound
 
-    warnings.warn("Did not find type of: %s" % contents)
-    # raise AssertionError("Did not find type of: %s" % contents)
 
-
-def get_dimension_of_contents(contents, routine=None, vault=None):
+def get_dimension_of_contents(contents, procedure=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = BasicFunctions.remove_literals(contents)
-    contents = contents.lower()
-    # it is a Char
+    contents = contents
+    # Its a Char
     if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
         return 0
     if contents.count(".false.") or contents.count(".true."):
         return 0
-
+    if is_keyword_argument(contents):
+        return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    array_match = re.search(RegexPattern.hardcoded_array, contents)
+    array_match = re.search(RegexPattern.hardcoded_array, contents, flags=re.I)
     if array_match:
         return 1
     # Adding a workaround for casts
-    if CallManager.is_call_to_function(contents):
+    if CallManager.is_call_to_function(contents, procedure, vault):
         fun = CallManager.find_called_function(contents)
-        if fun == "real":
-            return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], routine=routine, vault=vault)
-        elif fun == "sum" or fun == "maxval":
-            if contents.count("dim="):
-                dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], routine=routine, vault=vault)
+        if fun.lower() in ["real", "rpe"]:
+            return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
+        elif fun.lower() == "sum" or fun.lower() == "maxval":
+            if contents.lower().count("dim="):
+                dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
                 if dim:
                     return dim - 1
                 else:
                     return dim
             else:
                 contents = CallManager.find_call_arguments(contents)[0]
-        elif fun in ["sqrt", "min", "max"]:
+        elif fun.lower() in ["sqrt", "min", "max"]:
             contents = CallManager.find_call_arguments(contents)[0]
         else:
             # it was not a cast?
             pass
     if NatureDeterminer.has_operations(contents):
         elements = Splitter.split_elements_in_operations(contents)
-        dimensions = [get_dimension_of_contents(e, routine=routine, vault=vault) for e in elements]
+        dimensions = [get_dimension_of_contents(e, procedure=procedure, vault=vault) for e in elements]
         dimensions = [d for d in dimensions if d is not None]
-        if dimensions == []:
+        if not dimensions:
             dimensions = [0]
         return max(dimensions)
     if NatureDeterminer.is_a_number(contents):
@@ -574,8 +504,8 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
     if re.search(r"\w *\([0-9\w]+\)", contents):
         return 0
     try:
-        var = get_variable(contents, routine=routine, vault=vault)
-        # Checking if we have the var + slice specification... if it is a slice and does not have any colon
+        var = get_variable(contents, procedure=procedure, vault=vault)
+        # Checking if we have the var + slice specification, like sdjf%fdta(2,2,1,2)
         # then it must be an scalar
         if re.search(r"%s *\(.*\)" % var.name, contents):
             return 0
@@ -584,14 +514,14 @@ def get_dimension_of_contents(contents, routine=None, vault=None):
         return None
 
 
-def get_variable_id(vault, variable_name, routine_name=None, module_name=None, ):
+def get_variable_id(vault, variable_name, procedure_name=None, module_name=None, ):
     # Small function created to easily find the id of variables that appear in the code
     vs = [v for v in vault.variables if v.name == variable_name]
 
     if module_name is not None:
-        vs = [v for v in vs if v.routine.module.name == module_name]
-    if routine_name is not None:
-        vs = [v for v in vs if v.routine.name == routine_name]
+        vs = [v for v in vs if v.procedure.module.name == module_name]
+    if procedure_name is not None:
+        vs = [v for v in vs if v.procedure.name == procedure_name]
 
     if len(vs) == 1:
         print("Variable found! ID: %i" % vs[0].id)
@@ -604,13 +534,11 @@ def get_variable_id(vault, variable_name, routine_name=None, module_name=None, )
         return None
 
 
-def get_interface_from_arguments(arguments, interface, routine=None, vault=None):
-    argument_types = [get_type_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
-    argument_dimensions = [get_dimension_of_contents(argument, routine=routine, vault=vault) for argument in arguments]
+def get_interface_from_arguments(arguments, interface, procedure=None, vault=None):
+    argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
+    argument_dim = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
-    return get_interface_from_arguments_and_info(argument_types, interface=interface,
-                                                 argument_dimensions=argument_dimensions,
-                                                 keyword_arguments=keyword_arguments, vault=vault)
+    return get_interface_from_arguments_and_info(argument_types, interface, argument_dim, keyword_arguments, vault)
 
 
 def get_interface_from_arguments_and_info(argument_types, interface, argument_dimensions=None, keyword_arguments=None,
@@ -620,7 +548,7 @@ def get_interface_from_arguments_and_info(argument_types, interface, argument_di
     number_of_arguments = len(argument_types)
     if keyword_arguments is None:
         keyword_arguments = [False for _x in argument_types]
-    for procedure in interface.procedures:
+    for procedure in interface.subprogram:
         if not vault:
             dummy_arguments = procedure.get_dummy_arguments()
         else:
@@ -688,9 +616,7 @@ def get_type_of_real_cast(string):
         return VariablePrecision.lookup_table[type]
 
 
-##PRIVATE
-
-def clean_from_intrinsics(contents, vault=None):
+def _clean_from_intrinsics(contents, vault=None):
     # Try and remove intrinsics from around a variable
     if vault:
         intrinsics = vault.intrinsics
@@ -718,7 +644,7 @@ def clean_from_intrinsics(contents, vault=None):
                 ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
                 if NatureDeterminer.has_intrinsics(ret_val):
                     try:
-                        ret_val = clean_from_intrinsics(ret_val)
+                        ret_val = _clean_from_intrinsics(ret_val)
                     except RecursionError:
                         return contents
                 else:
@@ -729,12 +655,12 @@ def clean_from_intrinsics(contents, vault=None):
     return ret_val
 
 
-def manage_loc_exception(called_arguments, vault, routine):
+def manage_loc_exception(called_arguments, vault, subprogram):
     # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
     called_vars = []
     for arg in called_arguments:
         try:
-            var = get_variable(arg, routine=routine, vault=vault)
+            var = get_variable(arg, procedure=subprogram, vault=vault)
             called_vars.append(var)
         except Error.VariableNotFound:
             continue

@@ -1,12 +1,11 @@
-from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Variable, ModuleMain, Interface
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
 from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_function, strip_call_arguments
-from AutoRPE.UtilsRPE.NatureDeterminer import is_start_function_statement, is_end_function_statement
+import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Finder as Finder
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents
+import AutoRPE.UtilsRPE.Getter as Getter
 from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, get_variable_name
-from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import re
 
@@ -41,7 +40,6 @@ class ReadSourceFile(object):
             output_file.write(self.text)
 
 
-# Classes used in ParseRoutines.py
 class ObtainSourcefileInfo(ReadSourceFile):
     # Definition: This class is used to load a sourcefile and parse the subroutines contained there
     # Input: string with path to sourcefile
@@ -57,7 +55,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     # Definition: Given a line number, looks for next line with "end subroutine"
     # Input: integer with line number
     # Output: integer with the line number of the next "end subroutine"
-    def find_next_routine_end(self, _index):
+    def find_next_subroutine_end(self, _index):
         return self.find_next_end(_index, "end subroutine")
 
     # Definition: Given a line number, looks for next line with "end function"
@@ -129,25 +127,27 @@ class ObtainSourcefileInfo(ReadSourceFile):
     # Definition: Given the line numbers where a routine starts and ends,
     # look for variable declarations.
     # Input:
-    #       -_routine_start: integer with line number where the routine starts
-    #       -_routine_end: integer with line number where the routine ends
+    #       -_subprogram_start: integer with line number where the routine starts
+    #       -_subprogram_end: integer with line number where the routine ends
     # Output: list of strings containing declarations
-    def find_routine_declarations(self, _routine_start, _routine_end, obj_to_find="::"):
+    def find_subprogram_declaration(self, _subprogram_start, _subprogram_end, obj_to_find="::"):
         # Check if there is some statement inside
         # TODO find a better way of parsing this: actually we can take advantage of the fact that
         # Cases in which a routine contains other functions declarations.
         stop_index = [index
-                      for index, line in enumerate(self.lines[_routine_start:_routine_end + 1])
+                      for index, line in enumerate(self.lines[_subprogram_start:_subprogram_end + 1])
                       if line.count("contains") or line.count("interface")]
         # A declaration found stop the search there
         if stop_index:
-            _routine_end = _routine_start - 1 + stop_index[0]
+            _subprogram_end = _subprogram_start - 1 + stop_index[0]
 
         # Lines inside the routine
-        _routine_lines = self.lines[_routine_start:_routine_end + 1]
+        _subprogram_lines = self.lines[_subprogram_start:_subprogram_end + 1]
 
         # Lines that are variable declarations
-        _all_declaration = [_l.strip() for _l in _routine_lines if _l.count(obj_to_find)]
+        _all_declaration = [_l.strip() for _l in _subprogram_lines if
+                            _l.count(obj_to_find) and not
+                            _l.lower().count("allocate")]
 
         return _all_declaration
 
@@ -171,12 +171,12 @@ class ObtainSourcefileInfo(ReadSourceFile):
             print("Main not found for structure %s", structure.name)
 
     def find_procedure_variables(self, header, routine_name, dummy_arguments, var_declarations, obj_type, used_modules):
-        if obj_type == Function:
+        if obj_type == BasicStructures.Function:
             # Retrieve the ret_val name
-            ret_type, ret_val = Finder.find_function_type_from_header(header)
+            ret_type, ret_val = Finder.find_function_type_from_header(header, var_declarations)
             if not ret_val:
                 ret_val = routine_name
-        elif obj_type == Routine:
+        elif obj_type == BasicStructures.SubRoutine:
             ret_val = None
         else:
             raise ValueError("Header does not correspond to function or routine")
@@ -205,7 +205,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if len(variable_name) != 1:
                 raise AssertionError("Problem identifying variable declaration.")
             variable_name = variable_name[0]
-            _v = Variable(ob, variable_name, _var_type, _dimension, self.module)
+            _v = BasicStructures.Variable(ob, variable_name, _var_type, _dimension, self.module)
             _v.allocatable = _allocatable
             _v.is_parameter = is_parameter
             # If the variable name is the same of the function or is return statement
@@ -235,7 +235,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             dimension = 0
             intent = None
             optional = None
-            _v = Variable(ob, dummy_argument, var_type, dimension, self.module)
+            _v = BasicStructures.Variable(ob, dummy_argument, var_type, dimension, self.module)
             _v.intent = intent
             _v.is_optional = optional
             _v.is_dummy_argument = True
@@ -243,11 +243,11 @@ class ObtainSourcefileInfo(ReadSourceFile):
             _v.is_parameter = False
             ob.add_variable(_v)
 
-        if obj_type == Function:
+        if obj_type == BasicStructures.Function:
             # In case of function  declaration like INTEGER FUNCTION name() without variables declaration
-            if not [var for var in ob.variables if var.is_retval==True]:
+            if not [var for var in ob.variables if var.is_retval]:
                 # Add the return value to functions variables
-                _v = Variable(ob, ret_val, ret_type, 0, self.module)
+                _v = BasicStructures.Variable(ob, ret_val, ret_type, 0, self.module)
                 _v.is_retval = True
                 ob.add_variable(_v)
                 # Specify the type of the function
@@ -265,19 +265,19 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if re.search("^\s*\w*\s*subroutine", line, re.IGNORECASE):
                 if line.lower().strip().find("end") == 0:
                     continue
-                routine_start = _index
+                subroutine_start = _index
                 # Look for end subroutine statements
-                routine_end = self.find_next_routine_end(_index)
+                subroutine_end = self.find_next_subroutine_end(_index)
 
                 # Find name and dummy arguments
                 routine_name, dummy_arguments = self.get_dummy_arguments(_index)
                 # Find declarations
-                var_declarations = self.find_routine_declarations(routine_start, routine_end, obj_to_find="::")
-                used_modules = self.find_routine_declarations(routine_start, routine_end, obj_to_find="use ")
-                header = self.lines[routine_start].lower()
+                var_declarations = self.find_subprogram_declaration(subroutine_start, subroutine_end, obj_to_find="::")
+                used_modules = self.find_subprogram_declaration(subroutine_start, subroutine_end, obj_to_find="use ")
+                header = self.lines[subroutine_start].lower()
                 # Parse everything and store
                 self.find_procedure_variables(header, routine_name.lower(), dummy_arguments, var_declarations,
-                                              obj_type=Routine, used_modules=used_modules)
+                                              obj_type=BasicStructures.SubRoutine, used_modules=used_modules)
 
     # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
@@ -298,7 +298,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     variable_counter = 0
                     type_name = m.groups(0)[0]
                     types[type_name] = {}
-                    ob = DerivedType(type_name, self.module)
+                    ob = BasicStructures.DerivedType(type_name, self.module)
                     self.objects.append(ob)
                 # Case in which a type is extending another type
                 match_extend = re.search(RegexPatter.extended_type_declaration, line, re.IGNORECASE)
@@ -308,7 +308,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     type_name = match_extend.groups()[2]
                     extended_type = match_extend.groups()[1]
                     types[type_name] = {}
-                    ob = DerivedType(type_name, self.module, extended_type)
+                    ob = BasicStructures.DerivedType(type_name, self.module, extended_type)
                     self.objects.append(ob)
 
             else:
@@ -327,7 +327,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         variables = get_variable_name(variables)
                         for var in variables:
                             types[type_name][var] = var_type
-                            v = Variable(ob, var, var_type, dimension, self.module)
+                            v = BasicStructures.Variable(ob, var, var_type, dimension, self.module)
                             v.position = variable_counter
                             v.is_dummy_argument = True
                             v.allocatable = allocatable
@@ -340,7 +340,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
     def find_module_variables(self):
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-        main_routine = ModuleMain(self.filename)
+        main_routine = BasicStructures.ModuleMain(self.filename)
 
         line_to_check = True
         self.objects.append(main_routine)
@@ -349,13 +349,13 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if line_to_check:
                 # Check if we are entering a type declaration zone
                 is_type_declaration = re.search(RegexPattern.general_type_declaration, line, re.IGNORECASE)
-                if is_type_declaration or is_start_function_statement(line):
+                if is_type_declaration or NatureDeterminer.is_start_function_statement(line):
                     line_to_check = False
                     continue
             else:
                 # Check if we are exiting a type declaration zone
                 is_end_type_declaration = re.search(RegexPattern.end_type_statement, line, re.IGNORECASE)
-                if is_end_type_declaration or is_end_function_statement(line):
+                if is_end_type_declaration or NatureDeterminer.is_end_function_statement(line):
                     line_to_check = True
                 # Even if we are inside or exiting a type declaration zone, we have to jump to next line
                 continue
@@ -372,7 +372,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 variables = get_variable_name(variables)
                 if var_type:
                     for variable in variables:
-                        v = Variable(main_routine, variable, var_type, dimension, self.module)
+                        v = BasicStructures.Variable(main_routine, variable, var_type, dimension, self.module)
                         v.allocatable = allocatable
                         v.is_pointer = is_pointer
                         v.is_parameter = is_parameter
@@ -383,7 +383,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def find_functions(self):
         # Look into each line
         for _index, line in enumerate(self.lines):
-            if is_start_function_statement(line):
+            if NatureDeterminer.is_start_function_statement(line):
                 function_start = _index
                 # Look for end subroutine statements
                 function_end = self.find_next_function_end(_index)
@@ -391,16 +391,16 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 # Find name and dummy arguments
                 function_name, dummy_arguments = self.get_dummy_arguments(_index)
                 # Find declarations
-                variables_declarations = self.find_routine_declarations(function_start, function_end)
-                used_modules = self.find_routine_declarations(function_start, function_end, obj_to_find="use")
+                variables_declarations = self.find_subprogram_declaration(function_start, function_end)
+                used_modules = self.find_subprogram_declaration(function_start, function_end, obj_to_find="use")
                 # Parse everything and store
                 header = self.lines[function_start].lower()
                 self.find_procedure_variables(header, function_name.lower(), dummy_arguments, variables_declarations,
-                                              obj_type=Function, used_modules=used_modules)
+                                              obj_type=BasicStructures.Function, used_modules=used_modules)
 
     def find_implicit_functions(self, vault):
         try:
-            current_block = CurrentBlock(self.module.main())
+            current_block = CurrentBlock.CurrentBlock(self.module.main())
         except AttributeError:
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
@@ -410,22 +410,22 @@ class ObtainSourcefileInfo(ReadSourceFile):
         for _index, line in enumerate(self.lines):
             m = re.search(pattern, line)
             if m:
-                routine = current_block.routine
+                procedure = current_block.procedure
                 call = close_brackets(line[m.start(1):])
                 call_arguments = find_call_arguments(call)
                 is_function = False
                 for argument in call_arguments:
-                    argument_type = get_type_of_contents(argument, routine=routine, vault=vault)
+                    argument_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=vault)
                     if argument_type != "integer":
                         is_function = True
                         break
 
                 if is_function:
                     function_name = find_called_function(call)
-                    new_function = Function(function_name, module=self.module)
-                    new_function.type = get_type_of_contents(function_name, routine=routine, vault=vault)
+                    new_function = BasicStructures.Function(function_name, module=self.module)
+                    new_function.type = Getter.get_type_of_contents(function_name, procedure, vault=vault)
                     for argument_index, argument in enumerate(call_arguments):
-                        var = routine.get_variable_by_name(argument)
+                        var = procedure.get_variable_by_name(argument)
                         var.is_dummy_argument = True
                         var.position = argument_index
                         var.intent = "in"
@@ -445,27 +445,27 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 except IndexError:
                     # interface to an external procedure or a procedure used in a procedure with the DEFERRED attribute
                     continue
-                routines = []
-                line_routines = None
+                procedure = []
+                line_procedure = None
                 for interface_line in self.lines[interface_start:interface_end + 1]:
                     if interface_line.strip().lower().find("module procedure") == 0:
-                        line_routines = interface_line.lower().replace("module procedure", "")
-                        line_routines = [_r.strip() for _r in line_routines.split(",")]
-                        routines += line_routines
+                        line_procedure = interface_line.lower().replace("module procedure", "")
+                        line_procedure = [_r.strip() for _r in line_procedure.split(",")]
+                        procedure += line_procedure
                     elif interface_line.strip().lower().strip().find("subroutine") == 0:
-                        routine_name = interface_line[:interface_line.find("(")].split()[1]
-                        routines += [routine_name]
+                        subroutine_name = interface_line[:interface_line.find("(")].split()[1]
+                        procedure += [subroutine_name]
 
-                interface_procedures = [object_procedures[_routine] for _routine in routines]
-                ob = Interface(interface_name)
+                interface_procedures = [object_procedures[p] for p in procedure]
+                ob = BasicStructures.Interface(interface_name)
                 for procedure in interface_procedures:
                     ob.add_procedure(procedure)
-                if not ob.procedures:
+                if not ob.subprogram:
                     raise AssertionError("No routine found for interface %s" % interface_name)
                 self.objects.append(ob)
 
     def find_used_modules(self, vault):
-        current_block = CurrentBlock(self.module.main())
+        current_block = CurrentBlock.CurrentBlock(self.module.main())
         for line in self.lines[1:]:
             current_block = current_block.in_which_block(line, vault=vault)
             line = line.strip().lower()
@@ -488,5 +488,5 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 for match in matches:
                     pointer, target = match
                     target_var = self.module.uses[-1].main().get_variable_by_name(target)
-                    new_var = Variable(current_block.routine, pointer, target_var.type, target_var.dimension)
-                    current_block.routine.add_variable(new_var)
+                    new_var = BasicStructures.Variable(current_block.procedure, pointer, target_var.type, target_var.dimension)
+                    current_block.procedure.add_variable(new_var)

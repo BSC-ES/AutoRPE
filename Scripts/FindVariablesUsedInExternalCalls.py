@@ -1,6 +1,6 @@
 ############################################
 # Purpose:
-# This script is indented to identify which variables are used in calls to external functions or routines.
+# This script is indented to identify which variables are used in calls to external subprogram.
 #
 # Inputs:
 #
@@ -10,11 +10,11 @@
 #
 ############################################
 from AutoRPE.UtilsRPE.SourceManager import expand_sources, load_vault, store_variable_list
-from AutoRPE.UtilsRPE.BasicStructures import Routine, Interface
-from AutoRPE.UtilsRPE.CallManager import calls_to_routines, find_called_routine, find_call_arguments
+from AutoRPE.UtilsRPE.BasicStructures import SubRoutine, Interface
+from AutoRPE.UtilsRPE.CallManager import call_to_subroutine, find_called_subroutine, find_call_arguments
 from AutoRPE.UtilsRPE.Getter import get_variable
 from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from os.path import basename, isfile, isdir
@@ -47,7 +47,7 @@ def get_command_line_arguments():
 
 
 def find_variables_used_in_external_calls(files, vault, exceptions):
-    external_routines_found = []
+    external_subprogram_found = []
     variables = []
     for filepath in files:
         module_name = basename(filepath).split(".")[0]
@@ -57,37 +57,37 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
         file_info = ImplementRPE(filepath, vault)
         file_info.pre_process()
 
-        current_block = CurrentBlock(module.main())
+        current_block = CurrentBlock.CurrentBlock(module.main())
         for index, line in enumerate(file_info.lines):
             print("\r %04i/%04i %50s" % (index + 1, len(file_info.lines), module_name), end="")
             try:
-                routine_calls = calls_to_routines(line)
+                subroutine_calls = call_to_subroutine(line)
             except ValueError:
                 continue
-            if routine_calls:
-                for call in routine_calls:
+            if subroutine_calls:
+                for call in subroutine_calls:
                     is_external = False
-                    called_routine = find_called_routine(call)
+                    called_subroutine = find_called_subroutine(call)
 
                     # Find the procedure called (object)
                     try:
-                        procedure = vault.get_procedure_by_name(called_routine)
+                        subroutine = vault.get_procedure_by_name(called_subroutine)
                     except ProcedureNotFound:
-                        procedure = None
+                        subroutine = None
                         pass
 
-                    if isinstance(procedure, Routine):
+                    if isinstance(subroutine, SubRoutine):
                         continue
-                    elif isinstance(procedure, Interface):
+                    elif isinstance(subroutine, Interface):
                         continue
                     else:
                         is_external = True
                     if is_external:
-                        external_routines_found.append(called_routine)
+                        external_subprogram_found.append(called_subroutine)
                         # Starting with the exceptions!"
                         is_exception = False
                         for exception in exceptions:
-                            if called_routine.count(exception):
+                            if called_subroutine.count(exception):
                                 is_exception = True
                                 break
                         if is_exception:
@@ -99,7 +99,7 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
                         else:
                             for argument in called_arguments:
                                 try:
-                                    variable = get_variable(argument, routine=current_block.routine, vault=vault)
+                                    variable = get_variable(argument, procedure=current_block.procedure, vault=vault)
                                 except AssertionError:
                                     continue
                                 except ValueError:

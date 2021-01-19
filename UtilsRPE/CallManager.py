@@ -5,7 +5,7 @@ import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
-def calls_to_routines(string):
+def call_to_subroutine(string):
     pattern = "(^|[ \t]*)call +"
     matches = [(m.start(0), m.end(0)) for m in re.finditer(pattern, string, flags=re.I)]
     if matches:
@@ -15,16 +15,16 @@ def calls_to_routines(string):
         return []
 
 
-def calls_to_functions(string, routine=None, vault=None):
-    functions = calls_to_procedure(string, procedure_type=Function, vault=vault)
-    interfaces = calls_to_procedure(string, procedure_type=Interface, vault=vault)
+def calls_to_functions(string, procedure, vault):
+    functions = calls_to_subprogram(string, procedure_type=Function, vault=vault)
+    interfaces = calls_to_subprogram(string, procedure_type=Interface, vault=vault)
     # Assert that what was selected where functions
     to_return = functions + interfaces
-    to_return = [fun for fun in to_return if is_call_to_function(fun, routine=routine, vault=vault)]
+    to_return = [fun for fun in to_return if is_call_to_function(fun, procedure, vault=vault)]
     return to_return
 
 
-def calls_to_procedure(string, procedure_type, vault=None):
+def calls_to_subprogram(string, procedure_type, vault=None):
 
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
@@ -67,7 +67,7 @@ def calls_to_procedure(string, procedure_type, vault=None):
     return to_return
 
 
-def is_call_to_function(contents, routine=None, vault=None):
+def is_call_to_function(contents, procedure=None, vault=None):
     """
     This function first does a first filter checking that the syntax is similar to a function call and afterwards
     uses one of the two possible approaches, depending on having a vault available or not.
@@ -77,18 +77,21 @@ def is_call_to_function(contents, routine=None, vault=None):
     if m:
         if contents == close_brackets(contents):
             arguments = find_call_arguments(contents)
+            # Trivial check that excludes arrays
+            if ':' in arguments:
+                return False
             # In case there are no arguments, for sure it is a function and not an array
-            if len(arguments) == 0:
+            if not arguments:
                 return True
             # Otherwise, use one of the two approaches
             if vault is not None:
-                return is_call_to_function_vault(contents, routine=routine, vault=vault)
+                return is_call_to_function_vault(contents, procedure, vault)
             else:
                 return is_call_to_function_no_vault(contents)
     return False
 
 
-def find_called_routine(string):
+def find_called_subroutine(string):
     pattern = r"^[^\!']*[\t ]*call +([^\(]*)"
     match = re.search(pattern, string, flags=re.I)
     if match:
@@ -206,39 +209,36 @@ def is_call_to_function_no_vault(contents):
     return True
 
 
-def is_call_to_function_vault(contents, routine, vault):
+def is_call_to_function_vault(contents, procedure, vault):
     from AutoRPE.UtilsRPE.Getter import get_variable
     """
     This function tries to identify if a certain string is a call to a function or it's an array.
-    We rely on knowing in which routine we are and having a vault available.
+    We rely on knowing in which procedure we are and having a vault available.
     """
     pattern = r"[-+]* *(\w+) *\("
     function_name = re.match(pattern, contents).group(1)
 
-    # Check if the name matches with the name of a variable in the actual routine
-    # TODO: ideally routine should never be None. In some cases it happens
-    if routine is not None:
-        if any([v for v in routine.variables if v.name == function_name]):
-            return False
+    # Its a call to an instrinsc
+    if function_name.lower() in vault.intrinsics:
+        return True
+    if procedure.get_variable_by_name(function_name):
+        return False
 
     # Search for a procedure with the same name
     try:
-        fun = vault.get_procedure_by_name(function_name)
-    except Error.ProcedureNotFound:
-        fun = None
-    if fun:
+        vault.get_procedure_by_name(function_name)
         return True
+    except Error.ProcedureNotFound:
+        pass
 
-    # Search for a variable with the same name
+    # Search in the whole vault a variable with the same name
     try:
-        var = get_variable(function_name, routine, vault)
-    except Error.VariableNotFound:
-        var = None
-    if var:
-        if var.name == var.routine.name:
+        var = vault.get_variable_by_name(function_name, procedure)
+        if var.name == var.procedure.name:
             print("Wait a minute!")
         return False
-    # TODO: Here we are assuming that if it has not been identified neither as a function existing in the vault
-    # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
-    # TODO: True, this should be fixed.
-    return True
+    except Error.VariableNotFound:
+        # TODO: Here we are assuming that if it has not been identified neither as a function existing in the vault
+        # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
+        # TODO: True, this should be fixed.
+        return True

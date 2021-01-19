@@ -3,10 +3,10 @@ from AutoRPE.UtilsRPE.BasicFunctions import close_brackets
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals
 
 
-def use_temporal_variable(sourcefile, line_index, argument, argument_index, routine=None, dummy=None, counter=None):
+def use_temporal_variable(sourcefile, line_index, argument, argument_index, subroutine, dummy, counter):
     tmp_var = "tmp_var_%i" % counter.count
-    var_object = Variable(routine, tmp_var, "rpe_var", dummy.dimension)
-    routine.add_variable(var_object)
+    var_object = Variable(subroutine, tmp_var, "rpe_var", dummy.dimension)
+    subroutine.add_variable(var_object)
     counter.up()
 
     temporal_call = sourcefile.lines[line_index]

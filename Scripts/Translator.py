@@ -12,15 +12,15 @@ def translate_vault(list1, path1, path2, output_filename, print_id_not_found=Fal
     variables02 = [var for var in vault02.variables if var.id]
     for var01 in variables01:
         name01 = var01.name
-        routine01 = var01.routine.name
-        module01 = var01.routine.module.name
+        procedure01 = var01.procedure.name
+        module01 = var01.procedure.module.name
         var_found = False
         for var02 in variables02:
             id02 = var02.id
             name02 = var02.name
-            routine02 = var02.routine.name
-            module02 = var02.routine.module.name
-            if name02 == name01 and routine02 == routine01 and module02 == module01:
+            procedure02 = var02.procedure.name
+            module02 = var02.procedure.module.name
+            if name02 == name01 and procedure02 == procedure01 and module02 == module01:
                 list_of_equivalent_id.append(id02)
                 variables02.remove(var02)
                 var_found = True

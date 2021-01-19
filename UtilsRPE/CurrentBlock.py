@@ -7,17 +7,17 @@ import re
 class CurrentBlock:
     def __init__(self, _Module_main=None):
         if _Module_main is None:
-            self.routine = None
+            self.procedure = None
             self.module_name = ""
         else:
-            self.routine = _Module_main
+            self.procedure = _Module_main
             self.module_name = _Module_main.module.name
         self.parent_block = None
 
-    # Routine to know if we are entering or exiting a routine
-    # If the line corresponds to the start of a routine, returns the name of this routine
-    # If the line corresponds to the end of a routine, returns None
-    # If is neither one of these cases, returns the same routine
+    # Routine to know if we are entering or exiting a procedure
+    # If the line corresponds to the start of a procedure, returns the name of this procedure
+    # If the line corresponds to the end of a procedure, returns None
+    # If is neither one of these cases, returns the same procedure
 
     def in_which_block(self, _line, vault=None):
         _line = _line.strip().lower()
@@ -37,13 +37,13 @@ class CurrentBlock:
             if _line.find("end") == 0:
                 # Check we are not exiting a nested function
                 if self.parent_block is not None:
-                    if self.parent_block == self.routine:
+                    if self.parent_block == self.procedure:
                         self.parent_block = None
-                        self.routine = None
+                        self.procedure = None
                     else:
-                        self.routine = self.parent_block
+                        self.procedure = self.parent_block
                 else:
-                    self.routine = None
+                    self.procedure = None
 
             # We are entering a new block
             else:
@@ -54,11 +54,11 @@ class CurrentBlock:
                     if vault:
                         try:
                             procedure = vault.get_procedure_by_name(block_name, module_name=self.module_name)
-                            self.routine = procedure
+                            self.procedure = procedure
                             if self.parent_block is None:
                                 self.parent_block = procedure
                         except Error.ProcedureNotFound:
-                            self.routine = None
+                            self.procedure = None
                     else:
-                        self.routine = block_name
+                        self.procedure = block_name
         return self

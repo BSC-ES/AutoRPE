@@ -1,7 +1,7 @@
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-from AutoRPE.UtilsRPE.BasicStructures import Routine, Function, Interface, ModuleMain
-from AutoRPE.UtilsRPE.DerivedTypeDealer import DerivedType
+import AutoRPE.UtilsRPE.BasicStructures as BasicStrucutures
 import AutoRPE.UtilsRPE.Error as Error
+import warnings
 
 
 class Vault:
@@ -11,11 +11,12 @@ class Vault:
         self.dictionary_of_variables = {}
         self.procedures = []
         self.procedures_dictionary = None
-        self.routines = []
+        self.subroutines = []
         self.functions = []
         self.interfaces = []
         self.derived_types = []
-        self.intrinsics = SourceManager.load_intrinsics()
+        self.external_type = []
+        self.intrinsics = SourceManager.load_intrinsics() + ["rpe"]
         self.indexed_variables = None
 
     def add_module(self, module):
@@ -33,30 +34,30 @@ class Vault:
                 if procedure not in self.procedures:
                     self.procedures.append(procedure)
         for procedure in self.procedures:
-            if isinstance(procedure, Routine):
-                if procedure not in self.routines:
-                    self.routines.append(procedure)
-            elif isinstance(procedure, Function):
+            if isinstance(procedure, BasicStrucutures.SubRoutine):
+                if procedure not in self.subroutines:
+                    self.subroutines.append(procedure)
+            elif isinstance(procedure, BasicStrucutures.Function):
                 if procedure not in self.functions:
                     self.functions.append(procedure)
-            elif isinstance(procedure, Interface):
+            elif isinstance(procedure, BasicStrucutures.Interface):
                 if procedure not in self.interfaces:
                     self.interfaces.append(procedure)
-            elif isinstance(procedure, DerivedType):
+            elif isinstance(procedure, BasicStrucutures.DerivedType):
                 if procedure not in self.derived_types:
                     self.derived_types.append(procedure)
 
         self.procedures_dictionary = {"all": {}, "functions": {}, "subroutines": {}, "interfaces": {}, "types": {}}
         for procedure in self.procedures:
-            if not isinstance(procedure, ModuleMain):
+            if not isinstance(procedure, BasicStrucutures.ModuleMain):
                 # Determine which kind of procedure are we dealing with
-                if isinstance(procedure, Function):
+                if isinstance(procedure, BasicStrucutures.Function):
                     procedure_group = "functions"
-                elif isinstance(procedure, Routine):
+                elif isinstance(procedure, BasicStrucutures.SubRoutine):
                     procedure_group = "subroutines"
-                elif isinstance(procedure, Interface):
+                elif isinstance(procedure, BasicStrucutures.Interface):
                     procedure_group = "interfaces"
-                elif isinstance(procedure, DerivedType):
+                elif isinstance(procedure, BasicStrucutures.DerivedType):
                     procedure_group = "types"
                 else:
                     raise AssertionError("Procedure type not found")
@@ -77,72 +78,66 @@ class Vault:
                     self.procedures_dictionary[procedure_group][procedure.name.lower()] = [procedure]
                     self.procedures_dictionary["all"][procedure.name.lower()] = [procedure]
 
-    def process_variables(self):
-        # Purpose: Add the variables defined in the modules to the list of variables.
+    def fill_dictionary_of_variables(self):
+        # Creates a dictionary of variables.
         if not self.procedures:
             self.process_procedures()
         for procedure in self.procedures:
-            if isinstance(procedure, ModuleMain) \
-                    or isinstance(procedure, Function) \
-                    or isinstance(procedure, Routine) \
-                    or isinstance(procedure, DerivedType):
+            if not isinstance(procedure, BasicStrucutures.Interface):
                 for variable in procedure.variables:
-                    self.variables.append(variable)
-                    if not variable.name.lower() in self.dictionary_of_variables:
-                        self.dictionary_of_variables[variable.name.lower()] = [variable]
-                    else:
+                    try:
                         self.dictionary_of_variables[variable.name.lower()] += [variable]
+                    except KeyError:
+                        self.dictionary_of_variables[variable.name.lower()] = [variable]
 
     def index_variables(self):
-        if not self.variables:
-            self.process_variables()
         self.indexed_variables = {}
         for variable in self.variables:
             self.indexed_variables[variable.id] = variable
 
-    def get_variable(self, var_name, routine=None):
-        # Purpose: Retrieve a variable by name
-        if not self.variables:
-            self.process_variables()
+    def get_variable_by_name(self, var_name, procedure):
+        # Search just among the accessible variables
         try:
-            variables = []
-            for variable in self.dictionary_of_variables[var_name.lower()]:
-                variables.append(variable)
-        except KeyError:
-            pass
-        # Just one var exists with this name
-        if len(variables) == 1:
-            return variables[0]
-        elif len(variables) > 1 and routine is not None:
-            var = [c for c in variables if c in routine.module.accessible_var +
-                       routine.module.variables +
-                       routine.variables]
-            if len(var) == 1:
-                return var[0]
-            if not len(var):
+
+            private_variables = procedure.accessible_var[var_name]
+
+            if len(private_variables) == 1:
+                return private_variables[0]
+            # A variable has been declared both as global (procedure.name == main ) and as private procedure variable
+            elif len(private_variables) > 1:
+                # We check hierarchically
                 try:
-                    # Check if a use module, only var has been made
-                    var = [c for c in variables if c in routine.use_only_variables]
-                    if len(var) == 1:
-                        return var[0]
-                except AttributeError:
-                    pass
-                # Import are not done in a proper way, but use some sort of inheritance, I am not happy
-                var = [c for c in variables if c in routine.module.indirect_accessible_var]
-                if len(var) == 1:
-                    return var[0]
-                if not len(var):
-                    raise Error.VariableNotFound
-            # A variable has been declared both as global (routine.name == main ) and as private routine variable
-            if len(var) > 1:
-                shadow_var = [v for v in var if v.routine.name == routine.name]
-                try:
+                    shadow_var = [v for v in private_variables if v in procedure.variables]
+                    warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
                     return shadow_var[0]
                 except IndexError:
-                    print("here")
-                print("A global variable has been shadowed " + var[0].name)
-        else:
-            raise Error.VariableNotFound
+                    try:
+                        shadow_var = [v for v in private_variables if v in procedure.module.variables]
+                        warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
+                        return shadow_var[0]
+                    except IndexError:
+                        try:
+                            shadow_var = [v for v in private_variables if v in procedure.module.accessible_var]
+                            warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
+                            return shadow_var[0]
+                        except IndexError:
+                            raise Error.VariableNotFound
+        except KeyError:
+            # Purpose: Retrieve a variable by name
+            if not self.dictionary_of_variables:
+                self.fill_dictionary_of_variables()
+            try:
+                # Search among all the variables stored in vault
+                global_variables = self.dictionary_of_variables[var_name.lower()]
+            except KeyError:
+                raise Error.VariableNotFound
+            # Just one var exists with this name
+            if len(global_variables) == 1:
+                return global_variables[0]
+            elif len(global_variables) > 1:
+                # A variable is used from a module indirectly imported
+                var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
+                return var[0]
 
     def get_variable_by_id(self, var_id):
         # Purpose: Retrieve a variable by id
@@ -159,7 +154,7 @@ class Vault:
 
     def get_function(self, item):
         # Purpose: Retrieve a function by name
-        return self.get_procedure_by_name(item, procedure_type=Function)
+        return self.get_procedure_by_name(item, procedure_type=BasicStrucutures.Function)
 
     def get_procedure_by_name(self, item, procedure_type=None, module_name=None):
         # Purpose: Retrieve a procedure by name
@@ -173,13 +168,13 @@ class Vault:
         if new_approach:
             if procedure_type is None:
                 procedure_group = "all"
-            elif procedure_type == Function:
+            elif procedure_type == BasicStrucutures.Function:
                 procedure_group = "functions"
-            elif procedure_type == Routine:
+            elif procedure_type == BasicStrucutures.SubRoutine:
                 procedure_group = "subroutines"
-            elif procedure_type == Interface:
+            elif procedure_type == BasicStrucutures.Interface:
                 procedure_group = "interfaces"
-            elif procedure_type == DerivedType:
+            elif procedure_type == BasicStrucutures.DerivedType:
                 procedure_group = "types"
             else:
                 raise AssertionError("Procedure type not found")
@@ -212,52 +207,55 @@ class Vault:
 
     def expand_use_statement(self):
         for module in self.modules:
-            # use statement already stored
-            used_modules = [m.uses for m in self.modules if m.name == module.name][0]
-
-            # Store use statement of used modules
+            # Store use statement of my used modules
             additional_used_modules = []
-            for um in used_modules:
+            for um in module.uses:
                 for var in um.variables:
                     module.accessible_var.append(var)
                 if um.uses:
-                    additional_used_modules.extend(um.uses)
+                    # Add module used by my use statement
+                    for umu in um.uses:
+                        # Exclude modules already present
+                        if umu not in [additional_used_modules + module.uses]:
+                            additional_used_modules.append(umu)
 
-            # Remove duplicates
-            additional_used_modules = set(additional_used_modules)
+            # # Remove duplicates
+            # additional_used_modules = set(additional_used_modules)
+            #
+            # # Remove input already in used statement
+            # additional_used_modules = [aum for aum in additional_used_modules if aum not in module.uses]
 
-            # Remove input already in used statement
-            additional_used_modules = [aum for aum in additional_used_modules if aum not in module.uses]
-
-            # Look recursively at used modules
-            while not sorted([aum.name for aum in additional_used_modules]) == sorted([mu.name for mu in module.uses]):
+            # On the first loop, used_modules will be: the use statement made by my used modules
+            # On the second loop used_modules will be: the use statement made their used modules
+            # Until I recursively visit all the used modules
+            while not set(additional_used_modules) == set(module.uses):
                 used_modules = []
                 for aum in additional_used_modules:
-                    if aum.name not in [m.name for m in module.uses]:
-                        module.uses.append(aum)
+                    module.uses.append(aum)
                     if aum.uses:
                         used_modules.extend(um.uses)
-
                 additional_used_modules = set(used_modules + module.uses)
 
-        # Now we have just to loop through the list to see which modules use mine
+        # Add public var of used modules to available var
+        for module in self.modules:
+            for used_module in module.uses:
+                if len(used_module.variables):
+                    for var in used_module.variables:
+                        # Store just the variables that are not from direct used modules
+                        if var not in module.accessible_var:
+                            module.indirect_accessible_var.append(var)
+
+        # Loop through the list to see which modules use mine
         for module in self.modules:
             for mu in module.uses:
                 if module not in mu.used_by:
                     mu.used_by.append(module)
 
-        # Add public var of used modules to availables var
-        for module in self.modules:
-            for used_module in module.uses:
-                if len(used_module.variables):
-                    for var in used_module.variables:
-                        module.indirect_accessible_var.append(var)
-
         # Add info when a Func or a Sbr is using a use statement:
-        for procedure in self.functions + self.routines:
+        for subprogram in self.functions + self.subroutines:
             list_of_accessible_variables = []
-            if len(procedure.use_only_variables):
-                for index, module in enumerate(procedure.use_only_variables):
+            if len(subprogram.use_only_variables):
+                for index, module in enumerate(subprogram.use_only_variables):
                     if module.count("only"):
                         used_var = module.split("only")[1].replace(":", "").strip()
                         module = module.split("only")[0].replace(",", "").strip()
@@ -271,21 +269,28 @@ class Vault:
                         if used_module:
                             list_of_accessible_variables.extend(used_module[0].variables)
                 if list_of_accessible_variables:
-                    procedure.use_only_variables = list_of_accessible_variables
+                    subprogram.use_only_variables = list_of_accessible_variables
                 else:
-                    procedure.use_only_variables = []
+                    subprogram.use_only_variables = []
+            subprogram.fill_dictionary_of_variable()
+            subprogram.fill_dictionary_of_accessible_var()
 
     def expand_derived_types(self):
         for derived_type in self.derived_types:
             if derived_type.extended_structure is not None:
-                # Save in the mother structure it extension
-                try:
-                    struct_to_extend = [s for s in self.derived_types if s.name == derived_type.extended_structure][0]
-                except IndexError:
-                    print("here")
+                # Save mother structure in extension
+                struct_to_extend = [s for s in self.derived_types if s.name == derived_type.extended_structure][0]
                 struct_to_extend.extension = derived_type
-                # save in the extension the mother structure
+                # Save extension the mother structure
                 derived_type.extension = struct_to_extend
+            # Now that everything is stored, we can fill the accessible variables
+            derived_type.fill_dictionary_of_accessible_var()
+
+    # Stores names of external data type used in declarations
+    def store_external_datastructures(self):
+        self.external_type = [v.type for v in self.variables if v.type not in
+                              [dt.name.lower() for dt in self.derived_types] +
+                              ['rpe_var', 'char', 'character', 'integer', 'logical', 'complex']]
 
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
@@ -304,7 +309,8 @@ class Vault:
                         continue
                 except AttributeError:
                     pass
-                namelist.write(line_text % (var.id, var.precision, var.name, var.routine.name, var.routine.module.name))
+                namelist.write(
+                    line_text % (var.id, var.precision, var.name, var.procedure.name, var.procedure.module.name))
             namelist.write("/\n")
 
     def assign_ids_to_immutable_variables(self):

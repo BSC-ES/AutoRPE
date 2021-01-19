@@ -1,8 +1,8 @@
 class Variable:
-    def __init__(self, _routine, _name, _type, _dimension, _module=None):
+    def __init__(self, procedure, _name, _type, _dimension, _module=None):
         self.id = None
         self.module = _module
-        self.routine = _routine
+        self.procedure = procedure
         self.name = _name
         self.type = _type
         self.dimension = _dimension
@@ -33,13 +33,15 @@ class Procedure(object):
         self.interface = None
         self.dummy_arguments = None
         self.uses = []
+        self.accessible_var = {}
+        self._variables_dictionary = {}
 
     def add_variable(self, _variable):
         try:
             assert isinstance(_variable, Variable)
         except AssertionError:
             pass
-        _variable.routine = self
+        _variable.procedure = self
         self.variables.append(_variable)
 
     def get_variable_by_position(self, position):
@@ -49,15 +51,61 @@ class Procedure(object):
                     return variable
 
     def get_variable_by_name(self, name):
-        for variable in self.variables:
-            if variable.name.lower() == name.lower():
-                return variable
+        # In the pre-processing phase this dictionary is empty
+        if self._variables_dictionary:
+            try:
+                return self._variables_dictionary[name]
+            except KeyError:
+                None
+        else:
+            for variable in self.variables:
+                if variable.name.lower() == name.lower():
+                    return variable
+
+    def fill_dictionary_of_variable(self):
+        for var in self.variables:
+            self._variables_dictionary[var.name] = var
+
+    def fill_dictionary_of_accessible_var(self):
+
+        if isinstance(self, DerivedType):
+            # TODO probably for extended structures I have to add the extension variables
+            for var in self.variables:
+                self.accessible_var[var.name] = [var]
+            return
+
+        for var in self.variables + self.module.variables + self.module.accessible_var:
+            try:
+                self.accessible_var[var.name] += [var]
+            except KeyError:
+                self.accessible_var[var.name] = [var]
+        try:
+            # Main, Interface and TYPE do not have this attribute
+            for var in self.use_only_variables:
+                try:
+                    self.accessible_var[var.name] += [var]
+                except KeyError:
+                    self.accessible_var[var.name] = [var]
+        except AttributeError:
+            pass
 
     def get_dummy_arguments(self):
         if self.dummy_arguments is None:
             number_of_dummy_arguments = len([True for var in self.variables if var.is_dummy_argument])
             self.dummy_arguments = [self.get_variable_by_position(i) for i in range(number_of_dummy_arguments)]
         return self.dummy_arguments
+
+
+class DerivedType(Procedure):
+    def __init__(self, _name, module, _extended_structure=None, ):
+        super(DerivedType, self).__init__(_name, module)
+        self.extended_structure = _extended_structure
+        self.extension = None
+
+    def get_variable(self, item):
+        for variable in self.variables:
+            if variable.name.lower() == item.lower():
+                return variable
 
 
 class Module:
@@ -79,14 +127,14 @@ class Module:
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable)
-        _variable.routine = self
+        _variable.procedure = self
         self.variables.append(_variable)
 
     def __getitem__(self, item):
         for _routine in self.procedures:
             if _routine.name == item:
                 return _routine
-        new_routine = Routine(None, item)
+        new_routine = SubRoutine(None, item)
         new_routine.module = self
         self.repo.add_procedure(new_routine)
         self.procedures.append(new_routine)
@@ -111,9 +159,9 @@ class ModuleMain(Procedure):
         self.module = module
 
 
-class Routine(Procedure):
+class SubRoutine(Procedure):
     def __init__(self, _name, module):
-        super(Routine, self).__init__(_name, module)
+        super(SubRoutine, self).__init__(_name, module)
         # Case in which a use statement is found inside a subroutine definition
         self.use_only_variables = []
 
@@ -129,20 +177,16 @@ class Interface:
     def __init__(self, _name):
         self.name = _name
         self.module = None
-        self.procedures = []
+        self.subprogram = []
 
-    def add_procedure(self, _procedure):
-        assert isinstance(_procedure, Routine) or isinstance(_procedure, Function)
+    def add_procedure(self, subprogram):
+        assert isinstance(subprogram, SubRoutine) or isinstance(subprogram, Function)
 
-        self.procedures.append(_procedure)
+        self.subprogram.append(subprogram)
         # Don't know it will be useful yet
-        if not _procedure.interface:
-            _procedure.interface = self
-        elif isinstance(_procedure.interface, list):
-            _procedure.interface.append(self)
+        if not subprogram.interface:
+            subprogram.interface = self
+        elif isinstance(subprogram.interface, list):
+            subprogram.interface.append(self)
         else:
-            _procedure.interface = [_procedure.interface, self]
-
-
-
-
+            subprogram.interface = [subprogram.interface, self]

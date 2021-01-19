@@ -1,5 +1,5 @@
 from AutoRPE.UtilsRPE.BasicFunctions import literal_mask, close_brackets
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.CallManager import find_argument_intervals, is_call_to_function
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match
 from AutoRPE.UtilsRPE.Splitter import split_elements_in_operations, split_elements_in_comparison, split_hardcoded_array
@@ -12,17 +12,17 @@ import re
 
 
 # Checks that the argument is and rpe_var and returns the right fix
-def fix_intrinsic_call_arguments(implement_rpe_file, argument, replacement, routine, cast=False):
+def fix_intrinsic_call_arguments(implement_rpe_file, argument, replacement, subprogram, cast=False):
     if argument.lower().count("already_fixed_"):
         return replacement
 
-    argument_type = get_type_of_contents(argument, routine=routine, vault=implement_rpe_file.source_info)
+    argument_type = get_type_of_contents(argument, procedure=subprogram, vault=implement_rpe_file.source_info)
 
     # No need to fix the argument
     if argument_type != 'rpe_var':
         return replacement
 
-    if is_call_to_function(argument):
+    if is_call_to_function(argument, procedure=subprogram, vault=implement_rpe_file.source_info):
         return replace_variable_exact_match(argument, "real(" + argument + ")", replacement)
     else:
         if not cast:
@@ -33,7 +33,7 @@ def fix_intrinsic_call_arguments(implement_rpe_file, argument, replacement, rout
 
 # Fix all the intrinsics function that are not overloaded in the RPE library
 def fix_intrinsic_calls(implement_rpe_file):
-    current_block = CurrentBlock(implement_rpe_file.module.main())
+    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main())
     for _index, _line in enumerate(implement_rpe_file.lines):
 
         # Cycle through the matches, that can be more than one in a line
@@ -110,12 +110,12 @@ def fix_intrinsic_calls(implement_rpe_file):
                             replacements[i_match] = fix_intrinsic_call_arguments(implement_rpe_file,
                                                                                  element,
                                                                                  replacements[i_match],
-                                                                                 current_block.routine)
+                                                                                 current_block.procedure)
                     else:
                         replacements[i_match] = fix_intrinsic_call_arguments(implement_rpe_file,
                                                                              argument,
                                                                              replacements[i_match],
-                                                                             current_block.routine,
+                                                                             current_block.procedure,
                                                                              cast=True)
 
         # for i_match, replacement in enumerate(replacements):

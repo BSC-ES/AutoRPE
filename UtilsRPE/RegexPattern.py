@@ -16,11 +16,18 @@ array_with_array_member = array + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
 
 # Matches with the (/old, style, vec /) or the new [array, style]
 # hardcoded_array = r"(\(\/|\[)(\s*[\w\s,%.()\+\-=*]*\s*)(\/\)|\])"
-hardcoded_array = r"(\(\/|\[)(.*)(\/\)|\])"
+hardcoded_array = r"^\s*(\(\/|\[)(.*)(\/\)|\])"
+# In write statement there can be a statement like
+# WRITE(numout,9402) jj, (ilci(ji,jj), ilcj(ji,jj),ji=il1,il2)
+# the second argument has the type of the first el of the array
+array_in_write_statement =r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 
 
 
 #### DECLARATION
+
+# TYPE
+
 # Captures simple types declaration
 simple_type_declaration = "^ *type[^()]*[ \t](\w+) *$"
 # Captures just types declaration with extended the attribute
@@ -29,6 +36,15 @@ extended_type_declaration = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *
 general_type_declaration = '^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
 # Captures end of groups
 end_type_statement = "^ *END TYPE"
+
+# REAL (Can be a variable declaration, or a function ret_val specification)
+
+# All the lines that declare a real
+general_real_declaration = '^\s*(real).*(::|(function))'
+# real(wp/sp/dp/[...]) :: var
+real_with_precision_declaration = '[^\!]*(real *\([\w= ]*\)).*(::|(function))'
+# real :: var
+pure_real_declaration = '^\s*\w?(real).*(::|(function))'
 
 # POINTER
 

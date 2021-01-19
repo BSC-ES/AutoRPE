@@ -3,7 +3,6 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Cleaner as Cleaner
-import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Finder as Finder
@@ -64,19 +63,19 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
             warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
 
 
-def insert_variable_precision_after_routine_call(source_files, vault, counter):
+def insert_variable_precision_after_subroutine_call(source_files, vault, counter):
     for name, source_file in source_files.items():
         try:
-            current_block = CurrentBlock(vault[source_file.filename.replace(".f90", "")].main())
+            current_block = CurrentBlock.CurrentBlock(vault[source_file.filename.replace(".f90", "")].main())
         except AttributeError:
             warnings.warn("No module %s" % source_file.filename)
             return
 
         for _index, _line in enumerate(source_file.lines):
             # Find routine calls in line
-            routine_calls = CallManager.calls_to_routines(_line)
+            subroutine_calls = CallManager.call_to_subroutine(_line)
             variables_to_truncate = []
-            if not routine_calls:
+            if not subroutine_calls:
                 # If not, look if the code is entering or exiting a routine block
                 current_block = current_block.in_which_block(_line, vault=vault)
             else:
@@ -87,11 +86,11 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                 else:
                     condition = None
                 # If there's some call look at each one of them
-                for call in routine_calls:
+                for call in subroutine_calls:
                     is_external = False
-                    called_routine = CallManager.find_called_routine(call)
+                    called_subroutine = CallManager.find_called_subroutine(call)
                     # If the routine is apply_truncation, continue
-                    if called_routine == "apply_truncation":
+                    if called_subroutine == "apply_truncation":
                         continue
                     called_arguments = CallManager.find_call_arguments(call)
                     if not called_arguments:
@@ -101,14 +100,14 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                     # Check that we properly found the routine in the database
                     try:
                         # Find the procedure called (object)
-                        procedure = vault.get_procedure_by_name(called_routine)
-                        if isinstance(procedure, BasicStructures.Routine):
+                        procedure = vault.get_procedure_by_name(called_subroutine)
+                        if isinstance(procedure, BasicStructures.SubRoutine):
                             pass
                         elif isinstance(procedure, BasicStructures.Interface):
                             procedure = Getter.get_interface_from_arguments(called_arguments, interface=procedure,
-                                                                     routine=current_block.routine, vault=vault)
+                                                                     procedure=current_block.procedure, vault=vault)
                     except Error.ProcedureNotFound:
-                        warnings.warn("Routine not found in vault database %s" % called_routine)
+                        warnings.warn("Subroutine not found in vault database %s" % called_subroutine)
                         is_external = True
 
                     # If the routine is in the database
@@ -140,7 +139,7 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                                 if dummy_argument.type != "rpe_var":
                                     if dummy_argument.type == VariablePrecision.real_types and argument.count("%val"):
                                         # If the argument contains whichever operations, for sure is intent in
-                                        is_c2f = CallManager.is_call_to_function(argument)
+                                        is_c2f = CallManager.is_call_to_function(argument, current_block.procedure, vault)
                                         has_op = NatureDeterminer.has_operations(argument)
                                         if not is_c2f and not has_op:
                                             argument = argument.split("%val", 1)[0]
@@ -155,14 +154,14 @@ def insert_variable_precision_after_routine_call(source_files, vault, counter):
                         for argument_index, argument in enumerate(called_arguments):
                             # TODO: Probably should find a better solution, the code should not identify an array as a
                             # Todo: ... function even if the name coincides.
-                            argument_type = Getter.get_type_of_contents(argument, routine=current_block.routine, vault=vault)
+                            argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
                             if argument_type == "rpe_var":
                                 variables_to_truncate.append(argument)
                             elif argument_type in VariablePrecision.real_types and argument.count("%val"):
                                 variables_to_truncate.append(argument.replace("%val", "").strip())
             i = _index
             for variable in variables_to_truncate:
-                i = insert_in_line(variable, source_file, current_block.routine, counter, i, vault=vault,
+                i = insert_in_line(variable, source_file, current_block.procedure, counter, i, vault=vault,
                                    condition=condition)
 
         source_file.rebuild_text()
@@ -232,7 +231,7 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         counter_object.up()
         _line = sourcefile.lines[first_use_line]
         if re.search(r'^\s*if\s*\(', _line, re.I):
-            condition = BasicStructures.close_brackets(_line)
+            condition = BasicFunctions.close_brackets(_line)
         else:
             condition = None
         insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
@@ -240,12 +239,12 @@ def insert_variable_precision_to_routine_variable(variable, file_objects, counte
         insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
     else:
         warnings.warn("Variable %s not found %s in routine %s" % (
-            variable.name, variable.routine.module.name, variable.routine.name))
+            variable.name, variable.procedure.module.name, variable.procedure.name))
 
 
-def insert_in_line(var, source_file, routine, counter, line_index, vault=None, condition=None):
+def insert_in_line(var, source_file, procedure, counter, line_index, vault=None, condition=None):
     inner_index = line_index
-    var_object = Getter.get_variable(var, routine=routine, vault=vault)
+    var_object = Getter.get_variable(var, procedure, vault)
     # Need to solve parameter issue here
     if var_object.is_parameter:
         return inner_index
@@ -282,7 +281,7 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
     source_files = SourceManager.load_source_files(path_to_sources)
     rpe_variables = [var for var in vault.variables if condition(var) and not var.dimension == None]
     allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
-    var_counter = Counter()
+    var_counter = Counter.Counter()
     # Allocatables:
     for variable in allocatable:
         insert_variable_precision_specification_to_allocatable(variable, source_files, var_counter)
@@ -291,7 +290,7 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
     na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable, source_files)
     for variable in na_in_namelist:
         insert_variable_precision_specification_to_namelist_parameter(variable, source_files, var_counter)
-    in_main, not_in_main = Splitter.split_vars_by_main_or_routine(na_not_in_namelist)
+    in_main, not_in_main = Splitter.split_vars_by_main_or_not(na_not_in_namelist)
 
     # Variables inside routines
     for variable in not_in_main:
@@ -299,7 +298,7 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
             insert_variable_precision_to_routine_variable(variable, source_files, var_counter)
 
     # Adding sbits assignation and apply_truncation after routine calls
-    insert_variable_precision_after_routine_call(source_files, vault=vault, counter=var_counter)
+    insert_variable_precision_after_subroutine_call(source_files, vault=vault, counter=var_counter)
 
     # To save the variable id into the vault.
     save = True
@@ -468,9 +467,9 @@ def remove_keywords(arguments):
     return arguments
 
 
-def find_call_in_original_file(routine, argument, argument_index, _file, target_type="dp", fix=False):
+def find_call_in_original_file(subprogram, argument, argument_index, _file, target_type="dp", fix=False):
     """
-        Open a file and look for a specific line that contains the routine and the arguments.
+        Open a file and look for a specific line that contains the subprogram and the arguments.
     """
     # TODO: Probably shouldn't use sp and wp since those are model specific.
     if target_type == "sp":
@@ -483,7 +482,7 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
         m = re.search(patt, argument)
         new_argument = "REAL(%s, %s)" % (m.group(1), target_type)
     # Fix the pattern to account for regex rules
-    pattern = r"\b%s\b####$$$$%s" % (routine, argument)
+    pattern = r"\b%s\b####$$$$%s" % (subprogram, argument)
     pattern = pattern.replace("(", "\(")
     pattern = pattern.replace(")", "\)")
     pattern = pattern.replace("+", "\+")
@@ -503,8 +502,8 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
                 continue
 
             # In case there's a call to the target routine with a line continuation, fix it and call again the function
-            if line.lower().count(routine):
-                # The line contains the routine name but the pattern doesn't match
+            if line.lower().count(subprogram):
+                # The line contains the subprogram name but the pattern doesn't match
                 line = Cleaner.remove_comments(lines[line_index]).strip()
                 # Check if it is a call with split args
                 if line and line.strip()[-1] == "&":
@@ -514,14 +513,14 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
                         # It merge the split call in one single line
                         Finder.merge_line_range(_file, line_index, fix_in_file=True)
                         # Now the function can properly fix the call
-                        return find_call_in_original_file(routine, argument, argument_index, _file, target_type, fix)
+                        return find_call_in_original_file(subprogram, argument, argument_index, _file, target_type, fix)
             else:
                 continue
 
             # Look for the call to the routine with the proper arguments
             m = re.search(pattern, line, re.I)
             if m:
-                calls = CallManager.calls_to_routines(line)
+                calls = CallManager.call_to_subroutine(line)
 
                 if len(calls) > 1:
                     print("Now what?")
@@ -555,7 +554,7 @@ def find_call_in_original_file(routine, argument, argument_index, _file, target_
 # with a new one using the new precision spec.
 def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     files = file_paths
-    module = variable.routine.module.name
+    module = variable.procedure.module.name
     module_file_paths = SourceManager.match_module_and_filename(module, files)
     replacement_done = False
     for filepath in module_file_paths:
@@ -587,7 +586,7 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
             output.write(updated_text)
     if not replacement_done:
         print("Declaration of variable %s with id %i not found in module %s" % (
-            variable.name, variable.id, variable.routine.module.name))
+            variable.name, variable.id, variable.procedure.module.name))
 
 
 def change_code(list_filename, source_path, vault_path, target_precision="dp"):

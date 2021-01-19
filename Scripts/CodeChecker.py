@@ -1,7 +1,7 @@
 ############################################
 # Purpose: This script has multiple purposes:
 #             Firstly, it can be used to check whether a code has coherency in the types
-#             of function and routine calls.
+#             of subprograms call.
 #
 #             Secondly, it can fix the code whenever it can be solved with a cast.
 #
@@ -22,7 +22,7 @@
 from AutoRPE.UtilsRPE.SourceManager import expand_sources
 from AutoRPE.UtilsRPE.SourceManager import load_vault
 from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
-from AutoRPE.UtilsRPE.CurrentBlock import CurrentBlock
+import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.Inserter import find_call_in_original_file
 from AutoRPE.UtilsRPE.Getter import get_real_in_line
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -32,10 +32,10 @@ import warnings
 
 def code_check_file(filename, vault, fix=False, original_sources=None):
     """
-    Check that all functions and routines in a source code have coherent types.
+    Check that all functions and subroutines in a source code have coherent types.
     """
     try:
-        current_block = CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
+        current_block = CurrentBlock.CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
     except AttributeError:
         warnings.warn("No module %s" % filename)
         return
@@ -83,7 +83,7 @@ def code_check_file(filename, vault, fix=False, original_sources=None):
                     print("Can't be fixed")
 
         else:
-            # If not, look if the code is entering or exiting a routine block
+            # If not, look if the code is entering or exiting a procedure block
             current_block = current_block.in_which_block(line, vault=vault)
 
 

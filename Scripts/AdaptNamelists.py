@@ -93,7 +93,7 @@ if __name__ == "__main__":
                     m = re.search(pattern, _l)
                     var, value = m.groups()
                     # Use the vault to determine the type of the variable
-                    type_of_var = get_type_of_contents(var, routine=None, vault=vault)
+                    type_of_var = get_type_of_contents(var, procedure=None, vault=vault)
 
                     # In case the variable is a rpe_var, add a %val suffix
                     if type_of_var == "rpe_var":

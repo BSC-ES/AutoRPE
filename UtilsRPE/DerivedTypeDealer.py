@@ -10,18 +10,6 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import re
 
 
-class DerivedType(BasicStructures.Procedure):
-    def __init__(self, _name, module, _extended_structure=None, ):
-        super(DerivedType, self).__init__(_name, module)
-        self.extended_structure = _extended_structure
-        self.extension = None
-
-    def get_variable(self, item):
-        for variable in self.variables:
-            if variable.name.lower() == item.lower():
-                return variable
-
-
 def in_which_type_definition(_line, type_def):
     _line = _line.strip().lower()
     _line = BasicFunctions.remove_literals(_line)
@@ -49,7 +37,8 @@ def in_which_type_definition(_line, type_def):
 def fix_type_conversion(implement_rpe_file):
     current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main())
     for line_index, line in enumerate(implement_rpe_file.lines):
-        function_calls = CallManager.calls_to_procedure(line, procedure_type=DerivedType, vault=implement_rpe_file.source_info)
+        function_calls = CallManager.calls_to_subprogram(line, procedure_type=BasicStructures.DerivedType,
+                                                         vault=implement_rpe_file.source_info)
         if not function_calls:
             # If not, look if the code is entering or exiting a routine block
             current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
@@ -63,7 +52,7 @@ def fix_type_conversion(implement_rpe_file):
                     continue
 
                 procedure = implement_rpe_file.source_info.get_procedure_by_name(called_function)
-                if isinstance(procedure, DerivedType):
+                if isinstance(procedure, BasicStructures.DerivedType):
                     pass
                 else:
                     raise TypeError("The %s procedure does not have the DerivedType type" % procedure.name)
@@ -74,8 +63,8 @@ def fix_type_conversion(implement_rpe_file):
                     # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
                     if argument == ":":
                         continue
-                    argument_type = Getter.get_type_of_contents(argument, routine=current_block.routine,
-                                                     vault=implement_rpe_file.source_info)
+                    argument_type = Getter.get_type_of_contents(argument, current_block.procedure,
+                                                                vault=implement_rpe_file.source_info)
                     dummy_argument = procedure.get_variable_by_position(argument_index)
                     if not dummy_argument:
                         raise AssertionError("Variable not found in position: %i" % argument_index)
