@@ -20,21 +20,21 @@ class CurrentBlock:
     # If is neither one of these cases, returns the same procedure
 
     def in_which_block(self, _line, vault=None):
-        _line = _line.strip().lower()
+        _line = _line.strip()
         _line = remove_literals(_line)
         _pattern_sub = r"subroutine *(\w*) *\(*"
         _pattern_func = r"^[^:]*function\b *(\w+) *\(*"
         _pattern = None
-        if _line.count("subroutine"):
+        if _line.lower().count("subroutine"):
             _pattern = _pattern_sub
-        elif _line.count("function"):
+        elif _line.lower().count("function"):
             _pattern = _pattern_func
-        elif _line.find("type") == 0:
+        elif _line.lower().find("type") == 0:
             _pattern = RegexPattern.simple_type_declaration
         # We are changing block
         if _pattern is not None:
             # We are exiting a block
-            if _line.find("end") == 0:
+            if _line.lower().find("end") == 0:
                 # Check we are not exiting a nested function
                 if self.parent_block is not None:
                     if self.parent_block == self.procedure:
@@ -53,7 +53,12 @@ class CurrentBlock:
                     block_name = match.groups(0)[0].strip()
                     if vault:
                         try:
-                            procedure = vault.get_procedure_by_name(block_name, module_name=self.module_name)
+                            # procedure = vault.get_procedure_by_name(block_name, module_name=self.module_name)
+                            procedure = vault.procedures_dictionary[block_name]
+                            if len(procedure)>1:
+                                print("HERE")
+                            else:
+                                procedure = procedure[0]
                             self.procedure = procedure
                             if self.parent_block is None:
                                 self.parent_block = procedure
