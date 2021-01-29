@@ -219,7 +219,7 @@ def is_call_to_function_vault(contents, procedure, vault):
     function_name = re.match(pattern, contents).group(1)
 
     # Its a call to an instrinsc
-    if function_name.lower() in vault.intrinsics:
+    if function_name.lower() in vault.list_of_intrinsics:
         return True
     if procedure.get_variable_by_name(function_name):
         return False

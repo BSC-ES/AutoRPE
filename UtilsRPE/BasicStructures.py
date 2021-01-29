@@ -111,6 +111,7 @@ class DerivedType(Procedure):
 class Module:
     def __init__(self, _name):
         self.name = _name
+        self.main = None
         self.repo = None
         self.procedures = []
         self.variables = []
@@ -145,12 +146,6 @@ class Module:
         for routine in self.procedures:
             routine.set_precision(precision)
         self.precision = precision
-
-    def main(self):
-        for procedure in self.procedures:
-            if isinstance(procedure, ModuleMain):
-                return procedure
-        return None
 
 
 class ModuleMain(Procedure):

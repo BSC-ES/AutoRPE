@@ -25,7 +25,7 @@ def get_variable(contents, procedure=None, vault=None):
     contents = contents.replace(" ", "").strip()
 
     try:
-        purged_contents = _clean_from_intrinsics(contents)
+        purged_contents = _clean_from_intrinsics(contents, vault)
         contents = purged_contents
     except ValueError:
         print("Not able to clean content ", contents, " from intrinsics")
@@ -268,7 +268,7 @@ def get_structure_member(contents, procedure, vault):
         root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
     except IndexError:
         try:
-            root_derived_type = [dt for dt in vault.external_type if dt.lower() == root_variable.type.lower()][0]
+            root_derived_type = [dt for dt in vault.external_types if dt.lower() == root_variable.type.lower()][0]
             raise Error.ExternalTypeUsed("The external type %s has been used" % root_derived_type)
         except IndexError:
             raise Error.DerivedTypeNotFound
@@ -419,7 +419,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
 def get_function_type(function_call, procedure, vault):
     fun_name = CallManager.find_called_function(function_call)
     fun_name = fun_name.lower()
-    if fun_name in vault.intrinsics:
+    if fun_name in vault.list_of_intrinsics:
         if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
                         "minloc", "huge", "tiny", "transfer", "sign"]:
             return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
@@ -616,12 +616,10 @@ def get_type_of_real_cast(string):
         return VariablePrecision.lookup_table[type]
 
 
-def _clean_from_intrinsics(contents, vault=None):
+def _clean_from_intrinsics(contents, vault):
     # Try and remove intrinsics from around a variable
-    if vault:
-        intrinsics = vault.intrinsics
-    else:
-        intrinsics = SourceManager.list_of_intrinsics
+    intrinsics = vault.list_of_intrinsics
+
     pattern = r"(\w+) *\("
     m = [_m for _m in re.finditer(pattern, contents)]
     ret_val = contents
@@ -644,7 +642,7 @@ def _clean_from_intrinsics(contents, vault=None):
                 ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
                 if NatureDeterminer.has_intrinsics(ret_val):
                     try:
-                        ret_val = _clean_from_intrinsics(ret_val)
+                        ret_val = _clean_from_intrinsics(ret_val, vault)
                     except RecursionError:
                         return contents
                 else:

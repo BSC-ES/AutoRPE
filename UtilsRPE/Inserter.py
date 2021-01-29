@@ -2,6 +2,7 @@ import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
+import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -23,7 +24,7 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
     print("\n\nCreating module to read precision namelist...")
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
-    source_files = SourceManager.load_source_files(path_to_sources)
+    source_files = ObtainSourceFileInfo.load_source_files(path_to_sources)
 
     for name, source_file in source_files.items():
         source_file.lines.insert(1, line_to_add)
@@ -278,7 +279,7 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
     def condition(v):
         return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
 
-    source_files = SourceManager.load_source_files(path_to_sources)
+    source_files = ObtainSourceFileInfo.load_source_files(path_to_sources)
     rpe_variables = [var for var in vault.variables if condition(var) and not var.dimension == None]
     allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
     var_counter = Counter.Counter()

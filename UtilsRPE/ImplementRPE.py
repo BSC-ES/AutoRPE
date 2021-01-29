@@ -1,13 +1,13 @@
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
-from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile, ObtainSourcefileInfo
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 from AutoRPE.UtilsRPE.BasicStructures import SubRoutine, Interface, Function
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 from AutoRPE.UtilsRPE.Counter import Counter
 from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
     split_line_container_and_arguments, split_array_in_write_arguments
 from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines, merge_lines
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
 from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
-from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, close_brackets, literal_mask
 from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_subroutine, call_to_subroutine, \
     calls_to_functions, find_called_function
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match, add_rpe_var_to_arguments, \
@@ -62,7 +62,7 @@ class ImplementRPE(ReadSourceFile):
         length = len(self.lines)
         while _index < length:
             line = self.lines[_index]
-            line = remove_literals(line)
+            line = BasicFunctions.remove_literals(line)
             if line.count("::"):
                 attributes, arguments = line.split("::")
                 arguments = find_call_arguments("c(%s)" % arguments)
@@ -330,7 +330,7 @@ class ImplementRPE(ReadSourceFile):
             if re.search("write *\(", line, re.I):
                 continue
             if matches:
-                read_call = close_brackets(matches.groups(1)[0])
+                read_call = BasicFunctions.close_brackets(matches.groups(1)[0])
                 # Remove the read call
                 read_arguments = line[matches.start(1):].replace(read_call, "")
                 # Continue just if arguments follow the call
@@ -358,7 +358,7 @@ class ImplementRPE(ReadSourceFile):
 
         for line_index, line in enumerate(self.lines):
             if re.search("WRITE *\(", line):
-                wc = close_brackets(line[line.find("WRITE"):])
+                wc = BasicFunctions.close_brackets(line[line.find("WRITE"):])
 
                 line = line.replace(wc, "WRITE()")
             else:
@@ -368,7 +368,7 @@ class ImplementRPE(ReadSourceFile):
                 line_container, arguments = split_line_container_and_arguments(self.lines[line_index])
                 if not arguments:
                     continue
-                mask = literal_mask(line)
+                mask = BasicFunctions.literal_mask(line)
                 for argument_index, argument in enumerate(arguments):
                     if mask[line.index(argument) + 1]:
                         continue
@@ -627,7 +627,7 @@ class ImplementRPE(ReadSourceFile):
             m = re.search(pattern, line)
             if m:
                 procedure = current_block.procedure
-                call = close_brackets(line[m.start(1):])
+                call = BasicFunctions.close_brackets(line[m.start(1):])
                 call_arguments = find_call_arguments(call)
                 is_function = False
                 for argument in call_arguments:
@@ -683,8 +683,8 @@ class ImplementRPE(ReadSourceFile):
         self.lines = remove_empty_lines(self.lines)
 
         # Search for a line to insert the new function definition
-        fun_end = ObtainSourcefileInfo.find_next_end(self, line_index, "end subroutine")
-        sbr_ned = ObtainSourcefileInfo.find_next_end(self, line_index, "end function")
+        fun_end = BasicFunctions.find_next_end(self.lines, line_index, "end subroutine")
+        sbr_ned = BasicFunctions.find_next_end(self.lines, line_index, "end function")
         insertion_line = min(fun_end, sbr_ned) + 1
         # Insert the function
 

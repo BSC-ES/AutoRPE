@@ -112,12 +112,39 @@ def create_type_combinations(case_types):
 
 
 def resulting_type(type_a, type_b):
-    types = ["rpe_var", "complex", VariablePrecision.dp, VariablePrecision.sp, VariablePrecision.wp, "integer", "char", "logical"]
+    types = ["rpe_var", "complex", VariablePrecision.dp, VariablePrecision.sp, VariablePrecision.wp, "integer", "char",
+             "logical"]
     for t in types:
         if type_a == t:
             return t
         if type_b == t:
             return t
+
+
+def find_next_end(lines, _index, end_statement):
+    import re
+    """ 
+    Given a bunch of lines and a line number, looks for next line with the string contained in end_statement argument.
+    Input:
+          _index: integer with line number
+          end_statement: string that indicates next end_statement
+    Output: integer with the line number of the next line containing the end_statement
+    """
+    _i = _index + 1
+    begin_statement = end_statement.replace('end', '')
+    nested_declaration = 0
+    while _i < len(lines):
+        _l = lines[_i]
+        if re.match('^\s*(' + begin_statement + ')', _l, re.I):
+            nested_declaration += 1
+        if _l.lower().count(end_statement):
+            if nested_declaration == 0:
+                return _i
+            else:
+                nested_declaration -= 1
+        _i += 1
+
+    return len(lines)
 
 
 def is_all_inside_parenthesis(string):
@@ -131,4 +158,3 @@ def is_all_inside_parenthesis(string):
             return False
     else:
         return False
-

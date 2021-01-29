@@ -125,7 +125,7 @@ def merge_lines(_lines):
 
 def clean_contents(contents, vault=None):
     if vault:
-        intrinsics = vault.intrinsics
+        intrinsics = vault.list_of_intrinsics
     else:
         intrinsics = ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "size", "nint"]
 
