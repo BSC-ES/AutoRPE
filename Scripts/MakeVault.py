@@ -1,9 +1,9 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from AutoRPE.UtilsRPE.SourceManager import parse_sources, load_vault
+from AutoRPE.UtilsRPE.SourceManager import load_vault
+import AutoRPE.UtilsRPE.Vault as Vault
+import AutoRPE.UtilsRPE.ObtainSourceFileInfo as OSFI
 from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
-from os.path import isdir, abspath
-from os import listdir, mkdir
-from shutil import rmtree
+from os.path import  abspath
 import networkx as nx
 
 
@@ -55,8 +55,9 @@ if __name__ == "__main__":
 
     # In case no vault has been provided it will create it from the sources in the input sources folder
     if vault_path is None:
-        # Obtain source information
-        vault = parse_sources(path_to_input_sources, save_vault=False)
+        # Parse sources to obtain source information
+        vault = Vault.Vault()
+        OSFI.parse_sources(path_to_input_sources, vault, save_vault=False)
     else:
         vault = load_vault(vault_path)
 

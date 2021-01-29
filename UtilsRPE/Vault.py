@@ -8,15 +8,15 @@ class Vault:
     def __init__(self):
         self.modules = []
         self.variables = []
-        self.dictionary_of_variables = {}
+        self.variables_dictionary = {}
         self.procedures = []
-        self.procedures_dictionary = None
+        self.procedures_dictionary = {}
         self.subroutines = []
         self.functions = []
         self.interfaces = []
         self.derived_types = []
         self.external_type = []
-        self.intrinsics = SourceManager.load_intrinsics() + ["rpe"]
+        self.list_of_intrinsics = SourceManager.load_intrinsics() + ["rpe"]
         self.indexed_variables = None
 
     def add_module(self, module):
@@ -78,7 +78,7 @@ class Vault:
                     self.procedures_dictionary[procedure_group][procedure.name.lower()] = [procedure]
                     self.procedures_dictionary["all"][procedure.name.lower()] = [procedure]
 
-    def fill_dictionary_of_variables(self):
+    def fill_variables_dictionary(self):
         # Creates a dictionary of variables.
         if not self.procedures:
             self.process_procedures()
@@ -86,9 +86,9 @@ class Vault:
             if not isinstance(procedure, BasicStrucutures.Interface):
                 for variable in procedure.variables:
                     try:
-                        self.dictionary_of_variables[variable.name.lower()] += [variable]
+                        self.variables_dictionary[variable.name.lower()] += [variable]
                     except KeyError:
-                        self.dictionary_of_variables[variable.name.lower()] = [variable]
+                        self.variables_dictionary[variable.name.lower()] = [variable]
 
     def index_variables(self):
         self.indexed_variables = {}
@@ -124,11 +124,11 @@ class Vault:
                             raise Error.VariableNotFound
         except KeyError:
             # Purpose: Retrieve a variable by name
-            if not self.dictionary_of_variables:
-                self.fill_dictionary_of_variables()
+            if not self.variables_dictionary:
+                self.fill_variables_dictionary()
             try:
                 # Search among all the variables stored in vault
-                global_variables = self.dictionary_of_variables[var_name.lower()]
+                global_variables = self.variables_dictionary[var_name.lower()]
             except KeyError:
                 raise Error.VariableNotFound
             # Just one var exists with this name

@@ -13,18 +13,6 @@ import networkx as nx
 from os.path import isfile, join
 
 
-def track_dependencies(path_to_model_sources, vault, graph):
-    from AutoRPE.UtilsRPE.SourceManager import listdir_ord
-    # Find files in sources
-    all_sources = [f for f in listdir_ord(path_to_model_sources) if
-                   isfile(join(path_to_model_sources, f)) and f.count(".f90")]
-    # Process Sources
-    total = len(all_sources)
-    for index, filename in enumerate(all_sources):
-        print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, filename), end="")
-        track_dependencies_in_file(join(path_to_model_sources, filename), vault, graph)
-
-
 def create_nodes(variables, graph):
     for v in variables:
         try:
@@ -47,6 +35,7 @@ def create_edges(argument, dummy, graph):
                    kind=str(v2.intent),
                    weight=1 + dim / 4.
                    )
+
 
 # Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
 def retrieve_real_in_line(line, vault, current_block, check=False):
@@ -176,25 +165,31 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
         return [all_var, all_dummy_var]
 
 
-def track_dependencies_in_file(filename, vault, graph):
-    try:
-        current_block = CurrentBlock.CurrentBlock(vault[filename.split("/")[-1].replace(".f90", "")].main())
-    except AttributeError:
-        warnings.warn("No module %s" % filename)
-        return
-    f = ReadSourceFile(filename)
-
-    for line in f.lines:
-        # Returns all REAL var on the line and corresponding dummy argument
-        var, dummy_var = retrieve_real_in_line(line, vault, current_block=current_block)
-        if [var, dummy_var] != [None, None]:
-            for v, dv in zip(var, dummy_var):
-                # Create nodes
-                create_nodes([v, dv], graph)
-                # Add edges
-                create_edges(v, dv, graph)
-        else:
-            current_block = current_block.in_which_block(line, vault=vault)
+def track_dependencies(path_to_model_sources, vault, graph):
+    from AutoRPE.UtilsRPE.ObtainSourceFileInfo import load_source_files
+    # Find files in sources
+    # all_sources = [f for f in listdir_ord(path_to_model_sources) if
+    #                isfile(join(path_to_model_sources, f)) and f.count(".f90")]
+    # # Process Sources
+    info_file_obj = load_source_files(path_to_model_sources)
+    total = len(info_file_obj)
+    for index, file in enumerate(info_file_obj):
+        print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, file.filename), end="")
+        try:
+            current_block = CurrentBlock.CurrentBlock(vault[file.module_name].main)
+        except AttributeError:
+            Error.ModuleNotFound("No module %s" % file.module_name)
+        for line in file.lines:
+            # Returns all REAL var on the line and corresponding dummy argument
+            var, dummy_var = retrieve_real_in_line(line, vault, current_block)
+            if [var, dummy_var] != [None, None]:
+                for v, dv in zip(var, dummy_var):
+                    # Create nodes
+                    create_nodes([v, dv], graph)
+                    # Add edges
+                    create_edges(v, dv, graph)
+            else:
+                current_block = current_block.in_which_block(line, vault)
 
 
 def propagate_dependencies(vault, graph=None):
@@ -229,8 +224,8 @@ def find_alternative_procedures(interface, argument_types, argument_dimensions,
             continue
         try:
             pp = Getter.get_interface_from_arguments_and_info(new_argument_types, interface,
-                                                       argument_dimensions=argument_dimensions,
-                                                       keyword_arguments=keyword_arguments, vault=vault)
+                                                              argument_dimensions=argument_dimensions,
+                                                              keyword_arguments=keyword_arguments, vault=vault)
             alternative_procedures.append(pp)
             if not check:
                 indices_to_ignore.append(_in)
@@ -243,9 +238,11 @@ def find_alternative_procedures(interface, argument_types, argument_dimensions,
 
 def find_proper_procedure_from_interface(interface, current_block, vault, called_arguments,
                                          check, indices_to_ignore, called_procedure):
-    argument_types = [Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault) for argument in
+    argument_types = [Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault) for argument
+                      in
                       called_arguments]
-    argument_dimensions = [Getter.get_dimension_of_contents(argument, procedure=current_block.procedure, vault=vault) for argument
+    argument_dimensions = [Getter.get_dimension_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                           for argument
                            in called_arguments]
     keyword_arguments = [_x.split("=")[0].strip() if Getter.is_keyword_argument(_x) else False for _x in
                          called_arguments]
@@ -272,8 +269,8 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
     # Classical match
     try:
         interface = Getter.get_interface_from_arguments_and_info(argument_types, interface,
-                                                          argument_dimensions=argument_dimensions,
-                                                          keyword_arguments=keyword_arguments, vault=vault)
+                                                                 argument_dimensions=argument_dimensions,
+                                                                 keyword_arguments=keyword_arguments, vault=vault)
         return interface
     except AssertionError:
         if check and alternative_procedures:
@@ -315,8 +312,9 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
             # TODO: Probably not needed anymore
             try:
                 interface = Getter.get_interface_from_arguments_and_info(argument_types, interface,
-                                                                  argument_dimensions=None,
-                                                                  keyword_arguments=keyword_arguments, vault=vault)
+                                                                         argument_dimensions=None,
+                                                                         keyword_arguments=keyword_arguments,
+                                                                         vault=vault)
                 return interface
             except AssertionError:
                 raise AssertionError

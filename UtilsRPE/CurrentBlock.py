@@ -5,13 +5,13 @@ import re
 
 
 class CurrentBlock:
-    def __init__(self, _Module_main=None):
-        if _Module_main is None:
+    def __init__(self, main=None):
+        if main is None:
             self.procedure = None
             self.module_name = ""
         else:
-            self.procedure = _Module_main
-            self.module_name = _Module_main.module.name
+            self.procedure = main
+            self.module_name = main.module.name
         self.parent_block = None
 
     # Routine to know if we are entering or exiting a procedure
