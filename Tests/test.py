@@ -1,6 +1,7 @@
 import unittest
 import AutoRPE.UtilsRPE.Error as Error
 
+
 class TestFunctionMethods(unittest.TestCase):
 
     def test_type_of_real_cast_with_double_specification(self):
@@ -100,6 +101,11 @@ class TestFunctionMethods(unittest.TestCase):
         for case in cases:
             self.assertFalse(NatureDeterminer.has_operations(case))
 
+    def test_has_intrinsic(self):
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        string = 'zsum(:,:,:), ish'
+        self.assertFalse(NatureDeterminer.has_intrinsics(string))
+
     def test_dimension_of_contents(self):
         import AutoRPE.UtilsRPE.Getter as Getter
         cases = [
@@ -135,6 +141,37 @@ class TestFunctionMethods(unittest.TestCase):
         solution = "CALL iom_rstput( iter, nitrst, numriw, 'sxice' , REAL(sxice, dp)  )"
         self.assertEqual(fun_out, solution)
 
+    def test_replace_variable_exact_match_3(self):
+        import AutoRPE.UtilsRPE.Inserter as Inserter
+        # This is the line of code from NEMO
+        fun_in = 'IF (ln_tide_ramp) zramp = MIN(MAX( (z_arg - REAL(nit000,wp)*rn_Dt)/(rn_tide_ramp_dt*rday),0.),1.)'
+        # This is the argument that we want to replace and its replacement
+        piece_to_replace = '(z_arg - REAL(nit000,wp)*rn_Dt)/(rn_tide_ramp_dt*rday)'
+        replacement = "real(" + piece_to_replace + ")"
+        # This is what the function actually gives
+        fun_out = Inserter.replace_variable_exact_match(piece_to_replace, replacement, fun_in)
+        # This is what it should give
+        solution = 'IF (ln_tide_ramp) zramp = MIN(MAX(real((z_arg - REAL(nit000,wp)*rn_Dt)/(rn_tide_ramp_dt*rday)),0.),1.)'
+        self.assertEqual(fun_out, solution)
+
+    def test_strip_from_intrinsic(self):
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        # This is the line of code from NEMO
+        piece_to_strip = 'MOD( iiauper, 2 )'
+        fun_out = NatureDeterminer.strip_from_intrinsic(piece_to_strip)
+        # This is what it should give
+        solution = ['iiauper', '2']
+        self.assertEqual(fun_out, solution)
+
+    def test_strip_from_intrinsic2(self):
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        # This is the line of code from NEMO
+        piece_to_strip = 'min((ht_0(:,:) + psshb1(:,:) - rn_wdmin1)/(rn_wdmin0 - rn_wdmin1),1.0_wp)'
+        fun_out = NatureDeterminer.strip_from_intrinsic(piece_to_strip)
+        # This is what it should give
+        solution = ['(ht_0(:,:) + psshb1(:,:) - rn_wdmin1)/(rn_wdmin0 - rn_wdmin1)', '1.0_wp']
+        self.assertEqual(fun_out, solution)
+
     def test_find_function_type_from_header_1(self):
         import AutoRPE.UtilsRPE.Finder as Finder
         header = 'RECURSIVE FUNCTION nodal_factort( kformula ) RESULT( zf )'
@@ -149,7 +186,11 @@ class TestFunctionMethods(unittest.TestCase):
     def test_find_function_type_from_header_2(self):
         import AutoRPE.UtilsRPE.Finder as Finder
         header = '   type(rpe_var) function bdy_segs_surf(phu, phv)'
-        var_declaration = ['type(rpe_var), DIMENSION(jpi,jpj), INTENT(in)  :: phu', 'type(rpe_var), DIMENSION(jpi,jpj), INTENT(in)  :: phv', 'INTEGER             :: igrd', 'INTEGER             :: ib_bdy', 'INTEGER             :: ib', 'INTEGER , POINTER   :: nbi', 'INTEGER , POINTER   :: nbj', 'type(rpe_var), POINTER   :: zflagu', 'type(rpe_var), POINTER   :: zflagv']
+        var_declaration = ['type(rpe_var), DIMENSION(jpi,jpj), INTENT(in)  :: phu',
+                           'type(rpe_var), DIMENSION(jpi,jpj), INTENT(in)  :: phv', 'INTEGER             :: igrd',
+                           'INTEGER             :: ib_bdy', 'INTEGER             :: ib', 'INTEGER , POINTER   :: nbi',
+                           'INTEGER , POINTER   :: nbj', 'type(rpe_var), POINTER   :: zflagu',
+                           'type(rpe_var), POINTER   :: zflagv']
         ret_type, ret_val = Finder.find_function_type_from_header(header, var_declaration)
         expected_retval = ['rpe_var', 'bdy_segs_surf']
         self.assertEqual([ret_type, ret_val], expected_retval)
@@ -225,7 +266,7 @@ class TestFunctionMethods(unittest.TestCase):
         import re
         string = 'REAL(wp) FUNCTION bdy_segs_surf(phu, phv)'
         if re.search(RegexPattern.general_real_declaration, string, flags=re.I):
-            match = re.search(RegexPattern.real_with_precision_declaration, string,flags=re.I)
+            match = re.search(RegexPattern.real_with_precision_declaration, string, flags=re.I)
         self.assertEqual(match.group(), 'REAL(wp) FUNCTION')
 
     def test_regex_real_with_precision_declaration_4(self):
@@ -245,6 +286,25 @@ class TestFunctionMethods(unittest.TestCase):
         if re.search(RegexPattern.general_real_declaration, string, flags=re.I):
             match = re.search(RegexPattern.general_real_declaration, string, flags=re.I)
         self.assertEqual(match, "")
+
+    def test_regex_is_call_to_function1(self):
+        import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+        import re
+        string = '   SUBROUTINE asm_inc_init( Kbb, Kmm, Krhs )'
+        self.assertIsNone(re.search(RegexPattern.call_to_function, string, flags=re.I))
+
+    def test_regex_is_call_to_function1(self):
+        import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+        import re
+        string = '   call asm_inc_init( Kbb, Kmm, Krhs )'
+        self.assertIsNone(re.search(RegexPattern.call_to_function, string, flags=re.I))
+
+    def test_regex_is_call_to_function1(self):
+        import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+        import re
+        string = ' asm_inc_init( Kbb, Kmm, Krhs )'
+        self.assertEqual(re.search(RegexPattern.call_to_function, string, flags=re.I).group(), 'asm_inc_init(')
+
 
 if __name__ == '__main__':
     unittest.main()

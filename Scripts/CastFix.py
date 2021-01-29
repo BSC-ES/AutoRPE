@@ -40,7 +40,7 @@ def fix_casts(source_path, vault_path, list_filename=None):
                         arguments = find_call_arguments(call)
                         procedure_name = re.search(call_pattern, call, re.I).group(1)
                         try:
-                            procedure = vault.get_procedure_by_name(procedure_name)
+                            procedure = vault.get_procedure_by_name(procedure_name, module_name)
                         except ProcedureNotFound:
                             continue
                         # If it is an interface, find the specific procedure being used

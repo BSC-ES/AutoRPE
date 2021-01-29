@@ -2,7 +2,6 @@ import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Finder as Finder
@@ -10,25 +9,32 @@ import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Counter as Counter
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
 import re
 import itertools
-import pickle
 from os.path import join, isfile
 
 
-def insert_read_precisions_module_to_file(path_to_sources, target_module=None, vault=None):
-    from os.path import dirname, abspath
-    print("\n\nCreating module to read precision namelist...")
+def insert_use_rpe_statement(vault):
+    # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
+    # but theory fails and compiler complains so I'll add it everywhere
+    for module in vault.modules:
+        module.lines.insert(1, "USE rp_emulator")
+        module.rebuild_text()
+
+
+def insert_read_precisions_module_to_file_and_save(path_to_output, vault):
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
-    source_files = SourceManager.load_source_files(path_to_sources)
+    for module in vault.modules:
+        module.lines.insert(1, line_to_add)
+        module.rebuild_text()
+        module.save_modified_file(path_to_output)
 
-    for name, source_file in source_files.items():
-        source_file.lines.insert(1, line_to_add)
-        source_file.rebuild_text()
-        source_file.save_modified_file(join(path_to_sources, source_file.filename))
+
+def create_read_precisions_module(path_to_sources, vault=None, target_module=None):
+    from os.path import dirname, abspath
+    print("\n\nCreating module to read precision namelist...")
 
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
@@ -43,8 +49,8 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
     module = template.replace("%NUMBER_OF_RPE_VARS%", "%i" % max(ids))
     with open(join(path_to_sources, "read_precisions.f90"), "w") as output_file:
         output_file.write(module)
-    # Put call into target module
 
+    # Put call into target module
     if target_module:
         if isfile(join(path_to_sources, target_module)):
             with open(join(path_to_sources, target_module), "r") as input_file:
@@ -63,134 +69,86 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
             warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
 
 
-def insert_variable_precision_after_subroutine_call(source_files, vault, counter):
-    for name, source_file in source_files.items():
-        try:
-            current_block = CurrentBlock.CurrentBlock(vault[source_file.filename.replace(".f90", "")].main())
-        except AttributeError:
-            warnings.warn("No module %s" % source_file.filename)
-            return
-
-        for _index, _line in enumerate(source_file.lines):
-            # Find routine calls in line
-            subroutine_calls = CallManager.call_to_subroutine(_line)
-            variables_to_truncate = []
-            if not subroutine_calls:
-                # If not, look if the code is entering or exiting a routine block
-                current_block = current_block.in_which_block(_line, vault=vault)
-            else:
-                # Keep the condition if exists
-                if _line.lower().strip().find("if(") == 0:
-                    condition = BasicFunctions.close_brackets(_line)
-
-                else:
-                    condition = None
-                # If there's some call look at each one of them
-                for call in subroutine_calls:
-                    is_external = False
-                    called_subroutine = CallManager.find_called_subroutine(call)
-                    # If the routine is apply_truncation, continue
-                    if called_subroutine == "apply_truncation":
-                        continue
-                    called_arguments = CallManager.find_call_arguments(call)
-                    if not called_arguments:
-                        # If there's no argument, continue
-                        continue
-
-                    # Check that we properly found the routine in the database
-                    try:
-                        # Find the procedure called (object)
-                        procedure = vault.get_procedure_by_name(called_subroutine)
-                        if isinstance(procedure, BasicStructures.SubRoutine):
-                            pass
-                        elif isinstance(procedure, BasicStructures.Interface):
-                            procedure = Getter.get_interface_from_arguments(called_arguments, interface=procedure,
-                                                                     procedure=current_block.procedure, vault=vault)
-                    except Error.ProcedureNotFound:
-                        warnings.warn("Subroutine not found in vault database %s" % called_subroutine)
-                        is_external = True
-
-                    # If the routine is in the database
-                    if not is_external:
-                        # Check each argument
-                        for argument_index, argument in enumerate(called_arguments):
-                            if argument.count("tmp_var_"):
-                                # Skipping temporal variables
-                                continue
-                            # Look if argument is keyword argument
-                            if NatureDeterminer.is_keyword_argument(argument):
-                                # In case it is a keyword argument, get the dummy argument using the name.
-                                keyword = argument.split("=")[0].strip()
-                                dummy_argument = procedure.get_variable_by_name(keyword)
-                                if not dummy_argument:
-                                    raise AssertionError("Keyword variable not found: %s" % keyword)
-
-                                if dummy_argument.type != "rpe_var":
-                                    # If the argument is not an rpe_var because it's passing the %val element
-                                    # of the struct it should be truncated anyway.
-                                    if dummy_argument.type in VariablePrecision.real_types and argument.count("%val"):
-                                        variables_to_truncate.append(argument.replace("%val", "").strip())
-                                elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
-                                    variables_to_truncate.append(argument)
-                            else:
-                                dummy_argument = procedure.get_variable_by_position(argument_index)
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found in position: %i" % argument_index)
-                                if dummy_argument.type != "rpe_var":
-                                    if dummy_argument.type == VariablePrecision.real_types and argument.count("%val"):
-                                        # If the argument contains whichever operations, for sure is intent in
-                                        is_c2f = CallManager.is_call_to_function(argument, current_block.procedure, vault)
-                                        has_op = NatureDeterminer.has_operations(argument)
-                                        if not is_c2f and not has_op:
-                                            argument = argument.split("%val", 1)[0]
-                                            if argument:
-                                                variables_to_truncate.append(argument.strip())
-                                            else:
-                                                raise AssertionError
-                                elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
-                                    variables_to_truncate.append(argument)
+def _add_argument_truncation(line, subprogram_call, counter):
+    # Check the intent and type of the arguments
+    if_condition = line[0]
+    call_to_subroutine = line[1]
+    for s_call in subprogram_call:
+        variables_to_truncate = []
+        if not s_call.subprogram.is_external:
+            for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
+                if dummy_a.intent in ["out", "inout"]:
+                    # The var can not be None, since the intent is out, must be a single var
+                    if arg.variable is not None:
+                        if dummy_a.type == "rpe_var" or arg.variable.type == "rpe_var":
+                            # Manages the case in which the dummy is real and we pass a rpe
+                            variables_to_truncate.append(arg.variable.name)
+                            if arg.variable.id is None:
+                                arg.id = counter.count
+                                arg.mutable = True
+                                counter.up()
                     else:
-                        # If the routine is external
-                        for argument_index, argument in enumerate(called_arguments):
-                            # TODO: Probably should find a better solution, the code should not identify an array as a
-                            # Todo: ... function even if the name coincides.
-                            argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
-                            if argument_type == "rpe_var":
-                                variables_to_truncate.append(argument)
-                            elif argument_type in VariablePrecision.real_types and argument.count("%val"):
-                                variables_to_truncate.append(argument.replace("%val", "").strip())
-            i = _index
-            for variable in variables_to_truncate:
-                i = insert_in_line(variable, source_file, current_block.procedure, counter, i, vault=vault,
-                                   condition=condition)
+                        raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "
+                                                   "like %s "
+                                                   % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
+        else:
+            # If the routine is external
+            for argument in s_call.arguments:
+                if argument.name.count("%val") and not NatureDeterminer.has_operations(argument.name):
+                    variables_to_truncate.append(argument.name.replace("%val", "").strip())
 
-        source_file.rebuild_text()
-        return
+        for variable in variables_to_truncate:
+            call_to_subroutine += "\n"
+            call_to_subroutine += if_condition + "    %s%%sbits = emulator_variable_precisions(%i) \n" \
+                                                     % (variable, counter.count)
+            call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % variable
+    return call_to_subroutine
 
 
-def insert_variable_precision_specification(variable, sourcefile, insertion_line, condition=None):
-    if condition is None:
-        condition = ""
+def insert_variable_precision_after_subroutine_call(vault, counter):
+    for module in vault.modules:
+        current_block = CurrentBlock.CurrentBlock(module.main)
+        for _index, line in enumerate(module.lines):
+            # Returns arguments of subprograms call and corresponding type and dummy
+            temporal_call = BasicFunctions.split_if_condition(line)
+            try:
+                subroutine_calls = \
+                    Getter.get_procedure_inline(temporal_call[1], vault, current_block, only_subroutine=True)
+            except Error.ProcedureNotFound as procedure:
+                if procedure.args[0][0] == "apply_truncation":
+                    continue
+                raise Error.ProcedureNotFound(procedure.args)
+            # If something was found check is using a rpe variable
+            if subroutine_calls:
+                module.lines[_index] = line.replace(temporal_call[1],
+                                                    _add_argument_truncation(temporal_call, subroutine_calls, counter))
+            else:
+                current_block.in_which_block(line, vault=vault)
+
+        module.rebuild_text()
+
+
+def insert_variable_precision_specification(variable, module, insertion_line, condition=""):
     # Add precision specification
     new_line = condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (variable.name, variable.id)
-    sourcefile.lines.insert(insertion_line, new_line)
+    module.lines.insert(insertion_line, new_line)
 
     # Add variable usage specification
     new_line = condition + "    variable_is_used(%i) = .true." % variable.id
-    sourcefile.lines.insert(insertion_line, new_line)
+    module.lines.insert(insertion_line, new_line)
 
-    sourcefile.rebuild_text()
+    module.rebuild_text()
 
 
-def insert_variable_usage(variable, sourcefile, insertion_line, condition=None):
+def insert_variable_usage(variable, module, insertion_line, condition=None):
     if condition is None:
         condition = ""
 
     # Add variable usage specification
     new_line = condition + "    variable_is_used(%i) = .true." % variable.id
-    sourcefile.lines.insert(insertion_line, new_line)
+    module.lines.insert(insertion_line, new_line)
 
-    sourcefile.rebuild_text()
+    module.rebuild_text()
 
 
 def insert_variable_truncation(variable, sourcefile, insertion_line, condition=None):
@@ -201,217 +159,140 @@ def insert_variable_truncation(variable, sourcefile, insertion_line, condition=N
     sourcefile.rebuild_text()
 
 
-def insert_variable_precision_specification_to_allocatable(variable, file_objects, counter_object):
-    sourcefile, allocation_line = Finder.find_file_and_line_of_allocation(variable, file_objects)
-    if sourcefile:
+def insert_variable_precision_specification_to_allocatable(variable, counter_object):
+    module, allocation_line = Finder.find_module_and_line_of_allocation(variable)
+    if module:
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
-        insert_variable_precision_specification(variable, sourcefile, allocation_line + 1)
-        insert_variable_usage(variable, sourcefile, allocation_line + 1)
+        insert_variable_precision_specification(variable, module, allocation_line + 1)
+        insert_variable_usage(variable, module, allocation_line + 1)
 
 
-def insert_variable_precision_specification_to_namelist_parameter(variable, file_objects, counter_object):
-    sourcefile, reading_line = Finder.find_file_and_line_of_namelist_reading(variable, file_objects)
-    if sourcefile:
+def insert_variable_precision_specification_to_namelist_parameter(variable, counter_object):
+    module, reading_line = Finder.find_file_and_line_of_namelist_reading(variable)
+    if module:
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
-        insert_variable_precision_specification(variable, sourcefile, reading_line + 1)
-        insert_variable_usage(variable, sourcefile, reading_line + 1)
+        insert_variable_precision_specification(variable, module, reading_line + 1)
+        insert_variable_usage(variable, module, reading_line + 1)
     else:
         warnings.warn("Variable %s not found" % variable.name)
 
 
-def insert_variable_precision_to_routine_variable(variable, file_objects, counter_object):
-    sourcefile, first_use_line = Finder.find_first_use(variable, file_objects)
-    if sourcefile:
+def insert_variable_precision_to_routine_variable(variable, counter_object):
+    module, first_use_line = Finder.find_first_use(variable)
+    if module:
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
-        _line = sourcefile.lines[first_use_line]
+        _line = module.lines[first_use_line]
         if re.search(r'^\s*if\s*\(', _line, re.I):
             condition = BasicFunctions.close_brackets(_line)
         else:
-            condition = None
-        insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
-        insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
-        insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
+            condition = ""
+        insert_variable_precision_specification(variable, module, first_use_line, condition)
+        insert_variable_truncation(variable, module, first_use_line + 1, condition)
+        insert_variable_usage(variable, module, first_use_line + 2, condition)
     else:
         warnings.warn("Variable %s not found %s in routine %s" % (
             variable.name, variable.procedure.module.name, variable.procedure.name))
 
 
-def insert_in_line(var, source_file, procedure, counter, line_index, vault=None, condition=None):
-    inner_index = line_index
-    var_object = Getter.get_variable(var, procedure, vault)
-    # Need to solve parameter issue here
-    if var_object.is_parameter:
-        return inner_index
-    elif var_object.intent == "in":
-        return inner_index
-
-    if condition is None:
-        condition = ""
-    else:
-        condition = condition
-
-    sbits_assignation = "    %s%%sbits = emulator_variable_precisions(%i)"
-    apply_truncation = "    CALL apply_truncation(%s) "
-
-    if var_object.id is None:
-        var_object.id = counter.count
-        var_object.mutable = True
-        counter.up()
-    if var.count('='):
-        var = var.split('=')[1].strip()
-
-    source_file.lines.insert(inner_index + 1, condition + sbits_assignation % (var, var_object.id))
-    source_file.lines.insert(inner_index + 2, condition + apply_truncation % var)
-
-    return inner_index + 2
-
-
-def add_sbits_to_rpe_variables(path_to_sources, vault=None):
+def add_sbits_to_rpe_variables(vault):
     print("\n\nAssigning significant bits...")
 
     def condition(v):
         return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
 
-    source_files = SourceManager.load_source_files(path_to_sources)
-    rpe_variables = [var for var in vault.variables if condition(var) and not var.dimension == None]
+    rpe_variables = [var for var in vault.variables if condition(var) and var.dimension is not None]
     allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
     var_counter = Counter.Counter()
-    # Allocatables:
+    # Allocatable
     for variable in allocatable:
-        insert_variable_precision_specification_to_allocatable(variable, source_files, var_counter)
+        insert_variable_precision_specification_to_allocatable(variable, var_counter)
 
-    # Non allocatables that appear in a namelist:
-    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable, source_files)
+    # Non allocatable that appear in a namelist
+    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable)
     for variable in na_in_namelist:
-        insert_variable_precision_specification_to_namelist_parameter(variable, source_files, var_counter)
+        insert_variable_precision_specification_to_namelist_parameter(variable, var_counter)
     in_main, not_in_main = Splitter.split_vars_by_main_or_not(na_not_in_namelist)
 
     # Variables inside routines
     for variable in not_in_main:
-        if variable.intent != "in":
-            insert_variable_precision_to_routine_variable(variable, source_files, var_counter)
+        if not isinstance(variable.procedure, BasicStructures.DerivedType) and variable.intent != "in":
+            insert_variable_precision_to_routine_variable(variable, var_counter)
 
     # Adding sbits assignation and apply_truncation after routine calls
-    insert_variable_precision_after_subroutine_call(source_files, vault=vault, counter=var_counter)
-
-    # To save the variable id into the vault.
-    save = True
-    if save:
-        # Saving modified files
-        for filename, source_file in source_files.items():
-            source_file.save_modified_file(join(path_to_sources, filename))
-        # This workaround is needed to allow pickle to write the file, don't know yet about its risks
-        import sys
-        sys.setrecursionlimit(2000)
-        pickle.dump(vault, open("vault.pkl", "wb"))
-    return
+    insert_variable_precision_after_subroutine_call(vault, var_counter)
 
 
-def add_function_to_argument(string, field_index, _function, number_of_fields=None):
-    # Given a line with a call, add a call to a function in a specific field by index.
-    num_arguments, interval = CallManager.find_argument_intervals(string, field_index)
-    if num_arguments <= field_index:
-        return string
-    if number_of_fields:
-        if number_of_fields is not num_arguments:
-            return string
-    first_segment = string[:interval[0]]
-    intermediate_segment = string[interval[0]:interval[1]]
-    last_segment = string[interval[1]:]
+def add_val_to_argument(argument, string):
+    string = replace_variable_exact_match(argument, argument + "%val", string)
+    return string
 
-    # The arguments containing a literal are discarded (Probably a bad workaround)
-    if intermediate_segment.count("'"):
-        #     return _line
-        # raise ValueError("Probably the argument should not contain quotes at this point")
-        warnings.warn("Probably the argument should not contain quotes at this point:\n%s" % intermediate_segment)
 
-    # The arguments that already contain a call to the function are discarded (Probably a bad workaround)
-    if re.match(r"^ *%s *\(.*" % _function, intermediate_segment):
-        # raise ValueError("Probably the argument should not contain %s at this point" % _function)
-        return string
-
-    # If there are named arguments, add the function to the actual argument
-    # (if the equal sign is inside a parenthesis, this should not be done)
-    named_argument_workaround = False
-
-    if intermediate_segment.count("="):
-        if intermediate_segment.count("("):
-            if intermediate_segment.find("=") < intermediate_segment.find("("):
-                named_argument_workaround = True
+def add_rpe_to_argument(argument, string):
+    # Check we are not casting more than once
+    if not string.count("rpe(" + argument + ")") == string.count(argument):
+        if NatureDeterminer.is_an_hardcoded_array(argument):
+            string = add_rpe_to_array_arguments(argument)
         else:
-            named_argument_workaround = True
+            string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)
+    return string
 
-    if named_argument_workaround:
-        parts = intermediate_segment.split("=")
-        intermediate_segment = "%s=%s( %s )" % (parts[0], _function, parts[1])
+
+def add_real_to_argument(argument, string):
+    # Check we are not casting more than once
+    if string.count("real(" + argument + ")") == string.count(argument):
+        return string
+    if NatureDeterminer.has_operations(argument):
+        return string.replace(argument, "real(" + argument + ")")
+
+    if NatureDeterminer.is_an_hardcoded_array(argument):
+        new_arg = add_real_to_array_arguments(argument)
+
     else:
-        intermediate_segment = "%s( %s )" % (_function, intermediate_segment)
-    string = "%s%s%s" % (first_segment, intermediate_segment, last_segment)
+        new_arg = "real(" + argument + ")"
+
+    string = replace_variable_exact_match(argument, new_arg, string)
     return string
 
 
-def add_val_to_argument(string, _field):
-    for i in [_field]:
-        num_arguments, intervals = CallManager.find_argument_intervals(string)
-        interval = intervals[i]
-        start = interval[0]
-        end = interval[1]
-        if string[start] == "/":
-            start += 1
-        if string[end - 1] == "/":
-            end -= 1
-        first_segment = string[:start]
-        intermediate_segment = string[start:end]
-        last_segment = string[end:]
-        if intermediate_segment.strip()[:2] == "(/":
-            intermediate_segment = intermediate_segment.strip()[2:]
-            first_segment = first_segment + "(/"
-        if intermediate_segment.strip()[-2:] == "/)":
-            intermediate_segment = intermediate_segment.strip()[:-2]
-            last_segment = "/)" + last_segment
-
-        string = "%s %s%%val %s" % (first_segment, intermediate_segment, last_segment)
-    return string
+def add_real_to_array_arguments(argument):
+    simple_array = argument.replace("(/", "")
+    simple_array = simple_array.replace("/)", "")
+    clean_numbers = CallManager.find_call_arguments("(" + simple_array + ")")
+    # Open the array
+    ret_val = "(/"
+    for number in clean_numbers:
+        # Cast all array numbers
+        ret_val += "real(" + number + " ), "
+    # Remove last comma and closes array
+    ret_val = ret_val[:-2] + "/)"
+    return ret_val
 
 
-def add_rpe_to_argument(string, field_index, number_of_fields=None):
-    string = add_function_to_argument(string, field_index, "rpe", number_of_fields)
-    return string
-
-
-def add_rpe_var_to_arguments(string):
-    num_arguments, intervals = CallManager.find_argument_intervals(string)
-    for i in range(num_arguments):
-        num_arguments, intervals = CallManager.find_argument_intervals(string)
-        interval = intervals[i]
-        start = interval[0]
-        end = interval[1]
-        if string[start] == "/":
-            start += 1
-        if string[end - 1] == "/":
-            end -= 1
-        first_segment = string[:start]
-        intermediate_segment = string[start:end]
-        last_segment = string[end:]
-        string = "%s rpe_var( 52, %s ) %s" % (first_segment, intermediate_segment, last_segment)
-    return string
-
-
-def add_real_to_argument(string, field_index, number_of_fields=None):
-    string = add_function_to_argument(string, field_index, "real", number_of_fields)
-    return string
+def add_rpe_to_array_arguments(argument):
+    simple_array = argument.replace("(/", "")
+    simple_array = simple_array.replace("/)", "")
+    clean_numbers = CallManager.find_call_arguments("(" + simple_array + ")")
+    # Open the array
+    ret_val = "(/"
+    for number in clean_numbers:
+        # Cast all array numbers
+        ret_val += "rpe_var( 52, " + number + " ), "
+    # Remove last comma and closes array
+    ret_val = ret_val[:-2] + "/)"
+    return ret_val
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
-    # In case our string does not start with a - or +, we'll add the \b to indicate a word border
-    if piece_to_replace.strip()[0] not in ["-", "+"]:
+    # In case our string does start with a char we'll add the \b to indicate a word border
+    if re.match("\w", piece_to_replace.strip()[0]):
         piece_to_replace = "\\b" + piece_to_replace.strip()
+
     # Adapt the string to fulfill regex rules
     piece_to_replace = piece_to_replace.replace("+", r"\+")
     piece_to_replace = piece_to_replace.replace("-", r"\-")
@@ -455,7 +336,7 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
     return str
 
 
-def remove_keywords(arguments):
+def _remove_keywords(arguments):
     """
         In case there's a keyword argument, return only the value.
         """
@@ -504,7 +385,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
             # In case there's a call to the target routine with a line continuation, fix it and call again the function
             if line.lower().count(subprogram):
                 # The line contains the subprogram name but the pattern doesn't match
-                line = Cleaner.remove_comments(lines[line_index]).strip()
+                line = BasicFunctions.remove_comments(lines[line_index]).strip()
                 # Check if it is a call with split args
                 if line and line.strip()[-1] == "&":
                     line = Finder.merge_line_range(_file, line_index, fix_in_file=False)
@@ -524,7 +405,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
 
                 if len(calls) > 1:
                     print("Now what?")
-                arguments = remove_keywords(CallManager.find_call_arguments(calls[0]))
+                arguments = _remove_keywords(CallManager.find_call_arguments(calls[0]))
                 # Check if the argument is placed in the proper place
                 try:
                     if arguments.index(argument) != argument_index:
@@ -536,7 +417,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
                 found = True
                 # TODO: Need to account for the possibility of having the same argument in different positions.
                 new_line = replace_variable_exact_match(argument, new_argument, line)
-                lines[line_index] = new_line+"\n"
+                lines[line_index] = new_line + "\n"
 
     # In case we found the call overwrite the file with the fix
     # Otherwise return False

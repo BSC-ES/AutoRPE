@@ -1,70 +1,63 @@
-from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask
-from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
-
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
+Fortran_builtins = ["dimension", "intent", "type", "if", "elseif", "while", "allocate", "deallocate", "write", "read", "open", "inquire", "close", "where", "case", "character", "format", "flush", "rewind"]
 
 def call_to_subroutine(string):
-    pattern = "(^|[ \t]*)call +"
-    matches = [(m.start(0), m.end(0)) for m in re.finditer(pattern, string, flags=re.I)]
-    if matches:
-        pieces = [string[start:].strip() for start, end in matches]
-        return [close_brackets(piece) for piece in pieces if piece.count("(")]
-    else:
-        return []
+    """ Return the list strings corresponding to the list of calls made in line"""
+    ret_val = []
+    string = BasicFunctions.remove_if_condition(string)
+    # In non preprocessed files calls can be made sequentially, like "call call1; call call2; ..."
+    for call in string.split(";"):
+        match = re.search(RegexPattern.call_to_subroutine, call, re.I)
+        if match:
+            ret_val.append(BasicFunctions.close_brackets(string[string.index(match.group().strip()):]))
+    return ret_val
 
 
 def calls_to_functions(string, procedure, vault):
-    functions = calls_to_subprogram(string, procedure_type=Function, vault=vault)
-    interfaces = calls_to_subprogram(string, procedure_type=Interface, vault=vault)
-    # Assert that what was selected where functions
-    to_return = functions + interfaces
-    to_return = [fun for fun in to_return if is_call_to_function(fun, procedure, vault=vault)]
-    return to_return
-
-
-def calls_to_subprogram(string, procedure_type, vault=None):
+    """ Return the list strings corresponding to the list of functions called in line"""
+    if procedure:
+        module_name = procedure.module.name
+    else:
+        module_name = None
 
     # line without literals to avoid parenthesis inside strings and other ugly stuff
-    no_literal_line = remove_literals(string)
-    to_return = []
+    no_literal_line = BasicFunctions.remove_literals(string)
+    ret_val = []
+
     if re.search(".*function .*", string, re.IGNORECASE):
-        return to_return
+        return ret_val
     if re.search(".*subroutine.*", string, re.IGNORECASE):
-        return to_return
-    pattern = r"(\w+) *\("
+        return ret_val
+    # Avoid structures to be identified as subprogram
+    try:
+        no_literal_line = BasicFunctions.replace_structures(no_literal_line)
+    except AttributeError:
+        pass
+    pattern = RegexPattern.call_to_function
     matches = [m for m in re.finditer(pattern, no_literal_line, flags=re.I)]
     if matches:
         if vault:
             for m in matches:
-                fun_name = m.groups(0)[0]
+                fun_name = m.groups()[0]
                 try:
-                    fun = vault.get_procedure_by_name(fun_name, procedure_type=procedure_type)
-                    # In case the function name corresponds to a interface, look for the corresponding function.
-                    # if isinstance(fun, Interface):
-                    #     function_call = close_brackets(string[m.start(1):])
-                    #     arguments = find_call_arguments(function_call)
-                    #     try:
-                    #         fun = match_arguments_and_interface(arguments, fun, vault=vault)
-                    #     # Ignore AssertionError and MemberNotFound exceptions.
-                    #     except AssertionError:
-                    #         fun = None
-                    #     except MemberNotFound:
-                    #         fun = None
-
+                    vault.get_procedure_by_name(fun_name, module_name)
                 except Error.ProcedureNotFound:
-                    fun = None
-                # TODO: Think a way to avoid having nf90 exceptions inside routines
-                if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
-                    function_call = close_brackets(string[m.start(1):])
-                    to_return.append(function_call)
+                    # TODO: Think a way to avoid having nf90 exceptions inside functions
+                    if not fun_name.lower().find("nf90_") == 0:
+                        continue
+                function_call = BasicFunctions.close_brackets(string[string.index(fun_name):])
+                ret_val.append(function_call)
         else:
             for m in matches:
-                function_call = close_brackets(string[m.start(1):])
-                to_return.append(function_call)
+                function_call = BasicFunctions.close_brackets(string[string.index(m.group(1)):])
+                ret_val.append(function_call)
 
-    return to_return
+    return ret_val
 
 
 def is_call_to_function(contents, procedure=None, vault=None):
@@ -72,14 +65,14 @@ def is_call_to_function(contents, procedure=None, vault=None):
     This function first does a first filter checking that the syntax is similar to a function call and afterwards
     uses one of the two possible approaches, depending on having a vault available or not.
     """
-    pattern = r"[-+]* *(\w+) *\("
-    m = re.match(pattern, contents)
+    m = re.match(RegexPattern.call_to_function, contents, re.I)
     if m:
-        if contents == close_brackets(contents):
+        if contents == BasicFunctions.close_brackets(contents):
             arguments = find_call_arguments(contents)
-            # Trivial check that excludes arrays
-            if ':' in arguments:
-                return False
+            # If argument is a slice then is an array
+            for arg in arguments:
+                if re.match(r"\w*:\w*", arg):
+                    return False
             # In case there are no arguments, for sure it is a function and not an array
             if not arguments:
                 return True
@@ -92,12 +85,11 @@ def is_call_to_function(contents, procedure=None, vault=None):
 
 
 def find_called_subroutine(string):
-    pattern = r"^[^\!']*[\t ]*call +([^\(]*)"
-    match = re.search(pattern, string, flags=re.I)
-    if match:
-        return match.groups()[0].strip().lower()
-    else:
-        return None
+    match = re.search(RegexPattern.call_to_subroutine, string, flags=re.I)
+    try:
+        return match.group(1).strip()
+    except AttributeError:
+        raise Error.ProcedureNotFound("The string %s seems not to contain a call to sbr. Please check." % string)
 
 
 def find_called_function(string):
@@ -138,7 +130,7 @@ def find_argument_intervals(string, _field=None):
     # Given a line with a call to a function, give the index intervals of the different arguments.
 
     # Mask to avoid scanning inside strings
-    mask = literal_mask(string)
+    mask = BasicFunctions.literal_mask(string)
 
     # Find all opening parenthesis
     op = [i for i, x in enumerate(string) if x == "(" and not mask[i]]
@@ -163,7 +155,7 @@ def find_argument_intervals(string, _field=None):
     splitted_line = [c for c in arguments_text]
 
     commas = []
-    mask = literal_mask(arguments_text)
+    mask = BasicFunctions.literal_mask(arguments_text)
     for i, c in enumerate(splitted_line):
         # Had to add this to avoid problems with commas inside strings"
         if c == ",":
@@ -219,14 +211,14 @@ def is_call_to_function_vault(contents, procedure, vault):
     function_name = re.match(pattern, contents).group(1)
 
     # Its a call to an instrinsc
-    if function_name.lower() in vault.intrinsics:
+    if function_name.lower() in vault.list_of_intrinsics:
         return True
     if procedure.get_variable_by_name(function_name):
         return False
 
     # Search for a procedure with the same name
     try:
-        vault.get_procedure_by_name(function_name)
+        vault.get_procedure_by_name(function_name, procedure.module.name)
         return True
     except Error.ProcedureNotFound:
         pass
@@ -242,3 +234,68 @@ def is_call_to_function_vault(contents, procedure, vault):
         # TODO: nor a variable existing in the vault it corresponds to an external function. In case this assumption is not
         # TODO: True, this should be fixed.
         return True
+
+
+def get_function(string, procedure, vault):
+    from AutoRPE.UtilsRPE.NatureDeterminer import is_function_declaration_statement
+    # Avoid structures to be identified as subprogram
+    try:
+        string = BasicFunctions.replace_structures(string)
+    except AttributeError:
+        pass
+    if string.count("::") or is_function_declaration_statement(string):
+        return []
+    return get_subprogram(string, procedure, vault, RegexPattern.call_to_function, BasicStructures.Function)
+
+
+def get_subroutine(string, procedure, vault):
+    return get_subprogram(string, procedure, vault, RegexPattern.call_to_subroutine, BasicStructures.SubRoutine)
+
+
+def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
+    string = BasicFunctions.remove_literals(string)
+    to_return = []
+    unknown_subprogram = []
+    # Check is not a function or subroutine declaration, to avoid matching with functions syntax
+    if re.search(RegexPattern.subprogram_declaration, string, re.MULTILINE | re.IGNORECASE):
+        return to_return
+
+    matches = [m for m in re.finditer(regex_pattern, string, flags=re.I)]
+    if matches:
+        for m in matches:
+            subprogram_name = m.groups()[0]
+            # Just if is a function we are looking for, check is not a variable or a builtin function
+            if procedure_type == BasicStructures.Function:
+                # Match the ret val of a function and fortran Instrinsics
+                if subprogram_name == procedure.name or subprogram_name.lower() in Fortran_builtins + vault.list_of_intrinsics:
+                    continue
+                try:
+                    var = vault.variables_dictionary[subprogram_name]
+                    # Match variables ensuring that it is not the ret_val of a function with the same name
+                    if var[0].procedure.name != var[0].name:
+                        continue
+                except KeyError:
+                    pass
+            try:
+                subprogram = vault.procedures_dictionary[subprogram_name]
+                if len(subprogram) > 1:
+                    subprogram = [s for s in subprogram if s.module.name == procedure.module.name]
+                subprogram = subprogram[0]
+                if isinstance(subprogram, procedure_type):
+                    to_return.append(subprogram)
+                elif isinstance(subprogram, BasicStructures.Interface):
+                    if isinstance(subprogram.subprogram[0], procedure_type):
+                        to_return.append(subprogram)
+                else:
+                    Error.ProcedureNotFound("The subprogram %s could not be found", subprogram_name)
+            except KeyError:
+                # Check if is an already stored procedure
+                try:
+                    to_return.append(vault.external_procedures[subprogram_name])
+                except KeyError:
+                    unknown_subprogram.append(subprogram_name)
+
+        # Return all the unknown found in line
+        if unknown_subprogram:
+            raise Error.ProcedureNotFound(unknown_subprogram)
+    return to_return

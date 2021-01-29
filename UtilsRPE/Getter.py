@@ -1,8 +1,6 @@
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
-import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -16,21 +14,23 @@ import warnings
 
 
 def get_variable(contents, procedure=None, vault=None):
-    # TODO: Simplify this function
-    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
-    if not vault:
-        vault = BasicFunctions.load_vault()
-
     contents = contents.replace(" ", "").strip()
+    contents = BasicFunctions.remove_literals(contents)
 
     try:
-        purged_contents = _clean_from_intrinsics(contents)
-        contents = purged_contents
+        purged_contents = NatureDeterminer.strip_from_intrinsic(contents, vault)
+        if len(purged_contents) > 1:
+            raise Error.VariableNotFound("The string %s is not a variable" % contents)
+        contents = purged_contents[0]
     except ValueError:
         print("Not able to clean content ", contents, " from intrinsics")
+    contents = _clean_contents(contents, vault)
 
-    contents = Cleaner.clean_contents(contents, vault)
+    if Splitter.split_elements_in_comparison(contents):
+        raise Error.VariableNotFound("The string %s is not a variable" % contents)
+
+    if NatureDeterminer.has_operations(contents):
+        raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
     if re.search(r"^\w+$", contents):
         try:
@@ -54,201 +54,98 @@ def get_variable(contents, procedure=None, vault=None):
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_real_in_line(line, vault, current_block, check=False):
-    # Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
-    # Vectors to store return values
-    all_var = []
-    all_dummy_var = []
+def get_real_in_line(line, vault, current_block):
+    subprogram_call = get_procedure_inline(line, vault, current_block)
+    ret_dummy = []
+    ret_var = []
+    if not subprogram_call:
+        if PointerDealer.is_pointer_assignment(line):
+            try:
+                ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
+                if [ptr, target] != [None, None]:
+                    VariablePrecision.all_real[ptr.type]
+                    return [[ptr], [target]]
+            except KeyError:
+                pass
+    else:
+        for s_call in subprogram_call:
+            if not s_call.subprogram.is_external:
+                for dummy_a, arg in zip(s_call.dummy_arguments, s_call.arguments):
+                    if dummy_a.intent != "in":
+                        try:
+                            VariablePrecision.all_real[dummy_a.type]
+                            ret_dummy.append(dummy_a)
+                            ret_var.append(arg.variable)
+                        except KeyError:
+                            continue
+        return [ret_dummy, ret_var]
 
-    # If check mode, returns procedures to fix and their arguments
-    procedure_tf = []
-    arguments_proc_tf = []
-    argument_index_tf = []
-    dummy_var_type_tf = []
-    dummy_var_intent_tf = []
+    return [None, None]
 
+
+def get_procedure_inline(line, vault, current_block, only_subroutine=False):
     # To store calls and called procedures names
     procedure_calls = []
-    called_procedures = []
 
-    # Search for calls to subroutines
-    subroutine_calls = CallManager.call_to_subroutine(line)
-    function_calls = CallManager.calls_to_functions(line, current_block.procedure, vault=vault)
+    # Search for calls to subprograms
+    called_subroutines = CallManager.get_subroutine(line, current_block.procedure, vault=vault)
 
-    if check:
-        null_return_val = [None, None, None, None, None]
+    if called_subroutines:
+        for s in called_subroutines:
+            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
+    if not only_subroutine:
+        called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
+        if called_functions:
+            for f in called_functions:
+                procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
     else:
-        null_return_val = [None, None]
-
-    if subroutine_calls:
-        for sbr_call in subroutine_calls:
-            called_subroutine = CallManager.find_called_subroutine(sbr_call)
-            if called_subroutine == "date_and_time":
-                continue
-            procedure_calls.append(sbr_call)
-            called_procedures.append(called_subroutine)
-    elif function_calls:
-        for function_call in function_calls:
-            procedure_calls.append(function_call)
-            called_procedures.append(CallManager.find_called_function(function_call))
-    # Search for pointer assignment and returns if found
-    elif PointerDealer.is_pointer_assignment(line):
-        ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
-
-        if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
-            return null_return_val
-        if ptr.type != target.type:
-            message = "POINTER => " + ptr.name + " is " + ptr.type + " instead of  " + target.type + \
-                      "in procedure" + current_block.procedure.name + "in file: " + current_block.module_name + "f90"
-            if check:
-                print(message)
-            else:
-                raise Error.PointerTarged(message)
-        all_var.append(ptr)
-        all_dummy_var.append(target)
-    # Nothing found
-    else:
-        return null_return_val
+        called_functions = []
 
     # If are there calls to procedures
-    if called_procedures:
-        for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
-            called_arguments = CallManager.find_call_arguments(procedure_call)
-            if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
-                v, av = manage_loc_exception(called_arguments, vault, subprogram=current_block.procedure)
-                all_var += v
-                all_dummy_var += av
-                continue
+    subprogram_call = []
+    if called_subroutines + called_functions:
+        for call, called_subprogram in zip(procedure_calls, called_subroutines + called_functions):
+            called_arguments = CallManager.find_call_arguments(call)
+
             if not called_arguments:
                 continue
-            try:
-                procedure = vault.get_procedure_by_name(called_procedure, module_name=current_block.module_name)
-            except Error.ProcedureNotFound:
-                continue
-            indices_to_ignore = []
 
-            if isinstance(procedure, BasicStructures.Interface):
-                argument_types = [get_type_of_contents(argument, procedure=current_block.procedure, vault=vault) for
-                                  argument in
-                                  called_arguments]
-                argument_dimensions = [get_dimension_of_contents(argument, procedure=current_block.procedure, vault=vault)
-                                       for argument
-                                       in called_arguments]
-                keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
-                                     called_arguments]
-                # Checking if some of the arguments does not necessarily need to be bounded to the dummy
-                # because there's already an existing version within the same interface with a different precision
-                alternative_procedures = []
-                for _in, _type in enumerate(argument_types):
-                    new_argument_types = argument_types[:]
-                    if _type == "single":
-                        new_argument_types[_in] = "double"
-                    elif _type == "double":
-                        new_argument_types[_in] = "single"
-                    else:
-                        continue
-                    try:
-                        pp = get_interface_from_arguments_and_info(new_argument_types, procedure,
-                                                                   argument_dimensions=argument_dimensions,
-                                                                   keyword_arguments=keyword_arguments, vault=vault)
-                        alternative_procedures.append(pp)
-                        if not check:
-                            indices_to_ignore.append(_in)
-                    except AssertionError:
-                        continue
-                # Classical match
-                try:
-                    procedure = get_interface_from_arguments_and_info(argument_types, procedure,
-                                                                      argument_dimensions=argument_dimensions,
-                                                                      keyword_arguments=keyword_arguments, vault=vault)
-                except AssertionError:
-                    if check and not alternative_procedures:
-                        # In case there wasn't a match with the interface, check if through a variable cast it can work
-                        types_to_test = BasicFunctions.create_type_combinations(argument_types)
-                        matches = []
-                        for t in types_to_test:
-                            try:
-                                m = get_interface_from_arguments_and_info(
-                                    t,
-                                    procedure,
-                                    argument_dimensions=argument_dimensions,
-                                    keyword_arguments=keyword_arguments,
-                                    vault=vault,
-                                )
-                                matches.append(m)
-                                # break
-                            except AssertionError:
-                                continue
-                        if len(matches) == 1:
-                            procedure = matches[0]
-                        elif len(matches) > 1:
-                            print("Multi-match!")
-                        else:
-                            print("No match!")
-                        if isinstance(procedure, BasicStructures.Interface):
-                            print("INTERFACE: ", current_block.procedure.name, procedure.name,
-                                  [at for at in argument_types], "file: ")
-                            continue
-                    elif check and alternative_procedures:
-                        procedure = alternative_procedures[0]
-                    else:
-                        # TODO: This workaround here was required because the function dimension_of_contents still
-                        # does not work properly.
-                        # TODO: Probably not needed anymore
-                        try:
-                            procedure = get_interface_from_arguments_and_info(argument_types, procedure,
-                                                                              argument_dimensions=None,
-                                                                              keyword_arguments=keyword_arguments,
-                                                                              vault=vault)
-                        except AssertionError:
-                            raise AssertionError
-            if procedure is None:
-                continue
+            if isinstance(called_subprogram, BasicStructures.Interface):
+                called_subprogram = get_interface_from_arguments(called_arguments, interface=called_subprogram,
+                                                                 procedure=current_block.procedure, vault=vault)
+
+            sub_prog = BasicStructures.SubprogramCall(call, called_subprogram)
             for index, argument in enumerate(called_arguments):
-                if not check:
-                    if index in indices_to_ignore:
-                        continue
+
                 key = None
-                if is_keyword_argument(argument):
-                    [key, argument] = argument.split("=", 1)
-                    key = key.strip()
-                    argument = argument.strip()
-                    var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
-                else:
-                    var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
-
-                if var_type not in ["single", "double", "rpe_var"] or NatureDeterminer.is_a_number(argument):
+                try:
+                    if is_keyword_argument(argument):
+                        [key, argument] = argument.split("=", 1)
+                        key = key.strip()
+                        argument = argument.strip()
+                        var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                    else:
+                        var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                except Error.VariableNotFound:
                     continue
 
-                if key is not None:
-                    dummy_var = procedure.get_variable_by_name(key)
-                else:
-                    dummy_var = procedure.get_variable_by_position(index)
-                # In case of the argument being an input, avoid binding the variables.
-                if not check and dummy_var.intent == "in":
-                    continue
-                if not check:
-                    try:
-                        var = get_variable(argument, procedure=current_block.procedure, vault=vault)
-                        all_var.append(var)
-                        all_dummy_var.append(dummy_var)
-                    except AssertionError:
-                        continue
-                else:
-                    if var_type != dummy_var.type:
-                        var_name = Cleaner.clean_contents(argument)
-                        print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
-                              "in call to", called_procedure, "file: ", current_block.procedure.module.name, ".f90")
-                        procedure_tf.append(called_procedure)
-                        arguments_proc_tf.append(argument)
-                        argument_index_tf.append(index)
-                        dummy_var_type_tf.append(dummy_var.type)
-                        dummy_var_intent_tf.append(dummy_var.intent)
+                if not called_subprogram.is_external:
+                    if key is not None:
+                        dummy_var = called_subprogram.get_variable_by_name(key)
+                    else:
+                        dummy_var = called_subprogram.get_variable_by_position(index)
+                    sub_prog.dummy_arguments.append(dummy_var)
 
-    if check:
-        return [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf]
-    else:
-        return [all_var, all_dummy_var]
+                try:
+                    var = get_variable(argument, procedure=current_block.procedure, vault=vault)
+                except Error.VariableNotFound:
+                    var = None
+                arg = BasicStructures.Argument(argument, var_type, var)
+                sub_prog.arguments.append(arg)
+
+            subprogram_call.append(sub_prog)
+
+    return subprogram_call
 
 
 # Retrieve variable corresponding to a structure member
@@ -268,7 +165,7 @@ def get_structure_member(contents, procedure, vault):
         root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
     except IndexError:
         try:
-            root_derived_type = [dt for dt in vault.external_type if dt.lower() == root_variable.type.lower()][0]
+            root_derived_type = [dt for dt in vault.external_types if dt.lower() == root_variable.type.lower()][0]
             raise Error.ExternalTypeUsed("The external type %s has been used" % root_derived_type)
         except IndexError:
             raise Error.DerivedTypeNotFound
@@ -334,7 +231,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
 
     # After checking it is not an array we remove parenthesis
     if BasicFunctions.is_all_inside_parenthesis(contents):
-        contents = contents.strip()[1:-1]
+        contents = BasicFunctions.remove_outer_brackets(contents)
 
     # Case with call to a function with array arguments after call foo(a(1:3), b)
     match = re.search(r"(\w* *\([^=]*\)) *(\(.*\))", contents)
@@ -366,7 +263,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
     # Remove the index from array and DT:
     #   ght_abl <-- ght_abl(2:jpka)
     #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = Cleaner.clean_contents(contents, vault)
+    contents = _clean_contents(contents, vault)
     if re.match("^" + RegexPattern.number_exp_DPE_notation + "$", contents):
         return VariablePrecision.wp
 
@@ -403,11 +300,11 @@ def get_type_of_contents(contents, procedure=None, vault=None):
             elif contents_lower == "rpe":
                 return "rpe_var"
             elif is_an_external_function:
-                warnings.warn("Not able to find type! :(  |%s|" % contents)
+                warnings.warn("FNot able to find type! :(  |%s|" % contents)
                 return None
             else:
                 try:
-                    vault.get_procedure_by_name(contents)
+                    vault.get_procedure_by_name(contents, procedure.module.name)
                     # A function is being passed as an arg, as in CALL MPI_OP_CREATE(func,[...] )
                     return None
                 except Error.ProcedureNotFound:
@@ -419,7 +316,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
 def get_function_type(function_call, procedure, vault):
     fun_name = CallManager.find_called_function(function_call)
     fun_name = fun_name.lower()
-    if fun_name in vault.intrinsics:
+    if fun_name in vault.list_of_intrinsics:
         if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
                         "minloc", "huge", "tiny", "transfer", "sign"]:
             return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
@@ -444,7 +341,7 @@ def get_function_type(function_call, procedure, vault):
             raise ValueError("This intrinsic should be considered too: %s" % fun_name)
     else:
         try:
-            fun = vault.get_procedure_by_name(fun_name)
+            fun = vault.get_procedure_by_name(fun_name, procedure.module.name)
             if isinstance(fun, BasicStructures.Interface):
                 return fun.procedures[0].type
             else:
@@ -465,13 +362,12 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
     if is_keyword_argument(contents):
         return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    array_match = re.search(RegexPattern.hardcoded_array, contents, flags=re.I)
-    if array_match:
+    if NatureDeterminer.is_an_hardcoded_array(contents):
         return 1
     # Adding a workaround for casts
     if CallManager.is_call_to_function(contents, procedure, vault):
         fun = CallManager.find_called_function(contents)
-        if fun.lower() in ["real", "rpe"]:
+        if fun.lower() in ["real", "rpe", "sqrt", "min", "max"]:
             return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
         elif fun.lower() == "sum" or fun.lower() == "maxval":
             if contents.lower().count("dim="):
@@ -482,8 +378,6 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
                     return dim
             else:
                 contents = CallManager.find_call_arguments(contents)[0]
-        elif fun.lower() in ["sqrt", "min", "max"]:
-            contents = CallManager.find_call_arguments(contents)[0]
         else:
             # it was not a cast?
             pass
@@ -616,45 +510,6 @@ def get_type_of_real_cast(string):
         return VariablePrecision.lookup_table[type]
 
 
-def _clean_from_intrinsics(contents, vault=None):
-    # Try and remove intrinsics from around a variable
-    if vault:
-        intrinsics = vault.intrinsics
-    else:
-        intrinsics = SourceManager.list_of_intrinsics
-    pattern = r"(\w+) *\("
-    m = [_m for _m in re.finditer(pattern, contents)]
-    ret_val = contents
-    if m:
-        for mat in reversed(m):
-            function = contents[mat.start(1):mat.end(1)]
-            if function in intrinsics:
-                if function == "null":
-                    continue
-                arg_of_func = contents[mat.end(0):]
-
-                try:
-                    arg_of_intrinsic = BasicFunctions.close_brackets(arg_of_func)
-                    # Bad workaround to fix the case in which the argument is not a vector
-                    if arg_of_intrinsic.count(",("):
-                        arg_of_intrinsic = arg_of_intrinsic.split(",")[0]
-                    intrinsic_call = BasicFunctions.close_brackets(contents[mat.start(1):])
-                except ValueError:
-                    return contents
-                ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
-                if NatureDeterminer.has_intrinsics(ret_val):
-                    try:
-                        ret_val = _clean_from_intrinsics(ret_val)
-                    except RecursionError:
-                        return contents
-                else:
-                    return ret_val
-            elif function == "real":
-                arguments = CallManager.find_call_arguments(contents)
-                return arguments[0]
-    return ret_val
-
-
 def manage_loc_exception(called_arguments, vault, subprogram):
     # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
     called_vars = []
@@ -671,3 +526,44 @@ def manage_loc_exception(called_arguments, vault, subprogram):
             argument_variables.append(called_vars[index1])
             dummies.append(called_vars[index2])
     return argument_variables, dummies
+
+
+def _clean_contents(contents, vault=None):
+    if vault:
+        intrinsics = vault.list_of_intrinsics
+    else:
+        intrinsics = ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "size", "nint"]
+
+    if contents[0] == "-" or contents[0] == "+":
+        contents = contents[1:]
+
+    if re.match(r"\(/(.*)/\)", contents):
+        contents = re.match(r"\(/(.*)/\)", contents).groups(1)[0]
+
+    if contents[0] == "(":
+        if "dummy%s" % contents == BasicFunctions.close_brackets("dummy%s" % contents):
+            contents = contents[1:-1]
+
+    if re.match(r"^([^\()]*) *\)+ *$", contents):
+        contents = re.match(r"^([^\()]*) *\)+ *$", contents).groups(1)[0]
+
+    if re.match(r".*\) *\(.*\)", contents):
+        match = re.match(r"(.*\)) *\(.*\)", contents)
+        contents = match.groups(0)[0]
+
+    pattern = r"(\w+) *\("
+    m = [_m for _m in re.finditer(pattern, contents)]
+    if m:
+        for mat in reversed(m):
+            prefix = contents[:mat.start(1)]
+            part_to_modify = contents[mat.start(1):]
+            to_replace = BasicFunctions.close_brackets(part_to_modify)
+            replacement = to_replace[:to_replace.find("(")]
+            if replacement in intrinsics and CallManager.is_call_to_function(contents):
+                continue
+            contents = "%s%s" % (prefix, part_to_modify.replace(to_replace, replacement))
+    if contents.count("(/"):
+        # Is temporal array
+        contents = contents.replace("(/", "")
+        contents = contents.replace("/)", "")
+    return contents

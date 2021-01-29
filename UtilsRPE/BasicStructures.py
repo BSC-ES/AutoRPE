@@ -1,3 +1,7 @@
+import AutoRPE.UtilsRPE.Error as Error
+from AutoRPE.UtilsRPE.ReadSourceFile import ReadSourceFile
+
+
 class Variable:
     def __init__(self, procedure, _name, _type, _dimension, _module=None):
         self.id = None
@@ -13,6 +17,7 @@ class Variable:
         self.is_pointer = False
         self.position = None
         self.allocatable = False
+        self.appears_in_namelist = False
         self.precision = None
         self.is_parameter = None
         self.is_member_of = None
@@ -24,7 +29,7 @@ class Variable:
         self.precision = precision
 
 
-class Procedure(object):
+class Procedure:
     def __init__(self, _name, module):
         self.name = _name
         self.module = module
@@ -49,6 +54,7 @@ class Procedure(object):
             if variable.is_dummy_argument:
                 if variable.position == position:
                     return variable
+        raise Error.VariableNotFound("Variable not found in position %d" % position)
 
     def get_variable_by_name(self, name):
         # In the pre-processing phase this dictionary is empty
@@ -108,9 +114,11 @@ class DerivedType(Procedure):
                 return variable
 
 
-class Module:
-    def __init__(self, _name):
-        self.name = _name
+class Module(ReadSourceFile):
+    def __init__(self, file_name, text, lines):
+        super(Module, self).__init__(file_name)
+        self.name = self.module_name
+        self.main = None
         self.repo = None
         self.procedures = []
         self.variables = []
@@ -119,6 +127,8 @@ class Module:
         self.used_by = []
         self.accessible_var = []
         self.indirect_accessible_var = []
+        self.text = text
+        self.lines = lines
 
     def add_procedure(self, _routine):
         assert isinstance(_routine, Procedure)
@@ -146,12 +156,6 @@ class Module:
             routine.set_precision(precision)
         self.precision = precision
 
-    def main(self):
-        for procedure in self.procedures:
-            if isinstance(procedure, ModuleMain):
-                return procedure
-        return None
-
 
 class ModuleMain(Procedure):
     def __init__(self, module):
@@ -159,24 +163,10 @@ class ModuleMain(Procedure):
         self.module = module
 
 
-class SubRoutine(Procedure):
-    def __init__(self, _name, module):
-        super(SubRoutine, self).__init__(_name, module)
-        # Case in which a use statement is found inside a subroutine definition
-        self.use_only_variables = []
-
-
-class Function(Procedure):
-    def __init__(self, _name, module):
-        super(Function, self).__init__(_name, module)
-        self.type = None
-        self.use_only_variables = []
-
-
 class Interface:
-    def __init__(self, _name):
+    def __init__(self, _name, module):
         self.name = _name
-        self.module = None
+        self.module = module
         self.subprogram = []
 
     def add_procedure(self, subprogram):
@@ -190,3 +180,41 @@ class Interface:
             subprogram.interface.append(self)
         else:
             subprogram.interface = [subprogram.interface, self]
+
+
+class SubRoutine(Procedure):
+    def __init__(self, _name, module):
+        super(SubRoutine, self).__init__(_name, module)
+        # External subroutine will just have this attribute to true
+        self.is_external = False
+        # Case in which a use statement is found inside a subroutine definition
+        self.use_only_variables = []
+
+
+class ExternalSubprogram:
+    def __init__(self, name):
+        self.name = name
+        self.is_external = True
+
+
+class Function(Procedure):
+    def __init__(self, _name, module):
+        super(Function, self).__init__(_name, module)
+        self.is_external = False
+        self.type = None
+        self.use_only_variables = []
+
+
+class Argument:
+    def __init__(self, name, type=None, var=None):
+        self.name = name
+        self.type = type
+        self.variable = var
+
+
+class SubprogramCall:
+    def __init__(self, call, subprogram):
+        self.call = call
+        self.subprogram = subprogram
+        self.arguments = []
+        self.dummy_arguments = []

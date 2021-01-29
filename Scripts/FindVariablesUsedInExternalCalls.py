@@ -13,7 +13,7 @@ from AutoRPE.UtilsRPE.SourceManager import expand_sources, load_vault, store_var
 from AutoRPE.UtilsRPE.BasicStructures import SubRoutine, Interface
 from AutoRPE.UtilsRPE.CallManager import call_to_subroutine, find_called_subroutine, find_call_arguments
 from AutoRPE.UtilsRPE.Getter import get_variable
-from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
+from AutoRPE.UtilsRPE.Preprocessor import Preprocessor
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.Error import ProcedureNotFound
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -54,10 +54,10 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
         module = vault[module_name]
         if module is None:
             continue
-        file_info = ImplementRPE(filepath, vault)
+        file_info = Preprocessor(filepath)
         file_info.pre_process()
 
-        current_block = CurrentBlock.CurrentBlock(module.main())
+        current_block = CurrentBlock.CurrentBlock(module.main)
         for index, line in enumerate(file_info.lines):
             print("\r %04i/%04i %50s" % (index + 1, len(file_info.lines), module_name), end="")
             try:
@@ -71,7 +71,7 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
 
                     # Find the procedure called (object)
                     try:
-                        subroutine = vault.get_procedure_by_name(called_subroutine)
+                        subroutine = vault.get_procedure_by_name(called_subroutine, current_block.module_name)
                     except ProcedureNotFound:
                         subroutine = None
                         pass
@@ -108,7 +108,7 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
                                     if variable.type in VariablePrecision.real_types:
                                         variables.append(variable.id)
             else:
-                current_block = current_block.in_which_block(line, vault=vault)
+                current_block.in_which_block(line, vault=vault)
     variables = list(set(variables))
     return variables
 

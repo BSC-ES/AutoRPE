@@ -1,198 +1,86 @@
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
-from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile, ObtainSourcefileInfo
-from AutoRPE.UtilsRPE.BasicStructures import SubRoutine, Interface, Function
-from AutoRPE.UtilsRPE.Counter import Counter
-from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
-    split_line_container_and_arguments, split_array_in_write_arguments
-from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines, merge_lines
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
-from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
-from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, close_brackets, literal_mask
-from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_subroutine, call_to_subroutine, \
-    calls_to_functions, find_called_function
-from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match, add_rpe_var_to_arguments, \
-    add_rpe_to_argument, add_real_to_argument, add_val_to_argument
-from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
+from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Splitter as Splitter
+import AutoRPE.UtilsRPE.Getter as Getter
+import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+import AutoRPE.UtilsRPE.CallManager as CallManager
+import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
-import AutoRPE.UtilsRPE.IntrinsicsDealer as IntrinsicDealer
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-
+from AutoRPE.UtilsRPE.Vault import Vault
 import re
-import warnings
 
 
-class ImplementRPE(ReadSourceFile):
-    def __init__(self, _filename, vault):
-        super(ImplementRPE, self).__init__(_filename)
+def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
+    # Changes all the real declaration for RPE declaration
+    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist)
 
-        # Dictionaries and lists about source info
-        self.source_info = vault
-        if self.source_info:
-            module_name = _filename.replace(".f90", "")
-            if module_name.count("/"):
-                module_name = module_name.split("/")[-1]
-            self.module = self.source_info[module_name]
-        else:
-            self.module = None
+    # Fix the problem the changes implied
+    implementer.fix_sources()
 
-    # Split lines which contains more than one command
-    # TODO: We should be sure that we are not splitting by characters in literals
-    def split_lines(self):
+    # "use rpe_emulator" statement is inserted
+    Inserter.insert_use_rpe_statement(implementer.vault)
 
-        _index = 0
-        length = len(self.lines)
-        while _index < length:
-            line = self.lines[_index]
-            if line.count(";"):
-                parts = split_semicolon(line)
-                self.lines[_index] = parts[0]
-                for i in range(1, len(parts)):
-                    self.lines.insert(_index + 1, parts[i])
-                    length += 1
-                    _index += 1
-            _index += 1
-        self.rebuild_text()
+    # Insert precision specification into sources
+    Inserter.add_sbits_to_rpe_variables(implementer.vault)
 
-    # Split declarations of variables putting a single variable in each line
-    def split_declarations(self):
-        _index = 0
-        length = len(self.lines)
-        while _index < length:
-            line = self.lines[_index]
-            line = remove_literals(line)
-            if line.count("::"):
-                attributes, arguments = line.split("::")
-                arguments = find_call_arguments("c(%s)" % arguments)
-                if len(arguments) > 1:
-                    new_line = "%s :: %s" % (attributes, arguments[0])
-                    self.lines[_index] = new_line
-                    for argument in arguments[1:]:
-                        new_line = "%s :: %s" % (attributes, argument)
-                        self.lines.insert(_index + 1, new_line)
-                        length += 1
-                        _index += 1
+    # Add the read_precisions module into a file (should be accessible for all the other modules)
+    Inserter.insert_read_precisions_module_to_file_and_save(path_to_output_sources, implementer.vault)
 
-            _index += 1
-        self.rebuild_text()
+    # Create the read_precisions.f90 module
+    Inserter.create_read_precisions_module(path_to_output_sources, implementer.vault)
 
-    # Remove comments from a file
-    def remove_all_comments(self):
-        for _index, _line in enumerate(self.lines):
-            self.lines[_index] = remove_comments(_line)
+    return implementer.vault
 
-    # If parameter declaration is made in Fortran 77 style
-    def remove_F77_parameter_declaration(self):
 
-        pattern = '^\s*PARAMETER\s*\(\s*[\w+=\s*]'
+class ImplementRPE:
+    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[]):
+        self.file_list = self.load_sources(path_to_input_sources)
+        self.output_path = path_to_output_sources
+        self.blacklist = blacklist
+        # Replaces real declaration with RPE declaration
+        self.replace_real_with_RPE_declaration()
+        # Parse the sources and obtain all info
+        self.vault = Vault(path_to_output_sources)
 
-        for line_index, line in enumerate(self.lines):
+    def load_sources(self, path_to_input_sources):
+        from os import listdir
+        from os.path import join
+        ord_list = listdir(path_to_input_sources)
+        ord_list.sort()
+        file_list = [ReadSourceFile(join(path_to_input_sources, filename)) for filename in
+                     ord_list if
+                     filename.count(".f90") and filename[0][0] != "."]
+        return file_list
 
-            # Search for lines with the 'PARAMETER' statement
-            match = re.match(pattern, line, re.I)
-            if match:
-                param_line = line.replace(")", "")
+    def replace_real_with_RPE_declaration(self):
+        n_of_file = len(self.file_list)
+        for index, f in enumerate(self.file_list):
+            if f.filename not in self.blacklist:
+                print("\rFormatting file and replacing reals %i/%i  %20s" % (index + 1, n_of_file, f.filename), end="")
 
-                # Store parameter names
-                parameters_name = [parameter.split("=")[0].strip() for parameter in
-                                   param_line.split("(")[1].split(",")]
+                # Replace real declarations with type(rpe_var)
+                self._replace_real_declaration_with_RPE(f)
 
-                # Store parameter values
-                parameters_val = [parameter.split("=")[1].strip() for parameter in
-                                  param_line.split("(")[1].split(",")]
+                # Workaround for parameters
+                self._replace_parameter_declaration_with_RPE(f)
+            f.save_modified_file(self.output_path)
 
-                for parameter_name, parameter_value in zip(parameters_name, parameters_val):
-
-                    # Search for each parameter declaration backward in the file
-                    for dec_line_index, dec_line in enumerate(reversed((self.lines[:line_index]))):
-                        parameter_pattern = '.*::\s*' + parameter_name + '$'
-                        param_declaration = re.match(parameter_pattern, dec_line, re.I)
-                        if (line_index - dec_line_index - 1) == 0:
-                            raise AssertionError("declaration of parameter %s not found in file %s" % (
-                                parameter_name, self.filename))
-                        # Put back in place the parameter attribute and assign the parameter vale
-                        if param_declaration:
-                            # Add param statement
-                            piece_to_replace = dec_line.split('::')[0]
-                            replacement = "%s, parameter " % piece_to_replace
-                            dec_line = dec_line.replace(piece_to_replace, replacement)
-
-                            # Add param assignation
-                            dec_line = dec_line + "=" + parameter_value
-
-                            # Substitute the line
-                            self.lines[line_index - dec_line_index - 1] = dec_line
-
-                            break
-
-                # Delete parameter declaration
-                self.lines[line_index] = ""
-
-    def rebuild_text(self):
-        self.text = "".join([l + "\n" for l in self.lines[:]])
-
-    def save_modified_file(self, filepath):
-        with open(filepath, "w") as output_file:
-            output_file.write(self.text)
-
-    def pre_process(self, replace_wrk_alloc=False):
-        # Remove all comments from all the lines
-        self.remove_all_comments()
-        # Deletes all the empty lines
-        self.lines = remove_empty_lines(self.lines)
-        # Merges commands split on multiples lines
-        self.lines = merge_lines(self.lines)
-        # Split multiple command lines
-        self.split_lines()
-        # Split lines with more than one declaration
-        self.split_declarations()
-
-        # Just needed for old Nemo version
-        if replace_wrk_alloc:
-            self.replace_workalloc_in_file()
-
-        # Remove parameter assignation F77 style
-        self.remove_F77_parameter_declaration()
-        # Put text back together
-        self.rebuild_text()
-
-    def post_process(self):
-        # If we don't have source info there's nothing to process
-        if self.source_info is None:
-            raise AssertionError("It is needed to have a vault database to postprocess the code")
-
-        # Process intrinsic calls
-        IntrinsicDealer.fix_intrinsic_calls(self)
-        # Prosess implicict function
-        self.fix_implicit_functions()
-        # Process routine calls
-        self.fix_subroutines()
-        # Process function calls
-        self.fix_functions()
-
-        DerivedTypeDealer.fix_type_conversion(self)
-
-        self.fix_data_statement()
-
-        # Process read and write calls
-        self.fix_read_and_write_calls()
-        # Fix pointer assignations
-        PointerDealer.fix_pointer_assignations(self)
-        # Add use rp_emulator statement
-        self.add_use_rpe_statement()
-
-    def replace_real_declaration_with_RPE(self):
+    def _replace_real_declaration_with_RPE(self, source_file):
         # Look at each line for REAL variable declarations and replace it with type(rpe_var)
-        for _index, line in enumerate(self.lines):
+        for _index, line in enumerate(source_file.lines):
             _match = re.search(RegexPattern.general_real_declaration, line, flags=re.I)
             if _match:
                 _match_real_with_prec = re.search(RegexPattern.real_with_precision_declaration, line, flags=re.I)
                 if _match_real_with_prec:
                     real_type = _match_real_with_prec.groups()[0]
                     line = line.replace(real_type, "type(rpe_var)")
-                    self.lines[_index] = line
+                    source_file.lines[_index] = line
                 else:
                     _match = re.search(RegexPattern.pure_real_declaration, line, flags=re.I)
                     if _match:
@@ -200,41 +88,42 @@ class ImplementRPE(ReadSourceFile):
                     else:
                         raise Exception
                     line = line.replace(real_type, "type(rpe_var)")
-                    self.lines[_index] = line
-        self.rebuild_text()
+                    source_file.lines[_index] = line
+        source_file.rebuild_text()
 
-    def replace_parameter_declaration_with_RPE(self):
+    def _replace_parameter_declaration_with_RPE(self, source_file):
         # If there's an assignation whe have to find a workaround
-        for _index, line in enumerate(self.lines):
+        for _index, line in enumerate(source_file.lines):
             if re.search('^[^\!]*type\(rpe_var\).*::.*=', line, flags=re.I):
                 arguments = line.split("::")[1]
 
-                type_of_exception = self.find_kind_of_parameter_exception(arguments)
+                type_of_exception = self._find_kind_of_parameter_exception(arguments)
 
                 # The assignation is made through a real number
                 if type_of_exception == 'is_a_number':
                     piece_to_replace = arguments.split("=")[1].strip()
                     replacement = " rpe_var( 52, %s ) " % piece_to_replace
-                    self.lines[_index] = line.replace(piece_to_replace, replacement)
+                    source_file.lines[_index] = line.replace(piece_to_replace, replacement)
                 # The assignation is made with a RPE variable
                 elif type_of_exception == "regular":
                     piece_to_replace = arguments.split("=")[1].strip()
                     # take the real part of the RPE var
                     piece_to_replace_real = " %s%%val " % piece_to_replace
                     replacement = " rpe_var( 52, %s ) " % piece_to_replace_real
-                    self.lines[_index] = replace_variable_exact_match(piece_to_replace, replacement, line)
+                    source_file.lines[_index] = Inserter.replace_variable_exact_match(piece_to_replace, replacement,
+                                                                                      line)
                 elif type_of_exception == "multiple_variables":
                     for argument in arguments.split(","):
                         piece_to_replace = argument.split("=")[1].strip()
                         replacement = " rpe_var(  52, %s ) " % piece_to_replace
                         line = line.replace(piece_to_replace, replacement)
-                    self.lines[_index] = line
+                    source_file.lines[_index] = line
                 elif type_of_exception == "array_initialization":
                     # Keep just the right part of  assignation avoid error when dimensions are specified
                     piece_to_replace = arguments.split("=")[1].strip()
-                    replacement = add_rpe_var_to_arguments(piece_to_replace)
+                    replacement = Inserter.add_rpe_to_array_arguments(piece_to_replace)
 
-                    self.lines[_index] = line.replace(piece_to_replace, replacement)
+                    source_file.lines[_index] = line.replace(piece_to_replace, replacement)
                 elif type_of_exception == "array_reshape":
                     array = arguments.split("[")[1]
                     array = array.split("]")[0]
@@ -247,26 +136,27 @@ class ImplementRPE(ReadSourceFile):
                         piece_to_replace = arg.strip()
                         replacement = " rpe_var(  52, %s ) " % piece_to_replace
                         line = line.replace(piece_to_replace, replacement)
-                    self.lines[_index] = line
+                    source_file.lines[_index] = line
                 elif type_of_exception == "has_operation":
                     piece_to_replace = arguments.split("=")[1].strip()
                     # Get the elements in operation
-                    split_elements = split_elements_in_operations(piece_to_replace)
+                    split_elements = Splitter.split_elements_in_operations(piece_to_replace)
                     replacement = " rpe_var(  52, %s ) " % piece_to_replace
                     for element in split_elements:
                         operand = element.strip()
 
                         # If is a real
-                        if not is_a_number(operand):
+                        if not NatureDeterminer.is_a_number(operand):
                             operands_real_part = " %s%%val " % operand
-                            replacement = replace_variable_exact_match(operand, operands_real_part, replacement)
+                            replacement = Inserter.replace_variable_exact_match(operand, operands_real_part,
+                                                                                replacement)
                     line = line.replace(piece_to_replace, replacement)
-                    self.lines[_index] = line
+                    source_file.lines[_index] = line
                 elif type_of_exception == 'has_intrinsics':
 
                     # Get the name of the intrinsic to split the line
-                    intrinsic_name = has_intrinsics(arguments, True)
-                    piece_to_replace = arguments.lower().split(intrinsic_name)[1].strip()
+                    intrinsic_name = NatureDeterminer.has_intrinsics(arguments, True)
+                    piece_to_replace = arguments.split(intrinsic_name)[1].strip()
 
                     # Match the name of the RPE variable inside the parenthesis
                     p = re.search('\((.*?)\)', piece_to_replace)
@@ -283,440 +173,281 @@ class ImplementRPE(ReadSourceFile):
                     replacement = " rpe_var( 52, %s ) " % piece_to_replace
 
                     # Save changes
-                    self.lines[_index] = line.replace(piece_to_replace, replacement)
+                    source_file.lines[_index] = line.replace(piece_to_replace, replacement)
                     # self.lines[_index] = line
                 elif type_of_exception == "already_fixed":
                     continue
-        self.rebuild_text()
+        source_file.rebuild_text()
 
-    def fix_data_statement(self):
+    def fix_sources(self):
+        n_of_modules = len(self.vault.modules)
+        for index, module in enumerate(self.vault.modules):
+            print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
+            # Process intrinsic calls
+            self.fix_intrinsic_functions(module)
+
+            # Process subroutine and function calls
+            self.fix_subprogram_calls(module)
+
+            self._fix_type_conversion(module)
+            self._fix_data_statement(module)
+
+            # Process read and write calls
+            self._fix_read_and_write_calls(module)
+            # Fix pointer assignations
+            PointerDealer.fix_pointer_assignations(module, self.vault)
+
+    def _fix_data_statement(self, module):
         changed_something = False
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+        current_block = CurrentBlock.CurrentBlock(module.main)
         # If there's an assignation whe have to find a workaround
-        for _index, line in enumerate(self.lines):
+        for _index, line in enumerate(module.lines):
             match = re.search(r'^( *)data +(.*) +/(.*)/', line, flags=re.I)
             if match:
                 spaces, var_name, values = match.groups(0)
                 if var_name.count(","):
-                    var_type = get_type_of_contents(var_name.split(",")[0], procedure=current_block.procedure,
-                                                    vault=self.source_info)
+                    var_type = Getter.get_type_of_contents(var_name.split(",")[0], procedure=current_block.procedure,
+                                                           vault=self.vault)
                 else:
-                    var_type = get_type_of_contents(var_name, procedure=current_block.procedure, vault=self.source_info)
+                    var_type = Getter.get_type_of_contents(var_name, procedure=current_block.procedure,
+                                                           vault=self.vault)
                 if var_type != "rpe_var":
                     continue
                 values = ",".join(["rpe_var(52, %s)" % x for x in values.split(",")])
-                self.lines[_index] = "%sdata %s /%s/" % (spaces, var_name, values)
+                module.lines[_index] = "%sdata %s /%s/" % (spaces, var_name, values)
                 changed_something = True
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.vault)
         if changed_something:
-            self.rebuild_text()
+            module.rebuild_text()
 
-    def add_use_rpe_statement(self):
-        # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
-        # but theory fails and compiler complains so I'll add it everywhere
-        self.lines.insert(1, "USE rp_emulator")
-        self.rebuild_text()
+    def _fix_type_conversion(self, module):
+        current_block = CurrentBlock.CurrentBlock(module.main)
+        for line_index, line in enumerate(module.lines):
+            called_derived_type = self._call_to_derived_type_constructor(line, current_block.module_name)
+            if not called_derived_type:
+                # If not, look if the code is entering or exiting a routine block
+                current_block.in_which_block(line, self.vault)
+            else:
+                # Fix constructor call
+                constructor_call = BasicFunctions.close_brackets(line[line.index(called_derived_type.name):])
+                called_arguments = CallManager.find_call_arguments(line[line.index(called_derived_type.name):])
+                if not called_arguments:
+                    continue
 
-    def fix_read_and_write_calls(self):
-        self.fix_read_calls()
-        self.fix_write_calls()
+                fixed_constructor_call = constructor_call
+                for argument_index, argument in enumerate(called_arguments):
+                    argument_type = Getter.get_type_of_contents(argument, current_block.procedure, self.vault)
+                    dummy_argument = called_derived_type.get_variable_by_position(argument_index)
+                    if not dummy_argument:
+                        raise AssertionError("Variable not found in position: %i" % argument_index)
+                    if argument_type == dummy_argument.type:
+                        continue
+                    elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
+                        fixed_constructor_call = Inserter.add_rpe_to_argument(argument, fixed_constructor_call)
+                    else:
+                        raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
+                            argument_type, dummy_argument.type))
+                module.lines[line_index] = line.replace(constructor_call, fixed_constructor_call)
+        module.rebuild_text()
 
-    def fix_read_calls(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+    def _fix_read_calls(self, module):
+        current_block = CurrentBlock.CurrentBlock(module.main)
         pattern = "[^\w](read *\(.*)"
-        for line_index, line in enumerate(self.lines):
+        for line_index, line in enumerate(module.lines):
             matches = re.search(pattern, line, re.IGNORECASE)
             if re.search("write *\(", line, re.I):
                 continue
             if matches:
-                read_call = close_brackets(matches.groups(1)[0])
+                read_call = BasicFunctions.close_brackets(matches.groups(1)[0])
                 # Remove the read call
                 read_arguments = line[matches.start(1):].replace(read_call, "")
                 # Continue just if arguments follow the call
                 if not read_arguments:
                     continue
                 replacement = read_arguments.replace(" ", "")
-                arguments = split_read_arguments(replacement)
+                arguments = Splitter.split_read_arguments(replacement)
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
-                    argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                         vault=self.source_info)
+                    argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
+                                                                vault=self.vault)
                     if argument_type == "rpe_var":
-                        replacement = replace_variable_exact_match(argument, argument + "%val", replacement)
+                        replacement = Inserter.replace_variable_exact_match(argument, argument + "%val", replacement)
 
                 # Rebuilt the line
                 # self.lines[line_index] = read_call + " " + read_arguments
-                self.lines[line_index] = line.replace(read_arguments, replacement)
+                module.lines[line_index] = line.replace(read_arguments, replacement)
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.vault)
 
-    def fix_write_calls(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+    def _fix_write_calls(self, module):
+        current_block = CurrentBlock.CurrentBlock(module.main)
         pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
 
-        for line_index, line in enumerate(self.lines):
+        for line_index, line in enumerate(module.lines):
             if re.search("WRITE *\(", line):
-                wc = close_brackets(line[line.find("WRITE"):])
+                wc = BasicFunctions.close_brackets(line[line.find("WRITE"):])
 
                 line = line.replace(wc, "WRITE()")
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.vault)
             matches = re.search(pattern, line.strip(), re.IGNORECASE)
             if matches:
-                line_container, arguments = split_line_container_and_arguments(self.lines[line_index])
+                line_container, arguments = Splitter.split_line_container_and_arguments(module.lines[line_index])
                 if not arguments:
                     continue
-                mask = literal_mask(line)
+                mask = BasicFunctions.literal_mask(line)
                 for argument_index, argument in enumerate(arguments):
                     if mask[line.index(argument) + 1]:
                         continue
                     if re.match(RegexPattern.array_in_write_statement, argument):
                         # For calls like  WRITE(numout,9402) (ilci(ji,jj),ilcj(ji,jj),ji=il1,il2)
-                        firs_el = split_array_in_write_arguments(argument)[0]
-                        argument_type = get_type_of_contents(firs_el, procedure=current_block.procedure,
-                                                             vault=self.source_info)
+                        firs_el = Splitter.split_array_in_write_arguments(argument)[0]
+                        argument_type = Getter.get_type_of_contents(firs_el, procedure=current_block.procedure,
+                                                                    vault=self.vault)
                         if argument_type == "rpe_var":
                             raise Error.ExceptionNotManaged("This part of the code does not yet exist")
                         continue
-                    argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                         vault=self.source_info)
+                    argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
+                                                                vault=self.vault)
                     if argument_type == "rpe_var":
                         arguments[argument_index] = "real( %s )" % argument
                 replacement = ",".join(arguments)
-                self.lines[line_index] = line_container.replace("###TOREPLACE###", replacement)
+                module.lines[line_index] = line_container.replace("###TOREPLACE###", replacement)
 
-    def fix_subroutines(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
-        exceptions = {}
-        temporal_variable_counter = Counter()
-        for _index, _line in enumerate(self.lines):
-            # Find routine calls in line
-            sbr_call = call_to_subroutine(_line)
-            if not sbr_call:
-                # If not, look if the code is entering or exiting a routine block
-                current_block = current_block.in_which_block(_line, vault=self.source_info)
+    def _fix_read_and_write_calls(self, module):
+        self._fix_read_calls(module)
+        self._fix_write_calls(module)
+
+    def fix_intrinsic_functions(self, module):
+        # Fix all the intrinsics function that are not overloaded in the RPE library
+        current_block = CurrentBlock.CurrentBlock(module.main)
+        for _index, _line in enumerate(module.lines):
+
+            # Cycle through the matches, that can be more than one in a line
+            replacements = []
+            pieces_to_replace = []
+            matches_start_list = []
+            mask = BasicFunctions.literal_mask(_line)
+            for intrinsic in SourceManager.list_of_intrinsics:
+
+                # Search for the intrinsics
+                fun = r"[ ,(+-=*](%s *)\(" % intrinsic
+
+                matches = re.finditer(fun, _line, flags=re.I)
+                matches_start = [m.start(1) for m in matches]
+
+                if matches_start:
+                    for start in matches_start:
+                        if not mask[start]:
+                            matches_start_list.append(start)
+
+            if not matches_start_list:
+                current_block.in_which_block(_line, self.vault)
+                continue
             else:
-                temporal_line = _line
-                for call in sbr_call:
-                    is_external = False
-                    called_subroutine = find_called_subroutine(call)
-                    called_arguments = find_call_arguments(call)
-                    if not called_arguments:
+                matches_start_list.sort(reverse=True)
+                for start in matches_start_list:
+                    # Save the piece that need change
+                    pieces_to_replace.append(_line[start:].strip())
+
+                    # Current index
+                    i_match = len(pieces_to_replace) - 1
+                    # Remove initial minus sign (-)
+                    if pieces_to_replace[i_match][0] in ["-", "("]:
+                        pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
+                    # Remove brackets if they surrounds the argument
+                    pieces_to_replace[i_match] = BasicFunctions.close_brackets(pieces_to_replace[i_match])
+                    replacements.append(pieces_to_replace[i_match])
+
+                    _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match],
+                                                                  "ALREADY_FIXED_" + str(i_match))
+                    # Split the calls argument
+                    arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
+                    for arg in arguments:
+                        if arg.count("ALREADY_FIXED_"):
+                            if NatureDeterminer.has_operations(arg):
+                                arguments.extend([el for el in Splitter.split_elements_in_operations(arg) if
+                                                  not el.count("ALREADY_FIXED_")])
+                            continue
+                        argument_type = Getter.get_type_of_contents(arg, current_block.procedure, self.vault)
+                        if argument_type != 'rpe_var':
+                            continue
+                        if re.match("^\w+$", arg):
+                            replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
+                        else:
+                            replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match])
+
+            for i_match, (piece_to_replace, replacement) in reversed(
+                    list(enumerate(zip(pieces_to_replace, replacements)))):
+                # Starting from the end, and substituting just first match we avoid re-substituting matches
+                _line = _line.replace("ALREADY_FIXED_" + str(i_match), replacement, 1)
+            module.lines[_index] = _line
+
+    def _fix_external_call(self, external_call, line):
+
+        temporal_call = BasicFunctions.remove_if_condition(line)
+
+        called_arguments = external_call.arguments
+        # In case the procedure is not found, consider it external
+        for argument in called_arguments:
+            if argument.type == "rpe_var":
+                # Matches a single variable
+                if re.match("^\w+$", argument.name):
+                    temporal_call = Inserter.add_val_to_argument(argument.name, temporal_call)
+                else:
+                    # All the other cases (operation, hardcoded array, function call, ...) a cast in easier
+                    # TODO: if the intent is out we are screwed
+                    temporal_call = Inserter.add_real_to_argument(argument.name, temporal_call)
+        return temporal_call.strip()
+
+    def _fix_arguments(self, line, subprogram_call):
+        for s_call in subprogram_call:
+            if not s_call.subprogram.is_external:
+                for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
+                    # This argument is coherent
+                    if arg.type == dummy_a.type:
                         continue
-
-                    # In case the procedure is not found, consider it external
-                    try:
-                        procedure = self.source_info.get_procedure_by_name(called_subroutine)
-                        if isinstance(procedure, SubRoutine):
-                            pass
-                        elif isinstance(procedure, Interface):
-                            procedure = get_interface_from_arguments(called_arguments, interface=procedure,
-                                                                     procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                    except Error.ProcedureNotFound:
-                        warnings.warn("Suboutine not found in vault database %s" % called_subroutine)
-                        is_external = True
-
-                        # continue
-
-                    temporal_call = call
-                    if not is_external:
-                        for argument_index, argument in enumerate(called_arguments):
-                            if is_keyword_argument(argument):
-                                [keyword, val] = argument.split("=", 1)
-                                argument_type = get_type_of_contents(val.strip(), procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_name(keyword.strip())
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found: %s" % keyword)
-                                if argument_type == dummy_argument.type:
-                                    continue
-                                elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_rpe_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_real_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "out":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                            else:
-                                argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_position(argument_index)
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found in position: %i" % argument_index)
-                                if argument_type == dummy_argument.type:
-                                    continue
-                                elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_rpe_to_argument(temporal_call, argument_index)
-                                    else:
-                                        try:
-                                            exceptions[_index].append(
-                                                (argument, argument_index, dummy_argument, current_block.procedure))
-                                        except KeyError:
-                                            exceptions[_index] = [
-                                                (argument, argument_index, dummy_argument, current_block.procedure)]
-                                elif argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_real_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "out":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "inout":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                        temporal_line = temporal_line.replace(call, temporal_call)
+                    # Inconsistency between used argument and what the call expect
+                    if dummy_a.intent == "in":
+                        if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_types:
+                            line = Inserter.add_rpe_to_argument(arg.name, line)
+                        elif dummy_a.type in VariablePrecision.real_types and arg.type == "rpe_var":
+                            line = Inserter.add_real_to_argument(arg.name, line)
+                    # The value of the argument can be modified by the call, if its an rpe pass the val
                     else:
-                        for argument_index, argument in enumerate(called_arguments):
-                            # TODO: Probably should find a better solution, the code should not identify an array as a
-                            # Todo: ... function even if the name coincides.
-                            # if argument == ":":
-                            #     continue
-                            argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                 vault=self.source_info)
-                            if argument_type == "rpe_var":
-                                # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
-                                if re.match("^\w+$", argument):
-                                    temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                elif re.match("^\w+ *\([^\(\)]*\)$", argument):
-                                    temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                elif not has_operations(argument):
-                                    temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                else:
-                                    temporal_call = add_real_to_argument(temporal_call, argument_index)
-                        temporal_line = temporal_line.replace(call, temporal_call)
-                self.lines[_index] = temporal_line
-        self.rebuild_text()
-
-        # Manage exceptions
-        added_lines = 0
-        for line in sorted(exceptions):
-            for argument, argument_index, dummy_argument, subroutine in exceptions[line]:
-                current_line = line + added_lines
-                use_temporal_variable(self, current_line, argument, argument_index, subroutine,
-                                      dummy_argument, temporal_variable_counter)
-                added_lines += 3
-            added_lines += 2 * len(exceptions[line])
-        self.rebuild_text()
-
-    def fix_functions(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
-        for line_index, line in enumerate(self.lines):
-            function_calls = calls_to_functions(line, current_block.procedure, vault=self.source_info)
-            if not function_calls:
-                # If not, look if the code is entering or exiting a routine block
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                        if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_types:
+                            line = Inserter.add_val_to_argument(arg.name, line)
+                        else:
+                            Error.ExceptionNotManaged("Here we should use temporal variables")
             else:
-                # Fix function calls (line_index
-                temporal_line = line
-                for call in function_calls:
-                    # Small workaround to avoid identifying routines as functions.
-                    patt = "call +%s" % call
-                    patt = patt.replace("(", r"\(")
-                    patt = patt.replace(")", r"\)")
-                    patt = patt.replace("/", r"\/")
-                    patt = patt.replace("*", r"\*")
-                    m = re.search(patt, line, re.I)
-                    if m:
-                        continue
-                    is_external = False
-                    called_function = find_called_function(call)
+                line = self._fix_external_call(s_call, line)
+        return line
 
-                    if called_function.lower() == current_block.procedure.name.lower():
-                        continue
-                    called_arguments = find_call_arguments(call)
-                    if not called_arguments:
-                        continue
+    def fix_subprogram_calls(self, module):
+        current_block = CurrentBlock.CurrentBlock(module.main)
 
-                    try:
-                        procedure = self.source_info.get_procedure_by_name(called_function)
-                        if isinstance(procedure, SubRoutine):
-                            pass
-                        elif isinstance(procedure, Interface):
-                            procedure = get_interface_from_arguments(called_arguments, interface=procedure,
-                                                                     procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                    except Error.ProcedureNotFound:
-                        warnings.warn("Suboutine not found in vault database %s" % called_function)
-                        is_external = True
-
-                    if not is_external:
-                        temporal_call = call
-                        for argument_index, argument in enumerate(called_arguments):
-                            # TODO: Probably should find a better solution, the code should not identify an array as a
-                            # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
-                            if argument == ":":
-                                continue
-                            if is_keyword_argument(argument):
-                                keyword = argument.split("=")[0].strip()
-                                argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_name(keyword)
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found: %s" % keyword)
-                                if argument_type == dummy_argument.type:
-                                    continue
-                                elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_rpe_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_real_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "out":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                            else:
-                                argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_position(argument_index)
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found in position: %i" % argument_index)
-                                if argument_type == dummy_argument.type:
-                                    continue
-                                elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_rpe_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_real_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "out":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "inout":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                        temporal_line = temporal_line.replace(call, temporal_call)
-                    else:
-                        temporal_call = call
-                        for argument_index, argument in enumerate(called_arguments):
-                            # TODO: Probably should find a better solution, the code should not identify an array as a
-                            # Todo: ... function even if the name coincides.
-                            # if argument == ":":
-                            #     continue
-                            argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                 vault=self.source_info)
-                            if argument_type == "rpe_var":
-                                # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
-                                temporal_call = add_val_to_argument(temporal_call, argument_index)
-                        temporal_line = temporal_line.replace(call, temporal_call)
-                self.lines[line_index] = temporal_line
-        self.rebuild_text()
-
-    def fix_implicit_functions(self):
-        try:
-            current_block = CurrentBlock.CurrentBlock(self.module.main())
-        except AttributeError:
-            return None
-        # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-        # dimensions and optionality of the arguments.
-        pattern = r"^ *(\w+) *\([\w, ]*\) *= *(.*)"
-        # Look into each line
-        for _index, line in enumerate(self.lines):
-            m = re.search(pattern, line)
-            if m:
-                procedure = current_block.procedure
-                call = close_brackets(line[m.start(1):])
-                call_arguments = find_call_arguments(call)
-                is_function = False
-                for argument in call_arguments:
-                    argument_type = get_type_of_contents(argument, procedure=procedure, vault=self.source_info)
-                    if argument_type != "integer":
-                        is_function = True
-                        break
-
-                if is_function:
-                    function_name = find_called_function(call)
-                    new_function = Function(function_name, module=self.module)
-                    new_function.type = get_type_of_contents(function_name, procedure=procedure, vault=self.source_info)
-                    for argument_index, argument in enumerate(call_arguments):
-                        var = procedure.get_variable_by_name(argument)
-                        var.is_dummy_argument = True
-                        var.position = argument_index
-                        var.intent = "in"
-                        new_function.add_variable(var)
-
-                    self.insert_function(new_function, _index)
-                    # Now remove var from vault mutable variables
-                    for var in self.source_info.variables:
-                        name = var.name
-                        module_name = var.procedure.module.name
-                        procedure_name = var.procedure.name
-                        if name == function_name and module_name == new_function.module.name and procedure_name == procedure.name:
-                            self.source_info.variables.remove(var)
-                            break
-
+        for _index, line in enumerate(module.lines):
+            # Returns arguments of subprograms call and corresponding type and dummy
+            temporal_call = BasicFunctions.remove_if_condition(line)
+            subprogram_call = \
+                Getter.get_procedure_inline(temporal_call, self.vault, current_block)
+            # If something was found check if can be fixed
+            if subprogram_call:
+                module.lines[_index] = line.replace(temporal_call, self._fix_arguments(temporal_call, subprogram_call))
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.vault)
 
-    def insert_function(self, new_function, line_index):
-        # Transform an implicit function in a normal function
-        function_declaration, function_definition = self.lines[line_index].split("=")
-
-        # Now that we stored the function we can delete its usage
-        self.lines[line_index] = ""
-
-        # Now we proceed to remove the variables declaration and the function declaration
-        n_var = len(new_function.variables) + 1
-        for _index, _line in enumerate(reversed((self.lines[:line_index]))):
-            if n_var == 0:
-                break
-            if _line.count("::"):
-                declared_var = _line.split("::")[1].strip()
-                for var in new_function.variables:
-                    if var.name == declared_var or new_function.name == declared_var:
-                        self.lines[line_index - _index - 1] = ""
-                        n_var -= 1
-                        break
-        # Now remove these lines
-        self.lines = remove_empty_lines(self.lines)
-
-        # Search for a line to insert the new function definition
-        fun_end = ObtainSourcefileInfo.find_next_end(self, line_index, "end subroutine")
-        sbr_ned = ObtainSourcefileInfo.find_next_end(self, line_index, "end function")
-        insertion_line = min(fun_end, sbr_ned) + 1
-        # Insert the function
-
-        self.lines.insert(insertion_line, "END FUNCTION")
-        function_definition = "x =" + function_definition
-        self.lines.insert(insertion_line, function_definition)
-        if new_function.type == "rpe_var":
-            ret_val_declaration = "type(" + new_function.type + ") :: x"
-        else:
-            ret_val_declaration = new_function.type + " :: x"
-        self.lines.insert(insertion_line, ret_val_declaration)
-        for var in new_function.variables:
-            if var.type == "rpe_var":
-                var_declaration = "type(" + var.type + ") :: " + var.name
-            else:
-                var_declaration = var.type + " :: " + var.name
-            self.lines.insert(insertion_line, var_declaration)
-
-        function_declaration = "FUNCTION" + function_declaration + "result(x)"
-        self.lines.insert(insertion_line, function_declaration)
-
-        self.rebuild_text()
-
-    def find_kind_of_parameter_exception(self, arguments):
+    def _find_kind_of_parameter_exception(self, arguments):
         if not arguments.count(","):
             argument = arguments.split("=")[1]
-            num_type = is_a_number(arguments)
+            num_type = NatureDeterminer.is_a_number(arguments)
             if num_type:
                 return "is_a_number"
-            if has_operations(argument):
+            if NatureDeterminer.has_operations(argument):
                 type_of_exception = 'has_operation'
-            elif has_intrinsics(argument):
+            elif NatureDeterminer.has_intrinsics(argument):
                 type_of_exception = 'has_intrinsics'
             else:
                 type_of_exception = "regular"
@@ -734,3 +465,17 @@ class ImplementRPE(ReadSourceFile):
             else:
                 raise TypeError("Unexpected kind of exception")
         return type_of_exception
+
+    def _call_to_derived_type_constructor(self, line, module_name):
+        line = BasicFunctions.remove_literals(line)
+        matches = re.finditer(RegexPattern.assignation_to_DT, line, flags=re.I)
+        if matches:
+            for m in matches:
+                fun_name = m.groups()[0]
+                try:
+                    procedure = self.vault.get_procedure_by_name(fun_name, module_name)
+                    if isinstance(procedure, BasicStructures.DerivedType):
+                        return procedure
+                except Error.ProcedureNotFound:
+                    pass
+        return None

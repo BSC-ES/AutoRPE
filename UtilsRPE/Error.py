@@ -113,14 +113,20 @@ class DerivedTypeNotFound(Error):
     """Derived type not found"""
 
 
+class VariableNotFound(Error):
+    """Variable not found in vault"""
+
+
+class ModuleNotFound(Error):
+    """Module not found in voult"""
+
+
 class ExternalTypeUsed(Error):
     """External Derived type is used"""
 
+
 class TypeOfContent(Error):
     """The function find type of error failed"""
-
-class VariableNotFound(Error):
-    """Variable not found in vault"""
 
 
 class IsNotAnArray(Error):
@@ -130,5 +136,10 @@ class IsNotAnArray(Error):
 class DuplicatedObject(Error):
     """Found duplicated object, this should not happen. Check is needed """
 
+
 class ExceptionNotManaged(Error):
     """Found duplicated object, this should not happen. Check is needed """
+
+
+class IntentOutError(Error):
+    """A variable was declared with an intent, but is used with a different one. Fix is needed"""

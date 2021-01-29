@@ -1,6 +1,4 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunction
-import AutoRPE.UtilsRPE.Cleaner as Cleaner
-import AutoRPE.UtilsRPE.Finder as Finder
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -15,7 +13,7 @@ def split_hardcoded_array(string):
         string = match.group(2)
     else:
         raise Error.IsNotAnArray
-    return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
+    return CallManager.strip_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
 def split_elements_in_operations(string, procedure=None, vault=None):
@@ -31,7 +29,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
     for index, exponential_DPE in enumerate(exponentials_DPE):
         string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
 
-    string = Cleaner.remove_brackets(string)
+    string = BasicFunction.remove_brackets(string)
 
     split_elements = split_elements_by_symbols(string, operations, procedure, vault)
 
@@ -53,7 +51,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
 def split_elements_in_comparison(string):
     comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".or.", ".and."]
 
-    string = Cleaner.remove_brackets(string.lower())
+    string = BasicFunction.remove_brackets(string.lower())
 
     elements_in_comparison = [string]
     for operators in comparison_operators:
@@ -67,28 +65,6 @@ def split_elements_in_comparison(string):
         return elements_in_comparison
     else:
         return None
-
-
-def split_by_function(variables, fun, files=None):
-    pattern = r"[^\w]%s[^\w]"
-
-    vars_true = []
-    vars_false = []
-
-    for var in variables:
-        appears_in = Finder.find_var_elsewhere(var, files)
-        found = False
-        for f in appears_in:
-            appears_in_lines = [line for line in f.lines if
-                                re.search(pattern % var.name, line) and not line.count("::")]
-            found_array = [True if fun(line) else False for line in appears_in_lines]
-            if any(found_array):
-                found = True
-        if found:
-            vars_true.append(var)
-        else:
-            vars_false.append(var)
-    return vars_true, vars_false
 
 
 def split_elements_by_symbols(string, symbols, procedure, vault):
@@ -124,8 +100,10 @@ def split_vars_by_allocatable(variables):
     return allocatables, non_allocatables
 
 
-def split_by_appearance_in_namelist(variables, files=None):
-    return split_by_function(variables, is_namelist_line, files=files)
+def split_by_appearance_in_namelist(variables):
+    in_namelist = [var for var in variables if var.appears_in_namelist]
+    not_in_namelist = [var for var in variables if not var.appears_in_namelist]
+    return in_namelist, not_in_namelist
 
 
 def split_vars_by_main_or_not(variables):
@@ -138,24 +116,42 @@ def split_vars_by_main_or_not(variables):
 def split_read_arguments(string):
     arguments = []
 
-    # First check for structure
-    match_struct = re.findall(RegexPattern.array_with_array_member, string, re.I)
+    # Check for structures like a()%b()
+    match_arr_struct = re.findall(RegexPattern.array_with_array_member, string, re.I)
+    for struct in match_arr_struct:
+        arguments.append(struct)
+        string = string.replace(struct, "")
+        if not string:
+            return arguments
+
+    # Check for structures like a()%b
+    match_arr_struct = re.findall(RegexPattern.array_with_member, string, re.I)
+    for vec in match_arr_struct:
+        arguments.append(vec)
+        string = string.replace(vec, "")
+        if not string:
+            return arguments
+
+    # Check for structures like a%b
+    match_struct = re.findall(RegexPattern.array_with_member, string, re.I)
     for struct in match_struct:
         arguments.append(struct)
         string = string.replace(struct, "")
         if not string:
             return arguments
-    # Now for vectors
-    match_vec = re.findall(RegexPattern.array_with_member, string, re.I)
+
+    # Check for vectors like a()
+    match_vec = re.findall(RegexPattern.array, string, re.I)
     for vec in match_vec:
         arguments.append(vec)
         string = string.replace(vec, "")
         if not string:
             return arguments
 
-    # now that all vectors are pruned parenthesis can be deleted
+    # Checkall vectors are pruned parenthesis can be deleted
     string = string.replace("(", "")
     string = string.replace(")", "")
+
     # Check for lists
     if string.count("="):
         # remove index of lists, that are integers
@@ -208,7 +204,7 @@ def split_line_container_and_arguments(string):
         line_container = line_container.replace("###TOREPLACE###", "(/ ###TOREPLACE### /)")
 
     if BasicFunction.is_all_inside_parenthesis(arguments):
-        arguments = arguments[1:-1].strip()
+        arguments = BasicFunction.remove_outer_brackets(arguments)
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
     arguments = split_write_arguments(arguments)
@@ -239,7 +235,7 @@ def split_write_arguments(string):
 
 def split_array_in_write_arguments(string):
     if BasicFunction.is_all_inside_parenthesis(string):
-        return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
+        return CallManager.strip_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
 def split_semicolon(string):

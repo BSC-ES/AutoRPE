@@ -1,23 +1,28 @@
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicStructures as BasicStrucutures
+import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 
 
 class Vault:
-    def __init__(self):
+    def __init__(self, path_to_input_sources=None):
         self.modules = []
         self.variables = []
-        self.dictionary_of_variables = {}
+        self.variables_dictionary = {}
         self.procedures = []
-        self.procedures_dictionary = None
+        self.procedures_dictionary = {}
         self.subroutines = []
         self.functions = []
         self.interfaces = []
         self.derived_types = []
-        self.external_type = []
-        self.intrinsics = SourceManager.load_intrinsics() + ["rpe"]
+        self.external_types = []
+        self.external_procedures = {}
+        self.list_of_intrinsics = SourceManager.load_intrinsics() + ["rpe"]
         self.indexed_variables = None
+        # Fill the vault
+        if path_to_input_sources is not None:
+            ObtainSourceFileInfo.parse_sources(path_to_input_sources, self)
 
     def add_module(self, module):
         self.modules.append(module)
@@ -78,7 +83,7 @@ class Vault:
                     self.procedures_dictionary[procedure_group][procedure.name.lower()] = [procedure]
                     self.procedures_dictionary["all"][procedure.name.lower()] = [procedure]
 
-    def fill_dictionary_of_variables(self):
+    def fill_variables_dictionary(self):
         # Creates a dictionary of variables.
         if not self.procedures:
             self.process_procedures()
@@ -86,9 +91,9 @@ class Vault:
             if not isinstance(procedure, BasicStrucutures.Interface):
                 for variable in procedure.variables:
                     try:
-                        self.dictionary_of_variables[variable.name.lower()] += [variable]
+                        self.variables_dictionary[variable.name] += [variable]
                     except KeyError:
-                        self.dictionary_of_variables[variable.name.lower()] = [variable]
+                        self.variables_dictionary[variable.name] = [variable]
 
     def index_variables(self):
         self.indexed_variables = {}
@@ -123,12 +128,9 @@ class Vault:
                         except IndexError:
                             raise Error.VariableNotFound
         except KeyError:
-            # Purpose: Retrieve a variable by name
-            if not self.dictionary_of_variables:
-                self.fill_dictionary_of_variables()
             try:
                 # Search among all the variables stored in vault
-                global_variables = self.dictionary_of_variables[var_name.lower()]
+                global_variables = self.variables_dictionary[var_name]
             except KeyError:
                 raise Error.VariableNotFound
             # Just one var exists with this name
@@ -136,6 +138,7 @@ class Vault:
                 return global_variables[0]
             elif len(global_variables) > 1:
                 # A variable is used from a module indirectly imported
+
                 var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
                 return var[0]
 
@@ -152,51 +155,17 @@ class Vault:
 
         return self.indexed_variables[var_id]
 
-    def get_function(self, item):
-        # Purpose: Retrieve a function by name
-        return self.get_procedure_by_name(item, procedure_type=BasicStrucutures.Function)
-
-    def get_procedure_by_name(self, item, procedure_type=None, module_name=None):
+    def get_procedure_by_name(self, item, module_name=None):
         # Purpose: Retrieve a procedure by name
-        item = item.lower()
-        # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
-        if not self.procedures or not self.procedures_dictionary:
-            self.process_procedures()
+        # item = item.lower()
+        try:
+            procedure = self.procedures_dictionary[item]
+            if len(procedure) > 1 and module_name is not None:
+                # this is safe until they start to define functions inside functions
+                return [proc for proc in procedure if proc.module.name == module_name][0]
 
-        new_approach = True
-
-        if new_approach:
-            if procedure_type is None:
-                procedure_group = "all"
-            elif procedure_type == BasicStrucutures.Function:
-                procedure_group = "functions"
-            elif procedure_type == BasicStrucutures.SubRoutine:
-                procedure_group = "subroutines"
-            elif procedure_type == BasicStrucutures.Interface:
-                procedure_group = "interfaces"
-            elif procedure_type == BasicStrucutures.DerivedType:
-                procedure_group = "types"
-            else:
-                raise AssertionError("Procedure type not found")
-
-            try:
-                procedure = self.procedures_dictionary[procedure_group][item]
-                if len(procedure) > 1 and module_name is not None:
-                    # this is safe until they start to define functions inside functions
-                    return [proc for proc in procedure if proc.module.name == module_name][0]
-
-                return self.procedures_dictionary[procedure_group][item][0]
-            except KeyError:
-                raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
-
-        else:
-            for procedure in self.procedures:
-                if procedure_type:
-                    if procedure.name == item:
-                        if isinstance(procedure, procedure_type):
-                            return procedure
-                elif procedure.name == item:
-                    return procedure
+            return self.procedures_dictionary[item][0]
+        except KeyError:
             raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
 
     def get_derived_type(self, item):
@@ -218,12 +187,6 @@ class Vault:
                         # Exclude modules already present
                         if umu not in [additional_used_modules + module.uses]:
                             additional_used_modules.append(umu)
-
-            # # Remove duplicates
-            # additional_used_modules = set(additional_used_modules)
-            #
-            # # Remove input already in used statement
-            # additional_used_modules = [aum for aum in additional_used_modules if aum not in module.uses]
 
             # On the first loop, used_modules will be: the use statement made by my used modules
             # On the second loop used_modules will be: the use statement made their used modules
@@ -288,9 +251,9 @@ class Vault:
 
     # Stores names of external data type used in declarations
     def store_external_datastructures(self):
-        self.external_type = [v.type for v in self.variables if v.type not in
-                              [dt.name.lower() for dt in self.derived_types] +
-                              ['rpe_var', 'char', 'character', 'integer', 'logical', 'complex']]
+        self.external_types = [v.type for v in self.variables if v.type not in
+                               [dt.name.lower() for dt in self.derived_types] +
+                               ['rpe_var', 'char', 'character', 'integer', 'logical', 'complex']]
 
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
@@ -324,3 +287,17 @@ class Vault:
                     variable.id = counter
                     variable.mutable = False
                     counter += 1
+
+    def load_vault(self, path):
+        import pickle
+        try:
+            return pickle.load(open(path, "rb"))
+        except IOError:
+            return None
+
+    def save(self, path):
+        # This workaround is needed to allow pickle to write the file, don't know yet about its risks
+        import sys
+        import pickle
+        sys.setrecursionlimit(9000)
+        pickle.dump(self, open(path, "wb"))

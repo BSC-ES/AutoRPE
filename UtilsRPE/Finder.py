@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
-from AutoRPE.UtilsRPE.Cleaner import remove_comments
-import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
@@ -50,7 +49,7 @@ def find_function_type_from_header(header, var_declaration):
 def find_var_elsewhere(variable, file_objects):
     pattern = r"[^\w]%s[^\w]"
 
-    files = ["%s.f90" % module.name for module in variable.procedure.module.used_by]
+    files = [module.name for module in variable.procedure.module.used_by]
     files.append("%s.f90" % variable.procedure.module.name)
     files_to_search = []
     for f in file_objects:
@@ -62,21 +61,15 @@ def find_var_elsewhere(variable, file_objects):
     return [f for f in files_to_search if re.search(pattern % variable.name, f.text)]
 
 
-def find_file_and_line_of_allocation(variable, file_objects):
-    if is_allocated_inside_declaration_scope(variable, file_objects):
-        f = file_objects["%s.f90" % variable.procedure.module.name]
-        for line_index, line in enumerate(f.lines):
-            if re.search("allocate.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
-                return f, line_index
-        raise ValueError("Allocation of variable %s not found" % variable.name)
-    else:
-        files_where_var_appears = find_var_elsewhere(variable, file_objects)
-        for f in files_where_var_appears:
-            for line_index, line in enumerate(f.lines):
-                if re.search(r"allocate *\(.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
-                    return f, line_index
-        warnings.warn("Allocation of variable %s not found" % variable.name)
-        return None, None
+def find_module_and_line_of_allocation(variable):
+
+    module_where_var_appears = variable.procedure.module.used_by
+    for module in [variable.module] + module_where_var_appears:
+        for line_index, line in enumerate(module.lines):
+            if re.search(r"\ballocate\b\s*\(.*\b"+variable.name+r"\b.*", line, re.I):
+                return module, line_index
+    warnings.warn("Allocation of variable %s not found" % variable.name)
+    return None, None
 
 
 def find_declaration_line(variable, filepath, vault, additional_files=None):
@@ -110,32 +103,32 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         # Setting this to False, will only activate this again in case a case is found
         check_for_exceptions = False
         lines = load_lines(filepath=filepath)
-        current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main())
+        current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main)
         for index, line in enumerate(lines):
-            line = remove_comments(line).strip()
+            line = BasicFunctions.remove_comments(line).strip()
             if current_block.procedure == variable.procedure:
                 m = re.search(exception_pattern, line)
                 if m:
                     declaration_displacement = 1
-                    if remove_comments(lines[index - 1]).strip()[0] == "&":
-                        while remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
+                    if BasicFunctions.remove_comments(lines[index - 1]).strip()[0] == "&":
+                        while BasicFunctions.remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
                             declaration_displacement = declaration_displacement + 1
                     if re.search(real_pattern, lines[index - declaration_displacement], re.I):
                         merge_line_range(filepath, index - declaration_displacement)
                         check_for_exceptions = True
                         break
-            current_block = current_block.in_which_block(line, vault=vault)
+            current_block.in_which_block(line, vault=vault)
 
     # Lines should be already updated since in case being modified it checks for exceptions again.
 
     # Search for declarations
     declarations = []
-    current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main())
+    current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main)
 
     type_def = None
     for index, line in enumerate(lines):
-        line = remove_comments(line).strip()
-        type_def = DerivedTypeDealer.in_which_type_definition(line, type_def)
+        line = BasicFunctions.remove_comments(line).strip()
+        type_def = _in_which_type_definition(line, type_def)
         if re.search(pattern, line):
             if current_block.procedure == variable.procedure:
                 if variable.is_member_of is None:
@@ -145,7 +138,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
                 else:
                     pass
         else:
-            current_block = current_block.in_which_block(line, vault=vault)
+            current_block.in_which_block(line, vault=vault)
     if declarations:
         return declarations
 
@@ -160,30 +153,33 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
     raise Error.LineNotFound
 
 
-def find_file_and_line_of_namelist_reading(variable, file_objects):
-    procedure = variable.procedure
-    module = procedure.module
-    sourcefile = file_objects["%s.f90" % module.name]
-
-    sourcefile, index = find_line_in_sourcefile(variable, sourcefile)
-
-    if sourcefile:
-        return sourcefile, index
-
-    other_sources = find_var_elsewhere(variable, file_objects)
-    for sourcefile in other_sources:
-        sourcefile, index = find_line_in_sourcefile(variable, sourcefile)
-        if sourcefile:
-            return sourcefile, index
-
+def find_file_and_line_of_namelist_reading(variable):
+    pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
+    try:
+        # Find the module where the namelist is read
+        module = [m for m in [variable.module] + variable.procedure.module.used_by
+                  if m.name == variable.appears_in_namelist][0]
+    except IndexError:
+        raise Error.ModuleNotFound("Unable to find module %s in used module of var %s"
+                                   % (variable.appears_in_namelist % variable.name))
+    namelist_name = None
+    for line in module.lines:
+        if re.search(pattern, line, re.IGNORECASE):
+            pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
+            match = re.search(pattern2, line, re.IGNORECASE)
+            namelist_name = match.group(1)
+            break
+    if namelist_name:
+        for index, line in enumerate(module.lines):
+            pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
+            if re.search(pattern3, line, re.IGNORECASE):
+                return module, index
     return None, None
 
 
-def find_first_use(variable, file_objects):
+def find_first_use(variable):
     procedure = variable.procedure
     module = procedure.module
-
-    sourcefile = file_objects["%s.f90" % module.name]
 
     # pattern = '(^|\W+)%s(\W+|$)' % variable.name
     pattern = r'\W*%s\W*' % variable.name
@@ -194,20 +190,18 @@ def find_first_use(variable, file_objects):
     where_statement_start = None
 
     # Scroll all the lines
-    for line_index, line in enumerate(sourcefile.lines):
+    for line_index, line in enumerate(module.lines):
         line = line.strip().lower()
         # Until it finds the subroutine to which the variables belongs (routine.name)
         if not searching:
-            match = re.search(r"(subroutine|function) *(\w*)", line, re.IGNORECASE)
+            match = re.search(r"(subroutine|function)\s+\b%s\b" % procedure.name, line, re.IGNORECASE)
             if match:
-                called_subprogram = match.group(2)
-                if called_subprogram.lower() == procedure.name.lower():
-                    searching = True
+                searching = True
         # In the subroutine
         else:
             # Scroll all the lines searching for the first use
             if re.search(pattern, line, re.IGNORECASE):
-                # skip declarations: this is a really bad workaround, but avoids false positive that will block compilation.
+                # skip declarations: bad workaround, but avoids false positive that will block compilation.
                 if line.count("::") or line.lower().count("implicit none"):
                     continue
                 # Skip the first line
@@ -226,14 +220,14 @@ def find_first_use(variable, file_objects):
                     # The variable is found
                     if in_where_statement:
                         # Inside a where statement
-                        return sourcefile, where_statement_start
+                        return module, where_statement_start
                     else:
                         # In a (nested) loop
                         if loop_level > 0:
-                            return sourcefile, loop_start
+                            return module, loop_start
                         # On a normal line
                         else:
-                            return sourcefile, line_index
+                            return module, line_index
             elif line.count("end subroutine"):
                 break
             # Whenever a 'do loop' starts increment nesting index
@@ -255,63 +249,6 @@ def find_first_use(variable, file_objects):
 
 
 ## PRIVATE
-def find_line_in_sourcefile(variable, sourcefile):
-    pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
-    namelist_name = None
-    for line in sourcefile.lines:
-        if re.search(pattern, line, re.IGNORECASE):
-            pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
-            match = re.search(pattern2, line, re.IGNORECASE)
-            namelist_name = match.group(1)
-            break
-    if namelist_name:
-        for index, line in enumerate(sourcefile.lines):
-            pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
-            if re.search(pattern3, line, re.IGNORECASE):
-                return sourcefile, index
-    return None, None
-
-
-def find_routine_text(variable, file_objects):
-    procedure = variable.procedure
-    module = procedure.module
-
-    f = file_objects["%s.f90" % module.name]
-    to_return = []
-    lines = f.lines
-    if procedure.name == "main":
-        for line in lines[:]:
-            if line.lower().count("contains"):
-                break
-            else:
-                to_return.append(line)
-        to_return.append(lines[-1])
-    else:
-        printing = False
-        for line in lines:
-            if not printing:
-                if line.lower().count("subroutine"):
-                    called_subroutine = re.search(r"subroutine *(\w*)", line, re.IGNORECASE).group(1)
-                    if called_subroutine.lower() == procedure.name.lower():
-                        to_return.append(line)
-                        printing = True
-            else:
-                to_return.append(line)
-                if line.lower().count("end subroutine"):
-                    break
-
-    return to_return
-
-
-def is_allocated_inside_declaration_scope(var, file_objects):
-    text = find_routine_text(var, file_objects)
-    interesting_lines = [line for line in text if
-                         re.search(r"allocate *\(.*[^\w]%s[^\w]" % var.name, line, re.IGNORECASE)]
-    if interesting_lines:
-        return True
-    else:
-        return False
-
 
 def remove_brackets_content(string):
     op = [i for i, x in enumerate(string) if x == "("]
@@ -324,18 +261,42 @@ def remove_brackets_content(string):
     return "".join(_new_line)
 
 
+def _in_which_type_definition(_line, type_def):
+    _line = _line.strip().lower()
+    _line = BasicFunctions.remove_literals(_line)
+    _pattern_type = "^ *type[^(].*::(.*)"
+    _pattern_type_alt = "^ *type[^(](.*)"
+    _pattern_type_end = "^ *end *type"
+
+    # We are changing block
+    if type_def is None:
+        m = re.match(_pattern_type, _line, re.I)
+        if m:
+            type_name = m.group(1).strip()
+            return type_name
+        n = re.match(_pattern_type_alt, _line, re.I)
+        if n:
+            type_name = n.group(1).strip()
+            return type_name
+    else:
+        m = re.search(_pattern_type_end, _line, re.I)
+        if m:
+            return None
+    return type_def
+
+
 # Merge calls split on multiple lines and remove comments
 def merge_line_range(file, index, fix_in_file=True):
     with open(file, "r") as f:
         lines = [l for l in f]
-        line = remove_comments(lines[index]).strip()
+        line = BasicFunctions.remove_comments(lines[index]).strip()
         n_merged_lines = 1
         if line.count("&"):
             while line and line.strip()[-1] == "&":
                 line1 = line
-                while remove_comments(lines[index + n_merged_lines]).strip() == "":
+                while BasicFunctions.remove_comments(lines[index + n_merged_lines]).strip() == "":
                     n_merged_lines = n_merged_lines + 1
-                line2 = remove_comments(lines[index + n_merged_lines])
+                line2 = BasicFunctions.remove_comments(lines[index + n_merged_lines])
                 line = line1.replace("&", "").rstrip() + line2
                 n_merged_lines = n_merged_lines + 1
             line = line.replace("&", "")
