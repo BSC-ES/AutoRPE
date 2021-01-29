@@ -56,8 +56,6 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
             for var in procedure.variables:
                 vault.variables.append(var)
 
-
-
             if isinstance(procedure, BasicStructures.SubRoutine):
                 vault.subroutines.append(procedure)
 
@@ -70,6 +68,10 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
         for interface in f.objects:
             if isinstance(interface, BasicStructures.Interface):
                 vault.procedures.append(interface)
+                try:
+                    vault.procedures_dictionary[interface.name] += [interface]
+                except KeyError:
+                    vault.procedures_dictionary[interface.name] = [interface]
                 vault[f.module_name].procedures.append(interface)
                 vault.interfaces.append(interface)
 
@@ -85,6 +87,11 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
             if isinstance(derived_type, BasicStructures.DerivedType):
                 vault[f.module_name].procedures.append(derived_type)
                 vault.derived_types.append(derived_type)
+                try:
+                    vault.procedures_dictionary[derived_type.name] += [derived_type]
+                except KeyError:
+                    vault.procedures_dictionary[derived_type.name] = [derived_type]
+
                 vault.procedures.append(derived_type)
                 for var in derived_type.variables:
                     vault.variables.append(var)
