@@ -74,9 +74,9 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
                     vault.procedures_dictionary[interface.name] = [interface]
                 vault[f.module_name].procedures.append(interface)
                 vault.interfaces.append(interface)
+        # Find used module and store
+        f.find_used_modules(vault)
 
-    # Find used module and store
-    f.find_used_modules(vault)
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
     vault.expand_use_statement()
 
@@ -223,7 +223,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
         # Lines that are variable declarations
         _all_declaration = [_l.strip() for _l in _subprogram_lines if
-                            _l.count(obj_to_find) and not
+                            re.search(obj_to_find, _l, re.I) and not
                             _l.lower().count("allocate")]
 
         return _all_declaration
@@ -260,9 +260,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
         ob = obj_type(routine_name, self.module)
 
-        # ob.used_modules = [m.split("use")[1].split("only")[0].replace(",", "").strip() for m in used_modules]
         if len(used_modules):
-            ob.use_only_variables = [m.split("use")[1].strip() for m in used_modules]
+            ob.use_only_variables = [m.lower().split("use")[1].strip() for m in used_modules]
         # Reverse approach
         dummy_arguments = [x.lower() for x in dummy_arguments]
         for declaration in var_declarations:
@@ -350,10 +349,10 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 routine_name, dummy_arguments = self.get_dummy_arguments(_index)
                 # Find declarations
                 var_declarations = self.find_subprogram_declaration(subroutine_start, subroutine_end, obj_to_find="::")
-                used_modules = self.find_subprogram_declaration(subroutine_start, subroutine_end, obj_to_find="use ")
-                header = self.lines[subroutine_start].lower()
+                used_modules = self.find_subprogram_declaration(subroutine_start, subroutine_end, obj_to_find="^use\s")
+                header = self.lines[subroutine_start]
                 # Parse everything and store
-                self.find_procedure_variables(header, routine_name.lower(), dummy_arguments, var_declarations,
+                self.find_procedure_variables(header, routine_name, dummy_arguments, var_declarations,
                                               obj_type=BasicStructures.SubRoutine, used_modules=used_modules)
 
     # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
@@ -471,8 +470,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 variables_declarations = self.find_subprogram_declaration(function_start, function_end)
                 used_modules = self.find_subprogram_declaration(function_start, function_end, obj_to_find="use")
                 # Parse everything and store
-                header = self.lines[function_start].lower()
-                self.find_procedure_variables(header, function_name.lower(), dummy_arguments, variables_declarations,
+                header = self.lines[function_start]
+                self.find_procedure_variables(header, function_name, dummy_arguments, variables_declarations,
                                               obj_type=BasicStructures.Function, used_modules=used_modules)
 
     def find_implicit_functions(self, vault):
@@ -525,7 +524,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 interfaced_procedure = []
                 for interface_line in self.lines[interface_start:interface_end + 1]:
                     if interface_line.strip().lower().find("module procedure") == 0:
-                        line_procedure = interface_line.lower().replace("module procedure", "")
+                        line_procedure = interface_line.replace("module procedure", "")
+                        line_procedure = line_procedure.replace("MODULE PROCEDURE", "")
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
                     elif interface_line.strip().lower().strip().find("subroutine") == 0:
@@ -549,14 +549,31 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if not line.find("use ") == 0:
                 break
             module_name = line.split()[1]
+
+            use_only_procedure = []
+            if line.count(","):
+                use_only_procedure = line.split(":")[1].lower().replace("only", "")
+                use_only_procedure = use_only_procedure.lower().replace(":", "").strip()
+                use_only_procedure = use_only_procedure.split(",")
             if module_name.count(","):
                 # Remove the only information
-                module_name = module_name.replace(",", "")
+                module_name = module_name.split(",")[0].strip()
 
             # Sometimes use statement are repeated
             if module_name not in vault[self.module_name].uses:
                 # Add to the module the used modules
-                vault[self.module_name].uses.append(vault[module_name])
+                module = vault[module_name]
+                # If the module is None it means it is an external import
+                if module is not None:
+                    vault[self.module_name].uses.append(vault[module_name])
+                else:
+                    for uop in use_only_procedure:
+                        uop = uop.strip()
+                        try:
+                            vault.external_procedures[uop]
+                        except KeyError:
+                            vault.external_procedures[uop] = uop
+
 
             # Look for
             pattern = "(\w+) *=> *(\w+)"
