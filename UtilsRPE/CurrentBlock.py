@@ -56,9 +56,10 @@ class CurrentBlock:
                             # procedure = vault.get_procedure_by_name(block_name, module_name=self.module_name)
                             procedure = vault.procedures_dictionary[block_name]
                             if len(procedure)>1:
-                                print("HERE")
-                            else:
-                                procedure = procedure[0]
+                                procedure = [p for p in procedure if p.module.name == self.module_name]
+                                if len(procedure) > 1:
+                                    raise Error.ExceptionNotManaged
+                            procedure = procedure[0]
                             self.procedure = procedure
                             if self.parent_block is None:
                                 self.parent_block = procedure
