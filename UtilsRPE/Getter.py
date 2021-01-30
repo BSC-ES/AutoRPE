@@ -268,7 +268,7 @@ def get_structure_member(contents, procedure, vault):
         root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
     except IndexError:
         try:
-            root_derived_type = [dt for dt in vault.external_type if dt.lower() == root_variable.type.lower()][0]
+            root_derived_type = [dt for dt in vault.external_types if dt.lower() == root_variable.type.lower()][0]
             raise Error.ExternalTypeUsed("The external type %s has been used" % root_derived_type)
         except IndexError:
             raise Error.DerivedTypeNotFound

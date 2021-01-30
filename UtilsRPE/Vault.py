@@ -15,7 +15,8 @@ class Vault:
         self.functions = []
         self.interfaces = []
         self.derived_types = []
-        self.external_type = []
+        self.external_types = []
+        self.external_procedures = {}
         self.list_of_intrinsics = SourceManager.load_intrinsics() + ["rpe"]
         self.indexed_variables = None
 
@@ -219,11 +220,6 @@ class Vault:
                         if umu not in [additional_used_modules + module.uses]:
                             additional_used_modules.append(umu)
 
-            # # Remove duplicates
-            # additional_used_modules = set(additional_used_modules)
-            #
-            # # Remove input already in used statement
-            # additional_used_modules = [aum for aum in additional_used_modules if aum not in module.uses]
 
             # On the first loop, used_modules will be: the use statement made by my used modules
             # On the second loop used_modules will be: the use statement made their used modules
@@ -288,7 +284,7 @@ class Vault:
 
     # Stores names of external data type used in declarations
     def store_external_datastructures(self):
-        self.external_type = [v.type for v in self.variables if v.type not in
+        self.external_types = [v.type for v in self.variables if v.type not in
                               [dt.name.lower() for dt in self.derived_types] +
                               ['rpe_var', 'char', 'character', 'integer', 'logical', 'complex']]
 
