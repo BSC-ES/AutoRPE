@@ -38,125 +38,26 @@ class ImplementRPE(ReadSourceFile):
         else:
             self.module = None
 
-    # Split lines which contains more than one command
-    # TODO: We should be sure that we are not splitting by characters in literals
-    def split_lines(self):
-
-        _index = 0
-        length = len(self.lines)
-        while _index < length:
-            line = self.lines[_index]
-            if line.count(";"):
-                parts = split_semicolon(line)
-                self.lines[_index] = parts[0]
-                for i in range(1, len(parts)):
-                    self.lines.insert(_index + 1, parts[i])
-                    length += 1
-                    _index += 1
-            _index += 1
-        self.rebuild_text()
-
-    # Split declarations of variables putting a single variable in each line
-    def split_declarations(self):
-        _index = 0
-        length = len(self.lines)
-        while _index < length:
-            line = self.lines[_index]
-            line = BasicFunctions.remove_literals(line)
-            if line.count("::"):
-                attributes, arguments = line.split("::")
-                arguments = find_call_arguments("c(%s)" % arguments)
-                if len(arguments) > 1:
-                    new_line = "%s :: %s" % (attributes, arguments[0])
-                    self.lines[_index] = new_line
-                    for argument in arguments[1:]:
-                        new_line = "%s :: %s" % (attributes, argument)
-                        self.lines.insert(_index + 1, new_line)
-                        length += 1
-                        _index += 1
-
-            _index += 1
-        self.rebuild_text()
-
-    # Remove comments from a file
-    def remove_all_comments(self):
-        for _index, _line in enumerate(self.lines):
-            self.lines[_index] = remove_comments(_line)
-
-    # If parameter declaration is made in Fortran 77 style
-    def remove_F77_parameter_declaration(self):
-
-        pattern = '^\s*PARAMETER\s*\(\s*[\w+=\s*]'
-
-        for line_index, line in enumerate(self.lines):
-
-            # Search for lines with the 'PARAMETER' statement
-            match = re.match(pattern, line, re.I)
-            if match:
-                param_line = line.replace(")", "")
-
-                # Store parameter names
-                parameters_name = [parameter.split("=")[0].strip() for parameter in
-                                   param_line.split("(")[1].split(",")]
-
-                # Store parameter values
-                parameters_val = [parameter.split("=")[1].strip() for parameter in
-                                  param_line.split("(")[1].split(",")]
-
-                for parameter_name, parameter_value in zip(parameters_name, parameters_val):
-
-                    # Search for each parameter declaration backward in the file
-                    for dec_line_index, dec_line in enumerate(reversed((self.lines[:line_index]))):
-                        parameter_pattern = '.*::\s*' + parameter_name + '$'
-                        param_declaration = re.match(parameter_pattern, dec_line, re.I)
-                        if (line_index - dec_line_index - 1) == 0:
-                            raise AssertionError("declaration of parameter %s not found in file %s" % (
-                                parameter_name, self.filename))
-                        # Put back in place the parameter attribute and assign the parameter vale
-                        if param_declaration:
-                            # Add param statement
-                            piece_to_replace = dec_line.split('::')[0]
-                            replacement = "%s, parameter " % piece_to_replace
-                            dec_line = dec_line.replace(piece_to_replace, replacement)
-
-                            # Add param assignation
-                            dec_line = dec_line + "=" + parameter_value
-
-                            # Substitute the line
-                            self.lines[line_index - dec_line_index - 1] = dec_line
-
-                            break
-
-                # Delete parameter declaration
-                self.lines[line_index] = ""
-
-    def rebuild_text(self):
-        self.text = "".join([l + "\n" for l in self.lines[:]])
-
-    def save_modified_file(self, filepath):
-        with open(filepath, "w") as output_file:
-            output_file.write(self.text)
-
     def pre_process(self, replace_wrk_alloc=False):
         # Remove all comments from all the lines
-        self.remove_all_comments()
+        self._remove_all_comments()
         # Deletes all the empty lines
         self.lines = remove_empty_lines(self.lines)
         # Merges commands split on multiples lines
         self.lines = merge_lines(self.lines)
         # Split multiple command lines
-        self.split_lines()
+        self._split_lines()
         # Split lines with more than one declaration
-        self.split_declarations()
+        self._split_declarations()
 
         # Just needed for old Nemo version
         if replace_wrk_alloc:
             self.replace_workalloc_in_file()
 
         # Remove parameter assignation F77 style
-        self.remove_F77_parameter_declaration()
+        self._remove_F77_parameter_declaration()
         # Put text back together
-        self.rebuild_text()
+        self._rebuild_text()
 
     def post_process(self):
         # If we don't have source info there's nothing to process
@@ -166,22 +67,22 @@ class ImplementRPE(ReadSourceFile):
         # Process intrinsic calls
         IntrinsicDealer.fix_intrinsic_calls(self)
         # Prosess implicict function
-        self.fix_implicit_functions()
+        self._fix_implicit_functions()
         # Process routine calls
-        self.fix_subroutines()
+        self._fix_subroutines()
         # Process function calls
-        self.fix_functions()
+        self._fix_functions()
 
         DerivedTypeDealer.fix_type_conversion(self)
 
-        self.fix_data_statement()
+        self._fix_data_statement()
 
         # Process read and write calls
-        self.fix_read_and_write_calls()
+        self._fix_read_and_write_calls()
         # Fix pointer assignations
         PointerDealer.fix_pointer_assignations(self)
         # Add use rp_emulator statement
-        self.add_use_rpe_statement()
+        self._add_use_rpe_statement()
 
     def replace_real_declaration_with_RPE(self):
         # Look at each line for REAL variable declarations and replace it with type(rpe_var)
@@ -201,7 +102,7 @@ class ImplementRPE(ReadSourceFile):
                         raise Exception
                     line = line.replace(real_type, "type(rpe_var)")
                     self.lines[_index] = line
-        self.rebuild_text()
+        self._rebuild_text()
 
     def replace_parameter_declaration_with_RPE(self):
         # If there's an assignation whe have to find a workaround
@@ -209,7 +110,7 @@ class ImplementRPE(ReadSourceFile):
             if re.search('^[^\!]*type\(rpe_var\).*::.*=', line, flags=re.I):
                 arguments = line.split("::")[1]
 
-                type_of_exception = self.find_kind_of_parameter_exception(arguments)
+                type_of_exception = self._find_kind_of_parameter_exception(arguments)
 
                 # The assignation is made through a real number
                 if type_of_exception == 'is_a_number':
@@ -287,9 +188,104 @@ class ImplementRPE(ReadSourceFile):
                     # self.lines[_index] = line
                 elif type_of_exception == "already_fixed":
                     continue
-        self.rebuild_text()
+        self._rebuild_text()
 
-    def fix_data_statement(self):
+    # Split lines which contains more than one command
+    # TODO: We should be sure that we are not splitting by characters in literals
+    def _split_lines(self):
+
+        _index = 0
+        length = len(self.lines)
+        while _index < length:
+            line = self.lines[_index]
+            if line.count(";"):
+                parts = split_semicolon(line)
+                self.lines[_index] = parts[0]
+                for i in range(1, len(parts)):
+                    self.lines.insert(_index + 1, parts[i])
+                    length += 1
+                    _index += 1
+            _index += 1
+        self._rebuild_text()
+
+    # Split declarations of variables putting a single variable in each line
+    def _split_declarations(self):
+        _index = 0
+        length = len(self.lines)
+        while _index < length:
+            line = self.lines[_index]
+            line = BasicFunctions.remove_literals(line)
+            if line.count("::"):
+                attributes, arguments = line.split("::")
+                arguments = find_call_arguments("c(%s)" % arguments)
+                if len(arguments) > 1:
+                    new_line = "%s :: %s" % (attributes, arguments[0])
+                    self.lines[_index] = new_line
+                    for argument in arguments[1:]:
+                        new_line = "%s :: %s" % (attributes, argument)
+                        self.lines.insert(_index + 1, new_line)
+                        length += 1
+                        _index += 1
+
+            _index += 1
+        self._rebuild_text()
+
+    # Remove comments from a file
+    def _remove_all_comments(self):
+        for _index, _line in enumerate(self.lines):
+            self.lines[_index] = remove_comments(_line)
+
+    # If parameter declaration is made in Fortran 77 style
+    def _remove_F77_parameter_declaration(self):
+
+        pattern = '^\s*PARAMETER\s*\(\s*[\w+=\s*]'
+
+        for line_index, line in enumerate(self.lines):
+
+            # Search for lines with the 'PARAMETER' statement
+            match = re.match(pattern, line, re.I)
+            if match:
+                param_line = line.replace(")", "")
+
+                # Store parameter names
+                parameters_name = [parameter.split("=")[0].strip() for parameter in
+                                   param_line.split("(")[1].split(",")]
+
+                # Store parameter values
+                parameters_val = [parameter.split("=")[1].strip() for parameter in
+                                  param_line.split("(")[1].split(",")]
+
+                for parameter_name, parameter_value in zip(parameters_name, parameters_val):
+
+                    # Search for each parameter declaration backward in the file
+                    for dec_line_index, dec_line in enumerate(reversed((self.lines[:line_index]))):
+                        parameter_pattern = '.*::\s*' + parameter_name + '$'
+                        param_declaration = re.match(parameter_pattern, dec_line, re.I)
+                        if (line_index - dec_line_index - 1) == 0:
+                            raise AssertionError("declaration of parameter %s not found in file %s" % (
+                                parameter_name, self.filename))
+                        # Put back in place the parameter attribute and assign the parameter vale
+                        if param_declaration:
+                            # Add param statement
+                            piece_to_replace = dec_line.split('::')[0]
+                            replacement = "%s, parameter " % piece_to_replace
+                            dec_line = dec_line.replace(piece_to_replace, replacement)
+
+                            # Add param assignation
+                            dec_line = dec_line + "=" + parameter_value
+
+                            # Substitute the line
+                            self.lines[line_index - dec_line_index - 1] = dec_line
+
+                            break
+
+                # Delete parameter declaration
+                self.lines[line_index] = ""
+
+    def _rebuild_text(self):
+        self.text = "".join([l + "\n" for l in self.lines[:]])
+
+    def _fix_data_statement(self):
         changed_something = False
         current_block = CurrentBlock.CurrentBlock(self.module.main())
         # If there's an assignation whe have to find a workaround
@@ -310,19 +306,15 @@ class ImplementRPE(ReadSourceFile):
             else:
                 current_block = current_block.in_which_block(line, vault=self.source_info)
         if changed_something:
-            self.rebuild_text()
+            self._rebuild_text()
 
-    def add_use_rpe_statement(self):
+    def _add_use_rpe_statement(self):
         # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
         # but theory fails and compiler complains so I'll add it everywhere
         self.lines.insert(1, "USE rp_emulator")
-        self.rebuild_text()
+        self._rebuild_text()
 
-    def fix_read_and_write_calls(self):
-        self.fix_read_calls()
-        self.fix_write_calls()
-
-    def fix_read_calls(self):
+    def _fix_read_calls(self):
         current_block = CurrentBlock.CurrentBlock(self.module.main())
         pattern = "[^\w](read *\(.*)"
         for line_index, line in enumerate(self.lines):
@@ -352,7 +344,7 @@ class ImplementRPE(ReadSourceFile):
             else:
                 current_block = current_block.in_which_block(line, vault=self.source_info)
 
-    def fix_write_calls(self):
+    def _fix_write_calls(self):
         current_block = CurrentBlock.CurrentBlock(self.module.main())
         pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
 
@@ -387,7 +379,11 @@ class ImplementRPE(ReadSourceFile):
                 replacement = ",".join(arguments)
                 self.lines[line_index] = line_container.replace("###TOREPLACE###", replacement)
 
-    def fix_subroutines(self):
+    def _fix_read_and_write_calls(self):
+        self._fix_read_calls()
+        self._fix_write_calls()
+
+    def _fix_subroutines(self):
         current_block = CurrentBlock.CurrentBlock(self.module.main())
         exceptions = {}
         temporal_variable_counter = Counter()
@@ -493,7 +489,7 @@ class ImplementRPE(ReadSourceFile):
                                     temporal_call = add_real_to_argument(temporal_call, argument_index)
                         temporal_line = temporal_line.replace(call, temporal_call)
                 self.lines[_index] = temporal_line
-        self.rebuild_text()
+        self._rebuild_text()
 
         # Manage exceptions
         added_lines = 0
@@ -504,9 +500,9 @@ class ImplementRPE(ReadSourceFile):
                                       dummy_argument, temporal_variable_counter)
                 added_lines += 3
             added_lines += 2 * len(exceptions[line])
-        self.rebuild_text()
+        self._rebuild_text()
 
-    def fix_functions(self):
+    def _fix_functions(self):
         current_block = CurrentBlock.CurrentBlock(self.module.main())
         for line_index, line in enumerate(self.lines):
             function_calls = calls_to_functions(line, current_block.procedure, vault=self.source_info)
@@ -612,9 +608,9 @@ class ImplementRPE(ReadSourceFile):
                                 temporal_call = add_val_to_argument(temporal_call, argument_index)
                         temporal_line = temporal_line.replace(call, temporal_call)
                 self.lines[line_index] = temporal_line
-        self.rebuild_text()
+        self._rebuild_text()
 
-    def fix_implicit_functions(self):
+    def _fix_implicit_functions(self):
         try:
             current_block = CurrentBlock.CurrentBlock(self.module.main())
         except AttributeError:
@@ -647,7 +643,7 @@ class ImplementRPE(ReadSourceFile):
                         var.intent = "in"
                         new_function.add_variable(var)
 
-                    self.insert_function(new_function, _index)
+                    self._insert_function(new_function, _index)
                     # Now remove var from vault mutable variables
                     for var in self.source_info.variables:
                         name = var.name
@@ -660,7 +656,7 @@ class ImplementRPE(ReadSourceFile):
             else:
                 current_block = current_block.in_which_block(line, vault=self.source_info)
 
-    def insert_function(self, new_function, line_index):
+    def _insert_function(self, new_function, line_index):
         # Transform an implicit function in a normal function
         function_declaration, function_definition = self.lines[line_index].split("=")
 
@@ -706,9 +702,9 @@ class ImplementRPE(ReadSourceFile):
         function_declaration = "FUNCTION" + function_declaration + "result(x)"
         self.lines.insert(insertion_line, function_declaration)
 
-        self.rebuild_text()
+        self._rebuild_text()
 
-    def find_kind_of_parameter_exception(self, arguments):
+    def _find_kind_of_parameter_exception(self, arguments):
         if not arguments.count(","):
             argument = arguments.split("=")[1]
             num_type = is_a_number(arguments)
