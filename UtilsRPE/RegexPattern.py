@@ -5,14 +5,19 @@ real_number_with_precision = r"^[0-9\.]*_\w+$"
 # Pattern for numbers in exponential form, or numbers with double precision exponent
 number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 
-
 #### ARRAY
 # Matches simple array, and sliced array
 array = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
-# Array of custom type with a member following
-array_with_member = array + r"[%\w]*"
-# Array if custom type with an array member following
-array_with_array_member = array + r"[%\w]+\(\s*[\w,:\d]+\s*\)"
+# array(:)%b
+array_with_member = array + r"%\w+"
+#  array(:)%b(:)
+array_with_array_member = array + "%" + array
+
+###### STRUCTURE
+# Simple strucure a%b
+structure = r"\w+%\w+"
+# Simple structure with array member a%b(:)
+structure_with_member_array = r"\w+%" + array
 
 # Matches with the (/old, style, vec /) or the new [array, style]
 # hardcoded_array = r"(\(\/|\[)(\s*[\w\s,%.()\+\-=*]*\s*)(\/\)|\])"
@@ -20,9 +25,7 @@ hardcoded_array = r"^\s*(\(\/|\[)(.*)(\/\)|\])"
 # In write statement there can be a statement like
 # WRITE(numout,9402) jj, (ilci(ji,jj), ilcj(ji,jj),ji=il1,il2)
 # the second argument has the type of the first el of the array
-array_in_write_statement =r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
-
-
+array_in_write_statement = r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 
 #### DECLARATION
 
@@ -53,7 +56,6 @@ pure_real_declaration = '^\s*\w?(real).*(::|(function))'
 # - group 2 => ptr
 # - group 3 => target
 pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
-
 
 # CALL
 

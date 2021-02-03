@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import re
 
 def literal_mask(string):
     splitted_string = [c for c in string]
@@ -50,6 +51,26 @@ def remove_literals(string):
     modified_string = "".join(
         [c if not mask[i] else " " for i, c in enumerate(string)])
     return modified_string
+
+
+# Replace all the structures with placeholders
+def replace_structures(string):
+    array = re.findall(RegexPattern.array, string, re.I)
+    purged_string = string
+    if array:
+        array_store = []
+        for index, a in enumerate(array):
+            array_store.append(a)
+            purged_string = purged_string.replace(a, "ARRAY"+str(index))
+    structure = re.findall(RegexPattern.structure, purged_string, re.I)
+    if structure:
+        for s in structure:
+            purged_string = purged_string.replace(s, "STRUCTURE_PLACEHOLDER")
+        for index, a in enumerate(array):
+            purged_string = purged_string.replace("ARRAY"+str(index), array_store[index])
+        return purged_string
+    return string
+
 
 
 def close_brackets(string):

@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask
+from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask, replace_structures
 from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
@@ -37,12 +37,17 @@ def calls_to_subprogram(string, module_name, vault, procedure_type):
         return to_return
     if re.search(".*subroutine.*", string, re.IGNORECASE):
         return to_return
+    # Avoid structures to be identified as subprogram
+    try:
+        no_literal_line = replace_structures(no_literal_line)
+    except AttributeError:
+        pass
     pattern = RegexPattern.call_to_subprogram
     matches = [m for m in re.finditer(pattern, no_literal_line, flags=re.I)]
     if matches:
         if vault:
             for m in matches:
-                fun_name = m.groups(0)[0]
+                fun_name = m.groups()[0]
                 try:
                     fun = vault.get_procedure_by_name(fun_name, module_name)
                     # In case the function name corresponds to a interface, look for the corresponding function.
@@ -61,11 +66,11 @@ def calls_to_subprogram(string, module_name, vault, procedure_type):
                     fun = None
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
                 if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
-                    function_call = close_brackets(string[m.start(1):])
+                    function_call = close_brackets(string[string.index(fun.name):])
                     to_return.append(function_call)
         else:
             for m in matches:
-                function_call = close_brackets(string[m.start(1):])
+                function_call = close_brackets(string[string.index(m.group(1)):])
                 to_return.append(function_call)
 
     return to_return
