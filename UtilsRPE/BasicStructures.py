@@ -1,3 +1,4 @@
+import AutoRPE.UtilsRPE.Error as Error
 class Variable:
     def __init__(self, procedure, _name, _type, _dimension, _module=None):
         self.id = None
@@ -49,6 +50,7 @@ class Procedure(object):
             if variable.is_dummy_argument:
                 if variable.position == position:
                     return variable
+        raise Error.VariableNotFound("Variable not found in position %d" % position)
 
     def get_variable_by_name(self, name):
         # In the pre-processing phase this dictionary is empty
