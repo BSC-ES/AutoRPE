@@ -1,11 +1,10 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
-from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_function, strip_call_arguments
+import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Finder as Finder
 import AutoRPE.UtilsRPE.Getter as Getter
-from AutoRPE.UtilsRPE.AttributeParser import parse_attributes, get_variable_name
+import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
@@ -14,23 +13,19 @@ import re
 import pickle
 
 
-# def load_source_files(path):
-#     filelist = [ReadSourceFile(join(path, filename)) for filename in listdir_ord(path) if
-#                 filename.count(".f90")]
-#     filedict = {}
-#     for f in filelist:
-#         filedict[f.filename] = f
-#     return filedict
-
-def load_source_files(path):
+def load_source_files_info(path):
+    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
+    from os import listdir
+    ord_list = listdir(path)
+    ord_list.sort()
     file_list = [ObtainSourcefileInfo(ReadSourceFile(join(path, filename)).path) for filename in
-                 SourceManager.listdir_ord(path) if
+                 ord_list if
                  filename.count(".f90") and filename[0][0] != "."]
     return file_list
 
 
 def parse_sources(path_to_model_sources, vault, save_vault=False):
-    info_file_obj = load_source_files(path_to_model_sources)
+    info_file_obj = load_source_files_info(path_to_model_sources)
 
     print("Parsing sourcecode...\n")
 
@@ -156,8 +151,8 @@ class ReadSourceFile(object):
     def rebuild_text(self):
         self.text = "".join([l + "\n" for l in self.lines[:]])
 
-    def save_modified_file(self, filepath):
-        with open(filepath, "w") as output_file:
+    def save_modified_file(self, file_path):
+        with open(file_path+self.filename, "w") as output_file:
             output_file.write(self.text)
 
 
@@ -191,13 +186,13 @@ class ObtainSourcefileInfo(ReadSourceFile):
         elif _line.lower().count("result") or _line.lower().count("bind("):
             _name = _line[:_line.find("(")].split()[-1]
             _dummy_arguments = []
-            _dummy_arguments += strip_call_arguments(BasicFunctions.close_brackets(_line))
+            _dummy_arguments += CallManager.strip_call_arguments(BasicFunctions.close_brackets(_line))
             # I don't know if we should record the result variable with the other variables
             # result_start = _line.lower().find("result")
             # _dummy_arguments += strip_call_arguments(_line[result_start:])
         else:
             _name = _line[:_line.find("(")].split()[-1]
-            _dummy_arguments = strip_call_arguments(_line)
+            _dummy_arguments = CallManager.strip_call_arguments(_line)
         _dummy_arguments = [_x for _x in _dummy_arguments if _x.strip()]
         return _name, _dummy_arguments
 
@@ -274,9 +269,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
             # Check if the dummy argument is inside the declaration arguments
             # If it is, take the type, dimension, intent and optional
             _var_type, _dimension, _intent, _optional, \
-            _allocatable, is_pointer, is_parameter = parse_attributes(_attributes, variable)
+            _allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(_attributes, variable)
 
-            variable_name = get_variable_name(variable)
+            variable_name = AttributeParser.get_variable_name(variable)
 
             if len(variable_name) != 1:
                 raise AssertionError("Problem identifying variable declaration.")
@@ -398,9 +393,9 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     if m:
                         attributes, variables = m.groups()
                         var_type, dimension, intent, optional, \
-                        allocatable, is_pointer, is_parameter = parse_attributes(attributes, variables)
+                        allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
 
-                        variables = get_variable_name(variables)
+                        variables = AttributeParser.get_variable_name(variables)
                         for var in variables:
                             types[type_name][var] = var_type
                             v = BasicStructures.Variable(ob, var, var_type, dimension, self.module)
@@ -444,8 +439,8 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if match:
                 attributes, variables = match.groups()
                 var_type, dimension, intent, optional, \
-                allocatable, is_pointer, is_parameter = parse_attributes(attributes, variables)
-                variables = get_variable_name(variables)
+                allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
+                variables = AttributeParser.get_variable_name(variables)
                 if var_type:
                     for variable in variables:
                         v = BasicStructures.Variable(main_routine, variable, var_type, dimension, self.module)
@@ -476,7 +471,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
 
     def find_implicit_functions(self, vault):
         try:
-            current_block = CurrentBlock.CurrentBlock(self.module.main())
+            current_block = CurrentBlock.CurrentBlock(self.module.main)
         except AttributeError:
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
@@ -488,7 +483,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if m:
                 procedure = current_block.procedure
                 call = BasicFunctions.close_brackets(line[m.start(1):])
-                call_arguments = find_call_arguments(call)
+                call_arguments = CallManager.find_call_arguments(call)
                 is_function = False
                 for argument in call_arguments:
                     argument_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=vault)
@@ -497,7 +492,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         break
 
                 if is_function:
-                    function_name = find_called_function(call)
+                    function_name = CallManager.find_called_function(call)
                     new_function = BasicStructures.Function(function_name, module=self.module)
                     new_function.type = Getter.get_type_of_contents(function_name, procedure, vault=vault)
                     for argument_index, argument in enumerate(call_arguments):
@@ -532,13 +527,13 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         subroutine_name = interface_line[:interface_line.find("(")].split()[1]
                         interfaced_procedure += [subroutine_name]
 
-                ob = BasicStructures.Interface(interface_name)
+                ob = BasicStructures.Interface(interface_name, self.module)
                 for ip in interfaced_procedure:
                     for procedure in vault.procedures_dictionary[ip]:
                         ob.add_procedure(procedure)
                     if not ob.subprogram:
                         raise AssertionError("No routine found for interface %s" % interface_name)
-                    self.objects.append(ob)
+                self.objects.append(ob)
 
     def find_used_modules(self, vault):
         current_block = CurrentBlock.CurrentBlock(self.module.main)
@@ -573,7 +568,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
                             vault.external_procedures[uop]
                         except KeyError:
                             vault.external_procedures[uop] = uop
-
 
             # Look for
             pattern = "(\w+) *=> *(\w+)"
