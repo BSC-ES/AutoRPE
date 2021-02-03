@@ -1,68 +1,7 @@
 from __future__ import print_function
-
-
 import pickle
-from os.path import dirname, abspath, isfile, join
+from os.path import dirname, abspath, isfile
 import re
-
-
-# Remove comments, empty lines and old style declaration
-def preprocess_sources(path_to_input_sources, path_to_output_sources):
-    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
-    # Read all files sources excluding hidden files ( like vim swp files)
-    all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and
-                   f.count(".f90") and
-                   f[0][0] != "."]
-    n_of_file = len(all_sources)
-    if len(all_sources):
-        for index, filename in enumerate(all_sources):
-            f = ImplementRPE(join(path_to_input_sources, filename), None)
-            print("\rFormatting file %i/%i  %20s" % (index + 1, n_of_file, filename), end="")
-            f.pre_process()
-            f.save_modified_file(join(path_to_output_sources, filename))
-    else:
-        # Sources is an empty folder
-        raise ValueError("No files found in %s folder", path_to_input_sources)
-
-
-def replace_real_with_RPE_declaration(path_to_input_sources, path_to_output_sources, blacklist=[]):
-    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
-    # Read all files sources excluding hidden files ( like vim swp files)
-    all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and
-                   f.count(".f90") and
-                   f[0][0] != "." ]
-    n_of_file = len(all_sources)
-    if len(all_sources):
-        for index, filename in enumerate(all_sources):
-            f = ImplementRPE(join(path_to_input_sources, filename), None)
-            if f not in blacklist:
-                print("\rFormatting file and replacing reals %i/%i  %20s" % (index + 1, n_of_file, filename), end="")
-
-                # Replace real declarations with type(rpe_var)
-                f.replace_real_declaration_with_RPE()
-
-                # Workaround for parameters
-                f.replace_parameter_declaration_with_RPE()
-            f.save_modified_file(join(path_to_output_sources, filename))
-    else:
-        # Sources is an empty folder
-        raise ValueError("No files found in %s folder", path_to_input_sources)
-
-
-def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
-    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
-
-    # List files in source sexcluding hidden files ( like vim swp files)
-    all_sources = [f for f in listdir_ord(path_to_input_sources) if
-                   isfile(join(path_to_input_sources, f)) and f.count(".f90") and f[0][0] != "."]
-    total = len(all_sources)
-    for index, filename in enumerate(all_sources):
-        f = ImplementRPE(join(path_to_input_sources, filename), vault)
-        print("\rFixing issues %i/%i  %20s" % (index + 1, total, filename), end="")
-        f.post_process()
-        f.save_modified_file(join(path_to_output_sources, filename))
 
 
 # Get all files contained in a source path (recursive)
@@ -100,14 +39,6 @@ def load_file(filename):
         # Read, strip and keep only lines with content
         _lines = [_l.strip() for _l in f if _l.strip()]
     return _lines
-
-
-def listdir_ord(path):
-    from os import listdir
-    file_list = listdir(path)
-    file_list.sort()
-    return file_list
-
 
 # Hardcoded list, this should be solved
 list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",

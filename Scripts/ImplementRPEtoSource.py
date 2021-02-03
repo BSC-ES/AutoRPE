@@ -2,8 +2,11 @@
 # Purpose:
 # This script takes a vault and creates a namelist_precisions for that vault.
 ############################################
+import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
+import AutoRPE.UtilsRPE.ImplementRPE as ImplementRPE
 import AutoRPE.UtilsRPE.Inserter as Inserter
+import AutoRPE.UtilsRPE.Vault as Vault
 from AutoRPE.UtilsRPE.Error import PathType
 
 from os import mkdir
@@ -51,21 +54,16 @@ if __name__ == "__main__":
     preprocess_blacklist = SourceManager.load_list_of_files_to_keep_unmodified()
 
     # Format text + replace real declarations with type(rpe_var)
-    SourceManager.replace_real_with_RPE_declaration(path_to_input_sources,
-                                                    path_to_preprocessed_sources,
-                                                    preprocess_blacklist)
+    ImplementRPE.replace_real_with_RPE_declaration(path_to_input_sources,
+                                                   path_to_preprocessed_sources,
+                                                   preprocess_blacklist)
 
     # Obtain source information
-    vault = SourceManager.parse_sources(path_to_preprocessed_sources, save_vault=True)
-
-    # We load the code information into the vault
-    try:
-        vault
-    except NameError:
-        vault = SourceManager.load_vault()
+    vault = Vault.Vault()
+    ObtainSourceFileInfo.parse_sources(path_to_preprocessed_sources, vault, save_vault=True)
 
     # Process the sources to fix call to functions, read/write, ...
-    SourceManager.postprocess_sources(path_to_preprocessed_sources, path_to_output_sources, vault=vault)
+    ImplementRPE.postprocess_sources(path_to_preprocessed_sources, path_to_output_sources, vault)
 
     # Insert precision specification
     Inserter.add_sbits_to_rpe_variables(path_to_output_sources, vault=vault)
@@ -75,8 +73,7 @@ if __name__ == "__main__":
     vault.assign_ids_to_immutable_variables()
 
     # Add the read_precisions module into a file (should be accessible for all the other modules)
-    file_to_add_read_precisions_module = None
-    Inserter.insert_read_precisions_module_to_file(path_to_output_sources, file_to_add_read_precisions_module,
+    Inserter.insert_read_precisions_module_to_file(path_to_output_sources, file_to_add_read_precisions_module=None,
                                                    vault=vault)
 
     # Deleting temporary folders

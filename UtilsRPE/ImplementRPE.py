@@ -24,17 +24,73 @@ import re
 import warnings
 
 
+def load_source_files(path, vault):
+    from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
+    from os import listdir
+    from os.path import join
+    ord_list = listdir(path)
+    ord_list.sort()
+    file_list = [ImplementRPE(ReadSourceFile(join(path, filename)).path, vault) for filename in
+                 ord_list if
+                 filename.count(".f90") and filename[0][0] != "."]
+    return file_list
+
+
+# Remove comments, empty lines and old style declaration
+def preprocess_sources(path_to_input_sources, path_to_output_sources):
+    all_sources = load_source_files(path_to_input_sources, vault=None)
+    n_of_file = len(all_sources)
+    if len(all_sources):
+        for index, f in enumerate(all_sources):
+            print("\rFormatting file %i/%i  %20s" % (index + 1, n_of_file, f.filename), end="")
+            f.pre_process()
+            f.save_modified_file(path_to_output_sources)
+    else:
+        # Sources is an empty folder
+        raise ValueError("No files found in %s folder", path_to_input_sources)
+
+
+def replace_real_with_RPE_declaration(path_to_input_sources, path_to_output_sources, blacklist=[]):
+    # Read all files sources excluding hidden files ( like vim swp files)
+    all_sources = load_source_files(path_to_input_sources, vault=None)
+    n_of_file = len(all_sources)
+    if len(all_sources):
+        for index, f in enumerate(all_sources):
+            if f not in blacklist:
+                print("\rFormatting file and replacing reals %i/%i  %20s" % (index + 1, n_of_file, f.filename), end="")
+
+                # Replace real declarations with type(rpe_var)
+                f.replace_real_declaration_with_RPE()
+
+                # Workaround for parameters
+                f.replace_parameter_declaration_with_RPE()
+            f.save_modified_file(path_to_output_sources)
+    else:
+        # Sources is an empty folder
+        raise ValueError("No files found in %s folder", path_to_input_sources)
+
+
+def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
+    info_file_obj = load_source_files(path_to_input_sources, vault)
+
+    print("Parsing sourcecode...\n")
+
+    # Going over all the source-files loading the files,
+    # parsing the routines and storing both things in dictionaries.
+    total = len(info_file_obj)
+    for index, file in enumerate(info_file_obj):
+        print("\rFixing issues %i/%i  %20s" % (index + 1, total, file.module_name), end="")
+        file.post_process()
+        file.save_modified_file(path_to_output_sources)
+
+
 class ImplementRPE(ReadSourceFile):
     def __init__(self, _filename, vault):
         super(ImplementRPE, self).__init__(_filename)
-
         # Dictionaries and lists about source info
         self.source_info = vault
         if self.source_info:
-            module_name = _filename.replace(".f90", "")
-            if module_name.count("/"):
-                module_name = module_name.split("/")[-1]
-            self.module = self.source_info[module_name]
+            self.module = self.source_info[self.module_name]
         else:
             self.module = None
 
@@ -287,7 +343,7 @@ class ImplementRPE(ReadSourceFile):
 
     def _fix_data_statement(self):
         changed_something = False
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+        current_block = CurrentBlock.CurrentBlock(self.module.main)
         # If there's an assignation whe have to find a workaround
         for _index, line in enumerate(self.lines):
             match = re.search(r'^( *)data +(.*) +/(.*)/', line, flags=re.I)
@@ -315,7 +371,7 @@ class ImplementRPE(ReadSourceFile):
         self._rebuild_text()
 
     def _fix_read_calls(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+        current_block = CurrentBlock.CurrentBlock(self.module.main)
         pattern = "[^\w](read *\(.*)"
         for line_index, line in enumerate(self.lines):
             matches = re.search(pattern, line, re.IGNORECASE)
@@ -345,7 +401,7 @@ class ImplementRPE(ReadSourceFile):
                 current_block = current_block.in_which_block(line, vault=self.source_info)
 
     def _fix_write_calls(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+        current_block = CurrentBlock.CurrentBlock(self.module.main)
         pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
 
         for line_index, line in enumerate(self.lines):
@@ -384,7 +440,7 @@ class ImplementRPE(ReadSourceFile):
         self._fix_write_calls()
 
     def _fix_subroutines(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+        current_block = CurrentBlock.CurrentBlock(self.module.main)
         exceptions = {}
         temporal_variable_counter = Counter()
         for _index, _line in enumerate(self.lines):
@@ -404,7 +460,7 @@ class ImplementRPE(ReadSourceFile):
 
                     # In case the procedure is not found, consider it external
                     try:
-                        procedure = self.source_info.get_procedure_by_name(called_subroutine)
+                        procedure = self.source_info.get_procedure_by_name(called_subroutine, self.module_name)
                         if isinstance(procedure, SubRoutine):
                             pass
                         elif isinstance(procedure, Interface):
@@ -503,7 +559,7 @@ class ImplementRPE(ReadSourceFile):
         self._rebuild_text()
 
     def _fix_functions(self):
-        current_block = CurrentBlock.CurrentBlock(self.module.main())
+        current_block = CurrentBlock.CurrentBlock(self.module.main)
         for line_index, line in enumerate(self.lines):
             function_calls = calls_to_functions(line, current_block.procedure, vault=self.source_info)
             if not function_calls:
@@ -532,7 +588,7 @@ class ImplementRPE(ReadSourceFile):
                         continue
 
                     try:
-                        procedure = self.source_info.get_procedure_by_name(called_function)
+                        procedure = self.source_info.get_procedure_by_name(called_function, current_block.module_name)
                         if isinstance(procedure, SubRoutine):
                             pass
                         elif isinstance(procedure, Interface):
@@ -612,7 +668,7 @@ class ImplementRPE(ReadSourceFile):
 
     def _fix_implicit_functions(self):
         try:
-            current_block = CurrentBlock.CurrentBlock(self.module.main())
+            current_block = CurrentBlock.CurrentBlock(self.module.main)
         except AttributeError:
             return None
         # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
