@@ -4,6 +4,8 @@ import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Inserter as Inserter
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import  AutoRPE.UtilsRPE.Error as Error
 
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
@@ -33,13 +35,26 @@ def in_which_type_definition(_line, type_def):
             return None
     return type_def
 
+def _call_to_derived_type_constructor(line, module_name, vault):
+    line = BasicFunctions.remove_literals(line)
+    pattern = RegexPattern.assignation_to_DT
+    matches = re.finditer(pattern, line, flags=re.I)
+    if matches:
+        for m in matches:
+            fun_name = m.groups()[0]
+            try:
+                procedure = vault.get_procedure_by_name(fun_name, module_name)
+                if isinstance(procedure, BasicStructures.DerivedType):
+                    return procedure
+            except Error.ProcedureNotFound:
+                pass
+    return None
 
 def fix_type_conversion(implement_rpe_file):
     current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main)
     for line_index, line in enumerate(implement_rpe_file.lines):
-        function_calls = CallManager.calls_to_subprogram(line, current_block.module_name,
-                                                         vault=implement_rpe_file.source_info,
-                                                         procedure_type=BasicStructures.DerivedType)
+        function_calls = _call_to_derived_type_constructor(line, current_block.module_name,
+                                                         vault=implement_rpe_file.source_info)
         if not function_calls:
             # If not, look if the code is entering or exiting a routine block
             current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
