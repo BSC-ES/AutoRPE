@@ -152,7 +152,7 @@ class ReadSourceFile(object):
         self.text = "".join([l + "\n" for l in self.lines[:]])
 
     def save_modified_file(self, file_path):
-        with open(file_path+self.filename, "w") as output_file:
+        with open(file_path+"/"+self.filename, "w") as output_file:
             output_file.write(self.text)
 
 
