@@ -138,24 +138,42 @@ def split_vars_by_main_or_not(variables):
 def split_read_arguments(string):
     arguments = []
 
-    # First check for structure
-    match_struct = re.findall(RegexPattern.array_with_array_member, string, re.I)
+    # Check for structures like a()%b()
+    match_arr_struct = re.findall(RegexPattern.array_with_array_member, string, re.I)
+    for struct in match_arr_struct:
+        arguments.append(struct)
+        string = string.replace(struct, "")
+        if not string:
+            return arguments
+
+    # Check for structures like a()%b
+    match_arr_struct = re.findall(RegexPattern.array_with_member, string, re.I)
+    for vec in match_arr_struct:
+        arguments.append(vec)
+        string = string.replace(vec, "")
+        if not string:
+            return arguments
+
+    # Check for structures like a%b
+    match_struct = re.findall(RegexPattern.array_with_member, string, re.I)
     for struct in match_struct:
         arguments.append(struct)
         string = string.replace(struct, "")
         if not string:
             return arguments
-    # Now for vectors
-    match_vec = re.findall(RegexPattern.array_with_member, string, re.I)
+
+    # Check for vectors like a()
+    match_vec = re.findall(RegexPattern.array, string, re.I)
     for vec in match_vec:
         arguments.append(vec)
         string = string.replace(vec, "")
         if not string:
             return arguments
 
-    # now that all vectors are pruned parenthesis can be deleted
+    # Checkall vectors are pruned parenthesis can be deleted
     string = string.replace("(", "")
     string = string.replace(")", "")
+
     # Check for lists
     if string.count("="):
         # remove index of lists, that are integers
