@@ -103,7 +103,7 @@ def fix_intrinsic_calls(implement_rpe_file):
                     except Error.IsNotAnArray:
                         elements = split_elements_in_comparison(argument)
                         if elements is None:
-                            elements = split_elements_in_operations(argument)
+                            elements = split_elements_in_operations(argument, vault=implement_rpe_file.source_info)
 
                     if elements:
                         for element in elements:
