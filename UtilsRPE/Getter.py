@@ -444,7 +444,7 @@ def get_function_type(function_call, procedure, vault):
             raise ValueError("This intrinsic should be considered too: %s" % fun_name)
     else:
         try:
-            fun = vault.get_procedure_by_name(fun_name, module_name)
+            fun = vault.get_procedure_by_name(fun_name, procedure.module.name)
             if isinstance(fun, BasicStructures.Interface):
                 return fun.procedures[0].type
             else:
