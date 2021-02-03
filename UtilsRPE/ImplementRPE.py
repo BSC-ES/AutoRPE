@@ -9,7 +9,7 @@ from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines, merge_
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
 from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
 from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_subroutine, call_to_subroutine, \
-    calls_to_functions, find_called_function
+    calls_to_functions, get_function, find_called_function
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match, add_rpe_var_to_arguments, \
     add_rpe_to_argument, add_real_to_argument, add_val_to_argument
 from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
@@ -561,108 +561,52 @@ class ImplementRPE(ReadSourceFile):
     def _fix_functions(self):
         current_block = CurrentBlock.CurrentBlock(self.module.main)
         for line_index, line in enumerate(self.lines):
-            function_calls = calls_to_functions(line, current_block.procedure, vault=self.source_info)
-            if not function_calls:
+            called_function = get_function(line, current_block.procedure, vault=self.source_info)
+            if not called_function:
                 # If not, look if the code is entering or exiting a routine block
                 current_block = current_block.in_which_block(line, vault=self.source_info)
             else:
-                # Fix function calls (line_index
+                # Fix function calls
                 temporal_line = line
-                for call in function_calls:
-                    # Small workaround to avoid identifying routines as functions.
-                    patt = "call +%s" % call
-                    patt = patt.replace("(", r"\(")
-                    patt = patt.replace(")", r"\)")
-                    patt = patt.replace("/", r"\/")
-                    patt = patt.replace("*", r"\*")
-                    m = re.search(patt, line, re.I)
-                    if m:
-                        continue
-                    is_external = False
-                    called_function = find_called_function(call)
+                for cf in called_function:
 
-                    if called_function.lower() == current_block.procedure.name.lower():
-                        continue
-                    called_arguments = find_call_arguments(call)
+                    # Stores the function call to be substituted
+                    function_call = BasicFunctions.close_brackets(line[line.index(cf.name):])
+                    temporal_call = function_call
+
+                    called_arguments = find_call_arguments(function_call)
+
                     if not called_arguments:
                         continue
 
-                    try:
-                        procedure = self.source_info.get_procedure_by_name(called_function, current_block.module_name)
-                        if isinstance(procedure, SubRoutine):
-                            pass
-                        elif isinstance(procedure, Interface):
-                            procedure = get_interface_from_arguments(called_arguments, interface=procedure,
-                                                                     procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                    except Error.ProcedureNotFound:
-                        warnings.warn("Suboutine not found in vault database %s" % called_function)
-                        is_external = True
+                    if isinstance(cf, Interface):
+                        cf = get_interface_from_arguments(called_arguments, interface=cf,
+                                                          procedure=current_block.procedure,
+                                                          vault=self.source_info)
 
-                    if not is_external:
-                        temporal_call = call
-                        for argument_index, argument in enumerate(called_arguments):
-                            # TODO: Probably should find a better solution, the code should not identify an array as a
-                            # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
-                            if argument == ":":
-                                continue
-                            if is_keyword_argument(argument):
-                                keyword = argument.split("=")[0].strip()
-                                argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_name(keyword)
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found: %s" % keyword)
-                                if argument_type == dummy_argument.type:
-                                    continue
-                                elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_rpe_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_real_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "out":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                            else:
-                                argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                     vault=self.source_info)
-                                dummy_argument = procedure.get_variable_by_position(argument_index)
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found in position: %i" % argument_index)
-                                if argument_type == dummy_argument.type:
-                                    continue
-                                elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_rpe_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                                elif argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
-                                    if dummy_argument.intent == "in":
-                                        temporal_call = add_real_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "out":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    elif dummy_argument.intent == "inout":
-                                        temporal_call = add_val_to_argument(temporal_call, argument_index)
-                                    else:
-                                        raise AssertionError("Unknwon intent: %s" % dummy_argument.intent)
-                        temporal_line = temporal_line.replace(call, temporal_call)
-                    else:
-                        temporal_call = call
-                        for argument_index, argument in enumerate(called_arguments):
-                            # TODO: Probably should find a better solution, the code should not identify an array as a
-                            # Todo: ... function even if the name coincides.
-                            # if argument == ":":
-                            #     continue
-                            argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                 vault=self.source_info)
-                            if argument_type == "rpe_var":
-                                # TODO: Probably I should check first if the argument is a single variable and can be used as an output argument or not
+                    for argument_index, argument in enumerate(called_arguments):
+                        argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
+                                                             vault=self.source_info)
+                        if is_keyword_argument(argument):
+                            keyword = argument.split("=")[0].strip()
+                            dummy_argument = cf.get_variable_by_name(keyword)
+                        else:
+                            dummy_argument = cf.get_variable_by_position(argument_index)
+
+                        if argument_type == dummy_argument.type:
+                            continue
+                        # Just a cast is needed
+                        if dummy_argument.intent == "in":
+                            if argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
+                                temporal_call = add_rpe_to_argument(temporal_call, argument_index)
+                            elif argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
+                                temporal_call = add_real_to_argument(temporal_call, argument_index)
+                        # The value of the argument can be modified by the call, if its an rpe pass the val
+                        else:
+                            if argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
                                 temporal_call = add_val_to_argument(temporal_call, argument_index)
-                        temporal_line = temporal_line.replace(call, temporal_call)
+
+                    temporal_line = temporal_line.replace(function_call, temporal_call)
                 self.lines[line_index] = temporal_line
         self._rebuild_text()
 
