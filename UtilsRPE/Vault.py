@@ -153,52 +153,19 @@ class Vault:
 
         return self.indexed_variables[var_id]
 
-    def get_function(self, item):
-        # Purpose: Retrieve a function by name
-        return self.get_procedure_by_name(item, procedure_type=BasicStrucutures.Function)
-
-    def get_procedure_by_name(self, item, procedure_type=None, module_name=None):
+    def get_procedure_by_name(self, item, module_name=None):
         # Purpose: Retrieve a procedure by name
-        item = item.lower()
-        # TODO: This routine is quite expensive (16%), could be boosted using dictionaries.
-        if not self.procedures or not self.procedures_dictionary:
-            self.process_procedures()
+        # item = item.lower()
+        try:
+            procedure = self.procedures_dictionary[item]
+            if len(procedure) > 1 and module_name is not None:
+                # this is safe until they start to define functions inside functions
+                return [proc for proc in procedure if proc.module.name == module_name][0]
 
-        new_approach = True
-
-        if new_approach:
-            if procedure_type is None:
-                procedure_group = "all"
-            elif procedure_type == BasicStrucutures.Function:
-                procedure_group = "functions"
-            elif procedure_type == BasicStrucutures.SubRoutine:
-                procedure_group = "subroutines"
-            elif procedure_type == BasicStrucutures.Interface:
-                procedure_group = "interfaces"
-            elif procedure_type == BasicStrucutures.DerivedType:
-                procedure_group = "types"
-            else:
-                raise AssertionError("Procedure type not found")
-
-            try:
-                procedure = self.procedures_dictionary[procedure_group][item]
-                if len(procedure) > 1 and module_name is not None:
-                    # this is safe until they start to define functions inside functions
-                    return [proc for proc in procedure if proc.module.name == module_name][0]
-
-                return self.procedures_dictionary[procedure_group][item][0]
-            except KeyError:
-                raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
-
-        else:
-            for procedure in self.procedures:
-                if procedure_type:
-                    if procedure.name == item:
-                        if isinstance(procedure, procedure_type):
-                            return procedure
-                elif procedure.name == item:
-                    return procedure
+            return self.procedures_dictionary[item][0]
+        except KeyError:
             raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
+        raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
 
     def get_derived_type(self, item):
         # Purpose: Retrieve a derived type by name
