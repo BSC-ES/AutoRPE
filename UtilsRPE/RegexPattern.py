@@ -53,3 +53,8 @@ pure_real_declaration = '^\s*\w?(real).*(::|(function))'
 # - group 2 => ptr
 # - group 3 => target
 pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
+
+
+# CALL
+
+call_to_subprogram = r"(\w+)\s*\([\w+|\s*|\d+]"
