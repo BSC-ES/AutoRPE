@@ -33,7 +33,7 @@ def fix_intrinsic_call_arguments(implement_rpe_file, argument, replacement, subp
 
 # Fix all the intrinsics function that are not overloaded in the RPE library
 def fix_intrinsic_calls(implement_rpe_file):
-    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main())
+    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main)
     for _index, _line in enumerate(implement_rpe_file.lines):
 
         # Cycle through the matches, that can be more than one in a line

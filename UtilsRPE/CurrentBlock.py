@@ -53,7 +53,6 @@ class CurrentBlock:
                     block_name = match.groups(0)[0].strip()
                     if vault:
                         try:
-                            # procedure = vault.get_procedure_by_name(block_name, module_name=self.module_name)
                             procedure = vault.procedures_dictionary[block_name]
                             if len(procedure)>1:
                                 procedure = [p for p in procedure if p.module.name == self.module_name]

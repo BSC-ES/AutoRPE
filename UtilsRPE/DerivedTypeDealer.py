@@ -35,10 +35,11 @@ def in_which_type_definition(_line, type_def):
 
 
 def fix_type_conversion(implement_rpe_file):
-    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main())
+    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main)
     for line_index, line in enumerate(implement_rpe_file.lines):
-        function_calls = CallManager.calls_to_subprogram(line, procedure_type=BasicStructures.DerivedType,
-                                                         vault=implement_rpe_file.source_info)
+        function_calls = CallManager.calls_to_subprogram(line, current_block.module_name,
+                                                         vault=implement_rpe_file.source_info,
+                                                         procedure_type=BasicStructures.DerivedType)
         if not function_calls:
             # If not, look if the code is entering or exiting a routine block
             current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
@@ -51,7 +52,7 @@ def fix_type_conversion(implement_rpe_file):
                 if not called_arguments:
                     continue
 
-                procedure = implement_rpe_file.source_info.get_procedure_by_name(called_function)
+                procedure = implement_rpe_file.source_info.get_procedure_by_name(called_function, current_block.module_name)
                 if isinstance(procedure, BasicStructures.DerivedType):
                     pass
                 else:

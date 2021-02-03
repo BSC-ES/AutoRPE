@@ -24,7 +24,7 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
     print("\n\nCreating module to read precision namelist...")
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
-    source_files = ObtainSourceFileInfo.load_source_files(path_to_sources)
+    source_files = ObtainSourceFileInfo.load_source_files_info(path_to_sources)
 
     for name, source_file in source_files.items():
         source_file.lines.insert(1, line_to_add)
@@ -101,7 +101,7 @@ def insert_variable_precision_after_subroutine_call(source_files, vault, counter
                     # Check that we properly found the routine in the database
                     try:
                         # Find the procedure called (object)
-                        procedure = vault.get_procedure_by_name(called_subroutine)
+                        procedure = vault.get_procedure_by_name(called_subroutine, current_block.module_name)
                         if isinstance(procedure, BasicStructures.SubRoutine):
                             pass
                         elif isinstance(procedure, BasicStructures.Interface):
@@ -279,7 +279,7 @@ def add_sbits_to_rpe_variables(path_to_sources, vault=None):
     def condition(v):
         return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
 
-    source_files = ObtainSourceFileInfo.load_source_files(path_to_sources)
+    source_files = ObtainSourceFileInfo.load_source_files_info(path_to_sources)
     rpe_variables = [var for var in vault.variables if condition(var) and not var.dimension == None]
     allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
     var_counter = Counter.Counter()

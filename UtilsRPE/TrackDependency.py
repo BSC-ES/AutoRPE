@@ -1,7 +1,6 @@
 from AutoRPE.UtilsRPE.BasicStructures import Interface
 from AutoRPE.UtilsRPE.BasicFunctions import create_type_combinations
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
-from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
 from AutoRPE.UtilsRPE.CallManager import call_to_subroutine, calls_to_functions, \
     find_called_subroutine, find_called_function, find_call_arguments
 import AutoRPE.UtilsRPE.Getter as Getter
@@ -106,7 +105,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
             if not called_arguments:
                 continue
             try:
-                procedure = vault.get_procedure_by_name(called_procedure, module_name=current_block.module_name)
+                procedure = vault.get_procedure_by_name(called_procedure, current_block.module_name)
             except Error.ProcedureNotFound:
                 continue
             indices_to_ignore = []
@@ -166,12 +165,12 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
 
 
 def track_dependencies(path_to_model_sources, vault, graph):
-    from AutoRPE.UtilsRPE.ObtainSourceFileInfo import load_source_files
+    from AutoRPE.UtilsRPE.ObtainSourceFileInfo import load_source_files_info
     # Find files in sources
     # all_sources = [f for f in listdir_ord(path_to_model_sources) if
     #                isfile(join(path_to_model_sources, f)) and f.count(".f90")]
     # # Process Sources
-    info_file_obj = load_source_files(path_to_model_sources)
+    info_file_obj = load_source_files_info(path_to_model_sources)
     total = len(info_file_obj)
     for index, file in enumerate(info_file_obj):
         print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, file.filename), end="")

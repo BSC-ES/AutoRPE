@@ -122,7 +122,7 @@ def get_real_in_line(line, vault, current_block, check=False):
             if not called_arguments:
                 continue
             try:
-                procedure = vault.get_procedure_by_name(called_procedure, module_name=current_block.module_name)
+                procedure = vault.get_procedure_by_name(called_procedure, current_block.module_name)
             except Error.ProcedureNotFound:
                 continue
             indices_to_ignore = []
@@ -407,7 +407,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
                 return None
             else:
                 try:
-                    vault.get_procedure_by_name(contents)
+                    vault.get_procedure_by_name(contents, module_name)
                     # A function is being passed as an arg, as in CALL MPI_OP_CREATE(func,[...] )
                     return None
                 except Error.ProcedureNotFound:
@@ -444,7 +444,7 @@ def get_function_type(function_call, procedure, vault):
             raise ValueError("This intrinsic should be considered too: %s" % fun_name)
     else:
         try:
-            fun = vault.get_procedure_by_name(fun_name)
+            fun = vault.get_procedure_by_name(fun_name, module_name)
             if isinstance(fun, BasicStructures.Interface):
                 return fun.procedures[0].type
             else:

@@ -110,7 +110,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         # Setting this to False, will only activate this again in case a case is found
         check_for_exceptions = False
         lines = load_lines(filepath=filepath)
-        current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main())
+        current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main)
         for index, line in enumerate(lines):
             line = remove_comments(line).strip()
             if current_block.procedure == variable.procedure:
@@ -130,7 +130,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 
     # Search for declarations
     declarations = []
-    current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main())
+    current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main)
 
     type_def = None
     for index, line in enumerate(lines):

@@ -36,7 +36,7 @@ def process_pointers(vault):
 
 
 def fix_pointer_assignations(implement_rpe_file):
-    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main())
+    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main)
 
     for line_index, line in enumerate(implement_rpe_file.lines):
         if is_pointer_assignment(line):
@@ -67,7 +67,7 @@ def get_pointer_target(line, procedure, vault):
         ptr = Getter.get_variable(pointers[0].strip(), procedure=procedure, vault=vault)
     except Error.VariableNotFound:
         # Is a pointer to procedure
-        if vault.get_procedure_by_name(pointers[1].strip(), module_name=procedure.module.name):
+        if vault.get_procedure_by_name(pointers[1].strip(), procedure.module.name):
             return [None, None]
         else:
             raise Error.VariableNotFound
@@ -78,8 +78,7 @@ def get_pointer_target(line, procedure, vault):
         if ptr.type == 'procedure':
             try:
                 from AutoRPE.UtilsRPE.BasicStructures import Function
-                target = vault.get_procedure_by_name(pointers[1].strip(), procedure_type=Function,
-                                                     module_name=procedure.module.name)
+                target = vault.get_procedure_by_name(pointers[1].strip(), procedure.module.name)
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target
             except Error.ProcedureNotFound:

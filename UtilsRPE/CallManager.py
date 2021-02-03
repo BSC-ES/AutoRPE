@@ -1,5 +1,6 @@
 from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask
 from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 import AutoRPE.UtilsRPE.Error as Error
 import re
@@ -16,16 +17,19 @@ def call_to_subroutine(string):
 
 
 def calls_to_functions(string, procedure, vault):
-    functions = calls_to_subprogram(string, procedure_type=Function, vault=vault)
-    interfaces = calls_to_subprogram(string, procedure_type=Interface, vault=vault)
+    if procedure:
+        module_name = procedure.module.name
+    else:
+        module_name = None
+    functions = calls_to_subprogram(string, module_name, vault, procedure_type=Function)
+    interfaces = calls_to_subprogram(string, module_name, vault, procedure_type=Interface)
     # Assert that what was selected where functions
     to_return = functions + interfaces
-    to_return = [fun for fun in to_return if is_call_to_function(fun, procedure, vault=vault)]
+    to_return = [fun for fun in to_return if is_call_to_function(fun, procedure, vault)]
     return to_return
 
 
-def calls_to_subprogram(string, procedure_type, vault=None):
-
+def calls_to_subprogram(string, module_name, vault, procedure_type):
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
     to_return = []
@@ -33,14 +37,14 @@ def calls_to_subprogram(string, procedure_type, vault=None):
         return to_return
     if re.search(".*subroutine.*", string, re.IGNORECASE):
         return to_return
-    pattern = r"(\w+) *\("
+    pattern = RegexPattern.call_to_subprogram
     matches = [m for m in re.finditer(pattern, no_literal_line, flags=re.I)]
     if matches:
         if vault:
             for m in matches:
                 fun_name = m.groups(0)[0]
                 try:
-                    fun = vault.get_procedure_by_name(fun_name, procedure_type=procedure_type)
+                    fun = vault.get_procedure_by_name(fun_name, module_name)
                     # In case the function name corresponds to a interface, look for the corresponding function.
                     # if isinstance(fun, Interface):
                     #     function_call = close_brackets(string[m.start(1):])
@@ -226,7 +230,7 @@ def is_call_to_function_vault(contents, procedure, vault):
 
     # Search for a procedure with the same name
     try:
-        vault.get_procedure_by_name(function_name)
+        vault.get_procedure_by_name(function_name, procedure.module.name)
         return True
     except Error.ProcedureNotFound:
         pass

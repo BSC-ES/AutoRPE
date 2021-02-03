@@ -57,7 +57,7 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
         file_info = ImplementRPE(filepath, vault)
         file_info.pre_process()
 
-        current_block = CurrentBlock.CurrentBlock(module.main())
+        current_block = CurrentBlock.CurrentBlock(module.main)
         for index, line in enumerate(file_info.lines):
             print("\r %04i/%04i %50s" % (index + 1, len(file_info.lines), module_name), end="")
             try:
@@ -71,7 +71,7 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
 
                     # Find the procedure called (object)
                     try:
-                        subroutine = vault.get_procedure_by_name(called_subroutine)
+                        subroutine = vault.get_procedure_by_name(called_subroutine, current_block.module_name)
                     except ProcedureNotFound:
                         subroutine = None
                         pass
