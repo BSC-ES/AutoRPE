@@ -407,7 +407,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
                 return None
             else:
                 try:
-                    vault.get_procedure_by_name(contents, module_name)
+                    vault.get_procedure_by_name(contents, procedure.module.name)
                     # A function is being passed as an arg, as in CALL MPI_OP_CREATE(func,[...] )
                     return None
                 except Error.ProcedureNotFound:
