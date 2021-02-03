@@ -169,9 +169,9 @@ class Function(Procedure):
 
 
 class Interface:
-    def __init__(self, _name):
+    def __init__(self, _name, module):
         self.name = _name
-        self.module = None
+        self.module = module
         self.subprogram = []
 
     def add_procedure(self, subprogram):
