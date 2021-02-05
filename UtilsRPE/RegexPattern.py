@@ -61,3 +61,8 @@ pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
 
 call_to_subprogram = r"(\w+)\s*\([\w+|\s*|\d+]"
 assignation_to_DT = r"(\w+) *\("
+
+
+### Allocation
+
+variable_allocation = r"allocate *\(.*[^\w]%s[^\w]"
