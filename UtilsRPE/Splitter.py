@@ -69,28 +69,6 @@ def split_elements_in_comparison(string):
         return None
 
 
-def split_by_function(variables, fun, files=None):
-    pattern = r"[^\w]%s[^\w]"
-
-    vars_true = []
-    vars_false = []
-
-    for var in variables:
-        appears_in = Finder.find_var_elsewhere(var, files)
-        found = False
-        for f in appears_in:
-            appears_in_lines = [line for line in f.lines if
-                                re.search(pattern % var.name, line) and not line.count("::")]
-            found_array = [True if fun(line) else False for line in appears_in_lines]
-            if any(found_array):
-                found = True
-        if found:
-            vars_true.append(var)
-        else:
-            vars_false.append(var)
-    return vars_true, vars_false
-
-
 def split_elements_by_symbols(string, symbols, procedure, vault):
     functions = CallManager.calls_to_functions(string, procedure, vault)
     dictionary_of_replacements = {}
@@ -124,8 +102,26 @@ def split_vars_by_allocatable(variables):
     return allocatables, non_allocatables
 
 
-def split_by_appearance_in_namelist(variables, files=None):
-    return split_by_function(variables, is_namelist_line, files=files)
+def split_by_appearance_in_namelist(variables):
+    pattern = r"[^\w]%s[^\w]"
+
+    vars_true = []
+    total = len(variables)
+
+    for index, var in enumerate(variables):
+        print("\rProcessing variable %i/%i" % (index + 1, total), end="")
+        for module in [var.module] + var.procedure.module.used_by:
+            if module.text.lower().count('namelist'):
+                appears_in_lines = [line for line in module.lines if
+                                    re.search(pattern % var.name, line) and not line.count("::") and is_namelist_line(line)]
+
+                if appears_in_lines:
+                    vars_true.append(var)
+                    break
+
+    var_false = [var for var in variables if var not in vars_true]
+
+    return vars_true, var_false
 
 
 def split_vars_by_main_or_not(variables):

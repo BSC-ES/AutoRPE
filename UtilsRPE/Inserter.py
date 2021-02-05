@@ -19,17 +19,28 @@ import pickle
 from os.path import join, isfile
 
 
-def insert_read_precisions_module_to_file(path_to_sources, target_module=None, vault=None):
-    from os.path import dirname, abspath
-    print("\n\nCreating module to read precision namelist...")
+def insert_read_precisions_module_to_file_and_save(path_to_output):
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
-    source_files = ObtainSourceFileInfo.load_source_files_info(path_to_sources)
+    source_files = ObtainSourceFileInfo.load_source_files_info(path_to_output)
 
-    for name, source_file in source_files.items():
-        source_file.lines.insert(1, line_to_add)
-        source_file.rebuild_text()
-        source_file.save_modified_file(join(path_to_sources, source_file.filename))
+    for file in source_files:
+        file.lines.insert(1, line_to_add)
+        file.rebuild_text()
+        file.save_modified_file(path_to_output)
+
+
+def create_read_precisions_module(path_to_sources, vault=None, target_module=None):
+    from os.path import dirname, abspath
+    print("\n\nCreating module to read precision namelist...")
+    # # Adding the use statement in all the files.
+    # line_to_add = "   USE read_precisions\n"
+    # source_files = ObtainSourceFileInfo.load_source_files_info(path_to_sources)
+    #
+    # for name, source_file in source_files.items():
+    #     source_file.lines.insert(1, line_to_add)
+    #     source_file.rebuild_text()
+    #     source_file.save_modified_file(join(path_to_sources, source_file.filename))
 
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
@@ -44,8 +55,8 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
     module = template.replace("%NUMBER_OF_RPE_VARS%", "%i" % max(ids))
     with open(join(path_to_sources, "read_precisions.f90"), "w") as output_file:
         output_file.write(module)
-    # Put call into target module
 
+    # Put call into target module
     if target_module:
         if isfile(join(path_to_sources, target_module)):
             with open(join(path_to_sources, target_module), "r") as input_file:
@@ -64,28 +75,28 @@ def insert_read_precisions_module_to_file(path_to_sources, target_module=None, v
             warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
 
 
-def insert_variable_precision_after_subroutine_call(source_files, vault, counter):
-    for name, source_file in source_files.items():
+def insert_variable_precision_after_subroutine_call(vault, counter):
+    for module in vault.modules:
         try:
-            current_block = CurrentBlock.CurrentBlock(vault[source_file.filename.replace(".f90", "")].main())
+            current_block = CurrentBlock.CurrentBlock(module.main)
         except AttributeError:
-            warnings.warn("No module %s" % source_file.filename)
+            warnings.warn("No module %s" % module.name)
             return
 
-        for _index, _line in enumerate(source_file.lines):
+        for _index, _line in enumerate(module.lines):
             # Find routine calls in line
             subroutine_calls = CallManager.call_to_subroutine(_line)
             variables_to_truncate = []
             if not subroutine_calls:
                 # If not, look if the code is entering or exiting a routine block
-                current_block = current_block.in_which_block(_line, vault=vault)
+                current_block = current_block.in_which_block(_line, vault)
             else:
                 # Keep the condition if exists
                 if _line.lower().strip().find("if(") == 0:
                     condition = BasicFunctions.close_brackets(_line)
 
                 else:
-                    condition = None
+                    condition = ""
                 # If there's some call look at each one of them
                 for call in subroutine_calls:
                     is_external = False
@@ -162,36 +173,34 @@ def insert_variable_precision_after_subroutine_call(source_files, vault, counter
                                 variables_to_truncate.append(argument.replace("%val", "").strip())
             i = _index
             for variable in variables_to_truncate:
-                i = insert_in_line(variable, source_file, current_block.procedure, counter, i, vault=vault,
+                i = insert_in_line(variable, module, current_block.procedure, counter, i, vault=vault,
                                    condition=condition)
 
-        source_file.rebuild_text()
+        module.rebuild_text()
         return
 
 
-def insert_variable_precision_specification(variable, sourcefile, insertion_line, condition=None):
-    if condition is None:
-        condition = ""
+def insert_variable_precision_specification(variable, module, insertion_line, condition=""):
     # Add precision specification
     new_line = condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (variable.name, variable.id)
-    sourcefile.lines.insert(insertion_line, new_line)
+    module.lines.insert(insertion_line, new_line)
 
     # Add variable usage specification
     new_line = condition + "    variable_is_used(%i) = .true." % variable.id
-    sourcefile.lines.insert(insertion_line, new_line)
+    module.lines.insert(insertion_line, new_line)
 
-    sourcefile.rebuild_text()
+    module.rebuild_text()
 
 
-def insert_variable_usage(variable, sourcefile, insertion_line, condition=None):
+def insert_variable_usage(variable, module, insertion_line, condition=None):
     if condition is None:
         condition = ""
 
     # Add variable usage specification
     new_line = condition + "    variable_is_used(%i) = .true." % variable.id
-    sourcefile.lines.insert(insertion_line, new_line)
+    module.lines.insert(insertion_line, new_line)
 
-    sourcefile.rebuild_text()
+    module.rebuild_text()
 
 
 def insert_variable_truncation(variable, sourcefile, insertion_line, condition=None):
@@ -202,42 +211,42 @@ def insert_variable_truncation(variable, sourcefile, insertion_line, condition=N
     sourcefile.rebuild_text()
 
 
-def insert_variable_precision_specification_to_allocatable(variable, file_objects, counter_object):
-    sourcefile, allocation_line = Finder.find_file_and_line_of_allocation(variable, file_objects)
-    if sourcefile:
+def insert_variable_precision_specification_to_allocatable(variable, counter_object):
+    module, allocation_line = Finder.find_module_and_line_of_allocation(variable)
+    if module:
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
-        insert_variable_precision_specification(variable, sourcefile, allocation_line + 1)
-        insert_variable_usage(variable, sourcefile, allocation_line + 1)
+        insert_variable_precision_specification(variable, module, allocation_line + 1)
+        insert_variable_usage(variable, module, allocation_line + 1)
 
 
-def insert_variable_precision_specification_to_namelist_parameter(variable, file_objects, counter_object):
-    sourcefile, reading_line = Finder.find_file_and_line_of_namelist_reading(variable, file_objects)
-    if sourcefile:
+def insert_variable_precision_specification_to_namelist_parameter(variable, counter_object):
+    module, reading_line = Finder.find_file_and_line_of_namelist_reading(variable)
+    if module:
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
-        insert_variable_precision_specification(variable, sourcefile, reading_line + 1)
-        insert_variable_usage(variable, sourcefile, reading_line + 1)
+        insert_variable_precision_specification(variable, module, reading_line + 1)
+        insert_variable_usage(variable, module, reading_line + 1)
     else:
         warnings.warn("Variable %s not found" % variable.name)
 
 
-def insert_variable_precision_to_routine_variable(variable, file_objects, counter_object):
-    sourcefile, first_use_line = Finder.find_first_use(variable, file_objects)
-    if sourcefile:
+def insert_variable_precision_to_routine_variable(variable, counter_object):
+    module, first_use_line = Finder.find_first_use(variable)
+    if module:
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
-        _line = sourcefile.lines[first_use_line]
+        _line = module.lines[first_use_line]
         if re.search(r'^\s*if\s*\(', _line, re.I):
             condition = BasicFunctions.close_brackets(_line)
         else:
-            condition = None
-        insert_variable_precision_specification(variable, sourcefile, first_use_line, condition=condition)
-        insert_variable_truncation(variable, sourcefile, first_use_line + 1, condition=condition)
-        insert_variable_usage(variable, sourcefile, first_use_line + 2, condition=condition)
+            condition = ""
+        insert_variable_precision_specification(variable, module, first_use_line, condition)
+        insert_variable_truncation(variable, module, first_use_line + 1, condition)
+        insert_variable_usage(variable, module, first_use_line + 2, condition)
     else:
         warnings.warn("Variable %s not found %s in routine %s" % (
             variable.name, variable.procedure.module.name, variable.procedure.name))
@@ -251,11 +260,6 @@ def insert_in_line(var, source_file, procedure, counter, line_index, vault=None,
         return inner_index
     elif var_object.intent == "in":
         return inner_index
-
-    if condition is None:
-        condition = ""
-    else:
-        condition = condition
 
     sbits_assignation = "    %s%%sbits = emulator_variable_precisions(%i)"
     apply_truncation = "    CALL apply_truncation(%s) "
@@ -273,45 +277,34 @@ def insert_in_line(var, source_file, procedure, counter, line_index, vault=None,
     return inner_index + 2
 
 
-def add_sbits_to_rpe_variables(path_to_sources, vault=None):
+def add_sbits_to_rpe_variables(vault):
     print("\n\nAssigning significant bits...")
 
     def condition(v):
         return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
 
-    source_files = ObtainSourceFileInfo.load_source_files_info(path_to_sources)
-    rpe_variables = [var for var in vault.variables if condition(var) and not var.dimension == None]
+    rpe_variables = [var for var in vault.variables if condition(var) and var.dimension is not None]
     allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
     var_counter = Counter.Counter()
-    # Allocatables:
+    # Allocatable
     for variable in allocatable:
-        insert_variable_precision_specification_to_allocatable(variable, source_files, var_counter)
+        insert_variable_precision_specification_to_allocatable(variable, var_counter)
 
-    # Non allocatables that appear in a namelist:
-    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable, source_files)
+    # Non allocatable that appear in a namelist
+    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable)
     for variable in na_in_namelist:
-        insert_variable_precision_specification_to_namelist_parameter(variable, source_files, var_counter)
+        insert_variable_precision_specification_to_namelist_parameter(variable, var_counter)
     in_main, not_in_main = Splitter.split_vars_by_main_or_not(na_not_in_namelist)
 
     # Variables inside routines
     for variable in not_in_main:
         if variable.intent != "in":
-            insert_variable_precision_to_routine_variable(variable, source_files, var_counter)
+            insert_variable_precision_to_routine_variable(variable, var_counter)
 
     # Adding sbits assignation and apply_truncation after routine calls
-    insert_variable_precision_after_subroutine_call(source_files, vault=vault, counter=var_counter)
+    insert_variable_precision_after_subroutine_call(vault, var_counter)
 
-    # To save the variable id into the vault.
-    save = True
-    if save:
-        # Saving modified files
-        for filename, source_file in source_files.items():
-            source_file.save_modified_file(join(path_to_sources, filename))
-        # This workaround is needed to allow pickle to write the file, don't know yet about its risks
-        import sys
-        sys.setrecursionlimit(2000)
-        pickle.dump(vault, open("vault.pkl", "wb"))
-    return
+
 
 
 def add_function_to_argument(string, field_index, _function, number_of_fields=None):

@@ -38,12 +38,6 @@ if __name__ == "__main__":
     output_vault = args.output_vault
 
     # Paths to source folders
-    path_to_preprocessed_sources = "./tmp_processedsources/"
-
-    if isdir(path_to_preprocessed_sources):
-        rmtree(path_to_preprocessed_sources)
-    mkdir(path_to_preprocessed_sources)
-
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)
     mkdir(path_to_output_sources)
@@ -55,27 +49,26 @@ if __name__ == "__main__":
 
     # Format text + replace real declarations with type(rpe_var)
     ImplementRPE.replace_real_with_RPE_declaration(path_to_input_sources,
-                                                   path_to_preprocessed_sources,
+                                                   path_to_output_sources,
                                                    preprocess_blacklist)
 
     # Obtain source information
     vault = Vault.Vault()
-    ObtainSourceFileInfo.parse_sources(path_to_preprocessed_sources, vault, save_vault=True)
+    ObtainSourceFileInfo.parse_sources(path_to_output_sources, vault, save_vault=True)
 
-    # Process the sources to fix call to functions, read/write, ...
-    ImplementRPE.postprocess_sources(path_to_preprocessed_sources, path_to_output_sources, vault)
+    # Process the sources to fix call to subprogram, read/write, ...
+    ImplementRPE.postprocess_sources(path_to_output_sources, vault)
 
     # Insert precision specification
-    Inserter.add_sbits_to_rpe_variables(path_to_output_sources, vault=vault)
+    Inserter.add_sbits_to_rpe_variables(vault)
 
     # Assign ids to variables that still don't have any (can't have it's precision changed online)
     # and set them as mutable=False
     vault.assign_ids_to_immutable_variables()
+    # No idea why is done here
+    vault.save()
 
     # Add the read_precisions module into a file (should be accessible for all the other modules)
-    Inserter.insert_read_precisions_module_to_file(path_to_output_sources, file_to_add_read_precisions_module=None,
-                                                   vault=vault)
-
-    # Deleting temporary folders
-    if isdir(path_to_preprocessed_sources):
-        rmtree(path_to_preprocessed_sources)
+    Inserter.insert_read_precisions_module_to_file_and_save(path_to_output_sources)
+    # Create the read_precisions.f90 module
+    Inserter.create_read_precisions_module(path_to_output_sources, vault)

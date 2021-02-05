@@ -9,7 +9,7 @@ from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines, merge_
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
 from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
 from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_subroutine, call_to_subroutine, \
-    calls_to_functions, get_function, find_called_function
+    get_function, find_called_function
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match, add_rpe_var_to_arguments, \
     add_rpe_to_argument, add_real_to_argument, add_val_to_argument
 from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
@@ -70,7 +70,7 @@ def replace_real_with_RPE_declaration(path_to_input_sources, path_to_output_sour
         raise ValueError("No files found in %s folder", path_to_input_sources)
 
 
-def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
+def postprocess_sources(path_to_input_sources, vault):
     info_file_obj = load_source_files(path_to_input_sources, vault)
 
     print("Parsing sourcecode...\n")
@@ -81,7 +81,7 @@ def postprocess_sources(path_to_input_sources, path_to_output_sources, vault):
     for index, file in enumerate(info_file_obj):
         print("\rFixing issues %i/%i  %20s" % (index + 1, total, file.module_name), end="")
         file.post_process()
-        file.save_modified_file(path_to_output_sources)
+        # file.save_modified_file(path_to_output_sources)
 
 
 class ImplementRPE(ReadSourceFile):
@@ -91,6 +91,8 @@ class ImplementRPE(ReadSourceFile):
         self.source_info = vault
         if self.source_info:
             self.module = self.source_info[self.module_name]
+            self.text = self.module.text
+            self.lines = self.module.lines
         else:
             self.module = None
 
