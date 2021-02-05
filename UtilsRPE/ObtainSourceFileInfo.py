@@ -8,6 +8,7 @@ import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
+import AutoRPE.UtilsRPE.Error as Error
 from os.path import join
 import re
 import pickle
@@ -92,6 +93,9 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
 
     # Fill a dictionary to speed up search of variables
     vault.fill_variables_dictionary()
+
+    for f in info_file_obj:
+        f.find_namelist_variable(vault)
     # Now that vault.derived_types is full add extension to derived types if any
     vault.expand_derived_types()
     # Store the external used data types
@@ -452,6 +456,19 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         v.is_parameter = is_parameter
                         main_routine.add_variable(v)
 
+    def find_namelist_variable(self, vault):
+        if self.text.lower().count('namelist'):
+            current_block = CurrentBlock.CurrentBlock(self.module.main)
+            for line in self.lines:
+                if not line.lower().strip().find("namelist") == 0:
+                    current_block.in_which_block(line, vault=vault)
+                else:
+                    # Retrieve all variables in the namelist and set the module of the namelist
+                    namelist_variables = [var.strip() for var in line.split("/")[2].split(",")]
+                    for nv in namelist_variables:
+                        var = vault.get_variable_by_name(nv, current_block.procedure)
+                        var.appears_in_namelist = self.module_name
+
     # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
     def find_functions(self):
@@ -506,7 +523,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
                         new_function.add_variable(var)
                     self.objects.append(new_function)
             else:
-                current_block = current_block.in_which_block(line, vault=vault)
+                current_block.in_which_block(line, vault=vault)
 
     # Definition: Looks into the sourcefile for interface declarations, storing the name.
     def find_interfaces(self, vault):
@@ -541,7 +558,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def find_used_modules(self, vault):
         current_block = CurrentBlock.CurrentBlock(self.module.main)
         for line in self.lines[1:]:
-            current_block = current_block.in_which_block(line, vault=vault)
+            current_block.in_which_block(line, vault=vault)
             line = line.strip().lower()
             # No need to parse the entire file
             if not line.find("use ") == 0:

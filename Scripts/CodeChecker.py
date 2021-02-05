@@ -84,7 +84,7 @@ def code_check_file(filename, vault, fix=False, original_sources=None):
 
         else:
             # If not, look if the code is entering or exiting a procedure block
-            current_block = current_block.in_which_block(line, vault=vault)
+            current_block.in_which_block(line, vault=vault)
 
 
 if __name__ == "__main__":

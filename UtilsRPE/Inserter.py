@@ -89,7 +89,7 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
             variables_to_truncate = []
             if not subroutine_calls:
                 # If not, look if the code is entering or exiting a routine block
-                current_block = current_block.in_which_block(_line, vault)
+                current_block.in_which_block(_line, vault)
             else:
                 # Keep the condition if exists
                 if _line.lower().strip().find("if(") == 0:

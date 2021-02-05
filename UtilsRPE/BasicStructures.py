@@ -14,6 +14,7 @@ class Variable:
         self.is_pointer = False
         self.position = None
         self.allocatable = False
+        self.appears_in_namelist = False
         self.precision = None
         self.is_parameter = None
         self.is_member_of = None

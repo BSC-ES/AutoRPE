@@ -188,7 +188,7 @@ def track_dependencies(path_to_model_sources, vault, graph):
                     # Add edges
                     create_edges(v, dv, graph)
             else:
-                current_block = current_block.in_which_block(line, vault)
+                current_block.in_which_block(line, vault)
 
 
 def propagate_dependencies(vault, graph=None):

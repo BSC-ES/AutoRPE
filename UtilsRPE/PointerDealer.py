@@ -54,7 +54,7 @@ def fix_pointer_assignations(implement_rpe_file):
                 if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
                     implement_rpe_file.lines[line_index] = line.replace(target, "%s%%val" % target)
         else:
-            current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
+            current_block.in_which_block(line, vault=implement_rpe_file.source_info)
 
 
 def get_pointer_target(line, procedure, vault):

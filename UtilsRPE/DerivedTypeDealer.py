@@ -59,7 +59,7 @@ def fix_type_conversion(implement_rpe_file):
                                                                 vault=implement_rpe_file.source_info)
         if not called_derived_type:
             # If not, look if the code is entering or exiting a routine block
-            current_block = current_block.in_which_block(line, vault=implement_rpe_file.source_info)
+            current_block.in_which_block(line, vault=implement_rpe_file.source_info)
         else:
             # Fix constructor call
             constructor_call = BasicFunctions.close_brackets(line[line.index(called_derived_type.name):])

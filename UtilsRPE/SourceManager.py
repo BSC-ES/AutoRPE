@@ -1,5 +1,4 @@
 from __future__ import print_function
-import pickle
 from os.path import dirname, abspath, isfile
 import re
 

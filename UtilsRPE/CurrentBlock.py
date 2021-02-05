@@ -66,4 +66,3 @@ class CurrentBlock:
                             self.procedure = None
                     else:
                         self.procedure = block_name
-        return self

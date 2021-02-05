@@ -108,7 +108,7 @@ def find_variables_used_in_external_calls(files, vault, exceptions):
                                     if variable.type in VariablePrecision.real_types:
                                         variables.append(variable.id)
             else:
-                current_block = current_block.in_which_block(line, vault=vault)
+                current_block.in_which_block(line, vault=vault)
     variables = list(set(variables))
     return variables
 

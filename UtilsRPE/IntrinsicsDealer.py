@@ -55,7 +55,7 @@ def fix_intrinsic_calls(implement_rpe_file):
                         matches_start_list.append(start)
 
         if not matches_start_list:
-            current_block = current_block.in_which_block(_line, vault=implement_rpe_file.source_info)
+            current_block.in_which_block(_line, vault=implement_rpe_file.source_info)
             continue
         else:
             matches_start_list.sort(reverse=True)

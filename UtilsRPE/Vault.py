@@ -128,12 +128,9 @@ class Vault:
                         except IndexError:
                             raise Error.VariableNotFound
         except KeyError:
-            # Purpose: Retrieve a variable by name
-            if not self.variables_dictionary:
-                self.fill_variables_dictionary()
             try:
                 # Search among all the variables stored in vault
-                global_variables = self.variables_dictionary[var_name.lower()]
+                global_variables = self.variables_dictionary[var_name]
             except KeyError:
                 raise Error.VariableNotFound
             # Just one var exists with this name
@@ -141,6 +138,7 @@ class Vault:
                 return global_variables[0]
             elif len(global_variables) > 1:
                 # A variable is used from a module indirectly imported
+
                 var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
                 return var[0]
 

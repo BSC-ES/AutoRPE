@@ -65,7 +65,7 @@ def calls_to_subprogram(string, module_name, vault, procedure_type):
                     fun = None
                 # TODO: Think a way to avoid having nf90 exceptions inside routines
                 if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
-                    function_call = close_brackets(string[string.index(fun.name):])
+                    function_call = close_brackets(string[string.index(fun_name):])
                     to_return.append(function_call)
         else:
             for m in matches:
@@ -270,6 +270,7 @@ def get_function(string, procedure, vault):
     if matches:
         for m in matches:
             function_name = m.groups()[0]
+            # Does not identify return values of function as function
             if function_name == procedure.name:
                 continue
             try:

@@ -123,7 +123,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
                         merge_line_range(filepath, index - declaration_displacement)
                         check_for_exceptions = True
                         break
-            current_block = current_block.in_which_block(line, vault=vault)
+            current_block.in_which_block(line, vault=vault)
 
     # Lines should be already updated since in case being modified it checks for exceptions again.
 
@@ -144,7 +144,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
                 else:
                     pass
         else:
-            current_block = current_block.in_which_block(line, vault=vault)
+            current_block.in_which_block(line, vault=vault)
     if declarations:
         return declarations
 
