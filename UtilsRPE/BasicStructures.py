@@ -111,7 +111,7 @@ class DerivedType(Procedure):
 
 
 class Module:
-    def __init__(self, _name):
+    def __init__(self, _name, text, lines):
         self.name = _name
         self.main = None
         self.repo = None
@@ -122,6 +122,8 @@ class Module:
         self.used_by = []
         self.accessible_var = []
         self.indirect_accessible_var = []
+        self.text = text
+        self.lines = lines
 
     def add_procedure(self, _routine):
         assert isinstance(_routine, Procedure)
@@ -149,6 +151,8 @@ class Module:
             routine.set_precision(precision)
         self.precision = precision
 
+    def rebuild_text(self):
+        self.text = "".join([l + "\n" for l in self.lines[:]])
 
 class ModuleMain(Procedure):
     def __init__(self, module):
