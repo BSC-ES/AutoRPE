@@ -91,9 +91,9 @@ class Vault:
             if not isinstance(procedure, BasicStrucutures.Interface):
                 for variable in procedure.variables:
                     try:
-                        self.variables_dictionary[variable.name.lower()] += [variable]
+                        self.variables_dictionary[variable.name] += [variable]
                     except KeyError:
-                        self.variables_dictionary[variable.name.lower()] = [variable]
+                        self.variables_dictionary[variable.name] = [variable]
 
     def index_variables(self):
         self.indexed_variables = {}
