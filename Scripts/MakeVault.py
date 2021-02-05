@@ -1,7 +1,6 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from AutoRPE.UtilsRPE.SourceManager import load_vault
 import AutoRPE.UtilsRPE.Vault as Vault
-import AutoRPE.UtilsRPE.ObtainSourceFileInfo as OSFI
+import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
 from os.path import  abspath
 import networkx as nx
@@ -54,12 +53,7 @@ if __name__ == "__main__":
     print("Creating a database from sources found in:\n   %s\n\n" % path_to_input_sources)
 
     # In case no vault has been provided it will create it from the sources in the input sources folder
-    if vault_path is None:
-        # Parse sources to obtain source information
-        vault = Vault.Vault()
-        OSFI.parse_sources(path_to_input_sources, vault, save_vault=False)
-    else:
-        vault = load_vault(vault_path)
+    vault = Vault.Vault(path_to_input_sources)
 
     real_variables = [v for v in vault.variables if v.type in VariablePrecision.real_types]
 
@@ -80,10 +74,5 @@ if __name__ == "__main__":
         propagate_dependencies(vault, graph=graph)
 
     # Save the vault with the variable precisions updated.
-    # This workaround is needed to allow pickle to write the vault file
-    import sys
-    import pickle
-
-    sys.setrecursionlimit(20000)
-    pickle.dump(vault, open(output_vault, "wb"))
+    vault.save(output_vault)
     print("Vault successfully dumped to ", abspath(output_vault))

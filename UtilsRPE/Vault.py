@@ -1,11 +1,12 @@
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicStructures as BasicStrucutures
+import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 
 
 class Vault:
-    def __init__(self):
+    def __init__(self, path_to_input_sources=None):
         self.modules = []
         self.variables = []
         self.variables_dictionary = {}
@@ -19,6 +20,9 @@ class Vault:
         self.external_procedures = {}
         self.list_of_intrinsics = SourceManager.load_intrinsics() + ["rpe"]
         self.indexed_variables = None
+        # Fill the vault
+        if path_to_input_sources is not None:
+            ObtainSourceFileInfo.parse_sources(path_to_input_sources, self)
 
     def add_module(self, module):
         self.modules.append(module)
@@ -187,7 +191,6 @@ class Vault:
                         if umu not in [additional_used_modules + module.uses]:
                             additional_used_modules.append(umu)
 
-
             # On the first loop, used_modules will be: the use statement made by my used modules
             # On the second loop used_modules will be: the use statement made their used modules
             # Until I recursively visit all the used modules
@@ -252,8 +255,8 @@ class Vault:
     # Stores names of external data type used in declarations
     def store_external_datastructures(self):
         self.external_types = [v.type for v in self.variables if v.type not in
-                              [dt.name.lower() for dt in self.derived_types] +
-                              ['rpe_var', 'char', 'character', 'integer', 'logical', 'complex']]
+                               [dt.name.lower() for dt in self.derived_types] +
+                               ['rpe_var', 'char', 'character', 'integer', 'logical', 'complex']]
 
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
@@ -288,9 +291,16 @@ class Vault:
                     variable.mutable = False
                     counter += 1
 
-    def save(self):
+    def load_vault(self, path):
+        import pickle
+        try:
+            return pickle.load(open(path, "rb"))
+        except IOError:
+            return None
+
+    def save(self, path):
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
         import sys
         import pickle
         sys.setrecursionlimit(2000)
-        pickle.dump(self, open("vault.pkl", "wb"))
+        pickle.dump(self, open(path, "wb"))

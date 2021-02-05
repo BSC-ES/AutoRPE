@@ -56,13 +56,6 @@ def load_intrinsics():
         return [re.search(r"(\w+)", l).groups(0)[0].lower() for l in f]
 
 
-def load_vault(filename="vault.pkl"):
-    try:
-        return pickle.load(open(filename, "rb"))
-    except IOError:
-        return None
-
-
 def load_list_of_files_to_keep_unmodified(filename=None):
     if filename is None:
         package_directory = dirname(abspath(__file__))
