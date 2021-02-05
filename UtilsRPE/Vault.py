@@ -287,3 +287,10 @@ class Vault:
                     variable.id = counter
                     variable.mutable = False
                     counter += 1
+
+    def save(self):
+        # This workaround is needed to allow pickle to write the file, don't know yet about its risks
+        import sys
+        import pickle
+        sys.setrecursionlimit(2000)
+        pickle.dump(self, open("vault.pkl", "wb"))
