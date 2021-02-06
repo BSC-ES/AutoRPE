@@ -161,19 +161,24 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 
 def find_file_and_line_of_namelist_reading(variable):
     pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
+    try:
+        module = [m for m in [variable.module] + variable.procedure.module.used_by
+                  if m.name == variable.appears_in_namelist][0]
+    except IndexError:
+        raise Error.ModuleNotFound("Unable to find module %s in used module of var %s"
+                                   % (variable.appears_in_namelist % variable.name))
     namelist_name = None
-    for module in [variable.module] + variable.procedure.module.used_by:
-        for line in module.lines:
-            if re.search(pattern, line, re.IGNORECASE):
-                pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
-                match = re.search(pattern2, line, re.IGNORECASE)
-                namelist_name = match.group(1)
-                break
-        if namelist_name:
-            for index, line in enumerate(module.lines):
-                pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
-                if re.search(pattern3, line, re.IGNORECASE):
-                    return module, index
+    for line in module.lines:
+        if re.search(pattern, line, re.IGNORECASE):
+            pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
+            match = re.search(pattern2, line, re.IGNORECASE)
+            namelist_name = match.group(1)
+            break
+    if namelist_name:
+        for index, line in enumerate(module.lines):
+            pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
+            if re.search(pattern3, line, re.IGNORECASE):
+                return module, index
     return None, None
 
 

@@ -103,25 +103,9 @@ def split_vars_by_allocatable(variables):
 
 
 def split_by_appearance_in_namelist(variables):
-    pattern = r"[^\w]%s[^\w]"
-
-    vars_true = []
-    total = len(variables)
-
-    for index, var in enumerate(variables):
-        print("\rProcessing variable %i/%i" % (index + 1, total), end="")
-        for module in [var.module] + var.procedure.module.used_by:
-            if module.text.lower().count('namelist'):
-                appears_in_lines = [line for line in module.lines if
-                                    re.search(pattern % var.name, line) and not line.count("::") and is_namelist_line(line)]
-
-                if appears_in_lines:
-                    vars_true.append(var)
-                    break
-
-    var_false = [var for var in variables if var not in vars_true]
-
-    return vars_true, var_false
+    in_namelist = [var for var in variables if var.appears_in_namelist]
+    not_in_namelist = [var for var in variables if not var.appears_in_namelist]
+    return in_namelist, not_in_namelist
 
 
 def split_vars_by_main_or_not(variables):

@@ -362,7 +362,7 @@ class ImplementRPE(ReadSourceFile):
                 self.lines[_index] = "%sdata %s /%s/" % (spaces, var_name, values)
                 changed_something = True
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.source_info)
         if changed_something:
             self._rebuild_text()
 
@@ -400,7 +400,7 @@ class ImplementRPE(ReadSourceFile):
                 # self.lines[line_index] = read_call + " " + read_arguments
                 self.lines[line_index] = line.replace(read_arguments, replacement)
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.source_info)
 
     def _fix_write_calls(self):
         current_block = CurrentBlock.CurrentBlock(self.module.main)
@@ -412,7 +412,7 @@ class ImplementRPE(ReadSourceFile):
 
                 line = line.replace(wc, "WRITE()")
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.source_info)
             matches = re.search(pattern, line.strip(), re.IGNORECASE)
             if matches:
                 line_container, arguments = split_line_container_and_arguments(self.lines[line_index])
@@ -450,7 +450,7 @@ class ImplementRPE(ReadSourceFile):
             sbr_call = call_to_subroutine(_line)
             if not sbr_call:
                 # If not, look if the code is entering or exiting a routine block
-                current_block = current_block.in_which_block(_line, vault=self.source_info)
+                current_block.in_which_block(_line, vault=self.source_info)
             else:
                 temporal_line = _line
                 for call in sbr_call:
@@ -566,7 +566,7 @@ class ImplementRPE(ReadSourceFile):
             called_function = get_function(line, current_block.procedure, vault=self.source_info)
             if not called_function:
                 # If not, look if the code is entering or exiting a routine block
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.source_info)
             else:
                 # Fix function calls
                 temporal_line = line
@@ -656,7 +656,7 @@ class ImplementRPE(ReadSourceFile):
                             break
 
             else:
-                current_block = current_block.in_which_block(line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.source_info)
 
     def _insert_function(self, new_function, line_index):
         # Transform an implicit function in a normal function
