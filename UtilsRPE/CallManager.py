@@ -1,19 +1,20 @@
 from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask, replace_structures
 from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-
+import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
 def call_to_subroutine(string):
-    pattern = "(^|[ \t]*)call +"
-    matches = [(m.start(0), m.end(0)) for m in re.finditer(pattern, string, flags=re.I)]
-    if matches:
-        pieces = [string[start:].strip() for start, end in matches]
-        return [close_brackets(piece) for piece in pieces if piece.count("(")]
-    else:
-        return []
+    ret_val = []
+    string = Cleaner.remove_if_condition(string)
+    # In non preprocessed files calls can be made sequentially, like "call call1; call call2; ..."
+    for call in string.split(";"):
+        match = re.search(RegexPattern.call_to_subroutine, call, re.I)
+        if match:
+            ret_val.append(match.group().strip())
+    return ret_val
 
 
 def calls_to_functions(string, procedure, vault):
