@@ -64,15 +64,11 @@ def find_var_elsewhere(variable, file_objects):
 
 
 def find_module_and_line_of_allocation(variable):
-    module = variable.module
-    for line_index,  line in enumerate(module.lines):
-        if re.search(r"allocate *\(.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
-            return module, line_index
 
     module_where_var_appears = variable.procedure.module.used_by
-    for module in module_where_var_appears:
+    for module in [variable.module] + module_where_var_appears:
         for line_index, line in enumerate(module.lines):
-            if re.search(r"allocate *\(.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
+            if re.search(r"\ballocate\b\s*\(.*\b"+variable.name+r"\b.*", line, re.I):
                 return module, line_index
     warnings.warn("Allocation of variable %s not found" % variable.name)
     return None, None
@@ -162,6 +158,7 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 def find_file_and_line_of_namelist_reading(variable):
     pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
     try:
+        # Find the module where the namelist is read
         module = [m for m in [variable.module] + variable.procedure.module.used_by
                   if m.name == variable.appears_in_namelist][0]
     except IndexError:
