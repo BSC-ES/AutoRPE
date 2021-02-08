@@ -1,5 +1,4 @@
-from AutoRPE.UtilsRPE.BasicFunctions import literal_mask, close_brackets, is_all_inside_parenthesis
-from AutoRPE.UtilsRPE.CallManager import is_call_to_function
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 import re
@@ -14,7 +13,7 @@ def remove_comments(string):
         if not string.count("'") and not string.count('"'):
             string = string[:string.find("!")]
         else:
-            mask = literal_mask(string)
+            mask = BasicFunctions.literal_mask(string)
             # Looking for
             splitted_string = [c for c in string]
             splitted_string = ["{" if c == "!" and mask[i] else c for i, c in enumerate(splitted_string)]
@@ -29,14 +28,14 @@ def remove_comments(string):
 
 def remove_if_condition(_line):
     if _line.replace(" ", "").lower().strip().find("if(") == 0:
-        condition = close_brackets(_line)
+        condition = BasicFunctions.close_brackets(_line)
         _line = _line.replace(condition, "")
     return _line
 
 
 def remove_outer_brackets(string):
     string = string.strip()
-    if is_all_inside_parenthesis(string):
+    if BasicFunctions.is_all_inside_parenthesis(string):
         return string[1:-1].strip()
     else:
         return string
@@ -77,7 +76,7 @@ def remove_brackets(string):
         matches = re.finditer(r"\w+\s*\(", string, flags=re.I)
         matches_start = [m.start(0) for m in matches]
         for start in matches_start:
-            func = close_brackets(string[start:])
+            func = BasicFunctions.close_brackets(string[start:])
             string = string.replace(func, "REPLACEMENT" + str(replacement_index))
             replacement_list.append(func)
             replacement_index += 1
@@ -122,43 +121,3 @@ def merge_lines(_lines):
     _lines = remove_empty_lines(_lines)
     return _lines
 
-
-def clean_contents(contents, vault=None):
-    if vault:
-        intrinsics = vault.list_of_intrinsics
-    else:
-        intrinsics = ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "size", "nint"]
-
-    if contents[0] == "-" or contents[0] == "+":
-        contents = contents[1:]
-
-    if re.match(r"\(/(.*)/\)", contents):
-        contents = re.match(r"\(/(.*)/\)", contents).groups(1)[0]
-
-    if contents[0] == "(":
-        if "dummy%s" % contents == close_brackets("dummy%s" % contents):
-            contents = contents[1:-1]
-
-    if re.match(r"^([^\()]*) *\)+ *$", contents):
-        contents = re.match(r"^([^\()]*) *\)+ *$", contents).groups(1)[0]
-
-    if re.match(r".*\) *\(.*\)", contents):
-        match = re.match(r"(.*\)) *\(.*\)", contents)
-        contents = match.groups(0)[0]
-
-    pattern = r"(\w+) *\("
-    m = [_m for _m in re.finditer(pattern, contents)]
-    if m:
-        for mat in reversed(m):
-            prefix = contents[:mat.start(1)]
-            part_to_modify = contents[mat.start(1):]
-            to_replace = close_brackets(part_to_modify)
-            replacement = to_replace[:to_replace.find("(")]
-            if replacement in intrinsics and is_call_to_function(contents):
-                continue
-            contents = "%s%s" % (prefix, part_to_modify.replace(to_replace, replacement))
-    if contents.count("(/"):
-        # Is temporal array
-        contents = contents.replace("(/", "")
-        contents = contents.replace("/)", "")
-    return contents

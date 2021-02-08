@@ -30,7 +30,7 @@ def get_variable(contents, procedure=None, vault=None):
     except ValueError:
         print("Not able to clean content ", contents, " from intrinsics")
 
-    contents = Cleaner.clean_contents(contents, vault)
+    contents = _clean_contents(contents, vault)
 
     if re.search(r"^\w+$", contents):
         try:
@@ -236,7 +236,7 @@ def get_real_in_line(line, vault, current_block, check=False):
                         continue
                 else:
                     if var_type != dummy_var.type:
-                        var_name = Cleaner.clean_contents(argument)
+                        var_name = _clean_contents(argument)
                         print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
                               "in call to", called_procedure, "file: ", current_block.procedure.module.name, ".f90")
                         procedure_tf.append(called_procedure)
@@ -366,7 +366,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
     # Remove the index from array and DT:
     #   ght_abl <-- ght_abl(2:jpka)
     #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = Cleaner.clean_contents(contents, vault)
+    contents = _clean_contents(contents, vault)
     if re.match("^" + RegexPattern.number_exp_DPE_notation + "$", contents):
         return VariablePrecision.wp
 
@@ -669,3 +669,44 @@ def manage_loc_exception(called_arguments, vault, subprogram):
             argument_variables.append(called_vars[index1])
             dummies.append(called_vars[index2])
     return argument_variables, dummies
+
+
+def _clean_contents(contents, vault=None):
+    if vault:
+        intrinsics = vault.list_of_intrinsics
+    else:
+        intrinsics = ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "size", "nint"]
+
+    if contents[0] == "-" or contents[0] == "+":
+        contents = contents[1:]
+
+    if re.match(r"\(/(.*)/\)", contents):
+        contents = re.match(r"\(/(.*)/\)", contents).groups(1)[0]
+
+    if contents[0] == "(":
+        if "dummy%s" % contents == BasicFunctions.close_brackets("dummy%s" % contents):
+            contents = contents[1:-1]
+
+    if re.match(r"^([^\()]*) *\)+ *$", contents):
+        contents = re.match(r"^([^\()]*) *\)+ *$", contents).groups(1)[0]
+
+    if re.match(r".*\) *\(.*\)", contents):
+        match = re.match(r"(.*\)) *\(.*\)", contents)
+        contents = match.groups(0)[0]
+
+    pattern = r"(\w+) *\("
+    m = [_m for _m in re.finditer(pattern, contents)]
+    if m:
+        for mat in reversed(m):
+            prefix = contents[:mat.start(1)]
+            part_to_modify = contents[mat.start(1):]
+            to_replace = BasicFunctions.close_brackets(part_to_modify)
+            replacement = to_replace[:to_replace.find("(")]
+            if replacement in intrinsics and CallManager.is_call_to_function(contents):
+                continue
+            contents = "%s%s" % (prefix, part_to_modify.replace(to_replace, replacement))
+    if contents.count("(/"):
+        # Is temporal array
+        contents = contents.replace("(/", "")
+        contents = contents.replace("/)", "")
+    return contents
