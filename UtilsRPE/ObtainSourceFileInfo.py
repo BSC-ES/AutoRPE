@@ -27,7 +27,7 @@ def load_source_files_info(path):
 def parse_sources(path_to_model_sources, vault, save_vault=False):
     info_file_obj = load_source_files_info(path_to_model_sources)
 
-    print("Parsing sourcecode...\n")
+    print("\nParsing sourcecode...\n")
 
     # Going over all the source-files loading the files,
     # parsing the routines and storing both things in dictionaries.

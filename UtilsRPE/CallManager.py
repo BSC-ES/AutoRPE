@@ -7,6 +7,7 @@ import re
 
 
 def call_to_subroutine(string):
+    """ Return the list strings corresponding to the list of calls made in line"""
     ret_val = []
     string = Cleaner.remove_if_condition(string)
     # In non preprocessed files calls can be made sequentially, like "call call1; call call2; ..."
@@ -18,6 +19,7 @@ def call_to_subroutine(string):
 
 
 def calls_to_functions(string, procedure, vault):
+    """ Return the list strings corresponding to the list of functions called in line"""
     if procedure:
         module_name = procedure.module.name
     else:
@@ -30,6 +32,7 @@ def calls_to_functions(string, procedure, vault):
 
 
 def calls_to_subprogram(string, module_name, vault, procedure_type):
+    """ WHAT IS THIS FOR?"""
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
     to_return = []
@@ -101,12 +104,11 @@ def is_call_to_function(contents, procedure=None, vault=None):
 
 
 def find_called_subroutine(string):
-    pattern = r"^[^\!']*[\t ]*call +([^\(]*)"
-    match = re.search(pattern, string, flags=re.I)
-    if match:
-        return match.groups()[0].strip().lower()
-    else:
-        return None
+    match = re.search(RegexPattern.call_to_subroutine, string, flags=re.I)
+    try:
+        return match.group(1).strip()
+    except AttributeError:
+        raise Error.ProcedureNotFound("The string %s seems not to contain a call to sbr. Please check." % string)
 
 
 def find_called_function(string):

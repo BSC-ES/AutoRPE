@@ -4,7 +4,6 @@ import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.CallManager import call_to_subroutine, calls_to_functions, \
     find_called_subroutine, find_called_function, find_call_arguments
 import AutoRPE.UtilsRPE.Getter as Getter
-from AutoRPE.UtilsRPE.Cleaner import clean_contents
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import warnings
@@ -63,12 +62,11 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
         null_return_val = [None, None]
 
     if sbr_calls:
-        for sbr_call in sbr_calls:
-            called_subroutine = find_called_subroutine(sbr_call)
-            if called_subroutine == "date_and_time":
-                continue
-            procedure_calls.append(sbr_call)
-            called_procedures.append(called_subroutine)
+        called_subroutine = find_called_subroutine(sbr_call)
+        if called_subroutine == "date_and_time":
+            continue
+        procedure_calls.append(sbr_call)
+        called_procedures.append(called_subroutine)
     elif function_calls:
         for function_call in function_calls:
             procedure_calls.append(function_call)
@@ -149,8 +147,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                         continue
                 else:
                     if var_type != dummy_var.type:
-                        var_name = clean_contents(argument)
-                        print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
+                        # var_name = clean_contents(argument)
+                        print("ARGUMENT => ", argument, " is ", var_type, " instead of  ", dummy_var.type,
                               "in call to", called_procedure, "file: ", current_block.procedure.module.name, ".f90")
                         procedure_tf.append(called_procedure)
                         arguments_proc_tf.append(argument)
