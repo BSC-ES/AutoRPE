@@ -298,7 +298,7 @@ def add_sbits_to_rpe_variables(vault):
 
     # Variables inside routines
     for variable in not_in_main:
-        if variable.intent != "in":
+        if not isinstance(variable.procedure, BasicStructures.DerivedType) and  variable.intent != "in":
             insert_variable_precision_to_routine_variable(variable, var_counter)
 
     # Adding sbits assignation and apply_truncation after routine calls
