@@ -59,7 +59,7 @@ pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
 
 # CALL
 
-call_to_subprogram = r"(\w+)\s*\([\w+|\s*|\d+]"
+call_to_function = r"(\w+)\s*\([\w+|\s*|\d+]"
 call_to_subroutine = r"^\s*call\s+(\w+)"
 assignation_to_DT = r"(\w+) *\("
 
