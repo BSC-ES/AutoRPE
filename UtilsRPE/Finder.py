@@ -2,7 +2,6 @@ import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.Cleaner import remove_comments
 import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 import re
@@ -196,16 +195,14 @@ def find_first_use(variable):
         line = line.strip().lower()
         # Until it finds the subroutine to which the variables belongs (routine.name)
         if not searching:
-            match = re.search(r"(subroutine|function) *(\w*)", line, re.IGNORECASE)
+            match = re.search(r"(subroutine|function)\s+\b%s\b" % procedure.name, line, re.IGNORECASE)
             if match:
-                called_subprogram = match.group(2)
-                if called_subprogram.lower() == procedure.name.lower():
-                    searching = True
+                searching = True
         # In the subroutine
         else:
             # Scroll all the lines searching for the first use
             if re.search(pattern, line, re.IGNORECASE):
-                # skip declarations: this is a really bad workaround, but avoids false positive that will block compilation.
+                # skip declarations: bad workaround, but avoids false positive that will block compilation.
                 if line.count("::") or line.lower().count("implicit none"):
                     continue
                 # Skip the first line
@@ -253,46 +250,6 @@ def find_first_use(variable):
 
 
 ## PRIVATE
-def find_line_in_sourcefile(variable):
-    pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
-    namelist_name = None
-    for module in [variable.module] + variable.procedure.module.used_by:
-        for line in module.lines:
-            if re.search(pattern, line, re.IGNORECASE):
-                pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
-                match = re.search(pattern2, line, re.IGNORECASE)
-                namelist_name = match.group(1)
-                break
-        if namelist_name:
-            for index, line in enumerate(module.lines):
-                pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
-                if re.search(pattern3, line, re.IGNORECASE):
-                    return module, index
-    return None, None
-
-
-def _find_allocation_inside_declaration_scope(variable, vault):
-    procedure = variable.procedure
-    f = vault[variable.module.name]
-    lines = f.lines
-    if procedure.name == "main":
-        for index, line in enumerate(lines):
-            if line.lower().count("contains"):
-                break
-            else:
-                if re.search(RegexPattern.variable_allocation % variable.name, line, re.IGNORECASE):
-                    if re.search("allocate.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
-                        return index
-    else:
-        subrutine_index = [[index, l] for index, l in enumerate(lines)
-                           if re.search(r"subroutine\s*%w" % variable.procedure.name.lower(), l, re.IGNORECASE)]
-        for index, line in enumerate(lines[subrutine_index:]):
-            if line.lower().count("end subroutine"):
-                break
-            if re.search(RegexPattern.variable_allocation % variable.name, line, re.IGNORECASE):
-                if re.search("allocate.*[^a-zA-Z0-9_%]" + variable.name + "[^a-zA-Z0-9_%]", line, re.IGNORECASE):
-                    return index + subrutine_index
-    return None
 
 def remove_brackets_content(string):
     op = [i for i, x in enumerate(string) if x == "("]
