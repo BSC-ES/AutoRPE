@@ -128,7 +128,7 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                                 # Skipping temporal variables
                                 continue
                             # Look if argument is keyword argument
-                            if NatureDeterminer.is_keyword_argument(argument):
+                            if Getter.is_keyword_argument(argument):
                                 # In case it is a keyword argument, get the dummy argument using the name.
                                 keyword = argument.split("=")[0].strip()
                                 dummy_argument = procedure.get_variable_by_name(keyword)
@@ -175,8 +175,6 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                                    condition=condition)
 
         module.rebuild_text()
-        return
-
 
 def insert_variable_precision_specification(variable, module, insertion_line, condition=""):
     # Add precision specification
