@@ -167,7 +167,6 @@ class Vault:
             return self.procedures_dictionary[item][0]
         except KeyError:
             raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
-        raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
 
     def get_derived_type(self, item):
         # Purpose: Retrieve a derived type by name
