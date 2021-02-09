@@ -68,7 +68,7 @@ if __name__ == "__main__":
     vault.save(output_vault)
 
     # Add the read_precisions module into a file (should be accessible for all the other modules)
-    Inserter.insert_read_precisions_module_to_file_and_save(path_to_output_sources)
+    Inserter.insert_read_precisions_module_to_file_and_save(path_to_output_sources, vault)
 
     # Create the read_precisions.f90 module
     Inserter.create_read_precisions_module(path_to_output_sources, vault)
