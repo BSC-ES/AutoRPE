@@ -14,7 +14,7 @@ def call_to_subroutine(string):
     for call in string.split(";"):
         match = re.search(RegexPattern.call_to_subroutine, call, re.I)
         if match:
-            ret_val.append(match.group().strip())
+            ret_val.append(close_brackets(string[string.index(match.group().strip()):]))
     return ret_val
 
 
@@ -24,59 +24,40 @@ def calls_to_functions(string, procedure, vault):
         module_name = procedure.module.name
     else:
         module_name = None
-    functions = calls_to_subprogram(string, module_name, vault, procedure_type=Function)
-    interfaces = calls_to_subprogram(string, module_name, vault, procedure_type=Interface)
-    # Assert that what was selected where functions
-    to_return = list(set(functions + interfaces))
-    return to_return
 
-
-def calls_to_subprogram(string, module_name, vault, procedure_type):
-    """ WHAT IS THIS FOR?"""
     # line without literals to avoid parenthesis inside strings and other ugly stuff
     no_literal_line = remove_literals(string)
-    to_return = []
+    ret_val = []
+
     if re.search(".*function .*", string, re.IGNORECASE):
-        return to_return
+        return ret_val
     if re.search(".*subroutine.*", string, re.IGNORECASE):
-        return to_return
+        return ret_val
     # Avoid structures to be identified as subprogram
     try:
         no_literal_line = replace_structures(no_literal_line)
     except AttributeError:
         pass
-    pattern = RegexPattern.call_to_subprogram
+    pattern = RegexPattern.call_to_function
     matches = [m for m in re.finditer(pattern, no_literal_line, flags=re.I)]
     if matches:
         if vault:
             for m in matches:
                 fun_name = m.groups()[0]
                 try:
-                    fun = vault.get_procedure_by_name(fun_name, module_name)
-                    # In case the function name corresponds to a interface, look for the corresponding function.
-                    # if isinstance(fun, Interface):
-                    #     function_call = close_brackets(string[m.start(1):])
-                    #     arguments = find_call_arguments(function_call)
-                    #     try:
-                    #         fun = match_arguments_and_interface(arguments, fun, vault=vault)
-                    #     # Ignore AssertionError and MemberNotFound exceptions.
-                    #     except AssertionError:
-                    #         fun = None
-                    #     except MemberNotFound:
-                    #         fun = None
-
+                    vault.get_procedure_by_name(fun_name, module_name)
                 except Error.ProcedureNotFound:
-                    fun = None
-                # TODO: Think a way to avoid having nf90 exceptions inside routines
-                if fun or (procedure_type == Function and fun_name.lower().find("nf90_") == 0):
-                    function_call = close_brackets(string[string.index(fun_name):])
-                    to_return.append(function_call)
+                    # TODO: Think a way to avoid having nf90 exceptions inside functions
+                    if not fun_name.lower().find("nf90_") == 0:
+                        continue
+                function_call = close_brackets(string[string.index(fun_name):])
+                ret_val.append(function_call)
         else:
             for m in matches:
                 function_call = close_brackets(string[string.index(m.group(1)):])
-                to_return.append(function_call)
+                ret_val.append(function_call)
 
-    return to_return
+    return ret_val
 
 
 def is_call_to_function(contents, procedure=None, vault=None):
@@ -84,14 +65,20 @@ def is_call_to_function(contents, procedure=None, vault=None):
     This function first does a first filter checking that the syntax is similar to a function call and afterwards
     uses one of the two possible approaches, depending on having a vault available or not.
     """
-    pattern = r"[-+]* *(\w+) *\("
-    m = re.match(pattern, contents)
+    # pattern = r"[-+]* *(\w+) *\("
+    # m = re.match(pattern, contents)
+    m = re.match(RegexPattern.call_to_function, contents)
+    # if m != m2:
+    #     print("Here")
     if m:
         if contents == close_brackets(contents):
             arguments = find_call_arguments(contents)
-            # Trivial check that excludes arrays
-            if ':' in arguments:
-                return False
+            # If argument is a slice then is an array
+            for arg in arguments:
+                if re.match(r"\w*:\w*", arg):
+                    return False
+            # if ":" in arguments:
+            #     return False
             # In case there are no arguments, for sure it is a function and not an array
             if not arguments:
                 return True
@@ -268,7 +255,7 @@ def get_function(string, procedure, vault):
         string = replace_structures(string)
     except AttributeError:
         pass
-    pattern = RegexPattern.call_to_subprogram
+    pattern = RegexPattern.call_to_function
     matches = [m for m in re.finditer(pattern, string, flags=re.I)]
     if matches:
         for m in matches:
@@ -282,8 +269,11 @@ def get_function(string, procedure, vault):
                 if len(function) > 1:
                     function = [f for f in function if f.module.name == procedure.module.name]
                 function = function[0]
-                if isinstance(function, Function) or isinstance(function, Interface):
+                if isinstance(function, Function):
                     to_return.append(function)
+                if isinstance(function, Interface):
+                    if isinstance(function.subprogram[0], Function):
+                        to_return.append(function)
             except KeyError:
                 pass
     return to_return

@@ -5,11 +5,10 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 from AutoRPE.UtilsRPE.Counter import Counter
 from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
     split_line_container_and_arguments, split_array_in_write_arguments
-from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines, merge_lines
+from AutoRPE.UtilsRPE.Cleaner import remove_comments, remove_empty_lines, merge_lines, remove_if_condition
 from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
 from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations
-from AutoRPE.UtilsRPE.CallManager import find_call_arguments, find_called_subroutine, call_to_subroutine, \
-    get_function, find_called_function
+import AutoRPE.UtilsRPE.CallManager as CallManager
 from AutoRPE.UtilsRPE.Inserter import replace_variable_exact_match, add_rpe_var_to_arguments, \
     add_rpe_to_argument, add_real_to_argument, add_val_to_argument
 from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
@@ -275,7 +274,7 @@ class ImplementRPE(ReadSourceFile):
             line = BasicFunctions.remove_literals(line)
             if line.count("::"):
                 attributes, arguments = line.split("::")
-                arguments = find_call_arguments("c(%s)" % arguments)
+                arguments = CallManager.find_call_arguments("c(%s)" % arguments)
                 if len(arguments) > 1:
                     new_line = "%s :: %s" % (attributes, arguments[0])
                     self.lines[_index] = new_line
@@ -441,24 +440,41 @@ class ImplementRPE(ReadSourceFile):
         self._fix_read_calls()
         self._fix_write_calls()
 
+    def _fix_external_call(self, line, procedure):
+        temporal_call = remove_if_condition(line)
+        called_arguments = CallManager.find_call_arguments(temporal_call)
+        # In case the procedure is not found, consider it external
+        for argument_index, argument in enumerate(called_arguments):
+            argument_type = get_type_of_contents(argument, procedure, self.source_info)
+            if argument_type == "rpe_var":
+                if re.match("^\w+$", argument):
+                    temporal_call = add_val_to_argument(temporal_call, argument_index)
+                elif re.match("^\w+ *\([^\(\)]*\)$", argument):
+                    temporal_call = add_val_to_argument(temporal_call, argument_index)
+                elif not has_operations(argument):
+                    temporal_call = add_val_to_argument(temporal_call, argument_index)
+                else:
+                    temporal_call = add_real_to_argument(temporal_call, argument_index)
+        return temporal_call.strip()
+
     def _fix_subroutines(self):
         current_block = CurrentBlock.CurrentBlock(self.module.main)
-        for _index, _line in enumerate(self.lines):
+        for _index, line in enumerate(self.lines):
             # Check if there is a call to subroutine in line
-            sbr_call = call_to_subroutine(_line)
+            sbr_call = CallManager.call_to_subroutine(line)
 
             if not sbr_call:
-                current_block.in_which_block(_line, vault=self.source_info)
+                current_block.in_which_block(line, vault=self.source_info)
             else:
                 # Returns a list, but if the code is preprocessed the list will always have length 1
                 sbr_call = sbr_call[0]
-                called_arguments = find_call_arguments(sbr_call)
+                called_arguments = CallManager.find_call_arguments(sbr_call)
                 if not called_arguments:
                     continue
 
                 temporal_call = sbr_call
                 try:
-                    called_subroutine = find_called_subroutine(sbr_call)
+                    called_subroutine = CallManager.find_called_subroutine(sbr_call)
                     subroutine = self.source_info.get_procedure_by_name(called_subroutine, self.module_name)
 
                     if isinstance(subroutine, Interface):
@@ -487,20 +503,9 @@ class ImplementRPE(ReadSourceFile):
 
                 except Error.ProcedureNotFound:
                     # In case the procedure is not found, consider it external
-                    for argument_index, argument in enumerate(called_arguments):
-                        argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
-                                                             vault=self.source_info)
-                        if argument_type == "rpe_var":
-                            if re.match("^\w+$", argument):
-                                temporal_call = add_val_to_argument(temporal_call, argument_index)
-                            elif re.match("^\w+ *\([^\(\)]*\)$", argument):
-                                temporal_call = add_val_to_argument(temporal_call, argument_index)
-                            elif not has_operations(argument):
-                                temporal_call = add_val_to_argument(temporal_call, argument_index)
-                            else:
-                                temporal_call = add_real_to_argument(temporal_call, argument_index)
+                    temporal_call = self._fix_external_call(line, current_block.procedure)
 
-                self.lines[_index] = _line.replace(sbr_call, temporal_call)
+                self.lines[_index] = line.replace(sbr_call, temporal_call)
         self._rebuild_text()
 
         # Manage exceptions
@@ -518,7 +523,19 @@ class ImplementRPE(ReadSourceFile):
         current_block = CurrentBlock.CurrentBlock(self.module.main)
         for line_index, line in enumerate(self.lines):
             # Check if there is a call to function
-            called_function = get_function(line, current_block.procedure, vault=self.source_info)
+            if re.match("^\s*\w+\s*=.*", line):
+                line = line.split("=", 1)[1]
+            line = remove_if_condition(line)
+            if line.lower().count("nf90_"):
+                if CallManager.is_call_to_function(line):
+                    called_function = CallManager.find_called_function(line)
+                    function_call = BasicFunctions.close_brackets(line[line.index(called_function):])
+                    temporal_call = self._fix_external_call(line, current_block.procedure)
+                    self.lines[line_index].replace(function_call, temporal_call)
+                    continue
+
+            called_function = CallManager.get_function(line, current_block.procedure, vault=self.source_info)
+
             if not called_function:
                 current_block.in_which_block(line, vault=self.source_info)
             else:
@@ -528,7 +545,7 @@ class ImplementRPE(ReadSourceFile):
 
                     # Stores the function call to be substituted
                     function_call = BasicFunctions.close_brackets(line[line.index(cf.name):])
-                    called_arguments = find_call_arguments(function_call)
+                    called_arguments = CallManager.find_call_arguments(function_call)
 
                     if not called_arguments:
                         continue
@@ -562,7 +579,7 @@ class ImplementRPE(ReadSourceFile):
                                 temporal_call = add_val_to_argument(temporal_call, argument_index)
 
                     temporal_line = temporal_line.replace(function_call, temporal_call)
-                self.lines[line_index] = temporal_line
+                self.lines[line_index].replace(line, temporal_line)
         self._rebuild_text()
 
     def _fix_implicit_functions(self):
@@ -579,7 +596,7 @@ class ImplementRPE(ReadSourceFile):
             if m:
                 procedure = current_block.procedure
                 call = BasicFunctions.close_brackets(line[m.start(1):])
-                call_arguments = find_call_arguments(call)
+                call_arguments = CallManager.find_call_arguments(call)
                 is_function = False
                 for argument in call_arguments:
                     argument_type = get_type_of_contents(argument, procedure=procedure, vault=self.source_info)
@@ -588,7 +605,7 @@ class ImplementRPE(ReadSourceFile):
                         break
 
                 if is_function:
-                    function_name = find_called_function(call)
+                    function_name = CallManager.find_called_function(call)
                     new_function = Function(function_name, module=self.module)
                     new_function.type = get_type_of_contents(function_name, procedure=procedure, vault=self.source_info)
                     for argument_index, argument in enumerate(call_arguments):
