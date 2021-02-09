@@ -19,15 +19,13 @@ import pickle
 from os.path import join, isfile
 
 
-def insert_read_precisions_module_to_file_and_save(path_to_output):
+def insert_read_precisions_module_to_file_and_save(path_to_output, vault):
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
-    source_files = ObtainSourceFileInfo.load_source_files_info(path_to_output)
-
-    for file in source_files:
-        file.lines.insert(1, line_to_add)
-        file.rebuild_text()
-        file.save_modified_file(path_to_output)
+    for module in vault.modules:
+        module.lines.insert(1, line_to_add)
+        module.rebuild_text()
+        module.save_modified_file(path_to_output)
 
 
 def create_read_precisions_module(path_to_sources, vault=None, target_module=None):

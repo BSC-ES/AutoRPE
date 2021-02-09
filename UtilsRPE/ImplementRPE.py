@@ -54,7 +54,7 @@ def replace_real_with_RPE_declaration(path_to_input_sources, path_to_output_sour
     n_of_file = len(all_sources)
     if len(all_sources):
         for index, f in enumerate(all_sources):
-            if f not in blacklist:
+            if f.filename not in blacklist:
                 print("\rFormatting file and replacing reals %i/%i  %20s" % (index + 1, n_of_file, f.filename), end="")
 
                 # Replace real declarations with type(rpe_var)

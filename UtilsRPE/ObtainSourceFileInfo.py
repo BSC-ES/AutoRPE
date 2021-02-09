@@ -1,3 +1,4 @@
+from AutoRPE.UtilsRPE.ReadSourceFile import ReadSourceFile
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -8,7 +9,6 @@ import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-import AutoRPE.UtilsRPE.Error as Error
 from os.path import join
 import re
 import pickle
@@ -128,41 +128,6 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
         pickle.dump(vault, open("vault.pkl", "wb"))
     return vault
 
-
-class ReadSourceFile(object):
-    def __init__(self, _filename):
-        # Init variables
-        self.path = _filename
-        self.filename = self.path.split("/")[-1]
-        self.module_name = self.filename.replace(".f90", "")
-        self.lines = []
-        self.text = ""
-
-        # Read file
-        self.read_file(_filename)
-
-    def read_file(self, _filename):
-        try:
-            with open(_filename) as f:
-                self.text = f.read()
-                self.lines = self.text.split("\n")
-        except UnicodeDecodeError:
-            with open(_filename, encoding="latin1") as f:
-                self.text = f.read()
-                self.lines = self.text.split("\n")
-
-    def rebuild_text(self):
-        self.text = "".join([l + "\n" for l in self.lines[:]])
-
-    def save_modified_file(self, file_path=None):
-        if file_path:
-            path = file_path + "/" + self.filename
-        else:
-            path = self.path
-        with open(path, "w") as output_file:
-            output_file.write(self.text)
-
-
 class ObtainSourcefileInfo(ReadSourceFile):
     # Definition: This class is used to load a sourcefile and parse the subroutines contained there
     # Input: string with path to sourcefile
@@ -173,7 +138,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         # I think that it is safe to collect the information using all the code in lower case.
         # self.text = self.text.lower()
         self.objects = []
-        self.module = BasicStructures.Module(self.module_name, self.text, self.lines)
+        self.module = BasicStructures.Module(_filename, self.text, self.lines)
 
     # Definition: Given a line number, returns the subroutine name and the dummy arguments (in case they exist)
     # Input: integer with line number
