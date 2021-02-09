@@ -1,5 +1,5 @@
-from AutoRPE.UtilsRPE.BasicFunctions import close_brackets, remove_literals, literal_mask, replace_structures
-from AutoRPE.UtilsRPE.BasicStructures import Function, Interface
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.Error as Error
@@ -14,7 +14,7 @@ def call_to_subroutine(string):
     for call in string.split(";"):
         match = re.search(RegexPattern.call_to_subroutine, call, re.I)
         if match:
-            ret_val.append(close_brackets(string[string.index(match.group().strip()):]))
+            ret_val.append(BasicFunctions.close_brackets(string[string.index(match.group().strip()):]))
     return ret_val
 
 
@@ -26,7 +26,7 @@ def calls_to_functions(string, procedure, vault):
         module_name = None
 
     # line without literals to avoid parenthesis inside strings and other ugly stuff
-    no_literal_line = remove_literals(string)
+    no_literal_line = BasicFunctions.remove_literals(string)
     ret_val = []
 
     if re.search(".*function .*", string, re.IGNORECASE):
@@ -35,7 +35,7 @@ def calls_to_functions(string, procedure, vault):
         return ret_val
     # Avoid structures to be identified as subprogram
     try:
-        no_literal_line = replace_structures(no_literal_line)
+        no_literal_line = BasicFunctions.replace_structures(no_literal_line)
     except AttributeError:
         pass
     pattern = RegexPattern.call_to_function
@@ -50,11 +50,11 @@ def calls_to_functions(string, procedure, vault):
                     # TODO: Think a way to avoid having nf90 exceptions inside functions
                     if not fun_name.lower().find("nf90_") == 0:
                         continue
-                function_call = close_brackets(string[string.index(fun_name):])
+                function_call = BasicFunctions.close_brackets(string[string.index(fun_name):])
                 ret_val.append(function_call)
         else:
             for m in matches:
-                function_call = close_brackets(string[string.index(m.group(1)):])
+                function_call = BasicFunctions.close_brackets(string[string.index(m.group(1)):])
                 ret_val.append(function_call)
 
     return ret_val
@@ -71,7 +71,7 @@ def is_call_to_function(contents, procedure=None, vault=None):
     # if m != m2:
     #     print("Here")
     if m:
-        if contents == close_brackets(contents):
+        if contents == BasicFunctions.close_brackets(contents):
             arguments = find_call_arguments(contents)
             # If argument is a slice then is an array
             for arg in arguments:
@@ -136,7 +136,7 @@ def find_argument_intervals(string, _field=None):
     # Given a line with a call to a function, give the index intervals of the different arguments.
 
     # Mask to avoid scanning inside strings
-    mask = literal_mask(string)
+    mask = BasicFunctions.literal_mask(string)
 
     # Find all opening parenthesis
     op = [i for i, x in enumerate(string) if x == "(" and not mask[i]]
@@ -161,7 +161,7 @@ def find_argument_intervals(string, _field=None):
     splitted_line = [c for c in arguments_text]
 
     commas = []
-    mask = literal_mask(arguments_text)
+    mask = BasicFunctions.literal_mask(arguments_text)
     for i, c in enumerate(splitted_line):
         # Had to add this to avoid problems with commas inside strings"
         if c == ",":
@@ -244,7 +244,7 @@ def is_call_to_function_vault(contents, procedure, vault):
 
 def get_function(string, procedure, vault):
     # line without literals to avoid parenthesis inside strings and other ugly stuff
-    string = remove_literals(string)
+    string = BasicFunctions.remove_literals(string)
     to_return = []
     if re.search(".*function .*", string, re.IGNORECASE):
         return to_return
@@ -252,7 +252,7 @@ def get_function(string, procedure, vault):
         return to_return
     # Avoid structures to be identified as subprogram
     try:
-        string = replace_structures(string)
+        string = BasicFunctions.replace_structures(string)
     except AttributeError:
         pass
     pattern = RegexPattern.call_to_function
@@ -269,10 +269,10 @@ def get_function(string, procedure, vault):
                 if len(function) > 1:
                     function = [f for f in function if f.module.name == procedure.module.name]
                 function = function[0]
-                if isinstance(function, Function):
+                if isinstance(function, BasicStructures.Function):
                     to_return.append(function)
-                if isinstance(function, Interface):
-                    if isinstance(function.subprogram[0], Function):
+                if isinstance(function, BasicStructures.Interface):
+                    if isinstance(function.subprogram[0], BasicStructures.Function):
                         to_return.append(function)
             except KeyError:
                 pass

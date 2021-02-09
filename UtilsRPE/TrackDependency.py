@@ -1,14 +1,11 @@
-from AutoRPE.UtilsRPE.BasicStructures import Interface
-from AutoRPE.UtilsRPE.BasicFunctions import create_type_combinations
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunction
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
-from AutoRPE.UtilsRPE.CallManager import call_to_subroutine, calls_to_functions, \
-    find_called_subroutine, find_called_function, find_call_arguments
+import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-import warnings
 import networkx as nx
-from os.path import isfile, join
 
 
 def create_nodes(variables, graph):
@@ -53,8 +50,8 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     called_procedures = []
 
     # Search for calls to subroutines
-    sbr_calls = call_to_subroutine(line)
-    function_calls = calls_to_functions(line, current_block.procedure, vault=vault)
+    sbr_calls = CallManager.call_to_subroutine(line)
+    function_calls = CallManager.calls_to_functions(line, current_block.procedure, vault=vault)
 
     if check:
         null_return_val = [None, None, None, None, None]
@@ -62,15 +59,15 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
         null_return_val = [None, None]
 
     if sbr_calls:
-        called_subroutine = find_called_subroutine(sbr_call)
-        if called_subroutine == "date_and_time":
-            continue
-        procedure_calls.append(sbr_call)
-        called_procedures.append(called_subroutine)
+        sbr_call = sbr_calls[0]
+        called_subroutine = CallManager.find_called_subroutine(sbr_call)
+        if not called_subroutine == "date_and_time":
+            procedure_calls.append(sbr_call)
+            called_procedures.append(called_subroutine)
     elif function_calls:
         for function_call in function_calls:
             procedure_calls.append(function_call)
-            called_procedures.append(find_called_function(function_call))
+            called_procedures.append(CallManager.find_called_function(function_call))
     # Search for pointer assignment and returns if found
     elif PointerDealer.is_pointer_assignment(line):
         ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
@@ -93,7 +90,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
     # If are there calls to procedures
     if called_procedures:
         for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
-            called_arguments = find_call_arguments(procedure_call)
+            called_arguments = CallManager.find_call_arguments(procedure_call)
             # TODO: NEMO specific workaround, need to be solved in a different way.
             if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
                 v, av = Getter.manage_loc_exception(called_arguments, vault, subprogram=current_block.procedure)
@@ -108,7 +105,7 @@ def retrieve_real_in_line(line, vault, current_block, check=False):
                 continue
             indices_to_ignore = []
 
-            if isinstance(procedure, Interface):
+            if isinstance(procedure, BasicStructures.Interface):
                 procedure = find_proper_procedure_from_interface(procedure, current_block, vault, called_arguments,
                                                                  check,
                                                                  indices_to_ignore, called_procedure)
@@ -278,7 +275,7 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
             if called_procedure == "lbc_lnk_multi":
                 types_to_test = []
             else:
-                types_to_test = create_type_combinations(argument_types)
+                types_to_test = BasicFunction.create_type_combinations(argument_types)
             matches = []
             for t in types_to_test:
                 try:
@@ -299,7 +296,7 @@ def find_proper_procedure_from_interface(interface, current_block, vault, called
                 print("Multi-match!")
             else:
                 print("No match!")
-            if isinstance(interface, Interface):
+            if isinstance(interface, BasicStructures.Interface):
                 print("INTERFACE: ", current_block.procedure.name, interface.name,
                       [at for at in argument_types], "file: ")
                 return None

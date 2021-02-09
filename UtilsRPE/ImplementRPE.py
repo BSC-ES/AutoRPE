@@ -20,7 +20,6 @@ import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 import re
-import warnings
 
 
 def load_source_files(path, vault):
