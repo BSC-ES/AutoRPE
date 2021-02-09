@@ -1,4 +1,7 @@
 import AutoRPE.UtilsRPE.Error as Error
+from AutoRPE.UtilsRPE.ReadSourceFile import ReadSourceFile
+
+
 class Variable:
     def __init__(self, procedure, _name, _type, _dimension, _module=None):
         self.id = None
@@ -111,9 +114,10 @@ class DerivedType(Procedure):
                 return variable
 
 
-class Module:
-    def __init__(self, _name, text, lines):
-        self.name = _name
+class Module(ReadSourceFile):
+    def __init__(self, file_name, text, lines):
+        super(Module, self).__init__(file_name)
+        self.name = self.module_name
         self.main = None
         self.repo = None
         self.procedures = []
@@ -152,8 +156,8 @@ class Module:
             routine.set_precision(precision)
         self.precision = precision
 
-    def rebuild_text(self):
-        self.text = "".join([l + "\n" for l in self.lines[:]])
+    # def rebuild_text(self):
+    #     self.text = "".join([l + "\n" for l in self.lines[:]])
 
 class ModuleMain(Procedure):
     def __init__(self, module):
