@@ -156,8 +156,6 @@ class Module(ReadSourceFile):
             routine.set_precision(precision)
         self.precision = precision
 
-    # def rebuild_text(self):
-    #     self.text = "".join([l + "\n" for l in self.lines[:]])
 
 class ModuleMain(Procedure):
     def __init__(self, module):
