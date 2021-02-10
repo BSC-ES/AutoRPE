@@ -21,7 +21,7 @@
 ############################################
 from AutoRPE.UtilsRPE.SourceManager import expand_sources
 from AutoRPE.UtilsRPE.SourceManager import load_vault
-from AutoRPE.UtilsRPE.ImplementRPE import ImplementRPE
+from AutoRPE.UtilsRPE.Preprocessor import Preprocessor
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.Inserter import find_call_in_original_file
 from AutoRPE.UtilsRPE.Getter import get_real_in_line
@@ -39,7 +39,7 @@ def code_check_file(filename, vault, fix=False, original_sources=None):
     except AttributeError:
         warnings.warn("No module %s" % filename)
         return
-    f = ImplementRPE(filename, None)
+    f = Preprocessor(filename, None)
     if original_sources:
         original_filename = original_sources[filename]
 

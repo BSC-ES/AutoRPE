@@ -1,6 +1,4 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunction
-import AutoRPE.UtilsRPE.Cleaner as Cleaner
-import AutoRPE.UtilsRPE.Finder as Finder
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -15,7 +13,7 @@ def split_hardcoded_array(string):
         string = match.group(2)
     else:
         raise Error.IsNotAnArray
-    return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
+    return CallManager.strip_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
 def split_elements_in_operations(string, procedure=None, vault=None):
@@ -31,7 +29,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
     for index, exponential_DPE in enumerate(exponentials_DPE):
         string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
 
-    string = Cleaner.remove_brackets(string)
+    string = BasicFunction.remove_brackets(string)
 
     split_elements = split_elements_by_symbols(string, operations, procedure, vault)
 
@@ -53,7 +51,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
 def split_elements_in_comparison(string):
     comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".or.", ".and."]
 
-    string = Cleaner.remove_brackets(string.lower())
+    string = BasicFunction.remove_brackets(string.lower())
 
     elements_in_comparison = [string]
     for operators in comparison_operators:
@@ -237,7 +235,7 @@ def split_write_arguments(string):
 
 def split_array_in_write_arguments(string):
     if BasicFunction.is_all_inside_parenthesis(string):
-        return CallManager.strip_call_arguments("(" + Cleaner.remove_outer_brackets(string) + ")")
+        return CallManager.strip_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
 def split_semicolon(string):

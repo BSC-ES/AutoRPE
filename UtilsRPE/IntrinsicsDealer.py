@@ -12,17 +12,17 @@ import re
 
 
 # Checks that the argument is and rpe_var and returns the right fix
-def fix_intrinsic_call_arguments(implement_rpe_file, argument, replacement, subprogram, cast=False):
+def fix_intrinsic_call_arguments(vault, argument, replacement, subprogram, cast=False):
     if argument.lower().count("already_fixed_"):
         return replacement
 
-    argument_type = get_type_of_contents(argument, procedure=subprogram, vault=implement_rpe_file.source_info)
+    argument_type = get_type_of_contents(argument, subprogram, vault)
 
     # No need to fix the argument
     if argument_type != 'rpe_var':
         return replacement
 
-    if is_call_to_function(argument, procedure=subprogram, vault=implement_rpe_file.source_info):
+    if is_call_to_function(argument, subprogram, vault):
         return replace_variable_exact_match(argument, "real(" + argument + ")", replacement)
     else:
         if not cast:
@@ -32,9 +32,9 @@ def fix_intrinsic_call_arguments(implement_rpe_file, argument, replacement, subp
 
 
 # Fix all the intrinsics function that are not overloaded in the RPE library
-def fix_intrinsic_calls(implement_rpe_file):
-    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main)
-    for _index, _line in enumerate(implement_rpe_file.lines):
+def fix_intrinsic_calls(module, vault):
+    current_block = CurrentBlock.CurrentBlock(module.main)
+    for _index, _line in enumerate(module.lines):
 
         # Cycle through the matches, that can be more than one in a line
         replacements = []
@@ -55,7 +55,7 @@ def fix_intrinsic_calls(implement_rpe_file):
                         matches_start_list.append(start)
 
         if not matches_start_list:
-            current_block.in_which_block(_line, vault=implement_rpe_file.source_info)
+            current_block.in_which_block(_line, vault)
             continue
         else:
             matches_start_list.sort(reverse=True)
@@ -103,16 +103,16 @@ def fix_intrinsic_calls(implement_rpe_file):
                     except Error.IsNotAnArray:
                         elements = split_elements_in_comparison(argument)
                         if elements is None:
-                            elements = split_elements_in_operations(argument, vault=implement_rpe_file.source_info)
+                            elements = split_elements_in_operations(argument)
 
                     if elements:
                         for element in elements:
-                            replacements[i_match] = fix_intrinsic_call_arguments(implement_rpe_file,
+                            replacements[i_match] = fix_intrinsic_call_arguments(vault,
                                                                                  element,
                                                                                  replacements[i_match],
                                                                                  current_block.procedure)
                     else:
-                        replacements[i_match] = fix_intrinsic_call_arguments(implement_rpe_file,
+                        replacements[i_match] = fix_intrinsic_call_arguments(vault,
                                                                              argument,
                                                                              replacements[i_match],
                                                                              current_block.procedure,
@@ -125,4 +125,4 @@ def fix_intrinsic_calls(implement_rpe_file):
             if not pieces_to_replace == replacements:
                 # Starting from the end, and substituting just first match we avoid re-substituting matches
                 _line = _line.replace(piece_to_replace, replacement, 1)
-        implement_rpe_file.lines[_index] = _line
+        module.lines[_index] = _line

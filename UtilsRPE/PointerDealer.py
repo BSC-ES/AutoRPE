@@ -1,7 +1,6 @@
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
-import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -14,12 +13,12 @@ def process_pointers(vault):
         if var.is_pointer:
             if var.is_pointer.count("type"):
                 pointer_name = var.is_pointer.replace("type", "")
-                pointer_name = Cleaner.remove_outer_brackets(pointer_name)
+                pointer_name = BasicFunctions.remove_outer_brackets(pointer_name)
                 search_array = vault.derived_types
             elif var.is_pointer.count("class"):
                 # Same of type, but for compiler reason they have to be declared as classes
                 pointer_name = var.is_pointer.replace("class", "")
-                pointer_name = Cleaner.remove_outer_brackets(pointer_name)
+                pointer_name = BasicFunctions.remove_outer_brackets(pointer_name)
                 search_array = vault.derived_types
             elif var.type == "procedure":
                 pointer_name = var.is_pointer
@@ -35,31 +34,29 @@ def process_pointers(vault):
             continue
 
 
-def fix_pointer_assignations(implement_rpe_file):
-    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main)
+def fix_pointer_assignations(module, vault):
+    current_block = CurrentBlock.CurrentBlock(module.main)
 
-    for line_index, line in enumerate(implement_rpe_file.lines):
+    for line_index, line in enumerate(module.lines):
         if is_pointer_assignment(line):
             # Remove if condition to better search for the pointer target
-            clean_line = Cleaner.remove_if_condition(line)
+            clean_line = BasicFunctions.remove_if_condition(line)
             pointer_assignation = re.search(RegexPattern.pointers_assignation, clean_line)
             if pointer_assignation:
                 # Group 1 contains possible pointer attributes
                 pointer = pointer_assignation.group(2).strip()
                 target = pointer_assignation.group(3).strip()
-                pointer_type = Getter.get_type_of_contents(pointer, current_block.procedure,
-                                                           vault=implement_rpe_file.source_info)
-                target_type = Getter.get_type_of_contents(target, current_block.procedure,
-                                                          vault=implement_rpe_file.source_info)
+                pointer_type = Getter.get_type_of_contents(pointer, current_block.procedure, vault)
+                target_type = Getter.get_type_of_contents(target, current_block.procedure, vault)
                 if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
-                    implement_rpe_file.lines[line_index] = line.replace(target, "%s%%val" % target)
+                    module.lines[line_index] = line.replace(target, "%s%%val" % target)
         else:
-            current_block.in_which_block(line, vault=implement_rpe_file.source_info)
+            current_block.in_which_block(line, vault)
 
 
 def get_pointer_target(line, procedure, vault):
     # Ignore the if condition. This is not an ideal solution, but the easier for the moment
-    line = Cleaner.remove_if_condition(line)
+    line = BasicFunctions.remove_if_condition(line)
     if line.count("::"):
         line = line.split("::")[1]
     pointers = line.strip().split("=>")
@@ -100,7 +97,7 @@ def is_pointer(attributes, variables):
         pointed_object = attributes[0]
         if pointed_object.count("procedure"):
             pointed_object = pointed_object.replace("procedure", "")
-            pointed_object = Cleaner.remove_outer_brackets(pointed_object)
+            pointed_object = BasicFunctions.remove_outer_brackets(pointed_object)
         return pointed_object
     if variables.count("=>"):
         pointed_object = variables.split("=>")[1]

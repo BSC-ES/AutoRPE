@@ -1,5 +1,5 @@
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
-from AutoRPE.UtilsRPE.Cleaner import remove_comments
+from AutoRPE.UtilsRPE.BasicFunctions import remove_comments
 import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error

@@ -3,7 +3,7 @@
 # This script takes a vault and creates a namelist_precisions for that vault.
 ############################################
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-import AutoRPE.UtilsRPE.ImplementRPE as ImplementRPE
+from AutoRPE.UtilsRPE.ImplementRPE import Implement_RPE
 import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.Vault as Vault
 from AutoRPE.UtilsRPE.Error import PathType
@@ -47,28 +47,6 @@ if __name__ == "__main__":
     preprocess_blacklist = SourceManager.load_list_of_files_to_keep_unmodified()
 
     # Format text + replace real declarations with type(rpe_var)
-    ImplementRPE.replace_real_with_RPE_declaration(path_to_input_sources,
-                                                   path_to_output_sources,
-                                                   preprocess_blacklist)
+    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_blacklist)
 
-    # Obtain source information from modified input
-    vault = Vault.Vault(path_to_output_sources)
-
-    # Process the sources to fix call to subprogram, read/write, ...
-    ImplementRPE.postprocess_sources(path_to_output_sources, vault)
-
-    # Insert precision specification
-
-    Inserter.add_sbits_to_rpe_variables(vault)
-
-    # Assign ids to variables that still don't have any (can't have it's precision changed online)
-    # and set them as mutable=False
-    vault.assign_ids_to_immutable_variables()
-    # No idea why is done here
     vault.save(output_vault)
-
-    # Add the read_precisions module into a file (should be accessible for all the other modules)
-    Inserter.insert_read_precisions_module_to_file_and_save(path_to_output_sources, vault)
-
-    # Create the read_precisions.f90 module
-    Inserter.create_read_precisions_module(path_to_output_sources, vault)

@@ -52,14 +52,13 @@ def _call_to_derived_type_constructor(line, module_name, vault):
     return None
 
 
-def fix_type_conversion(implement_rpe_file):
-    current_block = CurrentBlock.CurrentBlock(implement_rpe_file.module.main)
-    for line_index, line in enumerate(implement_rpe_file.lines):
-        called_derived_type = _call_to_derived_type_constructor(line, current_block.module_name,
-                                                                vault=implement_rpe_file.source_info)
+def fix_type_conversion(module, vault):
+    current_block = CurrentBlock.CurrentBlock(module.main)
+    for line_index, line in enumerate(module.lines):
+        called_derived_type = _call_to_derived_type_constructor(line, current_block.module_name, vault)
         if not called_derived_type:
             # If not, look if the code is entering or exiting a routine block
-            current_block.in_which_block(line, vault=implement_rpe_file.source_info)
+            current_block.in_which_block(line, vault)
         else:
             # Fix constructor call
             constructor_call = BasicFunctions.close_brackets(line[line.index(called_derived_type.name):])
@@ -73,8 +72,7 @@ def fix_type_conversion(implement_rpe_file):
                 # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
                 if argument == ":":
                     continue
-                argument_type = Getter.get_type_of_contents(argument, current_block.procedure,
-                                                            vault=implement_rpe_file.source_info)
+                argument_type = Getter.get_type_of_contents(argument, current_block.procedure, vault)
                 dummy_argument = called_derived_type.get_variable_by_position(argument_index)
                 if not dummy_argument:
                     raise AssertionError("Variable not found in position: %i" % argument_index)
@@ -85,5 +83,5 @@ def fix_type_conversion(implement_rpe_file):
                 else:
                     raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
                         argument_type, dummy_argument.type))
-            implement_rpe_file.lines[line_index] = line.replace(constructor_call, fixed_constructor_call)
-    implement_rpe_file.rebuild_text()
+            module.lines[line_index] = line.replace(constructor_call, fixed_constructor_call)
+    module.rebuild_text()

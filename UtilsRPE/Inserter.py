@@ -2,7 +2,6 @@ import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Finder as Finder
@@ -16,6 +15,54 @@ import re
 import itertools
 from os.path import join, isfile
 
+
+def insert_function(module, new_function, line_index):
+    # Transform an implicit function in a normal function
+    function_declaration, function_definition = module.lines[line_index].split("=")
+
+    # Now that we stored the function we can delete its usage
+    module.lines[line_index] = ""
+
+    # Now we proceed to remove the variables declaration and the function declaration
+    n_var = len(new_function.variables) + 1
+    for _index, _line in enumerate(reversed((module.lines[:line_index]))):
+        if n_var == 0:
+            break
+        if _line.count("::"):
+            declared_var = _line.split("::")[1].strip()
+            for var in new_function.variables:
+                if var.name == declared_var or new_function.name == declared_var:
+                    module.lines[line_index - _index - 1] = ""
+                    n_var -= 1
+                    break
+    # Now remove these lines
+    module.lines = BasicFunctions.remove_empty_lines(module.lines)
+
+    # Search for a line to insert the new function definition
+    fun_end = BasicFunctions.find_next_end(module.lines, line_index, "end subroutine")
+    sbr_ned = BasicFunctions.find_next_end(module.lines, line_index, "end function")
+    insertion_line = min(fun_end, sbr_ned) + 1
+    # Insert the function
+
+    module.lines.insert(insertion_line, "END FUNCTION")
+    function_definition = "x =" + function_definition
+    module.lines.insert(insertion_line, function_definition)
+    if new_function.type == "rpe_var":
+        ret_val_declaration = "type(" + new_function.type + ") :: x"
+    else:
+        ret_val_declaration = new_function.type + " :: x"
+    module.lines.insert(insertion_line, ret_val_declaration)
+    for var in new_function.variables:
+        if var.type == "rpe_var":
+            var_declaration = "type(" + var.type + ") :: " + var.name
+        else:
+            var_declaration = var.type + " :: " + var.name
+        module.lines.insert(insertion_line, var_declaration)
+
+    function_declaration = "FUNCTION" + function_declaration + "result(x)"
+    module.lines.insert(insertion_line, function_declaration)
+
+    module.rebuild_text()
 
 def insert_read_precisions_module_to_file_and_save(path_to_output, vault):
     # Adding the use statement in all the files.
@@ -482,7 +529,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
             # In case there's a call to the target routine with a line continuation, fix it and call again the function
             if line.lower().count(subprogram):
                 # The line contains the subprogram name but the pattern doesn't match
-                line = Cleaner.remove_comments(lines[line_index]).strip()
+                line = BasicFunctions.remove_comments(lines[line_index]).strip()
                 # Check if it is a call with split args
                 if line and line.strip()[-1] == "&":
                     line = Finder.merge_line_range(_file, line_index, fix_in_file=False)

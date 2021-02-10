@@ -1,7 +1,6 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
@@ -9,7 +8,7 @@ import re
 def call_to_subroutine(string):
     """ Return the list strings corresponding to the list of calls made in line"""
     ret_val = []
-    string = Cleaner.remove_if_condition(string)
+    string = BasicFunctions.remove_if_condition(string)
     # In non preprocessed files calls can be made sequentially, like "call call1; call call2; ..."
     for call in string.split(";"):
         match = re.search(RegexPattern.call_to_subroutine, call, re.I)
