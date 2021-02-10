@@ -2,7 +2,6 @@ import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.Cleaner as Cleaner
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -15,7 +14,6 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
 import re
 import itertools
-import pickle
 from os.path import join, isfile
 
 
@@ -31,14 +29,6 @@ def insert_read_precisions_module_to_file_and_save(path_to_output, vault):
 def create_read_precisions_module(path_to_sources, vault=None, target_module=None):
     from os.path import dirname, abspath
     print("\n\nCreating module to read precision namelist...")
-    # # Adding the use statement in all the files.
-    # line_to_add = "   USE read_precisions\n"
-    # source_files = ObtainSourceFileInfo.load_source_files_info(path_to_sources)
-    #
-    # for name, source_file in source_files.items():
-    #     source_file.lines.insert(1, line_to_add)
-    #     source_file.rebuild_text()
-    #     source_file.save_modified_file(join(path_to_sources, source_file.filename))
 
     # Create module
     rpe_vars = [var for var in vault.variables if var.type == "rpe_var"]
@@ -162,8 +152,6 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                     else:
                         # If the routine is external
                         for argument_index, argument in enumerate(called_arguments):
-                            # TODO: Probably should find a better solution, the code should not identify an array as a
-                            # Todo: ... function even if the name coincides.
                             argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
                             if argument_type == "rpe_var":
                                 variables_to_truncate.append(argument)
