@@ -3,7 +3,7 @@
 # This script can be used to remove all the contents of a Fortran code that can make it harder to parse.
 # It will merge split lines, remove comments and empty lines.
 ############################################
-from AutoRPE.UtilsRPE.SourceManager import preprocess_sources
+from AutoRPE.UtilsRPE.Preprocessor import preprocess_sources
 from AutoRPE.UtilsRPE.Error import PathType
 
 
