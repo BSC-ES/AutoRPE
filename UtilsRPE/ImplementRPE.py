@@ -27,6 +27,9 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
     # Fix the problem the changes implied
     implementer.fix_sources(path_to_output_sources)
 
+    # "use rpe_emulator" statement is inserted
+    Inserter.insert_use_rpe_statement(implementer.source_file_info)
+
     # Insert precision specification into sources
     Inserter.add_sbits_to_rpe_variables(implementer.source_file_info)
 
@@ -57,7 +60,7 @@ class ImplementRPE:
                      filename.count(".f90") and filename[0][0] != "."]
         return file_list
 
-    def replace_real_with_RPE_declaration(self):
+    def _replace_real_with_RPE_declaration(self):
         n_of_file = len(self.file_list)
         for index, f in enumerate(self.file_list):
             if f.filename not in self.blacklist:
@@ -223,12 +226,6 @@ class ImplementRPE:
                 current_block.in_which_block(line, vault=self.source_file_info)
         if changed_something:
             module.rebuild_text()
-
-    def _add_use_rpe_statement(self, module):
-        # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
-        # but theory fails and compiler complains so I'll add it everywhere
-        module.lines.insert(1, "USE rp_emulator")
-        module.rebuild_text()
 
     def _fix_read_calls(self, module):
         current_block = CurrentBlock.CurrentBlock(module.main)

@@ -64,6 +64,15 @@ def insert_function(module, new_function, line_index):
 
     module.rebuild_text()
 
+
+def insert_use_rpe_statement(vault):
+    for module in vault.modules:
+        # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
+        # but theory fails and compiler complains so I'll add it everywhere
+        module.lines.insert(1, "USE rp_emulator")
+        module.rebuild_text()
+
+
 def insert_read_precisions_module_to_file_and_save(path_to_output, vault):
     # Adding the use statement in all the files.
     line_to_add = "   USE read_precisions\n"
@@ -152,7 +161,8 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                             pass
                         elif isinstance(procedure, BasicStructures.Interface):
                             procedure = Getter.get_interface_from_arguments(called_arguments, interface=procedure,
-                                                                     procedure=current_block.procedure, vault=vault)
+                                                                            procedure=current_block.procedure,
+                                                                            vault=vault)
                     except Error.ProcedureNotFound:
                         warnings.warn("Subroutine not found in vault database %s" % called_subroutine)
                         is_external = True
@@ -186,7 +196,8 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                                 if dummy_argument.type != "rpe_var":
                                     if dummy_argument.type == VariablePrecision.real_types and argument.count("%val"):
                                         # If the argument contains whichever operations, for sure is intent in
-                                        is_c2f = CallManager.is_call_to_function(argument, current_block.procedure, vault)
+                                        is_c2f = CallManager.is_call_to_function(argument, current_block.procedure,
+                                                                                 vault)
                                         has_op = NatureDeterminer.has_operations(argument)
                                         if not is_c2f and not has_op:
                                             argument = argument.split("%val", 1)[0]
@@ -199,7 +210,8 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                     else:
                         # If the routine is external
                         for argument_index, argument in enumerate(called_arguments):
-                            argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                            argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
+                                                                        vault=vault)
                             if argument_type == "rpe_var":
                                 variables_to_truncate.append(argument)
                             elif argument_type in VariablePrecision.real_types and argument.count("%val"):
@@ -210,6 +222,7 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                                    condition=condition)
 
         module.rebuild_text()
+
 
 def insert_variable_precision_specification(variable, module, insertion_line, condition=""):
     # Add precision specification
@@ -329,13 +342,11 @@ def add_sbits_to_rpe_variables(vault):
 
     # Variables inside routines
     for variable in not_in_main:
-        if not isinstance(variable.procedure, BasicStructures.DerivedType) and  variable.intent != "in":
+        if not isinstance(variable.procedure, BasicStructures.DerivedType) and variable.intent != "in":
             insert_variable_precision_to_routine_variable(variable, var_counter)
 
     # Adding sbits assignation and apply_truncation after routine calls
     insert_variable_precision_after_subroutine_call(vault, var_counter)
-
-
 
 
 def add_function_to_argument(string, field_index, _function, number_of_fields=None):
@@ -561,7 +572,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
                 found = True
                 # TODO: Need to account for the possibility of having the same argument in different positions.
                 new_line = replace_variable_exact_match(argument, new_argument, line)
-                lines[line_index] = new_line+"\n"
+                lines[line_index] = new_line + "\n"
 
     # In case we found the call overwrite the file with the fix
     # Otherwise return False

@@ -1,11 +1,9 @@
 ############################################
-# Purpose:
-# This script takes a vault and creates a namelist_precisions for that vault.
+# Takes as input clean sources and substitutes all real declaration with RPE variables.
+# Produces a vault with the info on these new sources produced.
 ############################################
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 from AutoRPE.UtilsRPE.ImplementRPE import Implement_RPE
-import AutoRPE.UtilsRPE.Inserter as Inserter
-import AutoRPE.UtilsRPE.Vault as Vault
 from AutoRPE.UtilsRPE.Error import PathType
 
 from os import mkdir
