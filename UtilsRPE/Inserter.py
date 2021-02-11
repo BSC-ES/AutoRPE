@@ -215,7 +215,11 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                             if argument_type == "rpe_var":
                                 variables_to_truncate.append(argument)
                             elif argument_type in VariablePrecision.real_types and argument.count("%val"):
-                                variables_to_truncate.append(argument.replace("%val", "").strip())
+                                if NatureDeterminer.has_operations(argument):
+                                    for var in Splitter.split_elements_in_operations(argument):
+                                        variables_to_truncate.append(var.replace("%val", "").strip())
+                                else:
+                                    variables_to_truncate.append(argument.replace("%val", "").strip())
             i = _index
             for variable in variables_to_truncate:
                 i = insert_in_line(variable, module, current_block.procedure, counter, i, vault=vault,
@@ -389,6 +393,16 @@ def add_function_to_argument(string, field_index, _function, number_of_fields=No
     else:
         intermediate_segment = "%s( %s )" % (_function, intermediate_segment)
     string = "%s%s%s" % (first_segment, intermediate_segment, last_segment)
+    return string
+
+
+def add_val_to_argument2(argument, string):
+    if NatureDeterminer.has_operations(argument):
+        operands = Splitter.split_elements_in_operations(argument)
+        for op in operands:
+            string = replace_variable_exact_match(op, op + "%val", string)
+    else:
+        string = replace_variable_exact_match(argument, argument + "%val", string)
     return string
 
 

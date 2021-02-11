@@ -1,5 +1,5 @@
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
+from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, is_all_inside_parenthesis
 from AutoRPE.UtilsRPE.CallManager import is_call_to_function
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -114,12 +114,11 @@ def has_operations(string):
 
 
 def has_intrinsics(string, return_intrinsic_name=False):
-    string = string.lower()
 
     for key in list_of_key:
-        if string.count(key):
+        if string.lower().count(key):
             key_match = r",\s*[ ,(+-]%s *= *\w" % key
-            string = re.sub(key_match, "", string)
+            string = re.sub(key_match, "", string, re.I)
     # We just need to check the assignation, not the variable name
     if string.count("="):
         string = string.split("=")[1].strip()
@@ -129,11 +128,25 @@ def has_intrinsics(string, return_intrinsic_name=False):
         return False
 
     for intrinsic in SourceManager.list_of_intrinsics:
-        if re.search(r'\s*%s\s*\(' % intrinsic, string):
-            if return_intrinsic_name:
-                return intrinsic
-            return True
+        try:
+            intrinsic_name = re.search(r'\s*%s\s*\(' % intrinsic, string, re.I).group()
+        except AttributeError:
+            continue
+        if return_intrinsic_name:
+            # Remove last parenthesis
+            return intrinsic_name[:-1]
+        return True
     return False
+
+
+def strip_from_intrinsic(string):
+    intrinsic = has_intrinsics(string, True)
+    while intrinsic:
+        string = string.replace(intrinsic, "")
+        if is_all_inside_parenthesis(string):
+            string = string.strip()[1:-1]
+        intrinsic = has_intrinsics(string, True)
+    return string
 
 
 # PRIVATE
@@ -165,4 +178,3 @@ def remove_arrays_and_structures(string, ret_rep_list=False):
 
 
 list_of_key = ["dim", "mask", "kind", "back"]
-
