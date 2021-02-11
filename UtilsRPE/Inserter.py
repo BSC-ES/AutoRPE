@@ -353,109 +353,33 @@ def add_sbits_to_rpe_variables(vault):
     insert_variable_precision_after_subroutine_call(vault, var_counter)
 
 
-def add_function_to_argument(string, field_index, _function, number_of_fields=None):
-    # Given a line with a call, add a call to a function in a specific field by index.
-    num_arguments, interval = CallManager.find_argument_intervals(string, field_index)
-    if num_arguments <= field_index:
-        return string
-    if number_of_fields:
-        if number_of_fields is not num_arguments:
-            return string
-    first_segment = string[:interval[0]]
-    intermediate_segment = string[interval[0]:interval[1]]
-    last_segment = string[interval[1]:]
-
-    # The arguments containing a literal are discarded (Probably a bad workaround)
-    if intermediate_segment.count("'"):
-        #     return _line
-        # raise ValueError("Probably the argument should not contain quotes at this point")
-        warnings.warn("Probably the argument should not contain quotes at this point:\n%s" % intermediate_segment)
-
-    # The arguments that already contain a call to the function are discarded (Probably a bad workaround)
-    if re.match(r"^ *%s *\(.*" % _function, intermediate_segment):
-        # raise ValueError("Probably the argument should not contain %s at this point" % _function)
-        return string
-
-    # If there are named arguments, add the function to the actual argument
-    # (if the equal sign is inside a parenthesis, this should not be done)
-    named_argument_workaround = False
-
-    if intermediate_segment.count("="):
-        if intermediate_segment.count("("):
-            if intermediate_segment.find("=") < intermediate_segment.find("("):
-                named_argument_workaround = True
-        else:
-            named_argument_workaround = True
-
-    if named_argument_workaround:
-        parts = intermediate_segment.split("=")
-        intermediate_segment = "%s=%s( %s )" % (parts[0], _function, parts[1])
-    else:
-        intermediate_segment = "%s( %s )" % (_function, intermediate_segment)
-    string = "%s%s%s" % (first_segment, intermediate_segment, last_segment)
+def add_val_to_argument(argument, string):
+    string = replace_variable_exact_match(argument, argument + "%val", string)
     return string
 
 
-def add_val_to_argument2(argument, string):
-    if NatureDeterminer.has_operations(argument):
-        operands = Splitter.split_elements_in_operations(argument)
-        for op in operands:
-            string = replace_variable_exact_match(op, op + "%val", string)
-    else:
-        string = replace_variable_exact_match(argument, argument + "%val", string)
+def add_rpe_to_argument(argument, string):
+    string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)
     return string
 
 
-def add_val_to_argument(string, _field):
-    for i in [_field]:
-        num_arguments, intervals = CallManager.find_argument_intervals(string)
-        interval = intervals[i]
-        start = interval[0]
-        end = interval[1]
-        if string[start] == "/":
-            start += 1
-        if string[end - 1] == "/":
-            end -= 1
-        first_segment = string[:start]
-        intermediate_segment = string[start:end]
-        last_segment = string[end:]
-        if intermediate_segment.strip()[:2] == "(/":
-            intermediate_segment = intermediate_segment.strip()[2:]
-            first_segment = first_segment + "(/"
-        if intermediate_segment.strip()[-2:] == "/)":
-            intermediate_segment = intermediate_segment.strip()[:-2]
-            last_segment = "/)" + last_segment
-
-        string = "%s %s%%val %s" % (first_segment, intermediate_segment, last_segment)
+def add_real_to_argument(argument, string):
+    string = replace_variable_exact_match(argument, "real(" + argument + ")", string)
     return string
 
 
-def add_rpe_to_argument(string, field_index, number_of_fields=None):
-    string = add_function_to_argument(string, field_index, "rpe", number_of_fields)
-    return string
-
-
-def add_rpe_var_to_arguments(string):
-    num_arguments, intervals = CallManager.find_argument_intervals(string)
-    for i in range(num_arguments):
-        num_arguments, intervals = CallManager.find_argument_intervals(string)
-        interval = intervals[i]
-        start = interval[0]
-        end = interval[1]
-        if string[start] == "/":
-            start += 1
-        if string[end - 1] == "/":
-            end -= 1
-        first_segment = string[:start]
-        intermediate_segment = string[start:end]
-        last_segment = string[end:]
-        string = "%s rpe_var( 52, %s ) %s" % (first_segment, intermediate_segment, last_segment)
-    return string
-
-
-def add_real_to_argument(string, field_index, number_of_fields=None):
-    string = add_function_to_argument(string, field_index, "real", number_of_fields)
-    return string
+def add_rpe_to_array_arguments(argument):
+    clean_numbers = argument.replace("/", "")
+    clean_numbers = clean_numbers.replace("/", "")
+    clean_numbers = CallManager.find_call_arguments(clean_numbers)
+    # Open the array
+    ret_val = "(/"
+    for number in clean_numbers:
+        # Cast all array numbers
+        ret_val += "rpe_var( 52, " + number + " ), "
+    # Remove last comma and closes array
+    ret_val = ret_val[:-2] + "/)"
+    return ret_val
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
