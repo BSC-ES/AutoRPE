@@ -70,25 +70,24 @@ def get_real_in_line(line, vault, current_block, check=False):
     called_procedures = []
 
     # Search for calls to subroutines
-    subroutine_calls = CallManager.call_to_subroutine(line)
-    function_calls = CallManager.calls_to_functions(line, current_block.procedure, vault=vault)
+    sbr_call = CallManager.call_to_subroutine(line)
+    called_function = CallManager.get_function(line, current_block.procedure, vault=vault)
 
     if check:
         null_return_val = [None, None, None, None, None]
     else:
         null_return_val = [None, None]
 
-    if subroutine_calls:
-        for sbr_call in subroutine_calls:
-            called_subroutine = CallManager.find_called_subroutine(sbr_call)
-            if called_subroutine == "date_and_time":
-                continue
+    if sbr_call:
+        sbr_call = sbr_call[0]
+        called_subroutine = CallManager.find_called_subroutine(sbr_call)
+        if not called_subroutine == "date_and_time":
             procedure_calls.append(sbr_call)
             called_procedures.append(called_subroutine)
-    elif function_calls:
-        for function_call in function_calls:
-            procedure_calls.append(function_call)
-            called_procedures.append(CallManager.find_called_function(function_call))
+    elif called_function:
+        for cf in called_function:
+            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(cf.name):]))
+            called_procedures.append(cf)
     # Search for pointer assignment and returns if found
     elif PointerDealer.is_pointer_assignment(line):
         ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
