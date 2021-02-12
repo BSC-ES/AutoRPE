@@ -53,7 +53,6 @@ def get_variable(contents, procedure=None, vault=None):
 
 
 def get_real_in_line(line, vault, current_block, check=False):
-    # Scan the line to retrieve all real numbers used in routine calls or pointers assignation, and corresponding targets
     # Vectors to store return values
     all_var = []
     all_dummy_var = []
@@ -67,27 +66,23 @@ def get_real_in_line(line, vault, current_block, check=False):
 
     # To store calls and called procedures names
     procedure_calls = []
-    called_procedures = []
 
     # Search for calls to subroutines
-    sbr_call = CallManager.call_to_subroutine(line)
-    called_function = CallManager.get_function(line, current_block.procedure, vault=vault)
+    called_subroutines = CallManager.get_subroutine(line, current_block.procedure, vault=vault)
+    called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
 
     if check:
         null_return_val = [None, None, None, None, None]
     else:
         null_return_val = [None, None]
 
-    if sbr_call:
-        sbr_call = sbr_call[0]
-        called_subroutine = CallManager.find_called_subroutine(sbr_call)
-        if not called_subroutine == "date_and_time":
-            procedure_calls.append(sbr_call)
-            called_procedures.append(called_subroutine)
-    elif called_function:
-        for cf in called_function:
-            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(cf.name):]))
-            called_procedures.append(cf)
+    if called_subroutines:
+        for s in called_subroutines:
+            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
+    elif called_functions:
+        for f in called_functions:
+            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
+
     # Search for pointer assignment and returns if found
     elif PointerDealer.is_pointer_assignment(line):
         ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
@@ -108,103 +103,24 @@ def get_real_in_line(line, vault, current_block, check=False):
         return null_return_val
 
     # If are there calls to procedures
-    if called_procedures:
-        for procedure_call, called_procedure in zip(procedure_calls, called_procedures):
-            called_arguments = CallManager.find_call_arguments(procedure_call)
-            if called_procedure in ["mpp_minloc", "mpp_maxloc"]:
+    if called_subroutines + called_functions:
+        for call, called_subprogram in zip(procedure_calls, called_subroutines + called_functions):
+            called_arguments = CallManager.find_call_arguments(call)
+
+            if called_subprogram.name in ["mpp_minloc", "mpp_maxloc"]:
                 v, av = manage_loc_exception(called_arguments, vault, subprogram=current_block.procedure)
                 all_var += v
                 all_dummy_var += av
                 continue
             if not called_arguments:
                 continue
-            try:
-                procedure = vault.get_procedure_by_name(called_procedure, current_block.module_name)
-            except Error.ProcedureNotFound:
-                continue
-            indices_to_ignore = []
 
-            if isinstance(procedure, BasicStructures.Interface):
-                argument_types = [get_type_of_contents(argument, procedure=current_block.procedure, vault=vault) for
-                                  argument in
-                                  called_arguments]
-                argument_dimensions = [get_dimension_of_contents(argument, procedure=current_block.procedure, vault=vault)
-                                       for argument
-                                       in called_arguments]
-                keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in
-                                     called_arguments]
-                # Checking if some of the arguments does not necessarily need to be bounded to the dummy
-                # because there's already an existing version within the same interface with a different precision
-                alternative_procedures = []
-                for _in, _type in enumerate(argument_types):
-                    new_argument_types = argument_types[:]
-                    if _type == "single":
-                        new_argument_types[_in] = "double"
-                    elif _type == "double":
-                        new_argument_types[_in] = "single"
-                    else:
-                        continue
-                    try:
-                        pp = get_interface_from_arguments_and_info(new_argument_types, procedure,
-                                                                   argument_dimensions=argument_dimensions,
-                                                                   keyword_arguments=keyword_arguments, vault=vault)
-                        alternative_procedures.append(pp)
-                        if not check:
-                            indices_to_ignore.append(_in)
-                    except AssertionError:
-                        continue
-                # Classical match
-                try:
-                    procedure = get_interface_from_arguments_and_info(argument_types, procedure,
-                                                                      argument_dimensions=argument_dimensions,
-                                                                      keyword_arguments=keyword_arguments, vault=vault)
-                except AssertionError:
-                    if check and not alternative_procedures:
-                        # In case there wasn't a match with the interface, check if through a variable cast it can work
-                        types_to_test = BasicFunctions.create_type_combinations(argument_types)
-                        matches = []
-                        for t in types_to_test:
-                            try:
-                                m = get_interface_from_arguments_and_info(
-                                    t,
-                                    procedure,
-                                    argument_dimensions=argument_dimensions,
-                                    keyword_arguments=keyword_arguments,
-                                    vault=vault,
-                                )
-                                matches.append(m)
-                                # break
-                            except AssertionError:
-                                continue
-                        if len(matches) == 1:
-                            procedure = matches[0]
-                        elif len(matches) > 1:
-                            print("Multi-match!")
-                        else:
-                            print("No match!")
-                        if isinstance(procedure, BasicStructures.Interface):
-                            print("INTERFACE: ", current_block.procedure.name, procedure.name,
-                                  [at for at in argument_types], "file: ")
-                            continue
-                    elif check and alternative_procedures:
-                        procedure = alternative_procedures[0]
-                    else:
-                        # TODO: This workaround here was required because the function dimension_of_contents still
-                        # does not work properly.
-                        # TODO: Probably not needed anymore
-                        try:
-                            procedure = get_interface_from_arguments_and_info(argument_types, procedure,
-                                                                              argument_dimensions=None,
-                                                                              keyword_arguments=keyword_arguments,
-                                                                              vault=vault)
-                        except AssertionError:
-                            raise AssertionError
-            if procedure is None:
-                continue
+            if isinstance(called_subprogram, BasicStructures.Interface):
+                called_subprogram = get_interface_from_arguments(called_arguments, interface=called_subprogram,
+                                                                 procedure=current_block.procedure, vault=vault)
+
             for index, argument in enumerate(called_arguments):
-                if not check:
-                    if index in indices_to_ignore:
-                        continue
+
                 key = None
                 if is_keyword_argument(argument):
                     [key, argument] = argument.split("=", 1)
@@ -214,29 +130,30 @@ def get_real_in_line(line, vault, current_block, check=False):
                 else:
                     var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
 
-                if var_type not in ["single", "double", "rpe_var"] or NatureDeterminer.is_a_number(argument):
+                if var_type not in ["single", "double", "rpe_var"]:
                     continue
 
                 if key is not None:
-                    dummy_var = procedure.get_variable_by_name(key)
+                    dummy_var = called_subprogram.get_variable_by_name(key)
                 else:
-                    dummy_var = procedure.get_variable_by_position(index)
+                    dummy_var = called_subprogram.get_variable_by_position(index)
                 # In case of the argument being an input, avoid binding the variables.
-                if not check and dummy_var.intent == "in":
+                # The exception is when the dummy argument has the pointer attribute.
+                if not check and dummy_var.intent == "in" and dummy_var.is_pointer in [None, False]:
                     continue
                 if not check:
                     try:
                         var = get_variable(argument, procedure=current_block.procedure, vault=vault)
                         all_var.append(var)
                         all_dummy_var.append(dummy_var)
-                    except AssertionError:
+                    except Error.VariableNotFound:
                         continue
                 else:
                     if var_type != dummy_var.type:
-                        var_name = _clean_contents(argument)
-                        print("ARGUMENT => ", var_name, " is ", var_type, " instead of  ", dummy_var.type,
-                              "in call to", called_procedure, "file: ", current_block.procedure.module.name, ".f90")
-                        procedure_tf.append(called_procedure)
+                        # var_name = clean_contents(argument)
+                        print("ARGUMENT => ", argument, " is ", var_type, " instead of  ", dummy_var.type,
+                              "in call to", called_subprogram.name, "file: ", current_block.procedure.module.name, ".f90")
+                        procedure_tf.append(called_subprogram)
                         arguments_proc_tf.append(argument)
                         argument_index_tf.append(index)
                         dummy_var_type_tf.append(dummy_var.type)
@@ -246,7 +163,6 @@ def get_real_in_line(line, vault, current_block, check=False):
         return [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf]
     else:
         return [all_var, all_dummy_var]
-
 
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, procedure, vault):

@@ -64,11 +64,7 @@ def is_call_to_function(contents, procedure=None, vault=None):
     This function first does a first filter checking that the syntax is similar to a function call and afterwards
     uses one of the two possible approaches, depending on having a vault available or not.
     """
-    # pattern = r"[-+]* *(\w+) *\("
-    # m = re.match(pattern, contents)
     m = re.match(RegexPattern.call_to_function, contents)
-    # if m != m2:
-    #     print("Here")
     if m:
         if contents == BasicFunctions.close_brackets(contents):
             arguments = find_call_arguments(contents)
@@ -76,8 +72,6 @@ def is_call_to_function(contents, procedure=None, vault=None):
             for arg in arguments:
                 if re.match(r"\w*:\w*", arg):
                     return False
-            # if ":" in arguments:
-            #     return False
             # In case there are no arguments, for sure it is a function and not an array
             if not arguments:
                 return True
@@ -273,6 +267,54 @@ def get_function(string, procedure, vault):
                 if isinstance(function, BasicStructures.Interface):
                     if isinstance(function.subprogram[0], BasicStructures.Function):
                         to_return.append(function)
+            except KeyError:
+                pass
+    return to_return
+
+
+# def get_function(string, procedure, vault):
+#     # line without literals to avoid parenthesis inside strings and other ugly stuff
+#     string = BasicFunctions.remove_literals(string)
+#     to_return = []
+#     if re.search(".*function .*", string, re.IGNORECASE):
+#         return to_return
+#     if re.search(".*subroutine.*", string, re.IGNORECASE):
+#         return to_return
+#     # Avoid structures to be identified as subprogram
+#     try:
+#         string = BasicFunctions.replace_structures(string)
+#     except AttributeError:
+#         pass
+#     functions = get_subprogram(string, procedure, vault, RegexPattern.call_to_function, BasicStructures.Function)
+#     ret_val = []
+#     for f in functions:
+#         if f.name == procedure.name:
+#             continue
+#         ret_val.append(f)
+#     return ret_val
+
+
+def get_subroutine(string, procedure, vault):
+    return get_subprogram(string, procedure, vault, RegexPattern.call_to_subroutine, BasicStructures.SubRoutine)
+
+
+def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
+    string = BasicFunctions.remove_literals(string)
+    to_return = []
+    matches = [m for m in re.finditer(regex_pattern, string, flags=re.I)]
+    if matches:
+        for m in matches:
+            subprogram_name = m.groups()[0]
+            try:
+                subprogram = vault.procedures_dictionary[subprogram_name]
+                if len(subprogram) > 1:
+                    subprogram = [s for s in subprogram if s.module.name == procedure.module.name]
+                subprogram = subprogram[0]
+                if isinstance(subprogram, procedure_type):
+                    to_return.append(subprogram)
+                if isinstance(subprogram, BasicStructures.Interface):
+                    if isinstance(subprogram.subprogram[0], procedure_type):
+                        to_return.append(subprogram)
             except KeyError:
                 pass
     return to_return

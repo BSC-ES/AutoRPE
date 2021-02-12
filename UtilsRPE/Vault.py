@@ -299,5 +299,5 @@ class Vault:
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
         import sys
         import pickle
-        sys.setrecursionlimit(8000)
+        sys.setrecursionlimit(9000)
         pickle.dump(self, open(path, "wb"))
