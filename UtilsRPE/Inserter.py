@@ -364,6 +364,8 @@ def add_rpe_to_argument(argument, string):
 
 
 def add_real_to_argument(argument, string):
+    if NatureDeterminer.has_operations(argument):
+        string.replace(argument, "real(" + argument + ")")
     string = replace_variable_exact_match(argument, "real(" + argument + ")", string)
     return string
 
@@ -383,9 +385,10 @@ def add_rpe_to_array_arguments(argument):
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
-    # In case our string does not start with a - or +, we'll add the \b to indicate a word border
-    if piece_to_replace.strip()[0] not in ["-", "+"]:
+    # In case our string does start with a char we'll add the \b to indicate a word border
+    if re.match("\w",piece_to_replace.strip()[0]):
         piece_to_replace = "\\b" + piece_to_replace.strip()
+
     # Adapt the string to fulfill regex rules
     piece_to_replace = piece_to_replace.replace("+", r"\+")
     piece_to_replace = piece_to_replace.replace("-", r"\-")
@@ -429,7 +432,7 @@ def replace_variable_exact_match(piece_to_replace, replacement, str):
     return str
 
 
-def remove_keywords(arguments):
+def _remove_keywords(arguments):
     """
         In case there's a keyword argument, return only the value.
         """
@@ -498,7 +501,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
 
                 if len(calls) > 1:
                     print("Now what?")
-                arguments = remove_keywords(CallManager.find_call_arguments(calls[0]))
+                arguments = _remove_keywords(CallManager.find_call_arguments(calls[0]))
                 # Check if the argument is placed in the proper place
                 try:
                     if arguments.index(argument) != argument_index:

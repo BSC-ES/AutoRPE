@@ -68,10 +68,6 @@ def fix_type_conversion(module, vault):
 
             fixed_constructor_call = constructor_call
             for argument_index, argument in enumerate(called_arguments):
-                # TODO: Probably should find a better solution, the code should not identify an array as a
-                # Todo: ... function even if the name coincides. sbcice_lim and lib_fortran fail without it
-                if argument == ":":
-                    continue
                 argument_type = Getter.get_type_of_contents(argument, current_block.procedure, vault)
                 dummy_argument = called_derived_type.get_variable_by_position(argument_index)
                 if not dummy_argument:
@@ -79,7 +75,7 @@ def fix_type_conversion(module, vault):
                 if argument_type == dummy_argument.type:
                     continue
                 elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
-                    fixed_constructor_call = Inserter.add_rpe_to_argument(fixed_constructor_call, argument_index)
+                    fixed_constructor_call = Inserter.add_rpe_to_argument(argument, fixed_constructor_call)
                 else:
                     raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
                         argument_type, dummy_argument.type))

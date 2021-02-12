@@ -1,6 +1,6 @@
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-from AutoRPE.UtilsRPE.BasicFunctions import remove_literals, is_all_inside_parenthesis
-from AutoRPE.UtilsRPE.CallManager import is_call_to_function
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
@@ -9,7 +9,7 @@ import re
 
 def is_start_function_statement(line):
     # Remove matches inside write(*,*) statements
-    line = remove_literals(line)
+    line = BasicFunctions.remove_literals(line)
     # Matches the word functions, excluding the end word
     start_function_pattern = r'function(?!(?<=\bend function)\s*)[^_]'
     is_start = re.search(start_function_pattern, line, re.MULTILINE | re.IGNORECASE)
@@ -88,7 +88,7 @@ def has_operations(string):
 
     if string.count("'") or string.count('"'):
         return False
-    if is_call_to_function(string):
+    if CallManager.is_call_to_function(string):
         return False
     # Remove the unary operators
     if string[0] == '-' or string[0] == '+':
@@ -129,12 +129,12 @@ def has_intrinsics(string, return_intrinsic_name=False):
 
     for intrinsic in SourceManager.list_of_intrinsics:
         try:
-            intrinsic_name = re.search(r'\s*%s\s*\(' % intrinsic, string, re.I).group()
+            intrinsic_name = re.search(r'\s*\b%s\b\s*\(' % intrinsic, string, re.I).group()
         except AttributeError:
             continue
         if return_intrinsic_name:
-            # Remove last parenthesis
-            return intrinsic_name[:-1]
+            # Remove last parenthesis and leading spaces
+            return intrinsic_name[:-1].strip()
         return True
     return False
 
@@ -142,11 +142,11 @@ def has_intrinsics(string, return_intrinsic_name=False):
 def strip_from_intrinsic(string):
     intrinsic = has_intrinsics(string, True)
     while intrinsic:
-        string = string.replace(intrinsic, "")
-        if is_all_inside_parenthesis(string):
-            string = string.strip()[1:-1]
+        string = re.sub("\\b"+intrinsic+"\\b", "", string, re.I)
+        if BasicFunctions.is_all_inside_parenthesis(string):
+            string = BasicFunctions.remove_outer_brackets(string)
         intrinsic = has_intrinsics(string, True)
-    return string
+    return CallManager.find_call_arguments("(" + string + ")")
 
 
 # PRIVATE

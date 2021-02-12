@@ -100,6 +100,11 @@ class TestFunctionMethods(unittest.TestCase):
         for case in cases:
             self.assertFalse(NatureDeterminer.has_operations(case))
 
+    def test_has_intrinsic(self):
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        string = 'zsum(:,:,:), ish'
+        self.assertFalse(NatureDeterminer.has_intrinsics(string))
+
     def test_dimension_of_contents(self):
         import AutoRPE.UtilsRPE.Getter as Getter
         cases = [
@@ -134,6 +139,38 @@ class TestFunctionMethods(unittest.TestCase):
         # This is what it should give
         solution = "CALL iom_rstput( iter, nitrst, numriw, 'sxice' , REAL(sxice, dp)  )"
         self.assertEqual(fun_out, solution)
+
+    def test_replace_variable_exact_match_3(self):
+        import AutoRPE.UtilsRPE.Inserter as Inserter
+        # This is the line of code from NEMO
+        fun_in = 'IF (ln_tide_ramp) zramp = MIN(MAX( (z_arg - REAL(nit000,wp)*rn_Dt)/(rn_tide_ramp_dt*rday),0.),1.)'
+        # This is the argument that we want to replace and its replacement
+        piece_to_replace = '(z_arg - REAL(nit000,wp)*rn_Dt)/(rn_tide_ramp_dt*rday)'
+        replacement = "real(" + piece_to_replace + ")"
+        # This is what the function actually gives
+        fun_out = Inserter.replace_variable_exact_match(piece_to_replace, replacement, fun_in)
+        # This is what it should give
+        solution = 'IF (ln_tide_ramp) zramp = MIN(MAX(real((z_arg - REAL(nit000,wp)*rn_Dt)/(rn_tide_ramp_dt*rday)),0.),1.)'
+        self.assertEqual(fun_out, solution)
+
+    def test_strip_from_intrinsic(self):
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        # This is the line of code from NEMO
+        piece_to_strip = 'MOD( iiauper, 2 )'
+        fun_out = NatureDeterminer.strip_from_intrinsic(piece_to_strip)
+        # This is what it should give
+        solution = ['iiauper', '2']
+        self.assertEqual(fun_out, solution)
+
+    def test_strip_from_intrinsic2(self):
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        # This is the line of code from NEMO
+        piece_to_strip = 'min((ht_0(:,:) + psshb1(:,:) - rn_wdmin1)/(rn_wdmin0 - rn_wdmin1),1.0_wp)'
+        fun_out = NatureDeterminer.strip_from_intrinsic(piece_to_strip)
+        # This is what it should give
+        solution = ['(ht_0(:,:) + psshb1(:,:) - rn_wdmin1)/(rn_wdmin0 - rn_wdmin1)', '1.0_wp']
+        self.assertEqual(fun_out, solution)
+
 
     def test_find_function_type_from_header_1(self):
         import AutoRPE.UtilsRPE.Finder as Finder

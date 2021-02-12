@@ -204,7 +204,7 @@ def split_line_container_and_arguments(string):
         line_container = line_container.replace("###TOREPLACE###", "(/ ###TOREPLACE### /)")
 
     if BasicFunction.is_all_inside_parenthesis(arguments):
-        arguments = arguments[1:-1].strip()
+        arguments = BasicFunction.remove_outer_brackets(arguments)
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
     arguments = split_write_arguments(arguments)

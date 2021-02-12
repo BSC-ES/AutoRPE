@@ -332,7 +332,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
 
     # After checking it is not an array we remove parenthesis
     if BasicFunctions.is_all_inside_parenthesis(contents):
-        contents = contents.strip()[1:-1]
+        contents = BasicFunctions.remove_outer_brackets(contents)
 
     # Case with call to a function with array arguments after call foo(a(1:3), b)
     match = re.search(r"(\w* *\([^=]*\)) *(\(.*\))", contents)
@@ -469,7 +469,7 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
     # Adding a workaround for casts
     if CallManager.is_call_to_function(contents, procedure, vault):
         fun = CallManager.find_called_function(contents)
-        if fun.lower() in ["real", "rpe"]:
+        if fun.lower() in ["real", "rpe", "sqrt", "min", "max"]:
             return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
         elif fun.lower() == "sum" or fun.lower() == "maxval":
             if contents.lower().count("dim="):
@@ -480,8 +480,6 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
                     return dim
             else:
                 contents = CallManager.find_call_arguments(contents)[0]
-        elif fun.lower() in ["sqrt", "min", "max"]:
-            contents = CallManager.find_call_arguments(contents)[0]
         else:
             # it was not a cast?
             pass

@@ -49,7 +49,7 @@ class ImplementRPE:
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Replaces real declaration with RPE declaration
-        self._replace_real_with_RPE_declaration()
+        self.replace_real_with_RPE_declaration()
         # Parse the sources and obtain all info
         self.vault = Vault(path_to_output_sources)
 
@@ -63,7 +63,7 @@ class ImplementRPE:
                      filename.count(".f90") and filename[0][0] != "."]
         return file_list
 
-    def _replace_real_with_RPE_declaration(self):
+    def replace_real_with_RPE_declaration(self):
         n_of_file = len(self.file_list)
         for index, f in enumerate(self.file_list):
             if f.filename not in self.blacklist:
@@ -188,8 +188,7 @@ class ImplementRPE:
 
         for module in self.vault.modules:
             # Process intrinsic calls
-            IntrinsicDealer.fix_intrinsic_calls(module, self.vault)
-            # self.fix_intrinsic_functions(module)
+            self.fix_intrinsic_functions(module)
             # Process implicit function
             self._fix_implicit_functions(module)
             # Process routine calls
@@ -198,7 +197,6 @@ class ImplementRPE:
             self._fix_functions(module)
 
             DerivedTypeDealer.fix_type_conversion(module, self.vault)
-
             self._fix_data_statement(module)
 
             # Process read and write calls
@@ -314,7 +312,7 @@ class ImplementRPE:
                     temporal_call = Inserter.add_real_to_argument(argument, temporal_call)
         return temporal_call.strip()
 
-
+    # Fix all the intrinsics function that are not overloaded in the RPE library
     def fix_intrinsic_functions(self, module):
         current_block = CurrentBlock.CurrentBlock(module.main)
         for _index, _line in enumerate(module.lines):
@@ -326,7 +324,7 @@ class ImplementRPE:
             mask = BasicFunctions.literal_mask(_line)
             for intrinsic in SourceManager.list_of_intrinsics:
 
-                # Search for the instrinsic
+                # Search for the intrinsics
                 fun = r"[ ,(+-=*](%s *)\(" % intrinsic
 
                 matches = re.finditer(fun, _line, flags=re.I)
@@ -343,14 +341,39 @@ class ImplementRPE:
             else:
                 matches_start_list.sort(reverse=True)
                 for start in matches_start_list:
-                    pieces_to_replace.append(BasicFunctions.close_brackets(_line[start:]))
-                for piece in pieces_to_replace:
-                    intrinsic_arg = strip_from_intrinsic(piece).split(",")
-                    for arg in intrinsic_arg:
+                    # Save the piece that need change
+                    pieces_to_replace.append(_line[start:].strip())
+
+                    # Current index
+                    i_match = len(pieces_to_replace) - 1
+                    # Remove initial minus sign (-)
+                    if pieces_to_replace[i_match][0] in ["-", "("]:
+                        pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
+                    # Remove brackets if they surrounds the argument
+                    pieces_to_replace[i_match] = BasicFunctions.close_brackets(pieces_to_replace[i_match])
+                    replacements.append(pieces_to_replace[i_match])
+
+                    _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match],
+                                                                  "ALREADY_FIXED_" + str(i_match))
+                    # Split the calls argument
+                    arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
+
+                    for arg in arguments:
+                        if arg.count("ALREADY_FIXED_"):
+                            continue
                         argument_type = get_type_of_contents(arg, current_block.procedure, self.vault)
-                        # No need to fix the argument
-                        if argument_type == 'rpe_var':
-                            temporal_call = Inserter.add_val_to_argument(arg, temporal_call)
+                        if argument_type != 'rpe_var':
+                            continue
+                        if re.match("^\w+$", arg):
+                            replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
+                        else:
+                            replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match])
+
+            for i_match, (piece_to_replace, replacement) in reversed(
+                    list(enumerate(zip(pieces_to_replace, replacements)))):
+                # Starting from the end, and substituting just first match we avoid re-substituting matches
+                _line = _line.replace("ALREADY_FIXED_" + str(i_match), replacement, 1)
+            module.lines[_index] = _line
 
     def _fix_arguments(self, arguments, subprogram, temporal_call, current_block):
         for argument_index, argument in enumerate(arguments):
@@ -410,7 +433,6 @@ class ImplementRPE:
 
                 module.lines[_index] = line.replace(sbr_call, temporal_call)
         module.rebuild_text()
-
 
     def _fix_functions(self, module):
         current_block = CurrentBlock.CurrentBlock(module.main)
