@@ -5,7 +5,9 @@
 ############################################
 from AutoRPE.UtilsRPE.Preprocessor import preprocess_sources
 from AutoRPE.UtilsRPE.Error import PathType
-
+from os import mkdir
+from os.path import isdir
+from shutil import rmtree
 
 def get_command_line_arguments():
     import argparse
@@ -26,5 +28,9 @@ if __name__ == "__main__":
 
     path_to_input_sources = args.input_sources
     path_to_output_sources = args.output_sources
+    # Create path to output sources
+    if isdir(path_to_output_sources):
+        rmtree(path_to_output_sources)
+    mkdir(path_to_output_sources)
 
     preprocess_sources(path_to_input_sources, path_to_output_sources)
