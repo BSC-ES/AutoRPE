@@ -60,7 +60,9 @@ def is_a_number(string):
         except IndexError:
             return VariablePrecision.wp
         return new_type
-
+    integer_with_prec = re.match(RegexPattern.integer_number_with_precision, string)
+    if integer_with_prec:
+        return "integer"
     # Check for pure integer and real numbers
     try:
         float(string)

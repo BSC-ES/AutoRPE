@@ -1,7 +1,8 @@
 # Stores pattern reused along the code
 
 # Capures a real number with precision specification: 0.5_dp / 0_sp
-real_number_with_precision = r"^[0-9\.]*_\w+$"
+real_number_with_precision = r"^[0-9\.]*_[a-zA-Z]+$"
+integer_number_with_precision = r"^[0-9\.]*_\d+$"
 # Pattern for numbers in exponential form, or numbers with double precision exponent
 number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 
