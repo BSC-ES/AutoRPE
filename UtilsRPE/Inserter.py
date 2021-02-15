@@ -11,6 +11,7 @@ import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Counter as Counter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import warnings
 import re
 import itertools
@@ -613,10 +614,10 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
 # This function takes a declaration line (string) and updates it with the new type
 # If the declaration contains more variables it keeps the other variables with the original attributes.
 def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
-    declaration_line_without_comments = BasicFunctions.remove_comments(declaration_line).strip()
+    declaration_line_without_comments = Cleaner.remove_comments(declaration_line).strip()
 
     attributes, arguments = declaration_line_without_comments.split("::")
-    variable_name = Getter.get_variable_name(arguments)
+    variable_name = AttributeParser.get_variable_name(arguments)
 
     # Real statement pattern
     pattern = "real *\(([^\)]*)\)"
