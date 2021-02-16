@@ -11,16 +11,14 @@ def is_start_function_statement(line):
     # Remove matches inside write(*,*) statements
     line = BasicFunctions.remove_literals(line)
     # Matches the word functions, excluding the end word
-    start_function_pattern = r'function(?!(?<=\bend function)\s*)[^_]'
-    is_start = re.search(start_function_pattern, line, re.MULTILINE | re.IGNORECASE)
+    is_start = re.search(RegexPattern.function_declaration, line, re.MULTILINE | re.IGNORECASE)
     if is_start:
         return True
     return False
 
 
 def is_end_function_statement(line):
-    end_function_pattern = "^\s*end\s*function"
-    is_end = re.match(end_function_pattern, line, re.I)
+    is_end = re.match(RegexPattern.end_function_declaration, line, re.I)
     if is_end:
         return True
     return False
