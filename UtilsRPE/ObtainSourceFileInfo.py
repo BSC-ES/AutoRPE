@@ -27,7 +27,7 @@ def load_source_files_info(path):
 def parse_sources(path_to_model_sources, vault, save_vault=False):
     info_file_obj = load_source_files_info(path_to_model_sources)
 
-    print("\nParsing sourcecode...\n")
+    print("\nParsing subprograms and variables\n")
 
     # Going over all the source-files loading the files,
     # parsing the routines and storing both things in dictionaries.
@@ -57,6 +57,7 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
             if isinstance(procedure, BasicStructures.Function):
                 vault.functions.append(procedure)
 
+    print("Parsing Interfaces\n")
     # Going over all the source-files parsing the interfaces and storing them in dictionary.
     for f in info_file_obj:
         f.find_interfaces(vault)
@@ -73,8 +74,10 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
         f.find_used_modules(vault)
 
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
+    print("Expanding use statements\n")
     vault.expand_use_statement()
 
+    print("Parsing derived types\n")
     # Going over all the source-files parsing the derived types and storing them in dictionary.
     for f in info_file_obj:
         f.find_types()
@@ -100,6 +103,9 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
     vault.expand_derived_types()
     # Store the external used data types
     vault.store_external_datastructures()
+    # Stores the external call found in the code
+    for f in info_file_obj:
+        f.find_external_subroutines(vault)
     # Passing to pointed objects the actual function/subroutine they points to
     PointerDealer.process_pointers(vault)
 
@@ -127,6 +133,7 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
         sys.setrecursionlimit(2000)
         pickle.dump(vault, open("vault.pkl", "wb"))
     return vault
+
 
 class ObtainSourcefileInfo(ReadSourceFile):
     # Definition: This class is used to load a sourcefile and parse the subroutines contained there
@@ -322,9 +329,26 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 self.find_procedure_variables(header, routine_name, dummy_arguments, var_declarations,
                                               obj_type=BasicStructures.SubRoutine, used_modules=used_modules)
 
-    # ERROR: Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-    # dimensions and optionality of the arguments.
+    def find_external_subroutines(self, vault):
+        # Store all the external called subroutines
+        current_block = CurrentBlock.CurrentBlock(self.module.main)
+        for line in self.lines:
+            # Check if there is a call to subroutine in line
+            sbr_call = CallManager.call_to_subroutine(line)
+
+            if not sbr_call:
+                current_block.in_which_block(line, vault)
+            else:
+                # Returns a list, but if the code is preprocessed the list will always have length 1
+                try:
+                    CallManager.get_subroutine(line, current_block.procedure, vault)
+                except KeyError:
+                    sbr_name = CallManager.find_called_subroutine(sbr_call[0])
+                    vault.external_procedures[sbr_name] = BasicStructures.ExternalSubroutine(sbr_name)
+
     def find_types(self):
+        # Looks into the sourcefile for routine declarations, storing the name, type,
+        # dimensions and optionality of the arguments.
         import AutoRPE.UtilsRPE.RegexPattern as RegexPatter
         # Look into each line
         in_type_declaration = False
@@ -546,13 +570,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 # If the module is None it means it is an external import
                 if module is not None:
                     vault[self.module_name].uses.append(vault[module_name])
-                else:
-                    for uop in use_only_procedure:
-                        uop = uop.strip()
-                        try:
-                            vault.external_procedures[uop]
-                        except KeyError:
-                            vault.external_procedures[uop] = uop
 
             # Look for
             pattern = "(\w+) *=> *(\w+)"
