@@ -192,7 +192,7 @@ class ImplementRPE:
             # Process implicit function
             self._fix_implicit_functions(module)
             # Process subroutine and function calls
-            self.fix_subprogram(module)
+            self.fix_subprogram_calls(module)
 
             DerivedTypeDealer.fix_type_conversion(module, self.vault)
             self._fix_data_statement(module)
@@ -397,7 +397,7 @@ class ImplementRPE:
                 line = self._fix_external_call(s_call, line)
         return line
 
-    def fix_subprogram(self, module):
+    def fix_subprogram_calls(self, module):
         current_block = CurrentBlock.CurrentBlock(module.main)
 
         for _index, line in enumerate(module.lines):
