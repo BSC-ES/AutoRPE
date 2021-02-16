@@ -53,3 +53,6 @@ pure_real_declaration = '^\s*\w?(real).*(::|(function))'
 # - group 2 => ptr
 # - group 3 => target
 pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
+
+# subroutine subroutine_name
+subroutine_declaration = r"(subroutine +\b)%s\b"
