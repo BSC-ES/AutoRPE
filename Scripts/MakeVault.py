@@ -1,6 +1,6 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Vault as Vault
-from AutoRPE.UtilsRPE.TrackDependency import track_dependencies, propagate_dependencies
+import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 from os.path import abspath
 
 
@@ -35,7 +35,7 @@ if __name__ == "__main__":
     vault = Vault.Vault(path_to_input_sources)
 
     # Store the dependencies btw variables, and create a graph for visualization
-    propagate_dependencies(vault, "./graph.gexf")
+    TrackDependency.propagate_dependencies(vault, "./graph.gexf")
 
     # Save the vault with the variable precisions updated.
     vault.save(output_vault)
