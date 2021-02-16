@@ -5,7 +5,8 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 from AutoRPE.UtilsRPE.Counter import Counter
 from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
     split_line_container_and_arguments, split_array_in_write_arguments
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument
+from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument, \
+    get_procedure_inline
 from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations, strip_from_intrinsic
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Inserter as Inserter
@@ -13,7 +14,6 @@ from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
-import AutoRPE.UtilsRPE.IntrinsicsDealer as IntrinsicDealer
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -191,10 +191,8 @@ class ImplementRPE:
             self.fix_intrinsic_functions(module)
             # Process implicit function
             self._fix_implicit_functions(module)
-            # Process routine calls
-            self._fix_subroutines(module)
-            # Process function calls
-            self._fix_functions(module)
+            # Process subroutine and function calls
+            self.fix_subprogram(module)
 
             DerivedTypeDealer.fix_type_conversion(module, self.vault)
             self._fix_data_statement(module)
@@ -296,24 +294,8 @@ class ImplementRPE:
         self._fix_read_calls(module)
         self._fix_write_calls(module)
 
-    def _fix_external_call(self, line, procedure):
-        temporal_call = BasicFunctions.remove_if_condition(line)
-        called_arguments = CallManager.find_call_arguments(temporal_call)
-        # In case the procedure is not found, consider it external
-        for argument in called_arguments:
-            argument_type = get_type_of_contents(argument, procedure, self.vault)
-            if argument_type == "rpe_var":
-                # Matches a single variable
-                if re.match("^\w+$", argument):
-                    temporal_call = Inserter.add_val_to_argument(argument, temporal_call)
-                else:
-                    # All the other cases (operation, hardcoded array, function call, ...) a cast in easier
-                    # TODO: if the intent is out we are screwed
-                    temporal_call = Inserter.add_real_to_argument(argument, temporal_call)
-        return temporal_call.strip()
-
-    # Fix all the intrinsics function that are not overloaded in the RPE library
     def fix_intrinsic_functions(self, module):
+        # Fix all the intrinsics function that are not overloaded in the RPE library
         current_block = CurrentBlock.CurrentBlock(module.main)
         for _index, _line in enumerate(module.lines):
 
@@ -375,106 +357,58 @@ class ImplementRPE:
                 _line = _line.replace("ALREADY_FIXED_" + str(i_match), replacement, 1)
             module.lines[_index] = _line
 
-    def _fix_arguments(self, arguments, subprogram, temporal_call, current_block):
-        for argument_index, argument in enumerate(arguments):
-            argument_type = get_type_of_contents(argument.strip(), procedure=current_block.procedure,
-                                                 vault=self.vault)
-            if is_keyword_argument(argument):
-                keyword = argument.split("=")[0].strip()
-                dummy_argument = subprogram.get_variable_by_name(keyword)
-                argument = argument.split("=")[1]
-            else:
-                dummy_argument = subprogram.get_variable_by_position(argument_index)
-            if argument_type == dummy_argument.type:
-                continue
+    def _fix_external_call(self, external_call, line):
 
-            if dummy_argument.intent == "in":
-                if dummy_argument.type == "rpe_var" and argument_type in VariablePrecision.real_types:
-                    temporal_call = Inserter.add_rpe_to_argument(argument, temporal_call)
-                elif dummy_argument.type in VariablePrecision.real_types and argument_type == "rpe_var":
-                    temporal_call = Inserter.add_real_to_argument(argument, temporal_call)
-            # The value of the argument can be modified by the call, if its an rpe pass the val
-            else:
-                if argument_type == "rpe_var" and dummy_argument.type in VariablePrecision.real_types:
-                    temporal_call = Inserter.add_val_to_argument(argument, temporal_call)
+        temporal_call = BasicFunctions.remove_if_condition(line)
+
+        called_arguments = external_call.arguments
+        # In case the procedure is not found, consider it external
+        for argument in called_arguments:
+            if argument.type == "rpe_var":
+                # Matches a single variable
+                if re.match("^\w+$", argument.name):
+                    temporal_call = Inserter.add_val_to_argument(argument.name, temporal_call)
                 else:
-                    Error.ExceptionNotManaged("Here we should use temporal variables")
-        return temporal_call
+                    # All the other cases (operation, hardcoded array, function call, ...) a cast in easier
+                    # TODO: if the intent is out we are screwed
+                    temporal_call = Inserter.add_real_to_argument(argument.name, temporal_call)
+        return temporal_call.strip()
 
-    def _fix_subroutines(self, module):
-        current_block = CurrentBlock.CurrentBlock(module.main)
-        for _index, line in enumerate(module.lines):
-            # Check if there is a call to subroutine in line
-            sbr_call = CallManager.call_to_subroutine(line)
-
-            if not sbr_call:
-                current_block.in_which_block(line, vault=self.vault)
-            else:
-                # Returns a list, but if the code is preprocessed the list will always have length 1
-                sbr_call = sbr_call[0]
-                called_arguments = CallManager.find_call_arguments(sbr_call)
-                if not called_arguments:
-                    continue
-
-                try:
-                    called_subroutine = CallManager.find_called_subroutine(sbr_call)
-                    subroutine = self.vault.get_procedure_by_name(called_subroutine, module.module_name)
-
-                    if isinstance(subroutine, Interface):
-                        subroutine = get_interface_from_arguments(called_arguments, interface=subroutine,
-                                                                  procedure=current_block.procedure,
-                                                                  vault=self.vault)
-
-                    temporal_call = self._fix_arguments(called_arguments, subroutine, sbr_call, current_block)
-
-                except Error.ProcedureNotFound:
-                    # In case the procedure is not found, consider it external
-                    temporal_call = self._fix_external_call(line, current_block.procedure)
-
-                module.lines[_index] = line.replace(sbr_call, temporal_call)
-        module.rebuild_text()
-
-    def _fix_functions(self, module):
-        current_block = CurrentBlock.CurrentBlock(module.main)
-        for line_index, line in enumerate(module.lines):
-            # Check if there is a call to function
-            if re.match("^\s*\w+\s*=.*", line):
-                line = line.split("=", 1)[1]
-            line = BasicFunctions.remove_if_condition(line)
-            if line.lower().count("nf90_"):
-                if CallManager.is_call_to_function(line):
-                    called_function = CallManager.find_called_function(line)
-                    function_call = BasicFunctions.close_brackets(line[line.index(called_function):])
-                    temporal_call = self._fix_external_call(line, current_block.procedure)
-                    module.lines[line_index].replace(function_call, temporal_call)
-                    continue
-
-            called_function = CallManager.get_function(line, current_block.procedure, vault=self.vault)
-
-            if not called_function:
-                current_block.in_which_block(line, vault=self.vault)
-            else:
-                # Fix function calls
-                temporal_line = line
-                for cf in called_function:
-
-                    # Stores the function call to be substituted
-                    function_call = BasicFunctions.close_brackets(line[line.index(cf.name):])
-                    called_arguments = CallManager.find_call_arguments(function_call)
-
-                    if not called_arguments:
+    def _fix_arguments(self, line, subprogram_call):
+        for s_call in subprogram_call:
+            if not s_call.subprogram.is_external:
+                for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
+                    # This argument is coherent
+                    if arg.type == dummy_a.type:
                         continue
+                    # Inconsistency between used argument and what the call expect
+                    if dummy_a.intent == "in":
+                        if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_types:
+                            line = Inserter.add_rpe_to_argument(arg.name, line)
+                        elif dummy_a.type in VariablePrecision.real_types and arg.type == "rpe_var":
+                            line = Inserter.add_real_to_argument(arg.name, line)
+                    # The value of the argument can be modified by the call, if its an rpe pass the val
+                    else:
+                        if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_types:
+                            line = Inserter.add_val_to_argument(arg.name, line)
+                        else:
+                            Error.ExceptionNotManaged("Here we should use temporal variables")
+            else:
+                line = self._fix_external_call(s_call, line)
+        return line
 
-                    if isinstance(cf, Interface):
-                        cf = get_interface_from_arguments(called_arguments, interface=cf,
-                                                          procedure=current_block.procedure,
-                                                          vault=self.vault)
+    def fix_subprogram(self, module):
+        current_block = CurrentBlock.CurrentBlock(module.main)
 
-                    temporal_call = self._fix_arguments(called_arguments, cf, function_call, current_block)
-
-                    temporal_line = temporal_line.replace(function_call, temporal_call)
-                module.lines[line_index].replace(line, temporal_line)
-        module.rebuild_text()
+        for _index, line in enumerate(module.lines):
+            # Returns arguments of subprograms call and corresponding type and dummy
+            subprogram_call = \
+                get_procedure_inline(line, self.vault, current_block)
+            # If something was found check if can be fixed
+            if subprogram_call:
+                module.lines[_index] = self._fix_arguments(line, subprogram_call)
+            else:
+                current_block.in_which_block(line, vault=self.vault)
 
     def _fix_implicit_functions(self, module):
         current_block = CurrentBlock.CurrentBlock(module.main)
