@@ -213,11 +213,13 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                             argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
                                                                         vault=vault)
                             if argument_type == "rpe_var":
-                                variables_to_truncate.append(argument)
+                                if NatureDeterminer.has_operations(argument):
+                                    continue
+                                else:
+                                    variables_to_truncate.append(argument)
                             elif argument_type in VariablePrecision.real_types and argument.count("%val"):
                                 if NatureDeterminer.has_operations(argument):
-                                    for var in Splitter.split_elements_in_operations(argument):
-                                        variables_to_truncate.append(var.replace("%val", "").strip())
+                                    continue
                                 else:
                                     variables_to_truncate.append(argument.replace("%val", "").strip())
             i = _index
