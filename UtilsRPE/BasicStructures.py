@@ -29,7 +29,7 @@ class Variable:
         self.precision = precision
 
 
-class Procedure(object):
+class Procedure:
     def __init__(self, _name, module):
         self.name = _name
         self.module = module
@@ -163,20 +163,6 @@ class ModuleMain(Procedure):
         self.module = module
 
 
-class SubRoutine(Procedure):
-    def __init__(self, _name, module):
-        super(SubRoutine, self).__init__(_name, module)
-        # Case in which a use statement is found inside a subroutine definition
-        self.use_only_variables = []
-
-
-class Function(Procedure):
-    def __init__(self, _name, module):
-        super(Function, self).__init__(_name, module)
-        self.type = None
-        self.use_only_variables = []
-
-
 class Interface:
     def __init__(self, _name, module):
         self.name = _name
@@ -194,3 +180,41 @@ class Interface:
             subprogram.interface.append(self)
         else:
             subprogram.interface = [subprogram.interface, self]
+
+
+class SubRoutine(Procedure):
+    def __init__(self, _name, module):
+        super(SubRoutine, self).__init__(_name, module)
+        # External subroutine will just have this attribute to true
+        self.is_external = False
+        # Case in which a use statement is found inside a subroutine definition
+        self.use_only_variables = []
+
+
+class ExternalSubroutine:
+    def __init__(self, name):
+        self.name = name
+        self.is_external = True
+
+
+class Function(Procedure):
+    def __init__(self, _name, module):
+        super(Function, self).__init__(_name, module)
+        self.is_external = False
+        self.type = None
+        self.use_only_variables = []
+
+
+class Argument:
+    def __init__(self, name, type=None, var=None):
+        self.name = name
+        self.type = type
+        self.variable = var
+
+
+class SubprogramCall:
+    def __init__(self, call, subprogram):
+        self.call = call
+        self.subprogram = subprogram
+        self.arguments = []
+        self.dummy_arguments = []
