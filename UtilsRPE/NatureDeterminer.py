@@ -115,7 +115,7 @@ def has_operations(string):
     return False
 
 
-def has_intrinsics(string, return_intrinsic_name=False):
+def has_intrinsics(string, return_intrinsic_name=False, vault=None):
 
     for key in list_of_key:
         if string.lower().count(key):
@@ -128,8 +128,12 @@ def has_intrinsics(string, return_intrinsic_name=False):
     # Split parenthesis opening
     if not string.count("("):
         return False
+    if vault is not None:
+        list_of_intrinsics = vault.list_of_intrinsics
+    else:
+        list_of_intrinsics = SourceManager.list_of_intrinsics
 
-    for intrinsic in SourceManager.list_of_intrinsics:
+    for intrinsic in list_of_intrinsics:
         try:
             intrinsic_name = re.search(r'\s*\b%s\b\s*\(' % intrinsic, string, re.I).group()
         except AttributeError:

@@ -14,21 +14,23 @@ import warnings
 
 
 def get_variable(contents, procedure=None, vault=None):
-    # TODO: Simplify this function
-    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
-    if not vault:
-        vault = BasicFunctions.load_vault()
 
     contents = contents.replace(" ", "").strip()
 
     try:
         purged_contents = _clean_from_intrinsics(contents, vault)
+        if isinstance(purged_contents, list):
+            raise Error.VariableNotFound("The string %s is not a variable" % contents)
         contents = purged_contents
     except ValueError:
         print("Not able to clean content ", contents, " from intrinsics")
-
     contents = _clean_contents(contents, vault)
+
+    if Splitter.split_elements_in_comparison(contents):
+        raise Error.VariableNotFound("The string %s is not a variable" % contents)
+
+    if NatureDeterminer.has_operations(contents):
+        raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
     if re.search(r"^\w+$", contents):
         try:
@@ -163,6 +165,68 @@ def get_real_in_line(line, vault, current_block, check=False):
         return [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf]
     else:
         return [all_var, all_dummy_var]
+
+
+def get_procedure_inline(line, vault, current_block):
+    # To store calls and called procedures names
+    procedure_calls = []
+
+    # Search for calls to subroutines
+    called_subroutines = CallManager.get_subroutine(line, current_block.procedure, vault=vault)
+    called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
+
+    if called_subroutines:
+        for s in called_subroutines:
+            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
+    elif called_functions:
+        for f in called_functions:
+            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
+
+    # If are there calls to procedures
+    subprogram_call = []
+    if called_subroutines + called_functions:
+        for call, called_subprogram in zip(procedure_calls, called_subroutines + called_functions):
+            called_arguments = CallManager.find_call_arguments(call)
+
+            if not called_arguments:
+                continue
+
+            if isinstance(called_subprogram, BasicStructures.Interface):
+                called_subprogram = get_interface_from_arguments(called_arguments, interface=called_subprogram,
+                                                                 procedure=current_block.procedure, vault=vault)
+
+            sub_prog = BasicStructures.SubprogramCall(call, called_subprogram)
+            for index, argument in enumerate(called_arguments):
+
+                key = None
+                try:
+                    if is_keyword_argument(argument):
+                        [key, argument] = argument.split("=", 1)
+                        key = key.strip()
+                        argument = argument.strip()
+                        var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                    else:
+                        var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                except Error.VariableNotFound:
+                    continue
+
+                if not called_subprogram.is_external:
+                    if key is not None:
+                        dummy_var = called_subprogram.get_variable_by_name(key)
+                    else:
+                        dummy_var = called_subprogram.get_variable_by_position(index)
+                    sub_prog.dummy_arguments.append(dummy_var)
+
+                try:
+                    var = get_variable(argument, procedure=current_block.procedure, vault=vault)
+                except Error.VariableNotFound:
+                    var = None
+                arg = BasicStructures.Argument(argument, var_type, var)
+                sub_prog.arguments.append(arg)
+
+            subprogram_call.append(sub_prog)
+
+    return subprogram_call
 
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, procedure, vault):
@@ -526,42 +590,35 @@ def get_type_of_real_cast(string):
         argument, type = arguments
         return VariablePrecision.lookup_table[type]
 
-
 def _clean_from_intrinsics(contents, vault):
     # Try and remove intrinsics from around a variable
     intrinsics = vault.list_of_intrinsics
-
-    pattern = r"(\w+) *\("
-    m = [_m for _m in re.finditer(pattern, contents)]
-    ret_val = contents
+    ret_val = BasicFunctions.remove_literals(contents)
+    ret_val = ret_val.replace("'", "").replace('"', '').replace("//", "").strip()
+    m = [_m for _m in re.finditer(RegexPattern.call_to_function, ret_val) if _m.group()[:-1].lower() in intrinsics]
     if m:
-        for mat in reversed(m):
-            function = contents[mat.start(1):mat.end(1)]
-            if function in intrinsics:
-                if function == "null":
-                    continue
-                arg_of_func = contents[mat.end(0):]
+        for match in reversed(m):
+            function = ret_val[match.start(1):match.end(1)]
+            if function.lower() == "null":
+                continue
 
-                try:
-                    arg_of_intrinsic = BasicFunctions.close_brackets(arg_of_func)
-                    # Bad workaround to fix the case in which the argument is not a vector
-                    if arg_of_intrinsic.count(",("):
-                        arg_of_intrinsic = arg_of_intrinsic.split(",")[0]
-                    intrinsic_call = BasicFunctions.close_brackets(contents[mat.start(1):])
-                except ValueError:
-                    return contents
-                ret_val = contents.replace(intrinsic_call, arg_of_intrinsic)
-                if NatureDeterminer.has_intrinsics(ret_val):
-                    try:
-                        ret_val = _clean_from_intrinsics(ret_val, vault)
-                    except RecursionError:
-                        return contents
-                else:
-                    return ret_val
-            elif function == "real":
-                arguments = CallManager.find_call_arguments(contents)
-                return arguments[0]
-    return ret_val
+            # Find called argument
+            arg_of_intrinsic = BasicFunctions.close_brackets("(" + ret_val[match.end(0):])
+            if BasicFunctions.is_all_inside_parenthesis(arg_of_intrinsic):
+                arg_of_intrinsic = BasicFunctions.remove_outer_brackets(arg_of_intrinsic)
+            # Remove argument of the intrinsic itself
+            if function.lower() in ["real", "reshape"]:
+
+                arg_of_intrinsic = CallManager.find_call_arguments("("+arg_of_intrinsic+")")[0]
+            # Find full call
+            intrinsic_call = BasicFunctions.close_brackets(ret_val[match.start(1):])
+
+            # Substitute call with argument
+            ret_val = ret_val.replace(intrinsic_call, arg_of_intrinsic)
+        return ret_val
+
+    return contents
+
 
 
 def manage_loc_exception(called_arguments, vault, subprogram):
