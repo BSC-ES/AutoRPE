@@ -1,13 +1,12 @@
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
 import re
 
 
-def is_start_function_statement(line):
+def is_function_declaration_statement(line):
     # Remove matches inside write(*,*) statements
     line = BasicFunctions.remove_literals(line)
     # Matches the word functions, excluding the end word
@@ -73,6 +72,7 @@ def is_a_number(string):
 
 
 def has_operations(string):
+    import AutoRPE.UtilsRPE.CallManager as CallManager
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
     # TODO: Deal with "list comprehension" i.e. : ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
@@ -144,6 +144,7 @@ def has_intrinsics(string, return_intrinsic_name=False, vault=None):
 
 
 def strip_from_intrinsic(string):
+    import AutoRPE.UtilsRPE.CallManager as CallManager
     intrinsic = has_intrinsics(string, True)
     while intrinsic:
         string = re.sub("\\b"+intrinsic+"\\b", "", string, re.I)

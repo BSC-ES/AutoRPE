@@ -66,7 +66,8 @@ def replace_structures(string):
     structure = re.findall(RegexPattern.structure, purged_string, re.I)
     if structure:
         for s in structure:
-            purged_string = purged_string.replace(s, "STRUCTURE_PLACEHOLDER")
+            # Don't replace with a word to avoid regex is_call_to_functio to match
+            purged_string = purged_string.replace(s, "########")
         for index, a in enumerate(array):
             purged_string = purged_string.replace("ARRAY" + str(index), array_store[index])
         return purged_string

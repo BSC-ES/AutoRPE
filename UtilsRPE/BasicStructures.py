@@ -191,7 +191,7 @@ class SubRoutine(Procedure):
         self.use_only_variables = []
 
 
-class ExternalSubroutine:
+class ExternalSubprogram:
     def __init__(self, name):
         self.name = name
         self.is_external = True

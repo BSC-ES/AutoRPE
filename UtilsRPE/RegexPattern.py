@@ -62,11 +62,11 @@ pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
 
 function_declaration = r'function(?!(?<=\bend function)\s*)[^_]'
 end_function_declaration = r'^\s*end\s*function'
-subprogram_declaration = r'(subroutine|function)\s*\w+\(.*\)'
+subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
 
 # CALL
-
-call_to_function = r"[-+]*\s*(\w+)\s*\("
+call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b[a-z_]+)\s*\("
+# call_to_function = r"[-+]*\s*(\w+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
 assignation_to_DT = r"(\w+) *\("
 

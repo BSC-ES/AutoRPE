@@ -9,6 +9,8 @@ import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import AutoRPE.UtilsRPE.Error as Error
 from os.path import join
 import re
 import pickle
@@ -106,6 +108,9 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
     # Stores the external call found in the code
     for f in info_file_obj:
         f.find_external_subroutines(vault)
+    # Stores the external call to function found in the code
+    for f in info_file_obj:
+        f.find_external_functions(vault)
     # Passing to pointed objects the actual function/subroutine they points to
     PointerDealer.process_pointers(vault)
 
@@ -342,9 +347,34 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 # Returns a list, but if the code is preprocessed the list will always have length 1
                 try:
                     CallManager.get_subroutine(line, current_block.procedure, vault)
-                except KeyError:
-                    sbr_name = CallManager.find_called_subroutine(sbr_call[0])
-                    vault.external_procedures[sbr_name] = BasicStructures.ExternalSubroutine(sbr_name)
+
+                except Error.ProcedureNotFound as unknown_subroutines:
+                    for sbr_name in unknown_subroutines.args[0]:
+                        try:
+                            vault.external_procedures[sbr_name]
+                        except KeyError:
+                            vault.external_procedures[sbr_name] = BasicStructures.ExternalSubprogram(sbr_name)
+
+    def find_external_functions(self, vault):
+        # Store all the external called subroutines
+        current_block = CurrentBlock.CurrentBlock(self.module.main)
+        for index, line in enumerate(self.lines):
+            # Check if there is a call to function in line
+            func_call = re.search(RegexPattern.call_to_function, line.replace("  ", " "), re.I)
+
+            if not func_call or line.count("::") or NatureDeterminer.is_function_declaration_statement(line):
+                current_block.in_which_block(line, vault)
+            else:
+                # Check if the function called is external
+                try:
+                    CallManager.get_function(line, current_block.procedure, vault)
+
+                except Error.ProcedureNotFound as unknown_functions:
+                    for func_name in unknown_functions.args[0]:
+                        try:
+                            vault.external_procedures[func_name]
+                        except KeyError:
+                            vault.external_procedures[func_name] = BasicStructures.ExternalSubprogram(func_name)
 
     def find_types(self):
         # Looks into the sourcefile for routine declarations, storing the name, type,
@@ -416,7 +446,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
             if line_to_check:
                 # Check if we are entering a type declaration zone
                 is_type_declaration = re.search(RegexPattern.general_type_declaration, line, re.IGNORECASE)
-                if is_type_declaration or NatureDeterminer.is_start_function_statement(line):
+                if is_type_declaration or NatureDeterminer.is_function_declaration_statement(line):
                     line_to_check = False
                     continue
             else:
@@ -463,7 +493,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def find_functions(self):
         # Look into each line
         for _index, line in enumerate(self.lines):
-            if NatureDeterminer.is_start_function_statement(line):
+            if NatureDeterminer.is_function_declaration_statement(line):
                 function_start = _index
                 # Look for end subroutine statements
                 function_end = BasicFunctions.find_next_end(self.lines, _index, "end function")
