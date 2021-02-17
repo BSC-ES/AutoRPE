@@ -361,11 +361,16 @@ def add_val_to_argument(argument, string):
 
 
 def add_rpe_to_argument(argument, string):
-    string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)
+    # Check we are not casting more than once
+    if not string.count("rpe(" + argument + ")") == string.count(argument):
+        string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)
     return string
 
 
 def add_real_to_argument(argument, string):
+    # Check we are not casting more than once
+    if string.count("real(" + argument + ")") == string.count(argument):
+        return string
     if NatureDeterminer.has_operations(argument):
         string.replace(argument, "real(" + argument + ")")
     string = replace_variable_exact_match(argument, "real(" + argument + ")", string)
