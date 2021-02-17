@@ -402,11 +402,12 @@ class ImplementRPE:
 
         for _index, line in enumerate(module.lines):
             # Returns arguments of subprograms call and corresponding type and dummy
+            temporal_call = BasicFunctions.remove_if_condition(line)
             subprogram_call = \
-                get_procedure_inline(line, self.vault, current_block)
+                get_procedure_inline(temporal_call, self.vault, current_block)
             # If something was found check if can be fixed
             if subprogram_call:
-                module.lines[_index] = self._fix_arguments(line, subprogram_call)
+                module.lines[_index] = line.replace(temporal_call, self._fix_arguments(temporal_call, subprogram_call))
             else:
                 current_block.in_which_block(line, vault=self.vault)
 

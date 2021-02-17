@@ -14,8 +14,8 @@ import warnings
 
 
 def get_variable(contents, procedure=None, vault=None):
-
     contents = contents.replace(" ", "").strip()
+    contents = BasicFunctions.remove_literals(contents)
 
     try:
         purged_contents = _clean_from_intrinsics(contents, vault)
@@ -171,7 +171,7 @@ def get_procedure_inline(line, vault, current_block):
     # To store calls and called procedures names
     procedure_calls = []
 
-    # Search for calls to subroutines
+    # Search for calls to subprograms
     called_subroutines = CallManager.get_subroutine(line, current_block.procedure, vault=vault)
     called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
 

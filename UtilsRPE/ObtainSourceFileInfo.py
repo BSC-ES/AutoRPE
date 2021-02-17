@@ -339,6 +339,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
         current_block = CurrentBlock.CurrentBlock(self.module.main)
         for line in self.lines:
             # Check if there is a call to subroutine in line
+            line = BasicFunctions.remove_if_condition(line)
             sbr_call = CallManager.call_to_subroutine(line)
 
             if not sbr_call:
