@@ -27,13 +27,15 @@ def load_source_files_info(path):
 
 
 def parse_sources(path_to_model_sources, vault, save_vault=False):
-    info_file_obj = load_source_files_info(path_to_model_sources)
 
-    print("\nParsing subprograms and variables\n")
+    info_file_obj = load_source_files_info(path_to_model_sources)
 
     # Going over all the source-files loading the files,
     # parsing the routines and storing both things in dictionaries.
-    for f in info_file_obj:
+    n_of_files = len(info_file_obj)
+    print("\n")
+    for index, f in enumerate(info_file_obj):
+        print("\rParsing subprograms and variables %i/%i " % (index + 1, n_of_files), end="")
         f.find_subroutines()
         f.find_functions()
         f.find_module_variables()
@@ -59,7 +61,7 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
             if isinstance(procedure, BasicStructures.Function):
                 vault.functions.append(procedure)
 
-    print("Parsing Interfaces\n")
+    print("\nParsing Interfaces\n")
     # Going over all the source-files parsing the interfaces and storing them in dictionary.
     for f in info_file_obj:
         f.find_interfaces(vault)
@@ -113,16 +115,6 @@ def parse_sources(path_to_model_sources, vault, save_vault=False):
         f.find_external_functions(vault)
     # Passing to pointed objects the actual function/subroutine they points to
     PointerDealer.process_pointers(vault)
-
-    # # Find implicit function declarations
-    # for filename in sourcefiles:
-    #     module_name = filename.replace(".f90", "")
-    #     f = sourcefiles[module_name]
-    #     f.find_implicit_functions(vault=vault)
-    #     for procedure in f.objects:
-    #         if procedure not in vault[module_name].procedures:
-    #             vault[module_name].procedures.append(procedure)
-    #             vault.procedures.append(procedure)
 
     print("number of functions " + str(len(vault.functions)) + "\n" +
           "number or subroutines " + str(len(vault.subroutines)) + "\n" +
@@ -509,41 +501,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 self.find_procedure_variables(header, function_name, dummy_arguments, variables_declarations,
                                               obj_type=BasicStructures.Function, used_modules=used_modules)
 
-    def find_implicit_functions(self, vault):
-        try:
-            current_block = CurrentBlock.CurrentBlock(self.module.main)
-        except AttributeError:
-            return None
-        # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-        # dimensions and optionality of the arguments.
-        pattern = "^ *(\w+) *\([\w, ]*\) *= *(.*)"
-        # Look into each line
-        for _index, line in enumerate(self.lines):
-            m = re.search(pattern, line)
-            if m:
-                procedure = current_block.procedure
-                call = BasicFunctions.close_brackets(line[m.start(1):])
-                call_arguments = CallManager.find_call_arguments(call)
-                is_function = False
-                for argument in call_arguments:
-                    argument_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=vault)
-                    if argument_type != "integer":
-                        is_function = True
-                        break
-
-                if is_function:
-                    function_name = CallManager.find_called_function(call)
-                    new_function = BasicStructures.Function(function_name, module=self.module)
-                    new_function.type = Getter.get_type_of_contents(function_name, procedure, vault=vault)
-                    for argument_index, argument in enumerate(call_arguments):
-                        var = procedure.get_variable_by_name(argument)
-                        var.is_dummy_argument = True
-                        var.position = argument_index
-                        var.intent = "in"
-                        new_function.add_variable(var)
-                    self.objects.append(new_function)
-            else:
-                current_block.in_which_block(line, vault=vault)
 
     # Definition: Looks into the sourcefile for interface declarations, storing the name.
     def find_interfaces(self, vault):

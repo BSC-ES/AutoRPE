@@ -181,12 +181,12 @@ class ImplementRPE:
         source_file.rebuild_text()
 
     def fix_sources(self):
-
-        for module in self.vault.modules:
+        n_of_modules = len(self.vault.modules)
+        for index, module in enumerate(self.vault.modules):
+            print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
             # Process intrinsic calls
             self.fix_intrinsic_functions(module)
-            # Process implicit function
-            self._fix_implicit_functions(module)
+
             # Process subroutine and function calls
             self.fix_subprogram_calls(module)
 
@@ -405,51 +405,6 @@ class ImplementRPE:
             # If something was found check if can be fixed
             if subprogram_call:
                 module.lines[_index] = line.replace(temporal_call, self._fix_arguments(temporal_call, subprogram_call))
-            else:
-                current_block.in_which_block(line, vault=self.vault)
-
-    def _fix_implicit_functions(self, module):
-        current_block = CurrentBlock.CurrentBlock(module.main)
-
-        # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-        # dimensions and optionality of the arguments.
-        pattern = r"^ *(\w+) *\([\w, ]*\) *= *(.*)"
-        # Look into each line
-        for _index, line in enumerate(module.lines):
-            m = re.search(pattern, line)
-            if m:
-                procedure = current_block.procedure
-                call = BasicFunctions.close_brackets(line[m.start(1):])
-                call_arguments = CallManager.find_call_arguments(call)
-                is_function = False
-                for argument in call_arguments:
-                    argument_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=self.vault)
-                    if argument_type != "integer":
-                        is_function = True
-                        break
-
-                if is_function:
-                    function_name = CallManager.find_called_function(call)
-                    new_function = Function(function_name, module)
-                    new_function.type = Getter.get_type_of_contents(function_name, procedure=procedure, vault=self.vault)
-                    for argument_index, argument in enumerate(call_arguments):
-                        var = procedure.get_variable_by_name(argument)
-                        var.is_dummy_argument = True
-                        var.position = argument_index
-                        var.intent = "in"
-                        new_function.add_variable(var)
-
-                    Inserter.insert_function(module, new_function, _index)
-
-                    # Now remove var from vault mutable variables
-                    for var in self.vault.variables:
-                        name = var.name
-                        module_name = var.procedure.module.name
-                        procedure_name = var.procedure.name
-                        if name == function_name and module_name == new_function.module.name and procedure_name == procedure.name:
-                            self.vault.variables.remove(var)
-                            break
-
             else:
                 current_block.in_which_block(line, vault=self.vault)
 
