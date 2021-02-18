@@ -363,7 +363,10 @@ def add_val_to_argument(argument, string):
 def add_rpe_to_argument(argument, string):
     # Check we are not casting more than once
     if not string.count("rpe(" + argument + ")") == string.count(argument):
-        string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)
+        if NatureDeterminer.is_an_hardcoded_array(argument):
+            string = add_rpe_to_array_arguments(argument)
+        else:
+            string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)
     return string
 
 
@@ -372,10 +375,30 @@ def add_real_to_argument(argument, string):
     if string.count("real(" + argument + ")") == string.count(argument):
         return string
     if NatureDeterminer.has_operations(argument):
-        string.replace(argument, "real(" + argument + ")")
-    string = replace_variable_exact_match(argument, "real(" + argument + ")", string)
+        return string.replace(argument, "real(" + argument + ")")
+
+    if NatureDeterminer.is_an_hardcoded_array(argument):
+        new_arg = add_real_to_array_arguments(argument)
+
+    else:
+        new_arg = "real(" + argument + ")"
+
+    string = replace_variable_exact_match(argument, new_arg, string)
     return string
 
+
+def add_real_to_array_arguments(argument):
+    simple_array = argument.replace("(/", "")
+    simple_array = simple_array.replace("/)", "")
+    clean_numbers = CallManager.find_call_arguments("(" + simple_array + ")")
+    # Open the array
+    ret_val = "(/"
+    for number in clean_numbers:
+        # Cast all array numbers
+        ret_val += "real(" + number + " ), "
+    # Remove last comma and closes array
+    ret_val = ret_val[:-2] + "/)"
+    return ret_val
 
 def add_rpe_to_array_arguments(argument):
     simple_array = argument.replace("(/", "")

@@ -442,8 +442,7 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
     if is_keyword_argument(contents):
         return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    array_match = re.search(RegexPattern.hardcoded_array, contents, flags=re.I)
-    if array_match:
+    if NatureDeterminer.is_an_hardcoded_array(contents):
         return 1
     # Adding a workaround for casts
     if CallManager.is_call_to_function(contents, procedure, vault):

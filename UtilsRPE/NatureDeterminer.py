@@ -71,6 +71,13 @@ def is_a_number(string):
         return False
 
 
+def is_an_hardcoded_array(string):
+    match = re.search(RegexPattern.hardcoded_array, string)
+    if match:
+        return True
+    return False
+
+
 def has_operations(string):
     import AutoRPE.UtilsRPE.CallManager as CallManager
     operations = ["+", "-", "*", "/"]
