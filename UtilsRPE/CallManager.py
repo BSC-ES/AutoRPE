@@ -3,7 +3,9 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
-Fortran_builtins = ["dimension", "intent", "type", "if", "elseif", "while", "allocate", "deallocate", "write", "read", "open", "inquire", "close", "where", "case", "character", "format"]
+
+Fortran_builtins = ["dimension", "intent", "type", "if", "elseif", "while", "allocate", "deallocate", "write", "read", "open", "inquire", "close", "where", "case", "character", "format", "flush", "rewind"]
+
 def call_to_subroutine(string):
     """ Return the list strings corresponding to the list of calls made in line"""
     ret_val = []
@@ -301,13 +303,14 @@ def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             subprogram_name = m.groups()[0]
             # Just if is a function we are looking for, check is not a variable or a builtin function
             if procedure_type == BasicStructures.Function:
-                # Match the ret val of a function and fortan Instrinsics
+                # Match the ret val of a function and fortran Instrinsics
                 if subprogram_name == procedure.name or subprogram_name.lower() in Fortran_builtins + vault.list_of_intrinsics:
                     continue
                 try:
-                    # Match variables
-                    vault.variables_dictionary[subprogram_name]
-                    continue
+                    var = vault.variables_dictionary[subprogram_name]
+                    # Match variables ensuring that it is not the ret_val of a function with the same name
+                    if var[0].procedure.name != var[0].name:
+                        continue
                 except KeyError:
                     pass
             try:
