@@ -1,8 +1,8 @@
-SUBROUTINE  dia_hth_dep_0000( Kmm, ptem, pdept )
+SUBROUTINE  dia_hth_dep_000%s( Kmm, ptem, pdept )
 !
       INTEGER , INTENT(in) :: Kmm      ! ocean time level index
       REAL(%s), INTENT(in) :: ptem
-      REAL($s), DIMENSION(jpi,jpj), INTENT(out) :: pdept
+      REAL(%s), DIMENSION(jpi,jpj), INTENT(out) :: pdept
 !
       INTEGER  :: ji, jj, jk, iid
       REAL(wp) :: zztmp, zzdep
@@ -36,4 +36,4 @@ SUBROUTINE  dia_hth_dep_0000( Kmm, ptem, pdept )
          ENDIF
       END DO   ;   END DO
 !
-   END SUBROUTINE  dia_hth_dep_0000
+   END SUBROUTINE  dia_hth_dep_000%s
