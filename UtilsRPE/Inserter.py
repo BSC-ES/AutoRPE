@@ -378,9 +378,9 @@ def add_real_to_argument(argument, string):
 
 
 def add_rpe_to_array_arguments(argument):
-    clean_numbers = argument.replace("/", "")
-    clean_numbers = clean_numbers.replace("/", "")
-    clean_numbers = CallManager.find_call_arguments(clean_numbers)
+    simple_array = argument.replace("(/", "")
+    simple_array = simple_array.replace("/)", "")
+    clean_numbers = CallManager.find_call_arguments("(" + simple_array + ")")
     # Open the array
     ret_val = "(/"
     for number in clean_numbers:
