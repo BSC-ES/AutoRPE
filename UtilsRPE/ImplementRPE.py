@@ -1,16 +1,12 @@
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
-from AutoRPE.UtilsRPE.BasicStructures import SubRoutine, Interface, Function
+import AutoRPE.UtilsRPE.BasicStructures as Function
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-from AutoRPE.UtilsRPE.Counter import Counter
-from AutoRPE.UtilsRPE.Splitter import split_semicolon, split_elements_in_operations, split_read_arguments, \
-    split_line_container_and_arguments, split_array_in_write_arguments
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents, get_interface_from_arguments, is_keyword_argument, \
-    get_procedure_inline
-from AutoRPE.UtilsRPE.NatureDeterminer import has_intrinsics, is_a_number, has_operations, strip_from_intrinsic
+import AutoRPE.UtilsRPE.Splitter as Splitter
+import AutoRPE.UtilsRPE.Getter as Getter
+import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Inserter as Inserter
-from AutoRPE.UtilsRPE.TemporalVariable import use_temporal_variable
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
@@ -145,13 +141,13 @@ class ImplementRPE:
                 elif type_of_exception == "has_operation":
                     piece_to_replace = arguments.split("=")[1].strip()
                     # Get the elements in operation
-                    split_elements = split_elements_in_operations(piece_to_replace)
+                    split_elements = Splitter.split_elements_in_operations(piece_to_replace)
                     replacement = " rpe_var(  52, %s ) " % piece_to_replace
                     for element in split_elements:
                         operand = element.strip()
 
                         # If is a real
-                        if not is_a_number(operand):
+                        if not NatureDeterminer.is_a_number(operand):
                             operands_real_part = " %s%%val " % operand
                             replacement = Inserter.replace_variable_exact_match(operand, operands_real_part,
                                                                                 replacement)
@@ -160,7 +156,7 @@ class ImplementRPE:
                 elif type_of_exception == 'has_intrinsics':
 
                     # Get the name of the intrinsic to split the line
-                    intrinsic_name = has_intrinsics(arguments, True)
+                    intrinsic_name = NatureDeterminer.has_intrinsics(arguments, True)
                     piece_to_replace = arguments.split(intrinsic_name)[1].strip()
 
                     # Match the name of the RPE variable inside the parenthesis
@@ -211,10 +207,10 @@ class ImplementRPE:
             if match:
                 spaces, var_name, values = match.groups(0)
                 if var_name.count(","):
-                    var_type = get_type_of_contents(var_name.split(",")[0], procedure=current_block.procedure,
+                    var_type = Getter.get_type_of_contents(var_name.split(",")[0], procedure=current_block.procedure,
                                                     vault=self.vault)
                 else:
-                    var_type = get_type_of_contents(var_name, procedure=current_block.procedure, vault=self.vault)
+                    var_type = Getter.get_type_of_contents(var_name, procedure=current_block.procedure, vault=self.vault)
                 if var_type != "rpe_var":
                     continue
                 values = ",".join(["rpe_var(52, %s)" % x for x in values.split(",")])
@@ -240,11 +236,11 @@ class ImplementRPE:
                 if not read_arguments:
                     continue
                 replacement = read_arguments.replace(" ", "")
-                arguments = split_read_arguments(replacement)
+                arguments = Splitter.split_read_arguments(replacement)
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
-                    argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
+                    argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
                                                          vault=self.vault)
                     if argument_type == "rpe_var":
                         replacement = Inserter.replace_variable_exact_match(argument, argument + "%val", replacement)
@@ -268,7 +264,7 @@ class ImplementRPE:
                 current_block.in_which_block(line, vault=self.vault)
             matches = re.search(pattern, line.strip(), re.IGNORECASE)
             if matches:
-                line_container, arguments = split_line_container_and_arguments(module.lines[line_index])
+                line_container, arguments = Splitter.split_line_container_and_arguments(module.lines[line_index])
                 if not arguments:
                     continue
                 mask = BasicFunctions.literal_mask(line)
@@ -277,13 +273,13 @@ class ImplementRPE:
                         continue
                     if re.match(RegexPattern.array_in_write_statement, argument):
                         # For calls like  WRITE(numout,9402) (ilci(ji,jj),ilcj(ji,jj),ji=il1,il2)
-                        firs_el = split_array_in_write_arguments(argument)[0]
-                        argument_type = get_type_of_contents(firs_el, procedure=current_block.procedure,
+                        firs_el = Splitter.split_array_in_write_arguments(argument)[0]
+                        argument_type = Getter.get_type_of_contents(firs_el, procedure=current_block.procedure,
                                                              vault=self.vault)
                         if argument_type == "rpe_var":
                             raise Error.ExceptionNotManaged("This part of the code does not yet exist")
                         continue
-                    argument_type = get_type_of_contents(argument, procedure=current_block.procedure,
+                    argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
                                                          vault=self.vault)
                     if argument_type == "rpe_var":
                         arguments[argument_index] = "real( %s )" % argument
@@ -339,11 +335,12 @@ class ImplementRPE:
                                                                   "ALREADY_FIXED_" + str(i_match))
                     # Split the calls argument
                     arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
-
                     for arg in arguments:
                         if arg.count("ALREADY_FIXED_"):
+                            if NatureDeterminer.has_operations(arg):
+                                arguments.extend([el for el in Splitter.split_elements_in_operations(arg) if not el.count("ALREADY_FIXED_")])
                             continue
-                        argument_type = get_type_of_contents(arg, current_block.procedure, self.vault)
+                        argument_type = Getter.get_type_of_contents(arg, current_block.procedure, self.vault)
                         if argument_type != 'rpe_var':
                             continue
                         if re.match("^\w+$", arg):
@@ -404,7 +401,7 @@ class ImplementRPE:
             # Returns arguments of subprograms call and corresponding type and dummy
             temporal_call = BasicFunctions.remove_if_condition(line)
             subprogram_call = \
-                get_procedure_inline(temporal_call, self.vault, current_block)
+                Getter.get_procedure_inline(temporal_call, self.vault, current_block)
             # If something was found check if can be fixed
             if subprogram_call:
                 module.lines[_index] = line.replace(temporal_call, self._fix_arguments(temporal_call, subprogram_call))
@@ -426,7 +423,7 @@ class ImplementRPE:
                 call_arguments = CallManager.find_call_arguments(call)
                 is_function = False
                 for argument in call_arguments:
-                    argument_type = get_type_of_contents(argument, procedure=procedure, vault=self.vault)
+                    argument_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=self.vault)
                     if argument_type != "integer":
                         is_function = True
                         break
@@ -434,7 +431,7 @@ class ImplementRPE:
                 if is_function:
                     function_name = CallManager.find_called_function(call)
                     new_function = Function(function_name, module)
-                    new_function.type = get_type_of_contents(function_name, procedure=procedure, vault=self.vault)
+                    new_function.type = Getter.get_type_of_contents(function_name, procedure=procedure, vault=self.vault)
                     for argument_index, argument in enumerate(call_arguments):
                         var = procedure.get_variable_by_name(argument)
                         var.is_dummy_argument = True
@@ -459,12 +456,12 @@ class ImplementRPE:
     def _find_kind_of_parameter_exception(self, arguments):
         if not arguments.count(","):
             argument = arguments.split("=")[1]
-            num_type = is_a_number(arguments)
+            num_type = NatureDeterminer.is_a_number(arguments)
             if num_type:
                 return "is_a_number"
-            if has_operations(argument):
+            if NatureDeterminer.has_operations(argument):
                 type_of_exception = 'has_operation'
-            elif has_intrinsics(argument):
+            elif NatureDeterminer.has_intrinsics(argument):
                 type_of_exception = 'has_intrinsics'
             else:
                 type_of_exception = "regular"
