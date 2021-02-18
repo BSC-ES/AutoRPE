@@ -178,7 +178,7 @@ def get_procedure_inline(line, vault, current_block):
     if called_subroutines:
         for s in called_subroutines:
             procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
-    elif called_functions:
+    if called_functions:
         for f in called_functions:
             procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
 
