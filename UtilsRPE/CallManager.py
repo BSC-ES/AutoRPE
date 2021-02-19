@@ -235,44 +235,7 @@ def is_call_to_function_vault(contents, procedure, vault):
         # TODO: True, this should be fixed.
         return True
 
-#
-# def get_function(string, procedure, vault):
-#     # line without literals to avoid parenthesis inside strings and other ugly stuff
-#     string = BasicFunctions.remove_literals(string)
-#     to_return = []
-#     if re.search(".*function .*", string, re.IGNORECASE):
-#         return to_return
-#     if re.search(".*subroutine.*", string, re.IGNORECASE):
-#         return to_return
-#     # Avoid structures to be identified as subprogram
-#     try:
-#         string = BasicFunctions.replace_structures(string)
-#     except AttributeError:
-#         pass
-#     pattern = RegexPattern.call_to_function
-#     matches = [m for m in re.finditer(pattern, string, flags=re.I)]
-#     if matches:
-#         for m in matches:
-#             function_name = m.groups()[0]
-#             # Does not identify return values of function as function
-#             if function_name == procedure.name:
-#                 continue
-#             try:
-#                 # fun = vault.get_procedure_by_name(fun_name, procedure)
-#                 function = vault.procedures_dictionary[function_name]
-#                 if len(function) > 1:
-#                     function = [f for f in function if f.module.name == procedure.module.name]
-#                 function = function[0]
-#                 if isinstance(function, BasicStructures.Function):
-#                     to_return.append(function)
-#                 if isinstance(function, BasicStructures.Interface):
-#                     if isinstance(function.subprogram[0], BasicStructures.Function):
-#                         to_return.append(function)
-#             except KeyError:
-#                 pass
-#     return to_return
 
-#
 def get_function(string, procedure, vault):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_function_declaration_statement
     # Avoid structures to be identified as subprogram

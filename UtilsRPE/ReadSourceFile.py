@@ -1,4 +1,4 @@
-class ReadSourceFile(object):
+class ReadSourceFile:
     def __init__(self, _filename):
         # Init variables
         self.path = _filename
