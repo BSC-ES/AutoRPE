@@ -1,1 +1,10 @@
 vault.pkl
+
+Scripts/tmp_processedsources/*
+
+
+## PyCharm .gitignore
+.idea/*
+__pycache__/*
+venv/*
+## PyCharm .gitignore end

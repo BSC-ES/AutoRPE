@@ -74,3 +74,6 @@ assignation_to_DT = r"(\w+) *\("
 ### Allocation
 
 variable_allocation = r"allocate *\(.*[^\w]%s[^\w]"
+
+# subroutine subroutine_name
+subroutine_declaration = r"(subroutine +\b)%s\b"
