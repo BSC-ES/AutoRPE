@@ -211,6 +211,15 @@ def remove_if_condition(_line):
     return _line
 
 
+def split_if_condition(_line):
+    if _line.replace(" ", "").lower().strip().find("if(") == 0:
+        condition = close_brackets(_line)
+        _line = _line.replace(condition, "")
+    else:
+        condition = ""
+    return [condition, _line]
+
+
 def remove_outer_brackets(string):
     string = string.strip()
     if is_all_inside_parenthesis(string):

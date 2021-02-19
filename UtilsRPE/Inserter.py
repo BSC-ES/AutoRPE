@@ -9,66 +9,16 @@ import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Counter as Counter
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
 import re
 import itertools
 from os.path import join, isfile
 
 
-def insert_function(module, new_function, line_index):
-    # Transform an implicit function in a normal function
-    function_declaration, function_definition = module.lines[line_index].split("=")
-
-    # Now that we stored the function we can delete its usage
-    module.lines[line_index] = ""
-
-    # Now we proceed to remove the variables declaration and the function declaration
-    n_var = len(new_function.variables) + 1
-    for _index, _line in enumerate(reversed((module.lines[:line_index]))):
-        if n_var == 0:
-            break
-        if _line.count("::"):
-            declared_var = _line.split("::")[1].strip()
-            for var in new_function.variables:
-                if var.name == declared_var or new_function.name == declared_var:
-                    module.lines[line_index - _index - 1] = ""
-                    n_var -= 1
-                    break
-    # Now remove these lines
-    module.lines = BasicFunctions.remove_empty_lines(module.lines)
-
-    # Search for a line to insert the new function definition
-    fun_end = BasicFunctions.find_next_end(module.lines, line_index, "end subroutine")
-    sbr_ned = BasicFunctions.find_next_end(module.lines, line_index, "end function")
-    insertion_line = min(fun_end, sbr_ned) + 1
-    # Insert the function
-
-    module.lines.insert(insertion_line, "END FUNCTION")
-    function_definition = "x =" + function_definition
-    module.lines.insert(insertion_line, function_definition)
-    if new_function.type == "rpe_var":
-        ret_val_declaration = "type(" + new_function.type + ") :: x"
-    else:
-        ret_val_declaration = new_function.type + " :: x"
-    module.lines.insert(insertion_line, ret_val_declaration)
-    for var in new_function.variables:
-        if var.type == "rpe_var":
-            var_declaration = "type(" + var.type + ") :: " + var.name
-        else:
-            var_declaration = var.type + " :: " + var.name
-        module.lines.insert(insertion_line, var_declaration)
-
-    function_declaration = "FUNCTION" + function_declaration + "result(x)"
-    module.lines.insert(insertion_line, function_declaration)
-
-    module.rebuild_text()
-
-
 def insert_use_rpe_statement(vault):
+    # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
+    # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules:
-        # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
-        # but theory fails and compiler complains so I'll add it everywhere
         module.lines.insert(1, "USE rp_emulator")
         module.rebuild_text()
 
@@ -119,113 +69,61 @@ def create_read_precisions_module(path_to_sources, vault=None, target_module=Non
             warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
 
 
+def _add_argument_truncation(line, subprogram_call, counter):
+    # Check the intent and type of the arguments
+    if_condition = line[0]
+    call_to_subroutine = line[1]
+    for s_call in subprogram_call:
+        variables_to_truncate = []
+        if not s_call.subprogram.is_external:
+            for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
+                if dummy_a.intent in ["out", "inout"]:
+                    # The var can not be None, since the intent is out, must be a single var
+                    if arg.variable is not None:
+                        if dummy_a.type == "rpe_var" or arg.variable.type == "rpe_var":
+                            # Manages the case in which the dummy is real and we pass a rpe
+                            variables_to_truncate.append(arg.variable.name)
+                            if arg.variable.id is None:
+                                arg.id = counter.count
+                                arg.mutable = True
+                                counter.up()
+                    else:
+                        raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "
+                                                   "like %s "
+                                                   % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
+        else:
+            # If the routine is external
+            for argument in s_call.arguments:
+                if argument.name.count("%val") and not NatureDeterminer.has_operations(argument.name):
+                    variables_to_truncate.append(argument.name.replace("%val", "").strip())
+
+        for variable in variables_to_truncate:
+            call_to_subroutine += "\n"
+            call_to_subroutine += if_condition + "    %s%%sbits = emulator_variable_precisions(%i) \n" \
+                                                     % (variable, counter.count)
+            call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % variable
+    return call_to_subroutine
+
+
 def insert_variable_precision_after_subroutine_call(vault, counter):
     for module in vault.modules:
-        try:
-            current_block = CurrentBlock.CurrentBlock(module.main)
-        except AttributeError:
-            warnings.warn("No module %s" % module.name)
-            return
-
-        for _index, _line in enumerate(module.lines):
-            # Find routine calls in line
-            subroutine_calls = CallManager.call_to_subroutine(_line)
-            variables_to_truncate = []
-            if not subroutine_calls:
-                # If not, look if the code is entering or exiting a routine block
-                current_block.in_which_block(_line, vault)
+        current_block = CurrentBlock.CurrentBlock(module.main)
+        for _index, line in enumerate(module.lines):
+            # Returns arguments of subprograms call and corresponding type and dummy
+            temporal_call = BasicFunctions.split_if_condition(line)
+            try:
+                subroutine_calls = \
+                    Getter.get_procedure_inline(temporal_call[1], vault, current_block, only_subroutine=True)
+            except Error.ProcedureNotFound as procedure:
+                if procedure.args[0][0] == "apply_truncation":
+                    continue
+                raise Error.ProcedureNotFound(procedure.args)
+            # If something was found check is using a rpe variable
+            if subroutine_calls:
+                module.lines[_index] = line.replace(temporal_call[1],
+                                                    _add_argument_truncation(temporal_call, subroutine_calls, counter))
             else:
-                # Keep the condition if exists
-                if _line.lower().strip().find("if(") == 0:
-                    condition = BasicFunctions.close_brackets(_line)
-
-                else:
-                    condition = ""
-                # If there's some call look at each one of them
-                for call in subroutine_calls:
-                    is_external = False
-                    called_subroutine = CallManager.find_called_subroutine(call)
-                    # If the routine is apply_truncation, continue
-                    if called_subroutine == "apply_truncation":
-                        continue
-                    called_arguments = CallManager.find_call_arguments(call)
-                    if not called_arguments:
-                        # If there's no argument, continue
-                        continue
-
-                    # Check that we properly found the routine in the database
-                    try:
-                        # Find the procedure called (object)
-                        procedure = vault.get_procedure_by_name(called_subroutine, current_block.module_name)
-                        if isinstance(procedure, BasicStructures.SubRoutine):
-                            pass
-                        elif isinstance(procedure, BasicStructures.Interface):
-                            procedure = Getter.get_interface_from_arguments(called_arguments, interface=procedure,
-                                                                            procedure=current_block.procedure,
-                                                                            vault=vault)
-                    except Error.ProcedureNotFound:
-                        warnings.warn("Subroutine not found in vault database %s" % called_subroutine)
-                        is_external = True
-
-                    # If the routine is in the database
-                    if not is_external:
-                        # Check each argument
-                        for argument_index, argument in enumerate(called_arguments):
-                            if argument.count("tmp_var_"):
-                                # Skipping temporal variables
-                                continue
-                            # Look if argument is keyword argument
-                            if Getter.is_keyword_argument(argument):
-                                # In case it is a keyword argument, get the dummy argument using the name.
-                                keyword = argument.split("=")[0].strip()
-                                dummy_argument = procedure.get_variable_by_name(keyword)
-                                if not dummy_argument:
-                                    raise AssertionError("Keyword variable not found: %s" % keyword)
-
-                                if dummy_argument.type != "rpe_var":
-                                    # If the argument is not an rpe_var because it's passing the %val element
-                                    # of the struct it should be truncated anyway.
-                                    if dummy_argument.type in VariablePrecision.real_types and argument.count("%val"):
-                                        variables_to_truncate.append(argument.replace("%val", "").strip())
-                                elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
-                                    variables_to_truncate.append(argument)
-                            else:
-                                dummy_argument = procedure.get_variable_by_position(argument_index)
-                                if not dummy_argument:
-                                    raise AssertionError("Variable not found in position: %i" % argument_index)
-                                if dummy_argument.type != "rpe_var":
-                                    if dummy_argument.type == VariablePrecision.real_types and argument.count("%val"):
-                                        # If the argument contains whichever operations, for sure is intent in
-                                        is_c2f = CallManager.is_call_to_function(argument, current_block.procedure,
-                                                                                 vault)
-                                        has_op = NatureDeterminer.has_operations(argument)
-                                        if not is_c2f and not has_op:
-                                            argument = argument.split("%val", 1)[0]
-                                            if argument:
-                                                variables_to_truncate.append(argument.strip())
-                                            else:
-                                                raise AssertionError
-                                elif dummy_argument.intent == "out" or dummy_argument.intent == "inout":
-                                    variables_to_truncate.append(argument)
-                    else:
-                        # If the routine is external
-                        for argument_index, argument in enumerate(called_arguments):
-                            argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
-                                                                        vault=vault)
-                            if argument_type == "rpe_var":
-                                if NatureDeterminer.has_operations(argument):
-                                    continue
-                                else:
-                                    variables_to_truncate.append(argument)
-                            elif argument_type in VariablePrecision.real_types and argument.count("%val"):
-                                if NatureDeterminer.has_operations(argument):
-                                    continue
-                                else:
-                                    variables_to_truncate.append(argument.replace("%val", "").strip())
-            i = _index
-            for variable in variables_to_truncate:
-                i = insert_in_line(variable, module, current_block.procedure, counter, i, vault=vault,
-                                   condition=condition)
+                current_block.in_which_block(line, vault=vault)
 
         module.rebuild_text()
 
@@ -302,31 +200,6 @@ def insert_variable_precision_to_routine_variable(variable, counter_object):
             variable.name, variable.procedure.module.name, variable.procedure.name))
 
 
-def insert_in_line(var, source_file, procedure, counter, line_index, vault=None, condition=None):
-    inner_index = line_index
-    var_object = Getter.get_variable(var, procedure, vault)
-    # Need to solve parameter issue here
-    if var_object.is_parameter:
-        return inner_index
-    elif var_object.intent == "in":
-        return inner_index
-
-    sbits_assignation = "    %s%%sbits = emulator_variable_precisions(%i)"
-    apply_truncation = "    CALL apply_truncation(%s) "
-
-    if var_object.id is None:
-        var_object.id = counter.count
-        var_object.mutable = True
-        counter.up()
-    if var.count('='):
-        var = var.split('=')[1].strip()
-
-    source_file.lines.insert(inner_index + 1, condition + sbits_assignation % (var, var_object.id))
-    source_file.lines.insert(inner_index + 2, condition + apply_truncation % var)
-
-    return inner_index + 2
-
-
 def add_sbits_to_rpe_variables(vault):
     print("\n\nAssigning significant bits...")
 
@@ -400,6 +273,7 @@ def add_real_to_array_arguments(argument):
     ret_val = ret_val[:-2] + "/)"
     return ret_val
 
+
 def add_rpe_to_array_arguments(argument):
     simple_array = argument.replace("(/", "")
     simple_array = simple_array.replace("/)", "")
@@ -416,7 +290,7 @@ def add_rpe_to_array_arguments(argument):
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
     # In case our string does start with a char we'll add the \b to indicate a word border
-    if re.match("\w",piece_to_replace.strip()[0]):
+    if re.match("\w", piece_to_replace.strip()[0]):
         piece_to_replace = "\\b" + piece_to_replace.strip()
 
     # Adapt the string to fulfill regex rules

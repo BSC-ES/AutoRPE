@@ -167,20 +167,23 @@ def get_real_in_line(line, vault, current_block, check=False):
         return [all_var, all_dummy_var]
 
 
-def get_procedure_inline(line, vault, current_block):
+def get_procedure_inline(line, vault, current_block, only_subroutine=False):
     # To store calls and called procedures names
     procedure_calls = []
 
     # Search for calls to subprograms
     called_subroutines = CallManager.get_subroutine(line, current_block.procedure, vault=vault)
-    called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
 
     if called_subroutines:
         for s in called_subroutines:
             procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
-    if called_functions:
-        for f in called_functions:
-            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
+    if not only_subroutine:
+        called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
+        if called_functions:
+            for f in called_functions:
+                procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
+    else:
+        called_functions = []
 
     # If are there calls to procedures
     subprogram_call = []
