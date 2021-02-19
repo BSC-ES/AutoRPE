@@ -1,7 +1,7 @@
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 from AutoRPE.UtilsRPE.ObtainSourceFileInfo import ReadSourceFile
-import AutoRPE.UtilsRPE.BasicStructures as Function
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -9,7 +9,6 @@ import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -190,7 +189,7 @@ class ImplementRPE:
             # Process subroutine and function calls
             self.fix_subprogram_calls(module)
 
-            DerivedTypeDealer.fix_type_conversion(module, self.vault)
+            self._fix_type_conversion(module)
             self._fix_data_statement(module)
 
             # Process read and write calls
@@ -208,9 +207,10 @@ class ImplementRPE:
                 spaces, var_name, values = match.groups(0)
                 if var_name.count(","):
                     var_type = Getter.get_type_of_contents(var_name.split(",")[0], procedure=current_block.procedure,
-                                                    vault=self.vault)
+                                                           vault=self.vault)
                 else:
-                    var_type = Getter.get_type_of_contents(var_name, procedure=current_block.procedure, vault=self.vault)
+                    var_type = Getter.get_type_of_contents(var_name, procedure=current_block.procedure,
+                                                           vault=self.vault)
                 if var_type != "rpe_var":
                     continue
                 values = ",".join(["rpe_var(52, %s)" % x for x in values.split(",")])
@@ -220,6 +220,36 @@ class ImplementRPE:
                 current_block.in_which_block(line, vault=self.vault)
         if changed_something:
             module.rebuild_text()
+
+    def _fix_type_conversion(self, module):
+        current_block = CurrentBlock.CurrentBlock(module.main)
+        for line_index, line in enumerate(module.lines):
+            called_derived_type = self._call_to_derived_type_constructor(line, current_block.module_name)
+            if not called_derived_type:
+                # If not, look if the code is entering or exiting a routine block
+                current_block.in_which_block(line, self.vault)
+            else:
+                # Fix constructor call
+                constructor_call = BasicFunctions.close_brackets(line[line.index(called_derived_type.name):])
+                called_arguments = CallManager.find_call_arguments(line[line.index(called_derived_type.name):])
+                if not called_arguments:
+                    continue
+
+                fixed_constructor_call = constructor_call
+                for argument_index, argument in enumerate(called_arguments):
+                    argument_type = Getter.get_type_of_contents(argument, current_block.procedure, self.vault)
+                    dummy_argument = called_derived_type.get_variable_by_position(argument_index)
+                    if not dummy_argument:
+                        raise AssertionError("Variable not found in position: %i" % argument_index)
+                    if argument_type == dummy_argument.type:
+                        continue
+                    elif argument_type in VariablePrecision.real_types and dummy_argument.type == "rpe_var":
+                        fixed_constructor_call = Inserter.add_rpe_to_argument(argument, fixed_constructor_call)
+                    else:
+                        raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
+                            argument_type, dummy_argument.type))
+                module.lines[line_index] = line.replace(constructor_call, fixed_constructor_call)
+        module.rebuild_text()
 
     def _fix_read_calls(self, module):
         current_block = CurrentBlock.CurrentBlock(module.main)
@@ -241,7 +271,7 @@ class ImplementRPE:
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
                     argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
-                                                         vault=self.vault)
+                                                                vault=self.vault)
                     if argument_type == "rpe_var":
                         replacement = Inserter.replace_variable_exact_match(argument, argument + "%val", replacement)
 
@@ -275,12 +305,12 @@ class ImplementRPE:
                         # For calls like  WRITE(numout,9402) (ilci(ji,jj),ilcj(ji,jj),ji=il1,il2)
                         firs_el = Splitter.split_array_in_write_arguments(argument)[0]
                         argument_type = Getter.get_type_of_contents(firs_el, procedure=current_block.procedure,
-                                                             vault=self.vault)
+                                                                    vault=self.vault)
                         if argument_type == "rpe_var":
                             raise Error.ExceptionNotManaged("This part of the code does not yet exist")
                         continue
                     argument_type = Getter.get_type_of_contents(argument, procedure=current_block.procedure,
-                                                         vault=self.vault)
+                                                                vault=self.vault)
                     if argument_type == "rpe_var":
                         arguments[argument_index] = "real( %s )" % argument
                 replacement = ",".join(arguments)
@@ -338,7 +368,8 @@ class ImplementRPE:
                     for arg in arguments:
                         if arg.count("ALREADY_FIXED_"):
                             if NatureDeterminer.has_operations(arg):
-                                arguments.extend([el for el in Splitter.split_elements_in_operations(arg) if not el.count("ALREADY_FIXED_")])
+                                arguments.extend([el for el in Splitter.split_elements_in_operations(arg) if
+                                                  not el.count("ALREADY_FIXED_")])
                             continue
                         argument_type = Getter.get_type_of_contents(arg, current_block.procedure, self.vault)
                         if argument_type != 'rpe_var':
@@ -434,3 +465,17 @@ class ImplementRPE:
             else:
                 raise TypeError("Unexpected kind of exception")
         return type_of_exception
+
+    def _call_to_derived_type_constructor(self, line, module_name):
+        line = BasicFunctions.remove_literals(line)
+        matches = re.finditer(RegexPattern.assignation_to_DT, line, flags=re.I)
+        if matches:
+            for m in matches:
+                fun_name = m.groups()[0]
+                try:
+                    procedure = self.vault.get_procedure_by_name(fun_name, module_name)
+                    if isinstance(procedure, BasicStructures.DerivedType):
+                        return procedure
+                except Error.ProcedureNotFound:
+                    pass
+        return None

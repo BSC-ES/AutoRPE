@@ -138,27 +138,46 @@ def has_intrinsics(string, return_intrinsic_name=False, vault=None):
     else:
         list_of_intrinsics = SourceManager.list_of_intrinsics
 
+    intrinsic_name = ""
     for intrinsic in list_of_intrinsics:
         try:
             intrinsic_name = re.search(r'\s*\b%s\b\s*\(' % intrinsic, string, re.I).group()
+            # Remove last parenthesis and leading spaces
+            intrinsic_name = intrinsic_name[:-1].strip()
+            break
         except AttributeError:
             continue
+    if vault:
+        try:
+            # In NEMO a variable is declared, that shadows an intrinsic (I am really disappointed)
+            vault.variables_dictionary[intrinsic_name]
+            return False
+        except KeyError:
+            pass
+    if intrinsic_name:
         if return_intrinsic_name:
-            # Remove last parenthesis and leading spaces
-            return intrinsic_name[:-1].strip()
+            return intrinsic_name
         return True
     return False
 
 
-def strip_from_intrinsic(string):
+def strip_from_intrinsic(string, vault):
     import AutoRPE.UtilsRPE.CallManager as CallManager
-    intrinsic = has_intrinsics(string, True)
+    intrinsic = has_intrinsics(string, True, vault)
     while intrinsic:
         string = re.sub("\\b"+intrinsic+"\\b", "", string, re.I)
         if BasicFunctions.is_all_inside_parenthesis(string):
             string = BasicFunctions.remove_outer_brackets(string)
         intrinsic = has_intrinsics(string, True)
-    return CallManager.find_call_arguments("(" + string + ")")
+    called_arg = CallManager.find_call_arguments("(" + string + ")")
+    # Check if is a cast with precision
+    if len(called_arg) == 2:
+        try:
+            VariablePrecision.lookup_table[called_arg[1]]
+            return called_arg[:1]
+        except KeyError:
+            pass
+    return called_arg
 
 
 # PRIVATE

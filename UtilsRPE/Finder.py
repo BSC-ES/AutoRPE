@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
-from AutoRPE.UtilsRPE.BasicFunctions import remove_comments
-import AutoRPE.UtilsRPE.DerivedTypeDealer as DerivedTypeDealer
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
@@ -106,13 +105,13 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
         lines = load_lines(filepath=filepath)
         current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main)
         for index, line in enumerate(lines):
-            line = remove_comments(line).strip()
+            line = BasicFunctions.remove_comments(line).strip()
             if current_block.procedure == variable.procedure:
                 m = re.search(exception_pattern, line)
                 if m:
                     declaration_displacement = 1
-                    if remove_comments(lines[index - 1]).strip()[0] == "&":
-                        while remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
+                    if BasicFunctions.remove_comments(lines[index - 1]).strip()[0] == "&":
+                        while BasicFunctions.remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
                             declaration_displacement = declaration_displacement + 1
                     if re.search(real_pattern, lines[index - declaration_displacement], re.I):
                         merge_line_range(filepath, index - declaration_displacement)
@@ -128,8 +127,8 @@ def find_declaration_line(variable, filepath, vault, additional_files=None):
 
     type_def = None
     for index, line in enumerate(lines):
-        line = remove_comments(line).strip()
-        type_def = DerivedTypeDealer.in_which_type_definition(line, type_def)
+        line = BasicFunctions.remove_comments(line).strip()
+        type_def = _in_which_type_definition(line, type_def)
         if re.search(pattern, line):
             if current_block.procedure == variable.procedure:
                 if variable.is_member_of is None:
@@ -262,18 +261,42 @@ def remove_brackets_content(string):
     return "".join(_new_line)
 
 
+def _in_which_type_definition(_line, type_def):
+    _line = _line.strip().lower()
+    _line = BasicFunctions.remove_literals(_line)
+    _pattern_type = "^ *type[^(].*::(.*)"
+    _pattern_type_alt = "^ *type[^(](.*)"
+    _pattern_type_end = "^ *end *type"
+
+    # We are changing block
+    if type_def is None:
+        m = re.match(_pattern_type, _line, re.I)
+        if m:
+            type_name = m.group(1).strip()
+            return type_name
+        n = re.match(_pattern_type_alt, _line, re.I)
+        if n:
+            type_name = n.group(1).strip()
+            return type_name
+    else:
+        m = re.search(_pattern_type_end, _line, re.I)
+        if m:
+            return None
+    return type_def
+
+
 # Merge calls split on multiple lines and remove comments
 def merge_line_range(file, index, fix_in_file=True):
     with open(file, "r") as f:
         lines = [l for l in f]
-        line = remove_comments(lines[index]).strip()
+        line = BasicFunctions.remove_comments(lines[index]).strip()
         n_merged_lines = 1
         if line.count("&"):
             while line and line.strip()[-1] == "&":
                 line1 = line
-                while remove_comments(lines[index + n_merged_lines]).strip() == "":
+                while BasicFunctions.remove_comments(lines[index + n_merged_lines]).strip() == "":
                     n_merged_lines = n_merged_lines + 1
-                line2 = remove_comments(lines[index + n_merged_lines])
+                line2 = BasicFunctions.remove_comments(lines[index + n_merged_lines])
                 line = line1.replace("&", "").rstrip() + line2
                 n_merged_lines = n_merged_lines + 1
             line = line.replace("&", "")

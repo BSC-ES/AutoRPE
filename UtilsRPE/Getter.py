@@ -18,10 +18,10 @@ def get_variable(contents, procedure=None, vault=None):
     contents = BasicFunctions.remove_literals(contents)
 
     try:
-        purged_contents = _clean_from_intrinsics(contents, vault)
-        if isinstance(purged_contents, list):
+        purged_contents = NatureDeterminer.strip_from_intrinsic(contents, vault)
+        if len(purged_contents) > 1:
             raise Error.VariableNotFound("The string %s is not a variable" % contents)
-        contents = purged_contents
+        contents = purged_contents[0]
     except ValueError:
         print("Not able to clean content ", contents, " from intrinsics")
     contents = _clean_contents(contents, vault)
@@ -54,117 +54,33 @@ def get_variable(contents, procedure=None, vault=None):
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_real_in_line(line, vault, current_block, check=False):
-    # Vectors to store return values
-    all_var = []
-    all_dummy_var = []
-
-    # If check mode, returns procedures to fix and their arguments
-    procedure_tf = []
-    arguments_proc_tf = []
-    argument_index_tf = []
-    dummy_var_type_tf = []
-    dummy_var_intent_tf = []
-
-    # To store calls and called procedures names
-    procedure_calls = []
-
-    # Search for calls to subroutines
-    called_subroutines = CallManager.get_subroutine(line, current_block.procedure, vault=vault)
-    called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
-
-    if check:
-        null_return_val = [None, None, None, None, None]
+def get_real_in_line(line, vault, current_block):
+    subprogram_call = get_procedure_inline(line, vault, current_block)
+    ret_dummy = []
+    ret_var = []
+    if not subprogram_call:
+        if PointerDealer.is_pointer_assignment(line):
+            try:
+                ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
+                if [ptr, target] != [None, None]:
+                    VariablePrecision.all_real[ptr.type]
+                    return [[ptr], [target]]
+            except KeyError:
+                pass
     else:
-        null_return_val = [None, None]
+        for s_call in subprogram_call:
+            if not s_call.subprogram.is_external:
+                for dummy_a, arg in zip(s_call.dummy_arguments, s_call.arguments):
+                    if dummy_a.intent != "in":
+                        try:
+                            VariablePrecision.all_real[dummy_a.type]
+                            ret_dummy.append(dummy_a)
+                            ret_var.append(arg.variable)
+                        except KeyError:
+                            continue
+        return [ret_dummy, ret_var]
 
-    if called_subroutines:
-        for s in called_subroutines:
-            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
-    elif called_functions:
-        for f in called_functions:
-            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
-
-    # Search for pointer assignment and returns if found
-    elif PointerDealer.is_pointer_assignment(line):
-        ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
-
-        if [ptr, target] == [None, None] or ptr.type not in ["single", "double", "rpe_var"]:
-            return null_return_val
-        if ptr.type != target.type:
-            message = "POINTER => " + ptr.name + " is " + ptr.type + " instead of  " + target.type + \
-                      "in procedure" + current_block.procedure.name + "in file: " + current_block.module_name + "f90"
-            if check:
-                print(message)
-            else:
-                raise Error.PointerTarged(message)
-        all_var.append(ptr)
-        all_dummy_var.append(target)
-    # Nothing found
-    else:
-        return null_return_val
-
-    # If are there calls to procedures
-    if called_subroutines + called_functions:
-        for call, called_subprogram in zip(procedure_calls, called_subroutines + called_functions):
-            called_arguments = CallManager.find_call_arguments(call)
-
-            if called_subprogram.name in ["mpp_minloc", "mpp_maxloc"]:
-                v, av = manage_loc_exception(called_arguments, vault, subprogram=current_block.procedure)
-                all_var += v
-                all_dummy_var += av
-                continue
-            if not called_arguments:
-                continue
-
-            if isinstance(called_subprogram, BasicStructures.Interface):
-                called_subprogram = get_interface_from_arguments(called_arguments, interface=called_subprogram,
-                                                                 procedure=current_block.procedure, vault=vault)
-
-            for index, argument in enumerate(called_arguments):
-
-                key = None
-                if is_keyword_argument(argument):
-                    [key, argument] = argument.split("=", 1)
-                    key = key.strip()
-                    argument = argument.strip()
-                    var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
-                else:
-                    var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
-
-                if var_type not in ["single", "double", "rpe_var"]:
-                    continue
-
-                if key is not None:
-                    dummy_var = called_subprogram.get_variable_by_name(key)
-                else:
-                    dummy_var = called_subprogram.get_variable_by_position(index)
-                # In case of the argument being an input, avoid binding the variables.
-                # The exception is when the dummy argument has the pointer attribute.
-                if not check and dummy_var.intent == "in" and dummy_var.is_pointer in [None, False]:
-                    continue
-                if not check:
-                    try:
-                        var = get_variable(argument, procedure=current_block.procedure, vault=vault)
-                        all_var.append(var)
-                        all_dummy_var.append(dummy_var)
-                    except Error.VariableNotFound:
-                        continue
-                else:
-                    if var_type != dummy_var.type:
-                        # var_name = clean_contents(argument)
-                        print("ARGUMENT => ", argument, " is ", var_type, " instead of  ", dummy_var.type,
-                              "in call to", called_subprogram.name, "file: ", current_block.procedure.module.name, ".f90")
-                        procedure_tf.append(called_subprogram)
-                        arguments_proc_tf.append(argument)
-                        argument_index_tf.append(index)
-                        dummy_var_type_tf.append(dummy_var.type)
-                        dummy_var_intent_tf.append(dummy_var.intent)
-
-    if check:
-        return [procedure_tf, arguments_proc_tf, argument_index_tf, dummy_var_type_tf, dummy_var_intent_tf]
-    else:
-        return [all_var, all_dummy_var]
+    return [None, None]
 
 
 def get_procedure_inline(line, vault, current_block, only_subroutine=False):
@@ -230,6 +146,7 @@ def get_procedure_inline(line, vault, current_block, only_subroutine=False):
             subprogram_call.append(sub_prog)
 
     return subprogram_call
+
 
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, procedure, vault):
@@ -383,7 +300,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
             elif contents_lower == "rpe":
                 return "rpe_var"
             elif is_an_external_function:
-                warnings.warn("Not able to find type! :(  |%s|" % contents)
+                warnings.warn("FNot able to find type! :(  |%s|" % contents)
                 return None
             else:
                 try:
@@ -591,36 +508,6 @@ def get_type_of_real_cast(string):
     elif len(arguments) == 2:
         argument, type = arguments
         return VariablePrecision.lookup_table[type]
-
-def _clean_from_intrinsics(contents, vault):
-    # Try and remove intrinsics from around a variable
-    intrinsics = vault.list_of_intrinsics
-    ret_val = BasicFunctions.remove_literals(contents)
-    ret_val = ret_val.replace("'", "").replace('"', '').replace("//", "").strip()
-    m = [_m for _m in re.finditer(RegexPattern.call_to_function, ret_val) if _m.group()[:-1].lower() in intrinsics]
-    if m:
-        for match in reversed(m):
-            function = ret_val[match.start(1):match.end(1)]
-            if function.lower() == "null":
-                continue
-
-            # Find called argument
-            arg_of_intrinsic = BasicFunctions.close_brackets("(" + ret_val[match.end(0):])
-            if BasicFunctions.is_all_inside_parenthesis(arg_of_intrinsic):
-                arg_of_intrinsic = BasicFunctions.remove_outer_brackets(arg_of_intrinsic)
-            # Remove argument of the intrinsic itself
-            if function.lower() in ["real", "reshape"]:
-
-                arg_of_intrinsic = CallManager.find_call_arguments("("+arg_of_intrinsic+")")[0]
-            # Find full call
-            intrinsic_call = BasicFunctions.close_brackets(ret_val[match.start(1):])
-
-            # Substitute call with argument
-            ret_val = ret_val.replace(intrinsic_call, arg_of_intrinsic)
-        return ret_val
-
-    return contents
-
 
 
 def manage_loc_exception(called_arguments, vault, subprogram):

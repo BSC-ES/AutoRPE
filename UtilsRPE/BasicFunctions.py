@@ -116,8 +116,7 @@ def create_type_combinations(case_types):
         raise AssertionError("Too much arguments to use a combinatorial approach.")
     import itertools
     import itertools
-    real_types = ["single", "double"]
-    syn_types = ["real" if x in real_types else x for x in case_types]
+    syn_types = ["real" if x in VariablePrecision.real_types else x for x in case_types]
 
     number_of_reals = syn_types.count("real")
 

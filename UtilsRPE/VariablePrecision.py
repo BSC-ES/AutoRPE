@@ -8,7 +8,9 @@ type2precision = {"double": 52, "single": 23}
 wp = "double"
 sp = "single"
 dp = "double"
+rpe = "rpe_var"
 real_types = [sp, dp]
+all_real = {"single": sp, "double": dp, "rpe_var": rpe}
 lookup_table = {'WP': wp,
                 'default': wp,
                 'kind=wp': wp,
