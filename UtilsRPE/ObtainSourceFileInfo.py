@@ -4,7 +4,6 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Finder as Finder
-import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
