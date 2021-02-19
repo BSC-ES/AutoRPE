@@ -139,3 +139,7 @@ class DuplicatedObject(Error):
 
 class ExceptionNotManaged(Error):
     """Found duplicated object, this should not happen. Check is needed """
+
+
+class IntentOutError(Error):
+    """A variable was declared with an intent, but is used with a different one. Fix is needed"""
