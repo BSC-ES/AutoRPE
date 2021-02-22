@@ -24,9 +24,10 @@ class Vault:
         self.functions = []
         self.interfaces = []
         self.derived_types = []
-        self.external_types = []
         self.external_procedures = {}
-        self.list_of_intrinsics = SourceManager.load_intrinsics() + ["rpe"]
+        self.external_type = []
+        self.intrinsics = SourceManager.load_intrinsics()
+
         self.indexed_variables = None
         # Fill the vault
         if path_to_input_sources is not None:

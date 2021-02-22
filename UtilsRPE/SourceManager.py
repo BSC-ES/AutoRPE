@@ -52,8 +52,9 @@ def load_intrinsics():
     package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
     with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
-        return [re.search(r"(\w+)", l).groups(0)[0].lower() for l in f]
+        intrinsics = dict((intrinsic.split(',')[0].lower(), intrinsic.split(',')[1]) for intrinsic in f)
 
+    return intrinsics
 
 def load_list_of_files_to_keep_unmodified(filename=None):
     if filename is None:

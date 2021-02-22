@@ -313,41 +313,34 @@ def get_type_of_contents(contents, procedure=None, vault=None):
     raise Error.TypeOfContent("Type of content for the argument %s: not found", contents)
 
 
-def get_function_type(function_call, procedure, vault):
-    fun_name = CallManager.find_called_function(function_call)
-    fun_name = fun_name.lower()
-    if fun_name in vault.list_of_intrinsics:
-        if fun_name in ["reshape", "min", "max", "sum", "log", "log10", "maxval", "minval", "abs", "sqrt", "maxloc",
-                        "minloc", "huge", "tiny", "transfer", "sign"]:
-            return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
-        elif fun_name in ["int", "nint", "count", "size", "mod", "umask", "len", "len_trim", "count"]:
-            return "integer"
-        elif fun_name in ["real", "float", "sin", "cos", "acos", "exp", "cosh"]:
-            if fun_name == "real":
-                return get_type_of_real_cast(function_call)
-
-            return VariablePrecision.wp
-        elif fun_name in ["cmplx"]:
-            return "complex"
-        elif fun_name in ["trim", "ctime", "adjustl"]:
-            return "char"
-        elif fun_name in ["present"]:
-            return "logical"
-        elif fun_name in ["null", "c_loc"]:
-            return "pointer"
-        elif fun_name in ["rpe"]:
-            return "rpe_var"
-        else:
-            raise ValueError("This intrinsic should be considered too: %s" % fun_name)
+def get_intrinsic_type(function_call, procedure, vault):
+    function_name = CallManager.find_called_function(function_call)
+    try:
+        intrinsic_type = vault.intrinsics[function_name.lower()]
+    except KeyError:
+        return None
+    if intrinsic_type == 'content_type':
+        if function_name.lower() == 'real':
+            return get_type_of_real_cast(function_call)
+        return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
+    elif intrinsic_type == 'wp':
+        return VariablePrecision.wp
+    elif intrinsic_type is None:
+        raise ValueError("Please add the type specification for this intrinsic: %s" % function_name)
     else:
-        try:
-            fun = vault.get_procedure_by_name(fun_name, procedure.module.name)
-            if isinstance(fun, BasicStructures.Interface):
-                return fun.procedures[0].type
-            else:
-                return fun.type
-        except Error.ProcedureNotFound:
-            raise Error.ProcedureNotFound
+        return intrinsic_type
+
+
+def get_function_type(function_call, procedure, vault):
+
+    # Check if is an intrinsic
+    intrinsic_type = get_intrinsic_type(function_call, procedure, vault)
+    if intrinsic_type:
+        return intrinsic_type
+    else:
+        # Must be a function stored in vault
+        function_name = CallManager.find_called_function(function_call)
+        return vault.get_procedure_by_name(function_name, procedure_type=BasicStructures.Function)
 
 
 def get_dimension_of_contents(contents, procedure=None, vault=None):
