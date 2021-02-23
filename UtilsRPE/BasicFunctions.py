@@ -306,3 +306,37 @@ def merge_lines(_lines):
                 _lines[_index + j] = ""
     _lines = remove_empty_lines(_lines)
     return _lines
+
+
+# Merge calls split on multiple lines and remove comments
+def merge_line_range(lines, line_index):
+    line = remove_comments(lines[line_index]).strip()
+
+    merge_line_range.number = 1
+    if line.count("&"):
+        while line and line.strip()[-1] == "&":
+            line1 = line
+            while remove_comments(lines[line_index + merge_line_range.number]).strip() == "":
+                merge_line_range.number = merge_line_range.number + 1
+            line2 = remove_comments(lines[line_index + merge_line_range.number])
+            line = line1.replace("&", "").rstrip() + line2
+            merge_line_range.number += 1
+        line = line.replace("&", "")
+        line = re.sub(", +", ", ", line)
+        line = re.sub(":  +", ":  ", line)
+        line = line.strip() + "\n"
+
+    return line
+
+
+# Merge lines in file
+def merge_line_in_file(file, line_index):
+    with open(file, "w") as f:
+        lines = [l for l in f]
+        line = merge_line_range(lines, line_index)
+        lines[line_index] = line
+        for j in range(1, merge_line_range.number):
+            lines[line_index + j] = ""
+
+        text = "".join(lines)
+        f.write(text)

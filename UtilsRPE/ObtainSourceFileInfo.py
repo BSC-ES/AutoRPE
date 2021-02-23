@@ -3,7 +3,6 @@ import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
-import AutoRPE.UtilsRPE.Finder as Finder
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -26,7 +25,6 @@ def load_source_files_info(path):
 
 
 def parse_sources(path_to_model_sources, vault, save_vault=False):
-
     info_file_obj = load_source_files_info(path_to_model_sources)
 
     # Going over all the source-files loading the files,
@@ -220,7 +218,7 @@ class ObtainSourcefileInfo(ReadSourceFile):
     def find_procedure_variables(self, header, routine_name, dummy_arguments, var_declarations, obj_type, used_modules):
         if obj_type == BasicStructures.Function:
             # Retrieve the ret_val name
-            ret_type, ret_val = Finder.find_function_type_from_header(header, var_declarations)
+            ret_type, ret_val = find_function_type_from_header(header, var_declarations)
             if not ret_val:
                 ret_val = routine_name
         elif obj_type == BasicStructures.SubRoutine:
@@ -500,7 +498,6 @@ class ObtainSourcefileInfo(ReadSourceFile):
                 self.find_procedure_variables(header, function_name, dummy_arguments, variables_declarations,
                                               obj_type=BasicStructures.Function, used_modules=used_modules)
 
-
     # Definition: Looks into the sourcefile for interface declarations, storing the name.
     def find_interfaces(self, vault):
         for _index, _line in enumerate(self.lines):
@@ -568,3 +565,54 @@ class ObtainSourcefileInfo(ReadSourceFile):
                     new_var = BasicStructures.Variable(current_block.procedure, pointer, target_var.type,
                                                        target_var.dimension)
                     current_block.procedure.add_variable(new_var)
+
+
+def find_function_type_from_header(header, var_declaration):
+    # Get the function name
+    fun_name = header.lower().split('function')[1]
+    fun_name = fun_name.split("(")[0]
+    fun_name = fun_name.replace("(", "")
+    fun_name = fun_name.strip()
+
+    # Check if a return val is declared
+    if header.lower().count("result"):
+        ret_val = header.lower().split('result')[1]
+        ret_val = ret_val.replace('results', '')
+        ret_val = ret_val.replace('(', '')
+        ret_val = ret_val.replace(')', '').strip()
+    else:
+        ret_val = fun_name
+
+    # Check if the return_val typ is specified among the function variables
+    declaration_of_retval = [v.split("::")[1].lower().strip() for v in var_declaration
+                             if v.split("::")[1].lower().strip() in [fun_name, ret_val]]
+    if declaration_of_retval:
+        return None, declaration_of_retval[0]
+    # The type is specified in front of the function
+    pattern = "(.*)function"
+    match = re.search(pattern, header.strip(), re.IGNORECASE)
+    fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
+    if fun_type == "real":
+        real_declaration = match.group(1)
+        real_type_pattern = r"real\((.*)\)"
+        nt = re.match(real_type_pattern, real_declaration, re.I)
+        try:
+            fun_type = VariablePrecision.lookup_table[nt.group(1)]
+        except AttributeError:
+            fun_type = VariablePrecision.wp
+
+    if match.group(0).count('rpe_var'):
+        return 'rpe_var', fun_name
+    else:
+        return fun_type, fun_name
+
+
+def remove_brackets_content(string):
+    op = [i for i, x in enumerate(string) if x == "("]
+    cp = [i for i, x in enumerate(string) if x == ")"]
+    _new_line = []
+    for n in range(len(string)):
+        # If comma index n is outside parenthesis (number of openings equal number of closings) substitute
+        if len([x for x in op if x <= n]) == len([x for x in cp if x < n]):
+            _new_line += [string[n]]
+    return "".join(_new_line)

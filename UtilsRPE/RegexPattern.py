@@ -63,6 +63,7 @@ pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
 function_declaration = r'function(?!(?<=\bend function)\s*)[^_]'
 end_function_declaration = r'^\s*end\s*function'
 subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
+subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 
 # CALL
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b[a-z_]+[\d]*[a-z_]*)\s*\("
@@ -74,6 +75,3 @@ assignation_to_DT = r"(\w+) *\("
 ### Allocation
 
 variable_allocation = r"allocate *\(.*[^\w]%s[^\w]"
-
-# subroutine subroutine_name
-subroutine_declaration = r"(subroutine +\b)%s\b"

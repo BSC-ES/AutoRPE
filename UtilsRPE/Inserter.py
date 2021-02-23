@@ -4,12 +4,10 @@ import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
-import AutoRPE.UtilsRPE.Finder as Finder
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Counter as Counter
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import warnings
 import re
@@ -162,7 +160,7 @@ def insert_variable_truncation(variable, sourcefile, insertion_line, condition=N
 
 
 def insert_variable_precision_specification_to_allocatable(variable, counter_object):
-    module, allocation_line = Finder.find_module_and_line_of_allocation(variable)
+    module, allocation_line = find_module_and_line_of_allocation(variable)
     if module:
         variable.id = counter_object.count
         variable.mutable = True
@@ -172,7 +170,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
 
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, counter_object):
-    module, reading_line = Finder.find_file_and_line_of_namelist_reading(variable)
+    module, reading_line = find_file_and_line_of_namelist_reading(variable)
     if module:
         variable.id = counter_object.count
         variable.mutable = True
@@ -184,7 +182,7 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, coun
 
 
 def insert_variable_precision_to_routine_variable(variable, counter_object):
-    module, first_use_line = Finder.find_first_use(variable)
+    module, first_use_line = find_first_use(variable)
     if module:
         variable.id = counter_object.count
         variable.mutable = True
@@ -390,11 +388,11 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
                 line = BasicFunctions.remove_comments(lines[line_index]).strip()
                 # Check if it is a call with split args
                 if line and line.strip()[-1] == "&":
-                    line = Finder.merge_line_range(_file, line_index, fix_in_file=False)
+                    line = BasicFunctions.merge_line_range(lines, line_index)
                     m = re.search(pattern, line, re.I)
                     if m:
                         # It merge the split call in one single line
-                        Finder.merge_line_range(_file, line_index, fix_in_file=True)
+                        BasicFunctions.merge_line_in_file(_file, line_index)
                         # Now the function can properly fix the call
                         return find_call_in_original_file(subprogram, argument, argument_index, _file, target_type, fix)
             else:
@@ -443,7 +441,7 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
     for filepath in module_file_paths:
         try:
             additional_files = []
-            declaration_line_indexes = Finder.find_declaration_line(variable, filepath, vault, additional_files)
+            declaration_line_indexes = find_declaration_line(variable, filepath, vault, additional_files)
         except Error.LineNotFound:
             if len(additional_files):
                 for h90_file in additional_files:
@@ -461,8 +459,7 @@ def replace_declaration(variable, file_paths, vault, target_precision="dp"):
                                          "Please clean, and retry.", filepath)
             for declaration_line_index in declaration_line_indexes:
                 declaration_line = data[declaration_line_index]
-                new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision,
-                                                    filename=filepath)
+                new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision)
                 data[declaration_line_index] = new_line
             updated_text = "".join(data)
         with open(filepath, "w") as output:
@@ -495,8 +492,8 @@ def change_code(list_filename, source_path, vault_path, target_precision="dp"):
 
 # This function takes a declaration line (string) and updates it with the new type
 # If the declaration contains more variables it keeps the other variables with the original attributes.
-def replace_real_declaration(variable, declaration_line, target_precision="dp", filename=None):
-    declaration_line_without_comments = Cleaner.remove_comments(declaration_line).strip()
+def replace_real_declaration(variable, declaration_line, target_precision="dp"):
+    declaration_line_without_comments = BasicFunctions.remove_comments(declaration_line).strip()
 
     attributes, arguments = declaration_line_without_comments.split("::")
     variable_name = AttributeParser.get_variable_name(arguments)
@@ -505,28 +502,21 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp", 
     pattern = "real *\(([^\)]*)\)"
 
     if len(variable_name) == 1:
-        if declaration_line_without_comments[-1] == "&":
+        m = re.search(pattern, declaration_line_without_comments, re.I)
+        if m:
+            real_statement = m.group(0)
+            precision_specification = m.group(1)
+            new_real_statement = real_statement.replace(precision_specification, target_precision)
+            new_declaration_line_without_comments = \
+                declaration_line_without_comments.replace(real_statement, new_real_statement)
+            new_declaration_line = \
+                declaration_line.replace(declaration_line_without_comments, new_declaration_line_without_comments)
+        else:
+            warnings.warn("Problems finding real statement:\n%s" % declaration_line)
             new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
                                    declaration_line
-            print("WARNING!! the declaration of %s in %s hasn't been properly fixed!" % (variable.name, filename))
-        else:
-            m = re.search(pattern, declaration_line_without_comments, re.I)
-            if m:
-                real_statement = m.group(0)
-                precision_specification = m.group(1)
-                new_real_statement = real_statement.replace(precision_specification, target_precision)
-                new_declaration_line_without_comments = \
-                    declaration_line_without_comments.replace(real_statement, new_real_statement)
-                new_declaration_line = \
-                    declaration_line.replace(declaration_line_without_comments, new_declaration_line_without_comments)
-            else:
-                warnings.warn("Problems finding real statement:\n%s" % declaration_line)
-                new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
-                                       declaration_line
         return new_declaration_line
     else:
-        if variable.name not in variable_name:
-            raise AssertionError("Variable %s not found in list of arguments" % variable.name, attributes)
         m = re.search(pattern, attributes, re.I)
         if m:
             real_statement = m.group(0)
@@ -566,3 +556,214 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp", 
             leading_spaces * " ", additional_declaration.lstrip(), new_declaration_line)
 
         return new_declaration_line
+
+
+def find_module_and_line_of_allocation(variable):
+    module_where_var_appears = variable.procedure.module.used_by
+    for module in [variable.module] + module_where_var_appears:
+        for line_index, line in enumerate(module.lines):
+            if re.search(r"\ballocate\b\s*\(.*\b" + variable.name + r"\b.*", line, re.I):
+                return module, line_index
+    warnings.warn("Allocation of variable %s not found" % variable.name)
+    return None, None
+
+
+def find_declaration_line(variable, filepath, vault, additional_files=None):
+    # Finds line at which the variable is declared
+    # WARNING: if the line of the declaration is split, it merges the line in the file
+    #          and therefore this function can modify the file
+    import re
+    # Declaration patterns
+
+    # Standard pattern
+    pattern = r"::.*\b%s\b" % variable.name
+
+    # Exception pattern (line is split)
+    exception_pattern = r"&.*\b%s\b" % variable.name
+    # Common real variable declaration pattern
+    real_pattern = r"real.*::"
+
+    def load_lines(filepath):
+        with open(filepath, "r") as f:
+            # Sometimes people decide that is ok to copy and paste non UTF-8 character in comments. It isn't.
+            try:
+                lines = [l for l in f]
+            except UnicodeDecodeError:
+                raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
+                                         "Please clean, and retry.", filepath)
+        return lines
+
+    # Check if the file contains exceptions and fix them
+    check_for_exceptions = True
+    while check_for_exceptions:
+        # Setting this to False, will only activate this again in case a case is found
+        check_for_exceptions = False
+        lines = load_lines(filepath=filepath)
+        current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main)
+        for index, line in enumerate(lines):
+            line = BasicFunctions.remove_comments(line).strip()
+            if current_block.procedure == variable.procedure:
+                m = re.search(exception_pattern, line)
+                if m:
+                    declaration_displacement = 1
+                    if BasicFunctions.remove_comments(lines[index - 1]).strip()[0] == "&":
+                        while BasicFunctions.remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
+                            declaration_displacement = declaration_displacement + 1
+                    if re.search(real_pattern, lines[index - declaration_displacement], re.I):
+                        BasicFunctions.merge_line_range(lines, index - declaration_displacement)
+                        check_for_exceptions = True
+                        break
+            current_block.in_which_block(line, vault=vault)
+
+    # Lines should be already updated since in case being modified it checks for exceptions again.
+
+    # Search for declarations
+    declarations = []
+    current_block = CurrentBlock.CurrentBlock(vault[variable.procedure.module.name].main)
+
+    type_def = None
+    for index, line in enumerate(lines):
+        line = BasicFunctions.remove_comments(line).strip()
+        type_def = _in_which_type_definition(line, type_def)
+        if re.search(pattern, line):
+            if current_block.procedure == variable.procedure:
+                if variable.is_member_of is None:
+                    declarations.append(index)
+                elif variable.is_member_of == type_def:
+                    declarations.append(index)
+                else:
+                    pass
+        else:
+            current_block.in_which_block(line, vault=vault)
+    if declarations:
+        return declarations
+
+    include_declaration = [line for line in lines if line.count("#include")]
+    # If no line has been found in this file searches for possible additional files
+    if additional_files is not None:
+        for declaration in include_declaration:
+            h90_file = declaration.split("#include")[1]
+            if h90_file.lower().count("h90"):
+                h90_file = h90_file.strip().replace("\"", "")
+                additional_files.append(h90_file)
+    raise Error.LineNotFound
+
+
+def find_file_and_line_of_namelist_reading(variable):
+    pattern = r"namelist.*[^\w]%s[^\w]" % variable.name
+    try:
+        # Find the module where the namelist is read
+        module = [m for m in [variable.module] + variable.procedure.module.used_by
+                  if m.name == variable.appears_in_namelist][0]
+    except IndexError:
+        raise Error.ModuleNotFound("Unable to find module %s in used module of var %s"
+                                   % (variable.appears_in_namelist % variable.name))
+    namelist_name = None
+    for line in module.lines:
+        if re.search(pattern, line, re.IGNORECASE):
+            pattern2 = r"namelist/(.*)/.*%s[^\w]" % variable.name
+            match = re.search(pattern2, line, re.IGNORECASE)
+            namelist_name = match.group(1)
+            break
+    if namelist_name:
+        for index, line in enumerate(module.lines):
+            pattern3 = r"read *\(.*[^\w]%s[^\w]" % namelist_name
+            if re.search(pattern3, line, re.IGNORECASE):
+                return module, index
+    return None, None
+
+
+def find_first_use(variable):
+    procedure = variable.procedure
+    module = procedure.module
+
+    # pattern = '(^|\W+)%s(\W+|$)' % variable.name
+    pattern = r'\W*%s\W*' % variable.name
+    searching = False
+    loop_level = 0
+    loop_start = None
+    in_where_statement = False
+    where_statement_start = None
+
+    # Scroll all the lines
+    for line_index, line in enumerate(module.lines):
+        line = line.strip().lower()
+        # Until it finds the subroutine to which the variables belongs (routine.name)
+        if not searching:
+            match = re.search(r"(subroutine|function)\s+\b%s\b" % procedure.name, line, re.IGNORECASE)
+            if match:
+                searching = True
+        # In the subroutine
+        else:
+            # Scroll all the lines searching for the first use
+            if re.search(pattern, line, re.IGNORECASE):
+                # skip declarations: bad workaround, but avoids false positive that will block compilation.
+                if line.count("::") or line.lower().count("implicit none"):
+                    continue
+                # Skip the first line
+                elif line.count("subroutine"):
+                    # Reach the end: the variable has not been used
+                    if line.count("end subroutine"):
+                        break
+                    continue
+                # Skip import statements
+                elif line.find("use ") == 0:
+                    continue
+                # Other statement
+                elif line.find("data ") == 0:
+                    continue
+                else:
+                    # The variable is found
+                    if in_where_statement:
+                        # Inside a where statement
+                        return module, where_statement_start
+                    else:
+                        # In a (nested) loop
+                        if loop_level > 0:
+                            return module, loop_start
+                        # On a normal line
+                        else:
+                            return module, line_index
+            elif line.count("end subroutine"):
+                break
+            # Whenever a 'do loop' starts increment nesting index
+            elif re.search(r"^ *do *[\w]* *=", line, re.IGNORECASE):
+                if loop_level == 0:
+                    loop_start = line_index
+                loop_level += 1
+            # Whenever a 'do loop' ends decrement nesting index
+            # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
+            elif re.search(r"^ *end\s*do", line, re.IGNORECASE):
+                loop_level -= 1
+            # Do the same for where statement
+            elif line.find("where") == 0:
+                in_where_statement = True
+                where_statement_start = line_index
+            elif line.find("end where") == 0:
+                in_where_statement = False
+    return None, None
+
+
+def _in_which_type_definition(_line, type_def):
+    _line = _line.strip().lower()
+    _line = BasicFunctions.remove_literals(_line)
+    _pattern_type = "^ *type[^(].*::(.*)"
+    _pattern_type_alt = "^ *type[^(](.*)"
+    _pattern_type_end = "^ *end *type"
+
+    # We are changing block
+    if type_def is None:
+        m = re.match(_pattern_type, _line, re.I)
+        if m:
+            type_name = m.group(1).strip()
+            return type_name
+        n = re.match(_pattern_type_alt, _line, re.I)
+        if n:
+            type_name = n.group(1).strip()
+            return type_name
+    else:
+        m = re.search(_pattern_type_end, _line, re.I)
+        if m:
+            return None
+    return type_def
+
