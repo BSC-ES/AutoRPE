@@ -5,6 +5,13 @@ import AutoRPE.UtilsRPE.Error as Error
 import warnings
 
 
+def load_vault(path):
+    import pickle
+    try:
+        return pickle.load(open(path, "rb"))
+    except IOError:
+        return None
+
 class Vault:
     def __init__(self, path_to_input_sources=None):
         self.modules = []
@@ -287,13 +294,6 @@ class Vault:
                     variable.id = counter
                     variable.mutable = False
                     counter += 1
-
-    def load_vault(self, path):
-        import pickle
-        try:
-            return pickle.load(open(path, "rb"))
-        except IOError:
-            return None
 
     def save(self, path):
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
