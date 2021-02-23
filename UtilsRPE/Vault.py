@@ -12,6 +12,7 @@ def load_vault(path):
     except IOError:
         return None
 
+
 class Vault:
     def __init__(self, path_to_input_sources=None):
         self.modules = []

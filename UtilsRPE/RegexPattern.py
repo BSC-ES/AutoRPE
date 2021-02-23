@@ -65,6 +65,7 @@ end_function_declaration = r'^\s*end\s*function'
 subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 
+
 # CALL
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b[a-z_]+[\d]*[a-z_]*)\s*\("
 # call_to_function = r"[-+]*\s*(\w+)\s*\("
