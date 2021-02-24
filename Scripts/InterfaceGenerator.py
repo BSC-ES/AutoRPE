@@ -100,11 +100,11 @@ def generate_routine_versions(precision_combinations, sensitive_variables, subpr
     if not isdir(output_folder):
         mkdir(output_folder)
     # Create a file for each subroutine interface
-    with open(output_folder + subprogram_name + "_interfaces.f90", 'w') as f:
+    with open(output_folder + subprogram.name + "_interfaces.f90", 'w') as f:
         for versions in code_versions:
             f.write(versions)
             f.write("\n\n")
-    print("\nAlternative procedure for %s have been written to %s" % (subprogram_name, abspath(output_folder)))
+    print("\nAlternative procedure for %s have been written to %s" % (subprogram.name, abspath(output_folder)))
 
 
 if __name__ == "__main__":
