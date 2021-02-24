@@ -340,7 +340,7 @@ def get_function_type(function_call, procedure, vault):
     else:
         # Must be a function stored in vault
         function_name = CallManager.find_called_function(function_call)
-        return vault.get_procedure_by_name(function_name, procedure_type=BasicStructures.Function)
+        return vault.get_procedure_by_name(function_name)
 
 
 def get_dimension_of_contents(contents, procedure=None, vault=None):
@@ -523,7 +523,7 @@ def manage_loc_exception(called_arguments, vault, subprogram):
 
 def _clean_contents(contents, vault=None):
     if vault:
-        intrinsics = vault.list_of_intrinsics
+        intrinsics = vault.intrinsics
     else:
         intrinsics = ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "size", "nint"]
 

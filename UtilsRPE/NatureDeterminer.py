@@ -134,7 +134,7 @@ def has_intrinsics(string, return_intrinsic_name=False, vault=None):
     if not string.count("("):
         return False
     if vault is not None:
-        list_of_intrinsics = vault.list_of_intrinsics
+        list_of_intrinsics = vault.intrinsics
     else:
         list_of_intrinsics = SourceManager.list_of_intrinsics
 

@@ -211,7 +211,7 @@ def is_call_to_function_vault(contents, procedure, vault):
     function_name = re.match(pattern, contents).group(1)
 
     # Its a call to an instrinsc
-    if function_name.lower() in vault.list_of_intrinsics:
+    if function_name.lower() in vault.intrinsics:
         return True
     if procedure.get_variable_by_name(function_name):
         return False
@@ -267,7 +267,7 @@ def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             # Just if is a function we are looking for, check is not a variable or a builtin function
             if procedure_type == BasicStructures.Function:
                 # Match the ret val of a function and fortran Instrinsics
-                if subprogram_name == procedure.name or subprogram_name.lower() in Fortran_builtins + vault.list_of_intrinsics:
+                if subprogram_name == procedure.name or subprogram_name.lower() in Fortran_builtins + list(vault.intrinsics):
                     continue
                 try:
                     var = vault.variables_dictionary[subprogram_name]
