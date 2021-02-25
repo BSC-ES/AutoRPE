@@ -1,4 +1,3 @@
-import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import networkx as nx
@@ -35,19 +34,15 @@ def track_dependencies(vault, graph):
     for index, module in enumerate(vault.modules):
         print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, module.name), end="")
 
-        current_block = CurrentBlock.CurrentBlock(module.main)
-
-        for line in module.lines:
+        for index, line in enumerate(module.lines):
             # Returns all REAL var on the line and corresponding dummy argument
-            var, dummy_var = Getter.get_real_in_line(line, vault, current_block)
+            var, dummy_var = Getter.get_real_in_line(line, vault, module.blocks[index])
             if [var, dummy_var] != [None, None]:
                 for v, dv in zip(var, dummy_var):
                     # Create nodes
                     create_nodes([v, dv], graph)
                     # Add edges
                     create_edges(v, dv, graph)
-            else:
-                current_block.in_which_block(line, vault)
 
 
 def propagate_dependencies(vault, graph_name):

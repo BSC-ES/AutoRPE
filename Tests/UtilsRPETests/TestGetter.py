@@ -1,52 +1,32 @@
 import unittest
 import AutoRPE.UtilsRPE.Getter as Getter
-from AutoRPE.UtilsRPE.SourceManager import preprocess_sources, parse_sources, load_vault
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-
-from os import mkdir
-from os.path import isdir
-from shutil import rmtree
 
 class TestGetter(unittest.TestCase):
 
-    def _prepare_vault(self, path_to_input_sources=None, vault_path=None):
-        path_to_preprocessed_sources = "./tmp_processedsources/"
-        # In case no vault has been provided it will create it from the sources in the input sources folder
-        if vault_path is None:
-            # Paths to source folders
-            # Path_to_input_sources
-            if not isdir(path_to_preprocessed_sources):
-                mkdir(path_to_preprocessed_sources)
-            # Format text + replace real declarations with type(rpe_var)
-            preprocess_sources(path_to_input_sources, path_to_preprocessed_sources)
-            # Obtain source information
-            vault = parse_sources(path_to_preprocessed_sources, save_vault=True)
-            # Remove generated folder
-            rmtree(path_to_preprocessed_sources)
-        else:
-            vault = load_vault(vault_path)
-
-        return vault
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.vault = cls._prepare_vault(cls, path_to_input_sources='../ScriptsTests/pp_vault_files/')
-
     def test_get_function_type(self):
-
-        procedure = self.vault.modules[1].procedures[0]
-
-        with open('../ScriptsTests/pp_vault_files/testFile.f90') as f:
-            lines = [l.strip() for l in f]
-
-        self.assertEqual(Getter.get_function_type(lines[10], procedure, self.vault), 'integer') # LOG
-        self.assertEqual(Getter.get_function_type(lines[11], procedure, self.vault), 'integer') # INT
-        self.assertEqual(Getter.get_function_type(lines[12], procedure, self.vault), 'complex') # CMPLX
-        self.assertEqual(Getter.get_function_type(lines[13], procedure, self.vault), 'char') # TRIM
-        self.assertEqual(Getter.get_function_type(lines[14], procedure, self.vault), 'logical') # PRESENT
-        self.assertEqual(Getter.get_function_type(lines[15], procedure, self.vault), 'pointer') # C_LOC
-        self.assertEqual(Getter.get_function_type(lines[16], procedure, self.vault), 'rpe_var') # RPE
-        self.assertEqual(Getter.get_function_type(lines[17], procedure, self.vault), VariablePrecision.wp) # RPE
+        from AutoRPE.UtilsRPE.Vault import Vault
+        import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+        subroutine = BasicStructures.SubRoutine("dia_hth_dep", None)
+        var_1 = BasicStructures.Variable(subroutine, "Kmm", _type="integer", _dimension=1, _module=None)
+        subroutine.accessible_var["Kmm"] = [var_1]
+        vault = Vault()
+        string = "LOG(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), 'integer')
+        string = "INT(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), 'integer')
+        string = "cmplx(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), 'complex')
+        string = "trim(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), 'char')
+        string = " present(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), 'logical')
+        string = "c_loc(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), 'pointer')
+        string = "rpe(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), 'rpe_var')
+        string = "float(Kmm)"
+        self.assertEqual(Getter.get_function_type(string, subroutine, vault), VariablePrecision.wp)
 
     def test_type_of_real_cast_with_double_specification(self):
         string = 'real((ssh(:,:,kmm)+ssh_ref)*tmask(:,:,1),dp)'
@@ -86,6 +66,37 @@ class TestGetter(unittest.TestCase):
         for case, answer in cases:
             self.assertEqual(Getter.get_dimension_of_contents(case), answer)
 
+    # Simple Array
+    def test_clean_remove_indexing_1(self):
+        import AutoRPE.UtilsRPE.Getter as Getter
+        string = 'uu(:,:,:,Kmm)'
+        result = Getter.remove_indexing(string)
+        expected_result = "uu"
+        self.assertEqual(result, expected_result)
+
+    # Array with array indexing
+    def test_clean_remove_indexing_2(self):
+        import AutoRPE.UtilsRPE.Getter as Getter
+        string = 'zz_read(1:nblendta(igrd,ib_bdy),:)'
+        result = Getter.remove_indexing(string)
+        expected_result = "zz_read"
+        self.assertEqual(result, expected_result)
+
+    # Structure with array member
+    def test_clean_remove_indexing_3(self):
+        import AutoRPE.UtilsRPE.Getter as Getter
+        string = 'idx_bdy(ib_bdy)%ntreat(ib,igrd)'
+        result = Getter.remove_indexing(string)
+        expected_result = 'idx_bdy%ntreat'
+        self.assertEqual(result, expected_result)
+
+    # Structure with structure indexing
+    def test_clean_remove_indexing_4(self):
+        import AutoRPE.UtilsRPE.Getter as Getter
+        string = 'sdjf%nrecsec(1:sdjf%nreclast)'
+        result = Getter.remove_indexing(string)
+        expected_result = "sdjf%nrecsec"
+        self.assertEqual(result, expected_result)
 
 
 if __name__ == '__main__':

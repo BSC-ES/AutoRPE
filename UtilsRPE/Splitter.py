@@ -12,7 +12,7 @@ def split_hardcoded_array(string):
         # Remove the parenthesis
         string = match.group(2)
     else:
-        raise Error.IsNotAnArray
+        return None
     return CallManager.strip_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 

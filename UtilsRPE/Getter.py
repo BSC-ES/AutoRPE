@@ -1,10 +1,9 @@
-import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
-import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -15,16 +14,14 @@ import warnings
 
 def get_variable(contents, procedure=None, vault=None):
     contents = contents.replace(" ", "").strip()
+
     contents = BasicFunctions.remove_literals(contents)
 
-    try:
-        purged_contents = NatureDeterminer.strip_from_intrinsic(contents, vault)
-        if len(purged_contents) > 1:
-            raise Error.VariableNotFound("The string %s is not a variable" % contents)
-        contents = purged_contents[0]
-    except ValueError:
-        print("Not able to clean content ", contents, " from intrinsics")
-    contents = _clean_contents(contents, vault)
+    purged_contents = NatureDeterminer.strip_from_intrinsic(contents)
+    contents = purged_contents[0]
+
+    if NatureDeterminer.is_an_hardcoded_array(contents):
+        raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
     if Splitter.split_elements_in_comparison(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
@@ -32,15 +29,21 @@ def get_variable(contents, procedure=None, vault=None):
     if NatureDeterminer.has_operations(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
-    if re.search(r"^\w+$", contents):
+    # Remove the indexing from array and DT:
+    #   ght_abl <-- ght_abl(2:jpka)
+    #   todelay%z1d <-- todelay(ji)%z1d(:)
+    contents = remove_indexing(contents)
+    if re.search(RegexPattern.variable, contents):
         try:
             return vault.get_variable_by_name(var_name=contents, procedure=procedure)
         except Error.VariableNotFound:
             raise Error.VariableNotFound
-    if contents.count("%val"):
-        contents = contents.replace("%val", "")
-        return get_variable(contents, procedure, vault)
+
     if contents.count("%"):
+        if contents.count("%val"):
+            contents = contents.replace("%val", "")
+            return get_variable(contents, procedure, vault)
+        # Search for all others members
         try:
             return get_structure_member(contents, procedure, vault)
         except Error.MemberNotFound:
@@ -54,14 +57,14 @@ def get_variable(contents, procedure=None, vault=None):
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_real_in_line(line, vault, current_block):
-    subprogram_call = get_procedure_inline(line, vault, current_block)
+def get_real_in_line(line, vault, procedure):
+    subprogram_call = get_procedure_inline(line, vault, procedure)
     ret_dummy = []
     ret_var = []
     if not subprogram_call:
-        if PointerDealer.is_pointer_assignment(line):
+        if NatureDeterminer.is_pointer_assignment(line):
             try:
-                ptr, target = PointerDealer.get_pointer_target(line, current_block.procedure, vault)
+                ptr, target = get_pointer_target(line, procedure, vault)
                 if [ptr, target] != [None, None]:
                     VariablePrecision.all_real[ptr.type]
                     return [[ptr], [target]]
@@ -83,18 +86,18 @@ def get_real_in_line(line, vault, current_block):
     return [None, None]
 
 
-def get_procedure_inline(line, vault, current_block, only_subroutine=False):
+def get_procedure_inline(line, vault, procedure, only_subroutine=False):
     # To store calls and called procedures names
     procedure_calls = []
 
     # Search for calls to subprograms
-    called_subroutines = CallManager.get_subroutine(line, current_block.procedure, vault=vault)
+    called_subroutines = CallManager.get_subroutine(line, procedure, vault=vault)
 
     if called_subroutines:
         for s in called_subroutines:
             procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
     if not only_subroutine:
-        called_functions = CallManager.get_function(line, current_block.procedure, vault=vault)
+        called_functions = CallManager.get_function(line, procedure, vault=vault)
         if called_functions:
             for f in called_functions:
                 procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
@@ -112,7 +115,7 @@ def get_procedure_inline(line, vault, current_block, only_subroutine=False):
 
             if isinstance(called_subprogram, BasicStructures.Interface):
                 called_subprogram = get_interface_from_arguments(called_arguments, interface=called_subprogram,
-                                                                 procedure=current_block.procedure, vault=vault)
+                                                                 procedure=procedure, vault=vault)
 
             sub_prog = BasicStructures.SubprogramCall(call, called_subprogram)
             for index, argument in enumerate(called_arguments):
@@ -123,9 +126,9 @@ def get_procedure_inline(line, vault, current_block, only_subroutine=False):
                         [key, argument] = argument.split("=", 1)
                         key = key.strip()
                         argument = argument.strip()
-                        var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                        var_type = get_type_of_contents(argument, procedure=procedure, vault=vault)
                     else:
-                        var_type = get_type_of_contents(argument, procedure=current_block.procedure, vault=vault)
+                        var_type = get_type_of_contents(argument, procedure=procedure, vault=vault)
                 except Error.VariableNotFound:
                     continue
 
@@ -137,7 +140,7 @@ def get_procedure_inline(line, vault, current_block, only_subroutine=False):
                     sub_prog.dummy_arguments.append(dummy_var)
 
                 try:
-                    var = get_variable(argument, procedure=current_block.procedure, vault=vault)
+                    var = get_variable(argument, procedure=procedure, vault=vault)
                 except Error.VariableNotFound:
                     var = None
                 arg = BasicStructures.Argument(argument, var_type, var)
@@ -146,6 +149,38 @@ def get_procedure_inline(line, vault, current_block, only_subroutine=False):
             subprogram_call.append(sub_prog)
 
     return subprogram_call
+
+
+def get_pointer_target(line, procedure, vault):
+    # Ignore the if condition. This is not an ideal solution, but the easier for the moment
+    line = BasicFunctions.remove_if_condition(line)
+    if line.count("::"):
+        line = line.split("::")[1]
+    pointers = line.strip().split("=>")
+    try:
+        ptr = get_variable(pointers[0].strip(), procedure=procedure, vault=vault)
+    except Error.VariableNotFound:
+        # Is a pointer to procedure
+        if vault.get_procedure_by_name(pointers[1].strip(), procedure.module.name):
+            return [None, None]
+        else:
+            raise Error.VariableNotFound
+    if pointers[1].lower().replace(" ", "") == "null()":
+        return [None, None]
+    else:
+        # Is a pointer to procedure
+        if ptr.type == 'procedure':
+            try:
+                from AutoRPE.UtilsRPE.BasicStructures import Function
+                target = vault.get_procedure_by_name(pointers[1].strip(), procedure.module.name)
+                # It is a pointer to function, i.e. a variable is associated with it
+                return ptr, target
+            except Error.ProcedureNotFound:
+                # It is a pointer to subroutine
+                return [None, None]
+        else:
+            target = get_variable(pointers[1].strip(), procedure=procedure, vault=vault)
+    return ptr, target
 
 
 # Retrieve variable corresponding to a structure member
@@ -161,14 +196,9 @@ def get_structure_member(contents, procedure, vault):
                              if v.name.lower() == root][0]
         except IndexError:
             raise Error.VariableNotFound
-    try:
-        root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
-    except IndexError:
-        try:
-            root_derived_type = [dt for dt in vault.external_types if dt.lower() == root_variable.type.lower()][0]
-            raise Error.ExternalTypeUsed("The external type %s has been used" % root_derived_type)
-        except IndexError:
-            raise Error.DerivedTypeNotFound
+    root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
+    if root_derived_type.is_external:
+        return None
     layers = contents.split("%")[1:]
     for l in layers:
         try:
@@ -195,62 +225,47 @@ def get_structure_member(contents, procedure, vault):
     return layer
 
 
-def get_type_of_contents(contents, procedure=None, vault=None):
-    # TODO: Simplify this function
-    # I should do a first filter at this point distinguishing if its a string, a simple variable ("\w+")
-    # if its a function/array (is_call_to_function is True), is a keyword argument, or other exceptions
-
+def get_type_of_contents(contents, procedure, vault):
     contents = contents.replace(" ", "").strip()
-    contents_lower = contents.lower()
 
     # Basic check
     if contents[0] == "-" or contents[0] == "+":
         contents = contents[1:]
 
-    if contents_lower[0] in ["'", '"'] or contents_lower[:4].strip() == 'trim':
+    if contents.lower()[0] in ["'", '"'] or contents.lower()[:4].strip() == 'trim':
         return "char"
     if contents.count("'") or contents.count("\""):
         return "char"
-    if contents_lower.find("nf90_") == 0:
-        return "integer"
-    if contents_lower.find("set_nf90_") == 0:
-        return "integer"
-    is_a_comparison = Splitter.split_elements_in_comparison(contents)
-    if is_a_comparison is not None:
-        return "logical"
-    if contents_lower.count(".false.") or contents_lower.count(".true."):
+
+    if Splitter.split_elements_in_comparison(contents) or \
+            contents.lower().count(".false.") or \
+            contents.lower().count(".true."):
         return "logical"
 
-    # Check if is an array
-    try:
-        # suppose that all the elements are of the same type
+    # Check if is an hardcoded array, and return the content type
+    if NatureDeterminer.is_an_hardcoded_array(contents):
         contents = Splitter.split_hardcoded_array(contents)[0]
         return get_type_of_contents(contents, procedure, vault)
-    except Error.IsNotAnArray:
-        pass
 
     # After checking it is not an array we remove parenthesis
     if BasicFunctions.is_all_inside_parenthesis(contents):
         contents = BasicFunctions.remove_outer_brackets(contents)
 
-    # Case with call to a function with array arguments after call foo(a(1:3), b)
-    match = re.search(r"(\w* *\([^=]*\)) *(\(.*\))", contents)
-    if match:
-        contents = match.group(1)
-
-    # Check if is a call to function, and in this case if is external
-    is_an_external_function = False
+    # Check if is a call to function including intrinsic
     if CallManager.is_call_to_function(contents, procedure, vault):
-        try:
-            return get_function_type(contents, procedure, vault)
-        except Error.ProcedureNotFound:
-            is_an_external_function = True
+        function_type = get_function_type(contents, procedure, vault)
+        if function_type:
+            if function_type == "external":
+                return None
+            else:
+                return function_type
 
     if NatureDeterminer.has_operations(contents):
         split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
         types = [get_type_of_contents(element, procedure, vault) for element in
                  split_elements]
         return BasicFunctions.combine_types(types)
+
     if is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
@@ -260,55 +275,31 @@ def get_type_of_contents(contents, procedure=None, vault=None):
             warnings.warn('External variable %s used' % contents)
             return None
 
-    # Remove the index from array and DT:
-    #   ght_abl <-- ght_abl(2:jpka)
-    #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = _clean_contents(contents, vault)
-    if re.match("^" + RegexPattern.number_exp_DPE_notation + "$", contents):
-        return VariablePrecision.wp
-
-    if contents.count(","):
-        # If there are commas at this point, it must correspond with a temporal array
-        # Array elements should have the same type, so we will assume that all the elements
-        # have the same type than the first element
-        first_element = AttributeParser.attribute_split(contents)[0]
-        return get_type_of_contents(first_element, procedure, vault)
-
     # Checks if it is a number
     num_type = NatureDeterminer.is_a_number(contents)
     if num_type:
         return num_type
 
-    # Check if is a Derived data type
+    # Remove the indexing from array and DT:
+    #   ght_abl <-- ght_abl(2:jpka)
+    #   todelay%z1d <-- todelay(ji)%z1d(:)
+    contents = remove_indexing(contents)
+
+    # Search if is a simple variable
+    if re.search(RegexPattern.variable, contents):
+        var = vault.get_variable_by_name(contents, procedure)
+        return var.type
+
+    # Check if is a derived data type
     if contents.count("%"):
         if contents.split("%")[-1] == "val":
             return VariablePrecision.dp
-        try:
-            member = get_structure_member(contents, procedure, vault)
-        except Error.ExternalTypeUsed:
+        member = get_structure_member(contents, procedure, vault)
+        if member:
+            return member.type
+        else:
+            # Case of an external data type
             return None
-        return member.type
-
-    # Search if is a simple variable
-    if re.search(r"^\w+$", contents):
-        try:
-            var = vault.get_variable_by_name(var_name=contents, procedure=procedure)
-            return var.type
-        except Error.VariableNotFound:
-            if contents_lower.count("mpi_"):
-                return "integer"
-            elif contents_lower == "rpe":
-                return "rpe_var"
-            elif is_an_external_function:
-                warnings.warn("FNot able to find type! :(  |%s|" % contents)
-                return None
-            else:
-                try:
-                    vault.get_procedure_by_name(contents, procedure.module.name)
-                    # A function is being passed as an arg, as in CALL MPI_OP_CREATE(func,[...] )
-                    return None
-                except Error.ProcedureNotFound:
-                    raise Error.VariableNotFound(contents)
 
     raise Error.TypeOfContent("Type of content for the argument %s: not found", contents)
 
@@ -316,7 +307,7 @@ def get_type_of_contents(contents, procedure=None, vault=None):
 def get_intrinsic_type(function_call, procedure, vault):
     function_name = CallManager.find_called_function(function_call)
     try:
-        intrinsic_type = vault.intrinsics[function_name.lower()]
+        intrinsic_type = SourceManager.list_of_intrinsics[function_name.lower()]
     except KeyError:
         return None
     if intrinsic_type == 'content_type':
@@ -332,15 +323,17 @@ def get_intrinsic_type(function_call, procedure, vault):
 
 
 def get_function_type(function_call, procedure, vault):
-
     # Check if is an intrinsic
-    intrinsic_type = get_intrinsic_type(function_call, procedure, vault)
-    if intrinsic_type:
-        return intrinsic_type
+    if NatureDeterminer.has_intrinsics(function_call):
+        return get_intrinsic_type(function_call, procedure, vault)
     else:
         # Must be a function stored in vault
         function_name = CallManager.find_called_function(function_call)
-        return vault.get_procedure_by_name(function_name)
+        try:
+            function = vault.get_procedure_by_name(function_name)
+        except Error.ProcedureNotFound:
+            return None
+        return function.type
 
 
 def get_dimension_of_contents(contents, procedure=None, vault=None):
@@ -374,6 +367,7 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
         else:
             # it was not a cast?
             pass
+
     if NatureDeterminer.has_operations(contents):
         elements = Splitter.split_elements_in_operations(contents)
         dimensions = [get_dimension_of_contents(e, procedure=procedure, vault=vault) for e in elements]
@@ -383,16 +377,14 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
         return max(dimensions)
     if NatureDeterminer.is_a_number(contents):
         return 0
+
+    # Count how many slice are considered
     if contents.count(":"):
         return contents.count(":")
-        # Case with call to a function with array arguments after
 
-    # Arrays with index specified
-    if re.search(r"\w *\([0-9\w]+\)", contents):
-        return 0
     try:
         var = get_variable(contents, procedure=procedure, vault=vault)
-        # Checking if we have the var + slice specification, like sdjf%fdta(2,2,1,2)
+        # Checking if we have the var + slice specification, like sdjf%fdta(2,2,1,2) or psgn(jf)
         # then it must be an scalar
         if re.search(r"%s *\(.*\)" % var.name, contents):
             return 0
@@ -503,60 +495,29 @@ def get_type_of_real_cast(string):
         return VariablePrecision.lookup_table[type]
 
 
-def manage_loc_exception(called_arguments, vault, subprogram):
-    # When we have a mpp_XXXloc exception instead of linking arguments with dummies we'll link the arguments together
-    called_vars = []
-    for arg in called_arguments:
-        try:
-            var = get_variable(arg, procedure=subprogram, vault=vault)
-            called_vars.append(var)
-        except Error.VariableNotFound:
-            continue
-    argument_variables = []
-    dummies = []
-    for index1 in range(len(called_vars)):
-        for index2 in range(index1 + 1, len(called_vars)):
-            argument_variables.append(called_vars[index1])
-            dummies.append(called_vars[index2])
-    return argument_variables, dummies
+def remove_indexing(content):
+    # If the variable is already a simple name
+    if re.match(RegexPattern.variable, content):
+        return content
+    # Avoid problem with structure used as index
+    content = content.replace("%", "XXX")
+    # Used to avoid recursion error
+    clean_content = content
+    # Replace hardcoded array
+    hard_code_array = re.search(RegexPattern.hardcoded_array, clean_content)
+    if hard_code_array:
+        clean_content = clean_content.replace(hard_code_array.group(), "")
+        # Remove possible container of hardcoded array
+        clean_content = clean_content.replace("()", "")
+    match_array_brackets = re.findall(RegexPattern.match_array_brackets, clean_content)
+    for brakets in match_array_brackets:
+        clean_content = clean_content.replace(brakets, "")
+    # Recursively remove brackets
+    if not re.search(RegexPattern.variable, clean_content) and not re.search(RegexPattern.structure, clean_content):
+        # This check avoid infinite recursion, if the function has not changed anything returns
+        if clean_content != content:
+            return remove_indexing(clean_content)
 
-
-def _clean_contents(contents, vault=None):
-    if vault:
-        intrinsics = vault.intrinsics
-    else:
-        intrinsics = ["reshape", "min", "max", "sum", "log", "maxval", "minval", "abs", "size", "nint"]
-
-    if contents[0] == "-" or contents[0] == "+":
-        contents = contents[1:]
-
-    if re.match(r"\(/(.*)/\)", contents):
-        contents = re.match(r"\(/(.*)/\)", contents).groups(1)[0]
-
-    if contents[0] == "(":
-        if "dummy%s" % contents == BasicFunctions.close_brackets("dummy%s" % contents):
-            contents = contents[1:-1]
-
-    if re.match(r"^([^\()]*) *\)+ *$", contents):
-        contents = re.match(r"^([^\()]*) *\)+ *$", contents).groups(1)[0]
-
-    if re.match(r".*\) *\(.*\)", contents):
-        match = re.match(r"(.*\)) *\(.*\)", contents)
-        contents = match.groups(0)[0]
-
-    pattern = r"(\w+) *\("
-    m = [_m for _m in re.finditer(pattern, contents)]
-    if m:
-        for mat in reversed(m):
-            prefix = contents[:mat.start(1)]
-            part_to_modify = contents[mat.start(1):]
-            to_replace = BasicFunctions.close_brackets(part_to_modify)
-            replacement = to_replace[:to_replace.find("(")]
-            if replacement in intrinsics and CallManager.is_call_to_function(contents):
-                continue
-            contents = "%s%s" % (prefix, part_to_modify.replace(to_replace, replacement))
-    if contents.count("(/"):
-        # Is temporal array
-        contents = contents.replace("(/", "")
-        contents = contents.replace("/)", "")
-    return contents
+    # Reinsert structure markers
+    clean_content = clean_content.replace("XXX", "%")
+    return clean_content

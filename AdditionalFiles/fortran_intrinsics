@@ -273,7 +273,6 @@ TRIM,char,Remove trailing blank characters of a string
 TTYNAM,None,Get the name of a terminal device.
 UBOUND,None,Upper dimension bounds of an array
 UCOBOUND,None,Upper codimension bounds of an array
-UMASK,integer,Set the file creation mask
 UNLINK,None,Remove a file from the file system
 UNPACK,None,Unpack an array of rank one into an array
 VERIFY,None,Scan a string for the absence of a set of characters

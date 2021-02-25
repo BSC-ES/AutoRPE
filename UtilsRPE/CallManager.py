@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
@@ -202,7 +203,6 @@ def is_call_to_function_no_vault(contents):
 
 
 def is_call_to_function_vault(contents, procedure, vault):
-    from AutoRPE.UtilsRPE.Getter import get_variable
     """
     This function tries to identify if a certain string is a call to a function or it's an array.
     We rely on knowing in which procedure we are and having a vault available.
@@ -210,8 +210,8 @@ def is_call_to_function_vault(contents, procedure, vault):
     pattern = r"[-+]* *(\w+) *\("
     function_name = re.match(pattern, contents).group(1)
 
-    # Its a call to an instrinsc
-    if function_name.lower() in vault.intrinsics:
+    # Its a call to an intrinsic
+    if function_name.lower() in SourceManager.list_of_intrinsics:
         return True
     if procedure.get_variable_by_name(function_name):
         return False
@@ -239,10 +239,7 @@ def is_call_to_function_vault(contents, procedure, vault):
 def get_function(string, procedure, vault):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_function_declaration_statement
     # Avoid structures to be identified as subprogram
-    try:
-        string = BasicFunctions.replace_structures(string)
-    except AttributeError:
-        pass
+    string = BasicFunctions.replace_structures(string)
     if string.count("::") or is_function_declaration_statement(string):
         return []
     return get_subprogram(string, procedure, vault, RegexPattern.call_to_function, BasicStructures.Function)
@@ -267,7 +264,8 @@ def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             # Just if is a function we are looking for, check is not a variable or a builtin function
             if procedure_type == BasicStructures.Function:
                 # Match the ret val of a function and fortran Instrinsics
-                if subprogram_name == procedure.name or subprogram_name.lower() in Fortran_builtins + list(vault.intrinsics):
+                if subprogram_name == procedure.name or subprogram_name.lower() in\
+                        Fortran_builtins + list(SourceManager.list_of_intrinsics):
                     continue
                 try:
                     var = vault.variables_dictionary[subprogram_name]
@@ -291,7 +289,7 @@ def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             except KeyError:
                 # Check if is an already stored procedure
                 try:
-                    to_return.append(vault.external_procedures[subprogram_name])
+                    to_return.append(vault.procedures_dictionary[subprogram_name])
                 except KeyError:
                     unknown_subprogram.append(subprogram_name)
 

@@ -39,14 +39,6 @@ def load_file(filename):
         _lines = [_l.strip() for _l in f if _l.strip()]
     return _lines
 
-# Hardcoded list, this should be solved
-list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                      "isnan", "count", "abs", "mod", "reshape",
-                      "atanh", "sqrt", "log",
-                      "sum",
-                      "erfc",
-                      "dsqrt", "cmplx", "transfer"]
-
 
 def load_intrinsics():
     package_directory = dirname(abspath(__file__))
@@ -55,6 +47,19 @@ def load_intrinsics():
         intrinsics = dict((intrinsic.split(',')[0].lower(), intrinsic.split(',')[1]) for intrinsic in f)
 
     return intrinsics
+
+
+# Hardcoded list, this should be solved
+list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
+                           "isnan", "count", "abs", "mod", "reshape",
+                           "atanh", "sqrt", "log",
+                           "sum",
+                           "erfc",
+                           "dsqrt", "cmplx", "transfer"]
+
+# List of all the intrinsic
+list_of_intrinsics = load_intrinsics()
+
 
 def load_list_of_files_to_keep_unmodified(filename=None):
     if filename is None:

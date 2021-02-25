@@ -2,6 +2,7 @@ import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.Error as Error
 
 import re
 
@@ -25,8 +26,6 @@ def is_end_function_statement(line):
 
 # Check if a string is a number and returns the type
 def is_a_number(string):
-    if string.count("="):
-        string = string.split("=")[1]
 
     # Check if is just white spaces
     if not string.strip():
@@ -38,12 +37,8 @@ def is_a_number(string):
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
 
-    name_of_intrinsic = has_intrinsics(string, True)
-    if name_of_intrinsic:
-        string = string.replace(name_of_intrinsic, "")
-        string = string.strip()
-        string = string[1:-1]
-        string = string.strip()
+    if has_intrinsics(string):
+        return False
 
     # Checks for number in exponential notation
     exp = re.match("^" + RegexPattern.number_exp_DPE_notation + "$", string)
@@ -72,8 +67,17 @@ def is_a_number(string):
 
 
 def is_an_hardcoded_array(string):
-    match = re.search(RegexPattern.hardcoded_array, string)
+    match = re.match(RegexPattern.hardcoded_array, string)
     if match:
+        return True
+    return False
+
+
+def is_pointer_assignment(string):
+    pattern = ".* => .*"
+    mask = BasicFunctions.literal_mask(string)
+    match = re.search(pattern, string, flags=re.I)
+    if match and not mask[string.index("=>")]:
         return True
     return False
 
@@ -120,55 +124,34 @@ def has_operations(string):
     return False
 
 
-def has_intrinsics(string, return_intrinsic_name=False, vault=None):
-
+def has_intrinsics(string):
     for key in list_of_key:
         if string.lower().count(key):
-            key_match = r",\s*[ ,(+-]%s *= *\w" % key
+            key_match = r"\s*[ ,(+-]%s *= *\w" % key
             string = re.sub(key_match, "", string, re.I)
-    # We just need to check the assignation, not the variable name
-    if string.count("="):
-        string = string.split("=")[1].strip()
 
     # Split parenthesis opening
     if not string.count("("):
         return False
-    if vault is not None:
-        list_of_intrinsics = vault.intrinsics
-    else:
-        list_of_intrinsics = SourceManager.list_of_intrinsics
 
-    intrinsic_name = ""
-    for intrinsic in list_of_intrinsics:
-        try:
-            intrinsic_name = re.search(r'\s*\b%s\b\s*\(' % intrinsic, string, re.I).group()
-            # Remove last parenthesis and leading spaces
-            intrinsic_name = intrinsic_name[:-1].strip()
-            break
-        except AttributeError:
-            continue
-    if vault:
-        try:
-            # In NEMO a variable is declared, that shadows an intrinsic (I am really disappointed)
-            vault.variables_dictionary[intrinsic_name]
-            return False
-        except KeyError:
-            pass
-    if intrinsic_name:
-        if return_intrinsic_name:
-            return intrinsic_name
-        return True
-    return False
+    possible_intrinsics = re.findall(r'\s*\b\w+\b\s*\(', string, re.I)
+
+    for name in possible_intrinsics:
+        # Remove last parenthesis and leading spaces
+        name = name[:-1].strip()
+        if name.lower() in SourceManager.list_of_intrinsics:
+            return name
+    return None
 
 
-def strip_from_intrinsic(string, vault):
+def strip_from_intrinsic(string):
     import AutoRPE.UtilsRPE.CallManager as CallManager
-    intrinsic = has_intrinsics(string, True, vault)
+    intrinsic = has_intrinsics(string)
     while intrinsic:
-        string = re.sub("\\b"+intrinsic+"\\b", "", string, re.I)
+        string = re.sub("\\b" + intrinsic + "\\b", "", string, re.I)
         if BasicFunctions.is_all_inside_parenthesis(string):
             string = BasicFunctions.remove_outer_brackets(string)
-        intrinsic = has_intrinsics(string, True)
+        intrinsic = has_intrinsics(string)
     called_arg = CallManager.find_call_arguments("(" + string + ")")
     # Check if is a cast with precision
     if len(called_arg) == 2:
@@ -177,6 +160,8 @@ def strip_from_intrinsic(string, vault):
             return called_arg[:1]
         except KeyError:
             pass
+    if len(called_arg) > 1:
+        raise Error.VariableNotFound("The string %s is not a variable" % string)
     return called_arg
 
 
@@ -184,7 +169,7 @@ def strip_from_intrinsic(string, vault):
 
 # Substitutes arrays and structures, then deletes useless brackets
 # Used in has_operations
-def remove_arrays_and_structures(string, ret_rep_list=False):
+def remove_arrays_and_structures(string):
     replacement_index = 0
     arrays = True
     replacement_list = []
@@ -203,8 +188,6 @@ def remove_arrays_and_structures(string, ret_rep_list=False):
             replacement_list.append(struct)
             replacement_index += 1
             arrays = True
-    if ret_rep_list:
-        return string, replacement_list
     return string
 
 

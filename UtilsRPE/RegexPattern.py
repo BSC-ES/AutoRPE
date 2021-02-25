@@ -6,23 +6,26 @@ integer_number_with_precision = r"^[0-9\.]*_\d+$"
 # Pattern for numbers in exponential form, or numbers with double precision exponent
 number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 
+#### VARIABLE
+variable = r"^\w+$"
 #### ARRAY
 # Matches simple array, and sliced array
 array = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
+match_array_brackets = r"\w+\s*(\(\s*[\w,:\d\s+\-\*=]+\s*\))"
 # array(:)%b
 array_with_member = array + r"%\w+"
 #  array(:)%b(:)
 array_with_array_member = array + "%" + array
 
 ###### STRUCTURE
-# Simple strucure a%b
-structure = r"\w+%\w+"
+# Simple strucure a%b%c
+structure = r"\w+%*\w*%\w+"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
 
 # Matches with the (/old, style, vec /) or the new [array, style]
 # hardcoded_array = r"(\(\/|\[)(\s*[\w\s,%.()\+\-=*]*\s*)(\/\)|\])"
-hardcoded_array = r"^\s*(\(\/|\[)(.*)(\/\)|\])"
+hardcoded_array = r"\s*(\(\/|\[)(.*)(\/\)|\])"
 # In write statement there can be a statement like
 # WRITE(numout,9402) jj, (ilci(ji,jj), ilcj(ji,jj),ji=il1,il2)
 # the second argument has the type of the first el of the array
@@ -68,11 +71,11 @@ subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 
 # CALL
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b[a-z_]+[\d]*[a-z_]*)\s*\("
-# call_to_function = r"[-+]*\s*(\w+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
 assignation_to_DT = r"(\w+) *\("
 
-
+# CALL to READ
+call_to_read = r'^\s*(\bread\b\s*\(.*)'
 ### Allocation
 
 variable_allocation = r"allocate *\(.*[^\w]%s[^\w]"

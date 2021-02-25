@@ -1,4 +1,3 @@
-import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
 from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import re
@@ -146,6 +145,24 @@ def attribute_is_allocatable(attributes):
             return True
     return False
 
+def attribute_is_pointer(attributes, variables):
+    import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
+    # Description: Given a list of attributes, check if pointer is among them
+    # Input: List of attributes
+    # Output: boolean
+    if isinstance(attributes, str):
+        attributes = AttributeParser.attribute_split(attributes)
+    assert isinstance(attributes, list)
+    if "pointer" in attributes:
+        pointed_object = attributes[0]
+        if pointed_object.count("procedure"):
+            pointed_object = pointed_object.replace("procedure", "")
+            pointed_object = BasicFunctions.remove_outer_brackets(pointed_object)
+        return pointed_object
+    if variables.count("=>"):
+        pointed_object = variables.split("=>")[1]
+        return pointed_object.strip()
+    return False
 
 def parse_attributes(attributes, variables):
     if isinstance(attributes, str):
@@ -156,7 +173,7 @@ def parse_attributes(attributes, variables):
     intent = attribute_intent(attributes)
     optional = attribute_is_optional(attributes)
     allocatable = attribute_is_allocatable(attributes)
-    pointer = PointerDealer.is_pointer(attributes, variables)
+    pointer = attribute_is_pointer(attributes, variables)
     parameter = attribute_is_parameter(attributes)
     return var_type, dimension, intent, optional, allocatable, pointer, parameter
 

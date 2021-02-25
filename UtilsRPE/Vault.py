@@ -1,6 +1,7 @@
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicStructures as BasicStrucutures
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 
@@ -24,85 +25,32 @@ class Vault:
         self.functions = []
         self.interfaces = []
         self.derived_types = []
-        self.external_procedures = {}
-        self.external_type = []
-        self.intrinsics = SourceManager.load_intrinsics()
 
         self.indexed_variables = None
         # Fill the vault
         if path_to_input_sources is not None:
             ObtainSourceFileInfo.parse_sources(path_to_input_sources, self)
 
-    def add_module(self, module):
-        self.modules.append(module)
-
     def __getitem__(self, item):
         for module in self.modules:
             if module.name == item:
                 return module
 
-    def process_procedures(self):
-        # Purpose: Add the procedures defined in the modules to the list of procedures and classify by type.
-        for module in self.modules:
-            for procedure in module.procedures:
-                if procedure not in self.procedures:
-                    self.procedures.append(procedure)
+    def fill_dictionaries(self):
+        # Creates dictionaries of procedures and variables.
         for procedure in self.procedures:
-            if isinstance(procedure, BasicStrucutures.SubRoutine):
-                if procedure not in self.subroutines:
-                    self.subroutines.append(procedure)
-            elif isinstance(procedure, BasicStrucutures.Function):
-                if procedure not in self.functions:
-                    self.functions.append(procedure)
-            elif isinstance(procedure, BasicStrucutures.Interface):
-                if procedure not in self.interfaces:
-                    self.interfaces.append(procedure)
-            elif isinstance(procedure, BasicStrucutures.DerivedType):
-                if procedure not in self.derived_types:
-                    self.derived_types.append(procedure)
+            try:
+                self.procedures_dictionary[procedure.name] += [procedure]
+            except KeyError:
+                self.procedures_dictionary[procedure.name] = [procedure]
 
-        self.procedures_dictionary = {"all": {}, "functions": {}, "subroutines": {}, "interfaces": {}, "types": {}}
-        for procedure in self.procedures:
-            if not isinstance(procedure, BasicStrucutures.ModuleMain):
-                # Determine which kind of procedure are we dealing with
-                if isinstance(procedure, BasicStrucutures.Function):
-                    procedure_group = "functions"
-                elif isinstance(procedure, BasicStrucutures.SubRoutine):
-                    procedure_group = "subroutines"
-                elif isinstance(procedure, BasicStrucutures.Interface):
-                    procedure_group = "interfaces"
-                elif isinstance(procedure, BasicStrucutures.DerivedType):
-                    procedure_group = "types"
-                else:
-                    raise AssertionError("Procedure type not found")
-
-                # Add procedure to dictionary, in its own section and in the dictionary with all elements
-                try:
-                    self.procedures_dictionary[procedure_group][procedure.name.lower()]
-                    self.procedures_dictionary["all"][procedure.name.lower()]
-                    procedure_arr = self.procedures_dictionary[procedure_group][procedure.name.lower()]
-                    if procedure not in procedure_arr:
-                        procedure_arr.append(procedure)
-                        self.procedures_dictionary[procedure_group][procedure.name.lower()] = procedure_arr
-                        self.procedures_dictionary["all"][procedure.name.lower()] = procedure_arr
-                    else:
-                        print("Procedure %s defined more than once" % procedure.name)
-
-                except KeyError:
-                    self.procedures_dictionary[procedure_group][procedure.name.lower()] = [procedure]
-                    self.procedures_dictionary["all"][procedure.name.lower()] = [procedure]
-
-    def fill_variables_dictionary(self):
-        # Creates a dictionary of variables.
-        if not self.procedures:
-            self.process_procedures()
-        for procedure in self.procedures:
             if not isinstance(procedure, BasicStrucutures.Interface):
                 for variable in procedure.variables:
                     try:
                         self.variables_dictionary[variable.name] += [variable]
                     except KeyError:
                         self.variables_dictionary[variable.name] = [variable]
+
 
     def index_variables(self):
         self.indexed_variables = {}
@@ -224,7 +172,10 @@ class Vault:
                     mu.used_by.append(module)
 
         # Add info when a Func or a Sbr is using a use statement:
-        for subprogram in self.functions + self.subroutines:
+        subprograms = [p for p in self.procedures if
+                      isinstance(p, BasicStrucutures.SubRoutine) or
+                      isinstance(p, BasicStrucutures.Function)]
+        for subprogram in subprograms:
             list_of_accessible_variables = []
             if len(subprogram.use_only_variables):
                 for index, module in enumerate(subprogram.use_only_variables):
@@ -260,9 +211,13 @@ class Vault:
 
     # Stores names of external data type used in declarations
     def store_external_datastructures(self):
-        self.external_types = [v.type for v in self.variables if v.type not in
-                               [dt.name.lower() for dt in self.derived_types] +
-                               ['rpe_var', 'char', 'character', 'integer', 'logical', 'complex']]
+        external_types = [v.type for v in self.variables if v.type.lower() not in
+                          [dt.name.lower() for dt in self.derived_types] +
+                          ['char', 'character', 'integer', 'logical', 'complex'] +
+                          list(VariablePrecision.all_real)]
+        # Store the external derived type along with the others
+        for external_t in external_types:
+            self.derived_types.append(BasicStrucutures.DerivedType(external_t, None, is_external=True))
 
     def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]

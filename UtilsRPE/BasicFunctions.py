@@ -3,6 +3,20 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import re
 
 
+def load_sources(path):
+    from AutoRPE.UtilsRPE.BasicStructures import ReadSourceFile
+    from os.path import join
+    from os import listdir
+    ord_list = listdir(path)
+    ord_list.sort()
+    file_list = [ReadSourceFile(join(path, filename)) for filename in
+                 ord_list if
+                 filename.count(".f90") and filename[0][0] != "."]
+    if not len(file_list):
+        raise ValueError("No files found in %s folder", path)
+    return file_list
+
+
 def literal_mask(string):
     splitted_string = [c for c in string]
     length = len(splitted_string)
@@ -54,7 +68,6 @@ def remove_literals(string):
     return modified_string
 
 
-# Replace all the structures with placeholders
 def replace_structures(string):
     array = re.findall(RegexPattern.array, string, re.I)
     purged_string = string
@@ -66,7 +79,7 @@ def replace_structures(string):
     structure = re.findall(RegexPattern.structure, purged_string, re.I)
     if structure:
         for s in structure:
-            # Don't replace with a word to avoid regex is_call_to_functio to match
+            # Don't replace with a word to avoid regex is_call_to_function to match
             purged_string = purged_string.replace(s, "########")
         for index, a in enumerate(array):
             purged_string = purged_string.replace("ARRAY" + str(index), array_store[index])

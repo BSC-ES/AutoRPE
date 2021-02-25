@@ -3,11 +3,12 @@
 # This script can be used to remove all the contents of a Fortran code that can make it harder to parse.
 # It will merge split lines, remove comments and empty lines.
 ############################################
-from AutoRPE.UtilsRPE.Preprocessor import preprocess_sources
 from AutoRPE.UtilsRPE.Error import PathType
+import AutoRPE.UtilsRPE.Preprocessor as Preprocessor
 from os import mkdir
 from os.path import isdir
 from shutil import rmtree
+
 
 def get_command_line_arguments():
     import argparse
@@ -33,4 +34,4 @@ if __name__ == "__main__":
         rmtree(path_to_output_sources)
     mkdir(path_to_output_sources)
 
-    preprocess_sources(path_to_input_sources, path_to_output_sources)
+    Preprocessor.pre_process_sources(path_to_input_sources, path_to_output_sources)
