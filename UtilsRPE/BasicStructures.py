@@ -56,10 +56,6 @@ class Variable:
         self.mutable = None
         self.same_as = []
 
-    # def set_precision(self, precision):
-    #     assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
-    #     self.precision = precision
-
 
 class Procedure:
     def __init__(self, _name, module):
@@ -161,11 +157,6 @@ class Module(ReadSourceFile):
         self.accessible_var = []
         self.indirect_accessible_var = []
 
-    # def add_procedure(self, _routine):
-    #     assert isinstance(_routine, Procedure)
-    #     _routine.module = self
-    #     self.procedures.append(_routine)
-
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable)
         _variable.procedure = self
@@ -175,12 +166,6 @@ class Module(ReadSourceFile):
         for _routine in self.procedures:
             if _routine.name == item:
                 return _routine
-
-    # def set_precision(self, precision):
-    #     assert isinstance(precision, int), "Precision argument in set_precision must be an integer"
-    #     for routine in self.procedures:
-    #         routine.set_precision(precision)
-    #     self.precision = precision
 
     def update_blocks(self, vault):
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
