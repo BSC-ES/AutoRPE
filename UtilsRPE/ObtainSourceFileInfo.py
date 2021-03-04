@@ -6,7 +6,6 @@ import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
-from os.path import join
 import re
 
 
@@ -86,10 +85,12 @@ def parse_sources(path_to_model_sources, vault):
 
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
-
-    print("number of functions " + str(len(vault.functions)) + "\n" +
-          "number or subroutines " + str(len(vault.subroutines)) + "\n" +
-          "number or interfaces " + str(len(vault.interfaces)) + "\n" +
+    n_func = len([p for p in vault.procedures if isinstance(p, BasicStructures.Function)])
+    n_sbr = len([p for p in vault.procedures if isinstance(p, BasicStructures.SubRoutine)])
+    n_interfaces = len([p for p in vault.procedures if isinstance(p, BasicStructures.Interface)])
+    print("number of functions " + str(n_func) + "\n" +
+          "number or subroutines " + str(n_sbr) + "\n" +
+          "number or interfaces " + str(n_interfaces) + "\n" +
           "number or main " + str(len(vault.modules)) + "\n" +
           "number or procedures " + str(len(vault.procedures)) + "\n" +
           "number of variables " + str(len(vault.variables)) + "\n" +
