@@ -21,9 +21,6 @@ class Vault:
         self.variables_dictionary = {}
         self.procedures = []
         self.procedures_dictionary = {}
-        self.subroutines = []
-        self.functions = []
-        self.interfaces = []
         self.derived_types = []
 
         self.indexed_variables = None
@@ -50,7 +47,6 @@ class Vault:
                         self.variables_dictionary[variable.name] += [variable]
                     except KeyError:
                         self.variables_dictionary[variable.name] = [variable]
-
 
     def index_variables(self):
         self.indexed_variables = {}
@@ -123,7 +119,7 @@ class Vault:
 
             return self.procedures_dictionary[item][0]
         except KeyError:
-            raise Error.ProcedureNotFound("Procedure with name %s not found" % item)
+            return None
 
     def get_derived_type(self, item):
         # Purpose: Retrieve a derived type by name

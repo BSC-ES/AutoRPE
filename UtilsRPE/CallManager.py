@@ -45,12 +45,9 @@ def calls_to_functions(string, procedure, vault):
         if vault:
             for m in matches:
                 fun_name = m.groups()[0]
-                try:
-                    vault.get_procedure_by_name(fun_name, module_name)
-                except Error.ProcedureNotFound:
-                    # TODO: Think a way to avoid having nf90 exceptions inside functions
-                    if not fun_name.lower().find("nf90_") == 0:
-                        continue
+                # Check is a function stored in vault
+                if not vault.get_procedure_by_name(fun_name, module_name):
+                    continue
                 function_call = BasicFunctions.close_brackets(string[string.index(fun_name):])
                 ret_val.append(function_call)
         else:
@@ -217,10 +214,9 @@ def is_call_to_function_vault(contents, procedure, vault):
         return False
 
     # Search for a procedure with the same name
-    try:
-        vault.get_procedure_by_name(function_name, procedure.module.name)
+    if vault.get_procedure_by_name(function_name, procedure.module.name):
         return True
-    except Error.ProcedureNotFound:
+    else:
         pass
 
     # Search in the whole vault a variable with the same name
