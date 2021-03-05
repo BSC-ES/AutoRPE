@@ -200,8 +200,8 @@ class Vault:
             # Now that everything is stored, we can fill the accessible variables
             derived_type.fill_dictionary_of_accessible_var()
 
-    # Stores names of external data type used in declarations
-    def store_external_datastructures(self):
+    def store_external_data_structures(self):
+        # Stores names of external data type used in declarations
         external_types = [v.type for v in self.variables if v.type.lower() not in
                           [dt.name.lower() for dt in self.derived_types] +
                           ['char', 'character', 'integer', 'logical', 'complex'] +
@@ -210,7 +210,15 @@ class Vault:
         for external_t in external_types:
             self.derived_types.append(BasicStrucutures.DerivedType(external_t, None, is_external=True))
 
-    def generate_namelist_precisions(self, filename="namelist_precisions", exclude_double_precision=True):
+    def set_precision_to(self, value):
+        """
+        Function to loop over all variables where we can change the precision to set the precision value.
+        """
+        for variable in self.variables:
+            if variable.mutable:
+                variable.precision = value
+
+    def generate_namelist_precisions(self, filename="namelist_precisions"):
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
         assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
         assigned_rpe_vars = sorted(assigned_rpe_vars, key=lambda x: x.id)
@@ -218,8 +226,8 @@ class Vault:
         with open(filename, "w") as namelist:
             namelist.write("! namelist variable precisions\n&precisions\n")
             for var in assigned_rpe_vars:
-                if var.precision == 52 and exclude_double_precision:
-                    continue
+                # if var.precision == 52 and exclude_double_precision:
+                #     continue
                 if var.precision is None:
                     continue
                 try:

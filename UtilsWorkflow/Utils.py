@@ -118,7 +118,7 @@ def generate_namelist(variable_set, filename, _vault, reduced_precision_level=10
         else:
             v.precision = 52
     # Create the namelist and save it into the filename provided
-    _vault.generate_namelist_precisions(filename=filename, exclude_double_precision=True)
+    _vault.generate_namelist_precisions(filename)
 
 
 def var_set_identifier(job):
