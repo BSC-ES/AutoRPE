@@ -1,4 +1,3 @@
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicStructures as BasicStrucutures
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -152,11 +151,7 @@ class Vault:
         # Add public var of used modules to available var
         for module in self.modules:
             for used_module in module.uses:
-                if len(used_module.variables):
-                    for var in used_module.variables:
-                        # Store just the variables that are not from direct used modules
-                        if var not in module.accessible_var:
-                            module.indirect_accessible_var.append(var)
+                module.indirect_accessible_var.extend(list(set(used_module.variables) - set(module.accessible_var)))
 
         # Loop through the list to see which modules use mine
         for module in self.modules:
