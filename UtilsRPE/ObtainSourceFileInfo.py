@@ -69,7 +69,7 @@ def parse_sources(path_to_model_sources, vault):
     vault.expand_derived_types()
 
     # Store the external used data types
-    vault.store_external_datastructures()
+    vault.store_external_data_structures()
 
     # Stores the external call found in the code
     for module in vault.modules:
