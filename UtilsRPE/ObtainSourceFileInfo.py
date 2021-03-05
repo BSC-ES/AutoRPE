@@ -18,23 +18,23 @@ def parse_sources(path_to_model_sources, vault):
         print("\rParsing subprograms and variables %i/%i " % (index + 1, n_of_files), end="")
         module = BasicStructures.Module(file.path)
         module.main = BasicStructures.Procedure("main", module)
-        module.procedures.append(module.main)
-        find_subroutines(module)
-        find_functions(module)
+        find_subroutines(module, vault)
+        find_functions(module, vault)
         find_module_variables(module)
         vault.modules.append(module)
+        # Add it after the main variables have been found, so as to add them to the variable dictionary as well
+        vault.add_procedure(module.main)
 
     print("\nParsing Interfaces\n")
     # Parsing the interfaces and storing in Module.
     for index, module in enumerate(vault.modules):
-        find_interfaces(module)
+        find_interfaces(module, vault)
 
-    # Fill vault database procedures dictionary and list:
-    for index, module in enumerate(vault.modules):
-        for procedure in module.procedures:
-            vault.procedures.append(procedure)
-            if not isinstance(procedure, BasicStructures.Interface):
-                for var in procedure.variables:
+    # # Fill vault variable list:
+    for procedures in vault.procedures_dictionary.values():
+        for proc in procedures:
+            if not isinstance(proc, BasicStructures.Interface):
+                for var in proc.variables:
                     vault.variables.append(var)
 
     # Fill blocks, and store used modules info
@@ -54,18 +54,14 @@ def parse_sources(path_to_model_sources, vault):
 
     # Store info of derived types in vault procedures
     for dt in vault.derived_types:
-        vault.procedures.append(dt)
         for var in dt.variables:
             vault.variables.append(var)
-
-    # Fill dictionaries of procedures and variables
-    vault.fill_dictionaries()
 
     # Now that the dictionary if full, fill the blocks info
     for module in vault.modules:
         module.update_blocks(vault)
 
-    # Search for info about read namelist, to be used when inserting the %sbits info
+    # Add to variables info about their belongings in namelist, to be used when inserting the %sbits info
     for module in vault.modules:
         find_namelist_variable(module, vault)
 
@@ -85,14 +81,14 @@ def parse_sources(path_to_model_sources, vault):
 
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
-    n_func = len([p for p in vault.procedures if isinstance(p, BasicStructures.Function)])
-    n_sbr = len([p for p in vault.procedures if isinstance(p, BasicStructures.SubRoutine)])
-    n_interfaces = len([p for p in vault.procedures if isinstance(p, BasicStructures.Interface)])
+    n_func = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], BasicStructures.Function)])
+    n_sbr = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], BasicStructures.SubRoutine)])
+    n_interfaces = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], BasicStructures.Interface)])
     print("number of functions " + str(n_func) + "\n" +
           "number or subroutines " + str(n_sbr) + "\n" +
           "number or interfaces " + str(n_interfaces) + "\n" +
           "number or main " + str(len(vault.modules)) + "\n" +
-          "number or procedures " + str(len(vault.procedures)) + "\n" +
+          "number or procedures " + str(len(vault.procedures_dictionary)) + "\n" +
           "number of variables " + str(len(vault.variables)) + "\n" +
           "number or derived_types " + str(len(vault.derived_types)) + "\n")
 
@@ -170,8 +166,8 @@ def add_struct_members(file, structure):
         print("Main not found for structure %s", structure.name)
 
 
-def store_subprogram(module, header, routine_name, dummy_arguments, var_declarations, used_modules,
-                     subprogram_type):
+def create_subprogram(module, header, routine_name, dummy_arguments, var_declarations, used_modules,
+                      subprogram_type):
     if subprogram_type == BasicStructures.Function:
         # Retrieve the ret_val name
         ret_type, ret_val = find_function_type_from_header(header, var_declarations)
@@ -254,11 +250,10 @@ def store_subprogram(module, header, routine_name, dummy_arguments, var_declarat
             # Specify the type of the function
             subprogram.type = ret_type
     # Save object
-    module.procedures.append(subprogram)
+    return subprogram
 
 
-
-def find_subroutines(module):
+def find_subroutines(module, vault):
     #  Looks into the sourcefile for routine declarations, storing
     #  name, type, dimensions and optionality of the arguments.
 
@@ -278,8 +273,9 @@ def find_subroutines(module):
             used_modules = find_subprogram_declaration(module, subroutine_start, subroutine_end, obj_to_find="^use\s")
             header = module.lines[subroutine_start]
             # Create subroutine objects, with variables and their attribute. Then add it to the module
-            store_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
-                             used_modules, subprogram_type=BasicStructures.SubRoutine)
+            subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
+                                           used_modules, subprogram_type=BasicStructures.SubRoutine)
+            vault.add_procedure(subroutine)
 
 
 def find_external_subroutines(module, vault):
@@ -329,7 +325,7 @@ def find_types(module, vault):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPatter
     # Look into each line
     in_type_declaration = False
-    types = {}
+    derived_types = []
     type_name = None
     variable_counter = None
     for _index, line in enumerate(module.lines):
@@ -341,10 +337,9 @@ def find_types(module, vault):
                 in_type_declaration = True
                 variable_counter = 0
                 type_name = m.groups()[0]
-                types[type_name] = {}
                 derived_type = BasicStructures.DerivedType(type_name, module)
-                vault.derived_types.append(derived_type)
-                module.procedures.append(derived_type)
+                derived_types.append(derived_type)
+
             # Case in which a type is extending another type
             match_extend = re.search(RegexPatter.extended_type_declaration, line, re.IGNORECASE)
             if match_extend:
@@ -352,10 +347,8 @@ def find_types(module, vault):
                 variable_counter = 0
                 type_name = match_extend.groups()[2]
                 extended_type = match_extend.groups()[1]
-                types[type_name] = {}
                 derived_type = BasicStructures.DerivedType(type_name, module, extended_type)
-                vault.derived_types.append(derived_type)
-                module.procedures.append(derived_type)
+                derived_types.append(derived_type)
         else:
             # Check if we are exiting a type declaration
             m = re.search(RegexPatter.end_type_statement, line, re.IGNORECASE)
@@ -371,7 +364,6 @@ def find_types(module, vault):
 
                     variables = AttributeParser.get_variable_name(variables)
                     for var in variables:
-                        types[type_name][var] = var_type
                         v = BasicStructures.Variable(derived_type, var, var_type, dimension, module)
                         v.position = variable_counter
                         v.is_dummy_argument = True
@@ -381,7 +373,10 @@ def find_types(module, vault):
                         v.is_member_of = type_name
                         derived_type.add_variable(v)
                         variable_counter += 1
-    return types
+    # Now that also the variables have been added to data structure we can fill the dictionary
+    for dt in derived_types:
+        vault.derived_types.append(dt)
+        vault.add_procedure(dt)
 
 
 def find_module_variables(module):
@@ -424,6 +419,7 @@ def find_module_variables(module):
                     module.main.add_variable(v)
                     module.variables.append(v)
 
+
 def find_namelist_variable(module, vault):
     if module.text.lower().count('namelist'):
         for index, line in enumerate(module.lines):
@@ -435,10 +431,10 @@ def find_namelist_variable(module, vault):
                     var = vault.get_variable_by_name(nv, module.blocks[index])
                     var.appears_in_namelist = [module.module_name, namelist_name]
 
-# Definition: Looks into the sourcefile for routine declarations, storing the name, type,
-# dimensions and optionality of the arguments.
-def find_functions(module):
-    # Look into each line
+
+def find_functions(module, vault):
+    # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
+    # dimensions and optionality of the arguments.
     for _index, line in enumerate(module.lines):
         if NatureDeterminer.is_function_declaration_statement(line):
             function_start = _index
@@ -452,11 +448,12 @@ def find_functions(module):
             used_modules = find_subprogram_declaration(module, function_start, function_end, obj_to_find="^use\s")
             # Parse everything and store
             header = module.lines[function_start]
-            store_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
-                             used_modules, subprogram_type=BasicStructures.Function)
+            function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
+                                         used_modules, subprogram_type=BasicStructures.Function)
+            vault.add_procedure(function)
 
 
-def find_interfaces(module):
+def find_interfaces(module, vault):
     # Definition: Looks into the sourcefile for interface declarations, storing the name.
     for _index, _line in enumerate(module.lines):
         if _line.strip().lower().find("interface") == 0:
@@ -480,14 +477,8 @@ def find_interfaces(module):
 
             interface = BasicStructures.Interface(interface_name, module)
             for ip in interfaced_procedure:
-                interface.add_procedure(module[ip])
-            module.procedures.append(interface)
-
-            # vault.procedures.append(interface)
-            # try:
-            #     vault.procedures_dictionary[interface.name] += [interface]
-            # except KeyError:
-            #     vault.procedures_dictionary[interface.name] = [interface]
+                interface.add_procedure(vault.procedures_dictionary[ip][0])
+            vault.add_procedure(interface)
 
 
 def find_used_modules(module, vault):
@@ -596,7 +587,7 @@ def process_pointers(vault):
                 search_array = vault.derived_types
             elif var.type == "procedure":
                 pointer_name = var.is_pointer
-                search_array = vault.procedures
+                search_array = list(vault.procedures_dictionary)
             else:
                 # It is a pointer to real or a pointer to integer
                 continue

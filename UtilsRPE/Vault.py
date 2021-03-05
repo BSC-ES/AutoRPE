@@ -19,7 +19,6 @@ class Vault:
         self.modules = []
         self.variables = []
         self.variables_dictionary = {}
-        self.procedures = []
         self.procedures_dictionary = {}
         self.derived_types = []
 
@@ -33,20 +32,18 @@ class Vault:
             if module.name == item:
                 return module
 
-    def fill_dictionaries(self):
-        # Creates dictionaries of procedures and variables.
-        for procedure in self.procedures:
-            try:
-                self.procedures_dictionary[procedure.name] += [procedure]
-            except KeyError:
-                self.procedures_dictionary[procedure.name] = [procedure]
+    def add_procedure(self, procedure):
+        try:
+            self.procedures_dictionary[procedure.name] += [procedure]
+        except KeyError:
+            self.procedures_dictionary[procedure.name] = [procedure]
 
-            if not isinstance(procedure, BasicStrucutures.Interface):
-                for variable in procedure.variables:
-                    try:
-                        self.variables_dictionary[variable.name] += [variable]
-                    except KeyError:
-                        self.variables_dictionary[variable.name] = [variable]
+        if not isinstance(procedure, BasicStrucutures.Interface):
+            for variable in procedure.variables:
+                try:
+                    self.variables_dictionary[variable.name] += [variable]
+                except KeyError:
+                    self.variables_dictionary[variable.name] = [variable]
 
     def index_variables(self):
         self.indexed_variables = {}
@@ -168,31 +165,34 @@ class Vault:
                     mu.used_by.append(module)
 
         # Add info when a Func or a Sbr is using a use statement:
-        subprograms = [p for p in self.procedures if
-                      isinstance(p, BasicStrucutures.SubRoutine) or
-                      isinstance(p, BasicStrucutures.Function)]
+        subprograms = [p for p in self.procedures_dictionary.values() if
+                       isinstance(p[0], BasicStrucutures.SubRoutine) or
+                       isinstance(p[0], BasicStrucutures.Function)]
+
         for subprogram in subprograms:
-            list_of_accessible_variables = []
-            if len(subprogram.use_only_variables):
-                for index, module in enumerate(subprogram.use_only_variables):
-                    if module.count("only"):
-                        used_var = module.split("only")[1].replace(":", "").strip()
-                        module = module.split("only")[0].replace(",", "").strip()
-                        for var in used_var.split(","):
-                            used_module = [m for m in self.modules if m.name == module][0]
-                            variable = [v for v in used_module.variables if v.name == var.strip()]
-                            if variable:
-                                list_of_accessible_variables.append(variable[0])
+            # Subprograms with the same name are stored in a list associated with the same key
+            for sub in subprogram:
+                list_of_accessible_variables = []
+                if len(sub.use_only_variables):
+                    for index, module in enumerate(sub.use_only_variables):
+                        if module.count("only"):
+                            used_var = module.split("only")[1].replace(":", "").strip()
+                            module = module.split("only")[0].replace(",", "").strip()
+                            for var in used_var.split(","):
+                                used_module = [m for m in self.modules if m.name == module][0]
+                                variable = [v for v in used_module.variables if v.name == var.strip()]
+                                if variable:
+                                    list_of_accessible_variables.append(variable[0])
+                        else:
+                            used_module = [m for m in self.modules if m.name == module]
+                            if used_module:
+                                list_of_accessible_variables.extend(used_module[0].variables)
+                    if list_of_accessible_variables:
+                        sub.use_only_variables = list_of_accessible_variables
                     else:
-                        used_module = [m for m in self.modules if m.name == module]
-                        if used_module:
-                            list_of_accessible_variables.extend(used_module[0].variables)
-                if list_of_accessible_variables:
-                    subprogram.use_only_variables = list_of_accessible_variables
-                else:
-                    subprogram.use_only_variables = []
-            subprogram.fill_dictionary_of_variable()
-            subprogram.fill_dictionary_of_accessible_var()
+                        sub.use_only_variables = []
+                sub.fill_dictionary_of_variable()
+                sub.fill_dictionary_of_accessible_var()
 
     def expand_derived_types(self):
         for derived_type in self.derived_types:

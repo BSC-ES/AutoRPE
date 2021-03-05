@@ -149,7 +149,6 @@ class Module(ReadSourceFile):
         self.name = self.module_name
         self.main = None
         self.blocks = []
-        self.procedures = []
         self.variables = []
         self.precision = None
         self.uses = []
@@ -161,11 +160,6 @@ class Module(ReadSourceFile):
         assert isinstance(_variable, Variable)
         _variable.procedure = self
         self.variables.append(_variable)
-
-    def __getitem__(self, item):
-        for _routine in self.procedures:
-            if _routine.name == item:
-                return _routine
 
     def update_blocks(self, vault):
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
