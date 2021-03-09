@@ -124,10 +124,10 @@ def get_dummy_arguments(module, index):
     return name, dummy_arguments
 
 
-def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_to_find="::"):
+def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_to_find=RegexPattern.variable_declaration):
     # Definition: Given the line numbers where a routine starts and ends,
     # return list of strings containing declarations
-    # TODO: manange cases in which a routine contains other functions declarations.
+    # TODO: manage cases in which a routine contains other functions declarations.
     stop_index = [index
                   for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
                   if line.count("contains") or line.count("interface")]
@@ -141,7 +141,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
     # Lines that are variable declarations
     _all_declaration = [_l.strip() for _l in _subprogram_lines if
                         re.search(obj_to_find, _l, re.I) and not
-                        _l.lower().count("allocate")]
+                        re.search(RegexPattern.general_allocation, _l, re.I)]
 
     return _all_declaration
 
@@ -269,8 +269,10 @@ def find_subroutines(module, vault):
             # Find name and dummy arguments
             subroutine_name, dummy_arguments = get_dummy_arguments(module, _index)
             # Find declarations
-            var_declarations = find_subprogram_declaration(module, subroutine_start, subroutine_end, obj_to_find="::")
-            used_modules = find_subprogram_declaration(module, subroutine_start, subroutine_end, obj_to_find="^use\s")
+            var_declarations = find_subprogram_declaration(module, subroutine_start, subroutine_end,
+                                                           obj_to_find=RegexPattern.variable_declaration)
+            used_modules = find_subprogram_declaration(module, subroutine_start, subroutine_end,
+                                                       obj_to_find=RegexPattern.use_statement)
             header = module.lines[subroutine_start]
             # Create subroutine objects, with variables and their attribute. Then add it to the module
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,

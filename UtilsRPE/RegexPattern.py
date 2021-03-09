@@ -33,6 +33,8 @@ array_in_write_statement = r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 
 #### DECLARATION
 
+# Variables declaration
+variable_declaration = r'\s*::\s*'
 # TYPE
 
 # Captures simple types declaration
@@ -76,6 +78,11 @@ assignation_to_DT = r"(\w+) *\("
 
 # CALL to READ
 call_to_read = r'^\s*(\bread\b\s*\(.*)'
-### Allocation
 
+# Allocation
 variable_allocation = r"allocate *\(.*[^\w]%s[^\w]"
+general_allocation = r'\ballocate\b\s*\(.*'
+
+
+# Use statement
+use_statement = r'^use\s'

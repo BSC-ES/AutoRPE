@@ -252,8 +252,10 @@ class Vault:
                     counter += 1
 
     def save(self, path):
-        # This workaround is needed to allow pickle to write the file, don't know yet about its risks
         import sys
+        from os.path import  abspath
         import pickle
+        # This workaround is needed to allow pickle to write the file, don't know yet about its risks
         sys.setrecursionlimit(9000)
+        print("Vault saved to ", abspath(path))
         pickle.dump(self, open(path, "wb"))

@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import re
 
@@ -185,7 +185,7 @@ def parse_attributes(attributes, variables):
 # TODO: If the argument has a value declaration, we should get rid of this.
 def get_variable_name(attributes):
 
-    attributes = remove_literals(attributes)
+    attributes = BasicFunctions.remove_literals(attributes)
     attributes = replace_comma_outside_parenthesis_by_hashtag(attributes)
     attributes = [l.strip().replace("#", ",") for l in attributes.split(",")]
     attributes = [el[:el.find("(")] if el.count("(") else el for el in attributes]
