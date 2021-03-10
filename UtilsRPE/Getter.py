@@ -57,32 +57,28 @@ def get_variable(contents, procedure=None, vault=None):
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_real_in_line(line, vault, procedure):
+def get_real_in_line(line, vault, procedure, intent=["out", "inout"]):
     subprogram_call = get_procedure_inline(line, vault, procedure)
     ret_dummy = []
     ret_var = []
     if not subprogram_call:
         if NatureDeterminer.is_pointer_assignment(line):
-            try:
-                ptr, target = get_pointer_target(line, procedure, vault)
-                if [ptr, target] != [None, None]:
-                    VariablePrecision.all_real[ptr.type]
-                    return [[ptr], [target]]
-            except KeyError:
-                pass
+            ptr, target = get_pointer_target(line, procedure, vault)
+            if [ptr, target] != [None, None] and ptr.type in VariablePrecision.real_id:
+                # This is needed because we do not have an argument/dummy but we need to copy the 'else' structure
+                arg_trg = BasicStructures.Argument(line.split("=>")[1], target.type, target)
+                return [[ptr], [arg_trg]]
     else:
         for s_call in subprogram_call:
             if not s_call.subprogram.is_external:
                 for dummy_a, arg in zip(s_call.dummy_arguments, s_call.arguments):
-                    if dummy_a.intent != "in":
-                        try:
-                            VariablePrecision.all_real[dummy_a.type]
+                    if dummy_a.intent in intent:
+                        if dummy_a.type in VariablePrecision.real_id:
                             ret_dummy.append(dummy_a)
-                            ret_var.append(arg.variable)
-                        except KeyError:
-                            continue
+                            ret_var.append(arg)
+    # Check something was found
+    if len(ret_dummy):
         return [ret_dummy, ret_var]
-
     return [None, None]
 
 
@@ -100,7 +96,10 @@ def get_procedure_inline(line, vault, procedure, only_subroutine=False):
         called_functions = CallManager.get_function(line, procedure, vault=vault)
         if called_functions:
             for f in called_functions:
-                procedure_calls.append(BasicFunctions.close_brackets(line[line.index(f.name):]))
+                procedure_calls.append(
+                    BasicFunctions.close_brackets(
+                        line[re.search(r'\b%s\b' % f.name, line, re.I).start():])
+                )
     else:
         called_functions = []
 
@@ -264,7 +263,12 @@ def get_type_of_contents(contents, procedure, vault):
         split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
         types = [get_type_of_contents(element, procedure, vault) for element in
                  split_elements]
-        return BasicFunctions.combine_types(types)
+        if len(set(types)) > 1:
+            # Different types were used in the operation
+            return BasicFunctions.combine_types(set(types))
+        else:
+            # Operands were all of the same type
+            return types[0]
 
     if is_keyword_argument(contents):
         # Removing before first =
@@ -293,7 +297,7 @@ def get_type_of_contents(contents, procedure, vault):
     # Check if is a derived data type
     if contents.count("%"):
         if contents.split("%")[-1] == "val":
-            return VariablePrecision.dp
+            return VariablePrecision.real_id['wp']
         member = get_structure_member(contents, procedure, vault)
         if member:
             return member.type
@@ -315,7 +319,7 @@ def get_intrinsic_type(function_call, procedure, vault):
             return get_type_of_real_cast(function_call)
         return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
     elif intrinsic_type == 'wp':
-        return VariablePrecision.wp
+        return VariablePrecision.real_id['wp']
     elif intrinsic_type is None:
         raise ValueError("Please add the type specification for this intrinsic: %s" % function_name)
     else:
@@ -459,8 +463,8 @@ def get_interface_from_arguments_and_info(argument_types, interface, argument_di
                 dummy_type = procedure.get_variable_by_position(index).type
                 dummy_dimension = procedure.get_variable_by_position(index).dimension
             if dummy_type != argument_type:
-                if (dummy_type in VariablePrecision.real_types and argument_type == "rpe_var") or (
-                        dummy_type == "rpe_var" and argument_type in VariablePrecision.real_types):
+                if (dummy_type in VariablePrecision.real_id and argument_type == "rpe_var") or (
+                        dummy_type == "rpe_var" and argument_type in VariablePrecision.real_id):
                     pass
                 else:
                     match = False
@@ -474,7 +478,7 @@ def get_interface_from_arguments_and_info(argument_types, interface, argument_di
 
         if match:
             return procedure
-    raise AssertionError("No matching routine found for interface : %s" % interface.name)
+    raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
 
 
 def is_keyword_argument(argument):
@@ -489,7 +493,7 @@ def get_type_of_real_cast(string):
     # Leave only the arguments
     arguments = CallManager.find_call_arguments(string)
     if len(arguments) == 1:
-        return VariablePrecision.wp
+        return VariablePrecision.real_id['wp']
     elif len(arguments) == 2:
         argument, type = arguments
         return VariablePrecision.lookup_table[type]

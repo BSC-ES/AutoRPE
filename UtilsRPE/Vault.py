@@ -205,7 +205,7 @@ class Vault:
         external_types = [v.type for v in self.variables if v.type.lower() not in
                           [dt.name.lower() for dt in self.derived_types] +
                           ['char', 'character', 'integer', 'logical', 'complex'] +
-                          list(VariablePrecision.all_real)]
+                          [*VariablePrecision.real_id]]
         # Store the external derived type along with the others
         for external_t in external_types:
             self.derived_types.append(BasicStrucutures.DerivedType(external_t, None, is_external=True))
@@ -253,9 +253,9 @@ class Vault:
 
     def save(self, path):
         import sys
-        from os.path import  abspath
+        from os.path import abspath
         import pickle
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
-        sys.setrecursionlimit(9000)
-        print("Vault saved to ", abspath(path))
+        sys.setrecursionlimit(10000)
+        print("\nVault successfully dumped to ", abspath(path))
         pickle.dump(self, open(path, "wb"))

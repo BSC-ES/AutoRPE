@@ -7,6 +7,7 @@ import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
 import re
 import itertools
@@ -242,18 +243,19 @@ def add_rpe_to_argument(argument, string):
     return string
 
 
-def add_real_to_argument(argument, string):
+def add_real_to_argument(argument, string, precision=VariablePrecision.real_id["wp"]):
     # Check we are not casting more than once
-    if string.count("real(" + argument + ")") == string.count(argument):
+    precision = ", " + precision
+    if string.count("real(" + argument + precision + ")") == string.count(argument):
         return string
     if NatureDeterminer.has_operations(argument):
-        return string.replace(argument, "real(" + argument + ")")
+        return string.replace(argument, "real(" + argument + precision + ")")
 
     if NatureDeterminer.is_an_hardcoded_array(argument):
         new_arg = add_real_to_array_arguments(argument)
 
     else:
-        new_arg = "real(" + argument + ")"
+        new_arg = "real(" + argument + precision + ")"
 
     string = replace_variable_exact_match(argument, new_arg, string)
     return string
@@ -267,7 +269,7 @@ def add_real_to_array_arguments(argument):
     ret_val = "(/"
     for number in clean_numbers:
         # Cast all array numbers
-        ret_val += "real(" + number + " ), "
+        ret_val += "real(" + number + " , wp), "
     # Remove last comma and closes array
     ret_val = ret_val[:-2] + "/)"
     return ret_val

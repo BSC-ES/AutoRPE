@@ -12,11 +12,16 @@ def get_command_line_arguments():
                         help="Path to input fortran files")
     parser.add_argument("-o", "--output-vault", default="vault.pkl",
                         help="Name of the output vault file")
-    parser.add_argument("-w", "--working-precision", default=23, type=int,
+    parser.add_argument("-w", "--working-precision", default='dp',
                         help="The precision used for real numbers in the parsed code")
 
     args = parser.parse_args()
 
+    try:
+        VariablePrecision.real_id[args.working_precision]
+    except KeyError:
+        parser.error("Argument -w/--working precision has the wrong format. Use one in ",
+                     "[" +", ".join([*VariablePrecision.real_id])+"]")
     return args
 
 
@@ -26,10 +31,10 @@ if __name__ == "__main__":
 
     path_to_input_sources = args.input_source
     output_vault = args.output_vault
-    wp = args.working_precision
 
     # Set the proper working precision
-    VariablePrecision.wp = VariablePrecision.precision2type[wp]
+    VariablePrecision.set_working_precision(args.working_precision)
+
     # Parse input sources and stores info in vault
     print("Creating a database from sources found in:\n %s" % path_to_input_sources)
     vault = Vault.Vault(path_to_input_sources)
@@ -39,4 +44,3 @@ if __name__ == "__main__":
 
     # Save the vault with the variable precisions updated.
     vault.save(output_vault)
-    print("Vault successfully dumped to ", abspath(output_vault))

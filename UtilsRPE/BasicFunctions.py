@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
@@ -112,10 +113,18 @@ def close_brackets(string):
 
 
 def combine_types(list_of_types):
-    to_return = list_of_types[0]
-    for t in list_of_types:
-        to_return = resulting_type(to_return, t)
-    return to_return
+    ret_val = list_of_types.pop()
+    while list_of_types:
+        next_type = list_of_types.pop()
+        # Case of external types
+        if next_type is not None:
+            try:
+                ret_val = VariablePrecision.dictionary_of_possible_combination[frozenset([ret_val, next_type])]
+            except KeyError:
+                raise Error.ExceptionNotManaged("Please add the combination" +
+                                                "[" + str(ret_val) + "," + str(next_type)+"]" +
+                                                " to dictionary_of_possible_combination ")
+    return ret_val
 
 
 def create_type_combinations(case_types):
@@ -129,11 +138,11 @@ def create_type_combinations(case_types):
         raise AssertionError("Too much arguments to use a combinatorial approach.")
     import itertools
     import itertools
-    syn_types = ["real" if x in VariablePrecision.real_types else x for x in case_types]
+    syn_types = ["real" if x in VariablePrecision.real_id else x for x in case_types]
 
     number_of_reals = syn_types.count("real")
 
-    a = ["single", "double"] * number_of_reals
+    a = ["sp", "dp"] * number_of_reals
     combinations = list(set(itertools.permutations(a, number_of_reals)))
 
     new_types = []
@@ -143,16 +152,6 @@ def create_type_combinations(case_types):
             comb_types[comb_types.index("real")] = comb[i]
         new_types.append(comb_types)
     return new_types
-
-
-def resulting_type(type_a, type_b):
-    types = ["rpe_var", "complex", VariablePrecision.dp, VariablePrecision.sp, VariablePrecision.wp, "integer", "char",
-             "logical"]
-    for t in types:
-        if type_a == t:
-            return t
-        if type_b == t:
-            return t
 
 
 def find_next_end(lines, _index, end_statement):

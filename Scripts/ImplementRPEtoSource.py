@@ -4,7 +4,7 @@
 ############################################
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 from AutoRPE.UtilsRPE.ImplementRPE import Implement_RPE
-from AutoRPE.UtilsRPE.Error import PathType
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
 from os import mkdir
 from os.path import isdir
@@ -13,6 +13,7 @@ from shutil import rmtree
 
 def get_command_line_arguments():
     import argparse
+    from AutoRPE.UtilsRPE.Error import PathType
     parser = argparse.ArgumentParser()
     parser.add_argument("-i", "--input-sources", required=True, type=PathType(exists=True, type='dir'),
                         help="Path to a folder that contains the preprocessed cleaned code source")
@@ -21,9 +22,7 @@ def get_command_line_arguments():
     parser.add_argument("--output-vault", default="vault.pkl",
                         help="Filename of the output database")
 
-    args = parser.parse_args()
-
-    return args
+    return parser.parse_args()
 
 
 if __name__ == "__main__":
@@ -34,6 +33,8 @@ if __name__ == "__main__":
     path_to_output_sources = args.output_sources
     output_vault = args.output_vault
 
+    # Set working precision to single
+    VariablePrecision.set_working_precision('sp')
     # Paths to source folders
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)

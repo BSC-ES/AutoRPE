@@ -50,7 +50,7 @@ def is_a_number(string):
         try:
             new_type = VariablePrecision.lookup_table[string.split("_")[1]]
         except IndexError:
-            return VariablePrecision.wp
+            return VariablePrecision.real_id['wp']
         return new_type
     integer_with_prec = re.match(RegexPattern.integer_number_with_precision, string)
     if integer_with_prec:
@@ -61,7 +61,7 @@ def is_a_number(string):
         if string.isdigit():
             return "integer"
         else:
-            return VariablePrecision.wp
+            return VariablePrecision.real_id['wp']
     except ValueError:
         return False
 

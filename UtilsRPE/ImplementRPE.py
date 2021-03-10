@@ -301,7 +301,7 @@ class ImplementRPE:
                     target = pointer_assignation.group(3).strip()
                     pointer_type = Getter.get_type_of_contents(pointer, module.blocks[line_index], self.vault)
                     target_type = Getter.get_type_of_contents(target, module.blocks[line_index], self.vault)
-                    if pointer_type in VariablePrecision.real_types and target_type == "rpe_var":
+                    if pointer_type in VariablePrecision.real_id and target_type == "rpe_var":
                         module.lines[line_index] = line.replace(target, "%s%%val" % target)
 
     def fix_intrinsic_functions(self, module):
@@ -357,7 +357,8 @@ class ImplementRPE:
                         if re.match("^\w+$", arg):
                             replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
                         else:
-                            replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match])
+                            replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match],
+                                                                                  VariablePrecision.real_id["wp"])
 
             for i_match, (piece_to_replace, replacement) in reversed(
                     list(enumerate(zip(pieces_to_replace, replacements)))):
@@ -373,13 +374,14 @@ class ImplementRPE:
         # In case the procedure is not found, consider it external
         for argument in called_arguments:
             if argument.type == "rpe_var":
-                # Matches a single variable
-                if re.match("^\w+$", argument.name):
-                    temporal_call = Inserter.add_val_to_argument(argument.name, temporal_call)
-                else:
+                # # Matches a single variable
+                # if re.match("^\w+$", argument.name):
+                #     temporal_call = Inserter.add_val_to_argument(argument.name, temporal_call)
+                # else:
                     # All the other cases (operation, hardcoded array, function call, ...) a cast in easier
-                    # TODO: if the intent is out we are screwed
-                    temporal_call = Inserter.add_real_to_argument(argument.name, temporal_call)
+                # TODO: if the intent is out we are screwed
+                temporal_call = Inserter.add_real_to_argument(argument.name, temporal_call,
+                                                              VariablePrecision.real_id["dp"])
         return temporal_call.strip()
 
     def _fix_arguments(self, line, subprogram_call):
@@ -389,15 +391,15 @@ class ImplementRPE:
                     # This argument is coherent
                     if arg.type == dummy_a.type:
                         continue
-                    # Inconsistency between used argument and what the call expect
+                    # Inconsistency between used argument and what the call expects
                     if dummy_a.intent == "in":
-                        if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_types:
+                        if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
                             line = Inserter.add_rpe_to_argument(arg.name, line)
-                        elif dummy_a.type in VariablePrecision.real_types and arg.type == "rpe_var":
-                            line = Inserter.add_real_to_argument(arg.name, line)
+                        elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
+                            line = Inserter.add_real_to_argument(arg.name, line, VariablePrecision.real_id[dummy_a.type])
                     # The value of the argument can be modified by the call, if its an rpe pass the val
                     else:
-                        if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_types:
+                        if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
                             line = Inserter.add_val_to_argument(arg.name, line)
                         else:
                             Error.ExceptionNotManaged("Here we should use temporal variables")

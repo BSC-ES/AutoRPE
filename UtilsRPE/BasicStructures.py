@@ -220,12 +220,6 @@ class Module(ReadSourceFile):
             self.blocks.append(block)
 
 
-class ModuleMain(Procedure):
-    def __init__(self, module):
-        super(ModuleMain, self).__init__("main", module)
-        self.module = module
-
-
 class Interface:
     def __init__(self, _name, module):
         self.name = _name

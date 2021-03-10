@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import networkx as nx
 
 
@@ -35,18 +36,20 @@ def track_dependencies(vault, graph):
         print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, module.name), end="")
 
         for index, line in enumerate(module.lines):
+            line = BasicFunctions.remove_if_condition(line)
             # Returns all REAL var on the line and corresponding dummy argument
-            var, dummy_var = Getter.get_real_in_line(line, vault, module.blocks[index])
-            if [var, dummy_var] != [None, None]:
-                for v, dv in zip(var, dummy_var):
+            dummy_var, arg = Getter.get_real_in_line(line, vault, module.blocks[index])
+            if [dummy_var, arg] != [None, None]:
+                # From the argument, get the variable that is bound
+                for dv, v in zip(dummy_var, arg):
                     # Create nodes
-                    create_nodes([v, dv], graph)
+                    create_nodes([v.variable, dv], graph)
                     # Add edges
-                    create_edges(v, dv, graph)
+                    create_edges(v.variable, dv, graph)
 
 
 def propagate_dependencies(vault, graph_name):
-    real_variables = [v for v in vault.variables if v.type in VariablePrecision.real_types]
+    real_variables = [v for v in vault.variables if v.type in VariablePrecision.real_id]
 
     # Assigning id and precision
     for index, var in enumerate(real_variables):

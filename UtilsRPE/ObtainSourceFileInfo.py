@@ -228,7 +228,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         if dummy_argument[0] in "ijklmn":
             var_type = "integer"
         else:
-            var_type = VariablePrecision.wp
+            var_type = VariablePrecision.real_id['wp']
         dimension = 0
         intent = None
         optional = None
@@ -556,7 +556,7 @@ def find_function_type_from_header(header, var_declaration):
         try:
             fun_type = VariablePrecision.lookup_table[nt.group(1)]
         except AttributeError:
-            fun_type = VariablePrecision.wp
+            fun_type = VariablePrecision.real_id['wp']
 
     if match.group(0).count('rpe_var'):
         return 'rpe_var', fun_name

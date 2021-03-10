@@ -56,7 +56,7 @@ def attribute_type(attributes, variable=None):
         else:
             if variable is not None:
                 print("Type specifier not found in real variable " + variable + " declaration")
-                return VariablePrecision.lookup_table['sp']
+                return VariablePrecision.real_id['wp']
             else:
                 raise AssertionError("Type specifier not found in real variable declaration")
     else:
@@ -163,6 +163,7 @@ def attribute_is_pointer(attributes, variables):
         pointed_object = variables.split("=>")[1]
         return pointed_object.strip()
     return False
+
 
 def parse_attributes(attributes, variables):
     if isinstance(attributes, str):
