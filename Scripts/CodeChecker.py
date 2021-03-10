@@ -4,8 +4,27 @@
 from AutoRPE.UtilsRPE.Vault import load_vault
 from AutoRPE.UtilsRPE.Getter import get_real_in_line
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.Vault as Vault
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
+
+
+def get_command_line_arguments():
+    from argparse import ArgumentParser
+    parser = ArgumentParser()
+    parser.add_argument("-i", "--input-sources", required=True, type=Error.PathType(exists=True, type='dir'),
+                        help="Folder of sources produced with ImplementRPEtoSources")
+    parser.add_argument("-v", "--vault", default=None,
+                        help="Vault obtained with ImplementRPEtoSources")
+    parser.add_argument("-w", "--working-precision", default="sp")
+
+    args = parser.parse_args()
+    try:
+        VariablePrecision.real_id[args.working_precision]
+    except KeyError:
+        parser.error("Argument -w/--working precision has the wrong format. Use one in ",
+                     "[" + ", ".join([*VariablePrecision.real_id]) + "]")
+    return args
 
 
 def code_check_file(file, vault):
@@ -37,25 +56,6 @@ def code_check_file(file, vault):
                         print(line)
 
 
-def get_command_line_arguments():
-    # Getting Command line options
-    from argparse import ArgumentParser
-    parser = ArgumentParser()
-    parser.add_argument("-i", "--input-sources", required=True, type=Error.PathType(exists=True, type='dir'),
-                        help="Folder of sources produced with ImplementRPEtoSources")
-    parser.add_argument("-v", "--vault", required=True,
-                        help="Vault obtained with ImplementRPEtoSources")
-    parser.add_argument("-w", "--working-precision", default="sp")
-
-    args = parser.parse_args()
-    try:
-        VariablePrecision.real_id[args.working_precision]
-    except KeyError:
-        parser.error("Argument -w/--working precision has the wrong format. Use one in ",
-                     "[" + ", ".join([*VariablePrecision.real_id]) + "]")
-    return args
-
-
 if __name__ == "__main__":
 
     args = get_command_line_arguments()
@@ -64,8 +64,11 @@ if __name__ == "__main__":
     vault_path = args.vault
     # Set working precision
     VariablePrecision.set_working_precision(args.working_precision)
-    # Loading vault
-    vault = load_vault(vault_path)
+    if vault_path is not None:
+        # Loading vault
+        vault = load_vault(vault_path)
+    else:
+        vault = Vault.Vault(path_to_input_sources)
 
     # Find all files in sources
     all_sources = BasicFunctions.load_sources(path_to_input_sources)
