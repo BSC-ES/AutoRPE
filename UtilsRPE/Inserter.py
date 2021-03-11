@@ -68,6 +68,34 @@ def create_read_precisions_module(path_to_sources, vault=None, target_module=Non
             warnings.warn("File %s not found in sources.\nUnable to insert read_precisions module")
 
 
+def add_sbits_to_rpe_variables(vault):
+    print("\n\nAssigning significant bits...")
+
+    def condition(v):
+        return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
+
+    rpe_variables = [var for var in vault.variables if condition(var) and var.dimension is not None]
+    allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
+    var_counter = Counter()
+    # Allocatable
+    for variable in allocatable:
+        insert_variable_precision_specification_to_allocatable(variable, var_counter)
+
+    # Non allocatable that appear in a namelist
+    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable)
+    for variable in na_in_namelist:
+        insert_variable_precision_specification_to_namelist_parameter(variable, var_counter, vault)
+    in_main, not_in_main = Splitter.split_vars_by_main_or_not(na_not_in_namelist)
+
+    # Variables inside routines
+    for variable in not_in_main:
+        if not isinstance(variable.procedure, BasicStructures.DerivedType) and variable.intent != "in":
+            insert_variable_precision_to_routine_variable(variable, var_counter)
+
+    # Adding sbits assignation and apply_truncation after routine calls
+    insert_variable_precision_after_subroutine_call(vault, var_counter)
+
+
 def _add_argument_truncation(line, subprogram_call, counter):
     # Check the intent and type of the arguments
     if_condition = line[0]
@@ -102,27 +130,6 @@ def _add_argument_truncation(line, subprogram_call, counter):
                                                      % (variable, counter.count)
             call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % variable
     return call_to_subroutine
-
-
-def insert_variable_precision_after_subroutine_call(vault, counter):
-    for module in vault.modules:
-        module.update_blocks(vault)
-        for _index, line in enumerate(module.lines):
-            # Returns arguments of subprograms call and corresponding type and dummy
-            temporal_call = BasicFunctions.split_if_condition(line)
-            try:
-                subroutine_calls = \
-                    Getter.get_procedure_inline(temporal_call[1], vault, module.blocks[_index],
-                                                only_subroutine=True)
-            except Error.ProcedureNotFound as procedure:
-                if procedure.args[0][0] == "apply_truncation":
-                    continue
-                raise Error.ProcedureNotFound(procedure.args)
-            # If something was found check is using a rpe variable
-            if subroutine_calls:
-                module.lines[_index] = line.replace(temporal_call[1],
-                                                    _add_argument_truncation(temporal_call, subroutine_calls, counter))
-        module.rebuild_text()
 
 
 def insert_variable_precision_specification(variable, module, insertion_line, condition=""):
@@ -200,32 +207,27 @@ def insert_variable_precision_to_routine_variable(variable, counter_object):
             variable.name, variable.procedure.module.name, variable.procedure.name))
 
 
-def add_sbits_to_rpe_variables(vault):
-    print("\n\nAssigning significant bits...")
+def insert_variable_precision_after_subroutine_call(vault, counter):
+    for module in vault.modules:
+        module.update_blocks(vault)
+        for _index, line in enumerate(module.lines):
+            # Returns arguments of subprograms call and corresponding type and dummy
+            temporal_call = BasicFunctions.split_if_condition(line)
+            try:
+                subroutine_calls = \
+                    Getter.get_procedure_inline(temporal_call[1], vault, module.blocks[_index],
+                                                only_subroutine=True)
+            except Error.ProcedureNotFound as procedure:
+                if procedure.args[0][0] == "apply_truncation":
+                    continue
+                raise Error.ProcedureNotFound(procedure.args)
+            # If something was found check is using a rpe variable
+            if subroutine_calls:
+                module.lines[_index] = line.replace(temporal_call[1],
+                                                    _add_argument_truncation(temporal_call, subroutine_calls, counter))
+        module.rebuild_text()
 
-    def condition(v):
-        return v.type == "rpe_var" and not v.is_parameter and not v.name.count("tmp_var_")
-
-    rpe_variables = [var for var in vault.variables if condition(var) and var.dimension is not None]
-    allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
-    var_counter = Counter()
-    # Allocatable
-    for variable in allocatable:
-        insert_variable_precision_specification_to_allocatable(variable, var_counter)
-
-    # Non allocatable that appear in a namelist
-    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable)
-    for variable in na_in_namelist:
-        insert_variable_precision_specification_to_namelist_parameter(variable, var_counter, vault)
-    in_main, not_in_main = Splitter.split_vars_by_main_or_not(na_not_in_namelist)
-
-    # Variables inside routines
-    for variable in not_in_main:
-        if not isinstance(variable.procedure, BasicStructures.DerivedType) and variable.intent != "in":
-            insert_variable_precision_to_routine_variable(variable, var_counter)
-
-    # Adding sbits assignation and apply_truncation after routine calls
-    insert_variable_precision_after_subroutine_call(vault, var_counter)
+# End fo rpe insertion
 
 
 def add_val_to_argument(argument, string):

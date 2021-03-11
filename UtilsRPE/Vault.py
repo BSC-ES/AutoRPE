@@ -219,6 +219,7 @@ class Vault:
                 variable.precision = value
 
     def generate_namelist_precisions(self, filename="namelist_precisions"):
+        from os.path import abspath
         rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
         assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
         assigned_rpe_vars = sorted(assigned_rpe_vars, key=lambda x: x.id)
@@ -230,14 +231,10 @@ class Vault:
                 #     continue
                 if var.precision is None:
                     continue
-                try:
-                    if var.untouchable:
-                        continue
-                except AttributeError:
-                    pass
                 namelist.write(
                     line_text % (var.id, var.precision, var.name, var.procedure.name, var.procedure.module.name))
             namelist.write("/\n")
+        print("\nNamelist written to " + abspath(filename))
 
     def assign_ids_to_immutable_variables(self):
         # Loop over rpe-variables and assign an id to those that don't have any, setting them to mutable=False

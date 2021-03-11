@@ -49,7 +49,7 @@ def code_check_file(file, vault):
             except Error.InterfaceNotFound:
                 print(" Interface: ", line)
                 continue
-            # Subprogram call in line
+            # A subprogram call was found in line
             if dummy_argument is not None:
                 for dummy_arg, called_arg in zip(dummy_argument, called_argument):
                     if dummy_arg.type != called_arg.type:

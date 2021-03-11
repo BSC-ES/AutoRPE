@@ -1,5 +1,4 @@
 import AutoRPE.UtilsRPE.Getter as Getter
-import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import networkx as nx
 
@@ -49,17 +48,11 @@ def track_dependencies(vault, graph):
 
 
 def propagate_dependencies(vault, graph_name):
-    real_variables = [v for v in vault.variables if v.type in VariablePrecision.real_id]
-
-    # Assigning id and precision
-    for index, var in enumerate(real_variables):
-        var.id = index
-        var.precision = VariablePrecision.type2precision[var.type]
 
     # Creates a graph to be filled
     graph = nx.DiGraph()
 
-    # Track dependencies and stores the info in vault
+    # Track dependencies
     track_dependencies(vault, graph)
 
     nx.readwrite.gexf.write_gexf(graph,  graph_name)
@@ -70,6 +63,7 @@ def propagate_dependencies(vault, graph_name):
         var_dict[var_identifier(v)] = v
     undirected_graph = graph.to_undirected()
 
+    # Stores info about these dependencies into the vault
     for v in variables_in_graph:
         cc = nx.node_connected_component(undirected_graph, var_identifier(v))
         try:

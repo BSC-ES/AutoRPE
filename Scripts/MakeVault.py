@@ -1,7 +1,6 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Vault as Vault
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
-from os.path import abspath
 
 
 def get_command_line_arguments():
@@ -9,7 +8,7 @@ def get_command_line_arguments():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("-i", "--input-source", default=None, required=True,
-                        help="Path to input fortran files")
+                        help="Path to clean input fortran files")
     parser.add_argument("-o", "--output-vault", default="vault.pkl",
                         help="Name of the output vault file")
     parser.add_argument("-w", "--working-precision", default='dp',
@@ -20,8 +19,8 @@ def get_command_line_arguments():
     try:
         VariablePrecision.real_id[args.working_precision]
     except KeyError:
-        parser.error("Argument -w/--working precision has the wrong format. Use one in ",
-                     "[" +", ".join([*VariablePrecision.real_id])+"]")
+        parser.error("Argument -w/--working precision has the wrong format. Use one in " +
+                     "[" + ", ".join([*VariablePrecision.real_id])+"]")
     return args
 
 
