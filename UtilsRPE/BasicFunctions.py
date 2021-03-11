@@ -113,17 +113,16 @@ def close_brackets(string):
 
 
 def combine_types(list_of_types):
+
     ret_val = list_of_types.pop()
     while list_of_types:
         next_type = list_of_types.pop()
-        # Case of external types
-        if next_type is not None:
-            try:
-                ret_val = VariablePrecision.dictionary_of_possible_combination[frozenset([ret_val, next_type])]
-            except KeyError:
-                raise Error.ExceptionNotManaged("Please add the combination" +
-                                                "[" + str(ret_val) + "," + str(next_type)+"]" +
-                                                " to dictionary_of_possible_combination ")
+        try:
+            ret_val = VariablePrecision.dictionary_of_possible_combination[frozenset([ret_val, next_type])]
+        except KeyError:
+            raise Error.ExceptionNotManaged("Please add the combination" +
+                                            "[" + str(ret_val) + "," + str(next_type) + "]" +
+                                            " to dictionary_of_possible_combination ")
     return ret_val
 
 

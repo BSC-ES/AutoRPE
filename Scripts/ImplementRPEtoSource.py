@@ -21,6 +21,8 @@ def get_command_line_arguments():
                         help="Path to the folder that will contain the AutoRPE implementation ")
     parser.add_argument("--output-vault", default="vault.pkl",
                         help="Filename of the output database")
+    parser.add_argument("--namelist-path", default="namelist_precisions",
+                        help="Path to the Namelist that will specify all variable's precision")
 
     return parser.parse_args()
 
@@ -32,7 +34,7 @@ if __name__ == "__main__":
     path_to_input_sources = args.input_sources
     path_to_output_sources = args.output_sources
     output_vault = args.output_vault
-
+    namelist_path = args.namelist_path
     # Set working precision to single
     VariablePrecision.set_working_precision('sp')
     # Paths to source folders
@@ -47,5 +49,11 @@ if __name__ == "__main__":
 
     # Format text + replace real declarations with type(rpe_var)
     vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_blacklist)
+
+    # Set the precision of all variables to 52 (double precision real)
+    vault.set_precision_to(52)
+
+    # Generate the namelist
+    vault.generate_namelist_precisions(namelist_path)
 
     vault.save(output_vault)

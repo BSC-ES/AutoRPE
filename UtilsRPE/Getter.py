@@ -261,14 +261,16 @@ def get_type_of_contents(contents, procedure, vault):
 
     if NatureDeterminer.has_operations(contents):
         split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
-        types = [get_type_of_contents(element, procedure, vault) for element in
-                 split_elements]
-        if len(set(types)) > 1:
+        types = set(get_type_of_contents(element, procedure, vault) for element in split_elements)
+        if None in types:
+            # Case of external types
+            types.remove(None)
+        if len(types) > 1:
             # Different types were used in the operation
             return BasicFunctions.combine_types(set(types))
         else:
             # Operands were all of the same type
-            return types[0]
+            return types.pop()
 
     if is_keyword_argument(contents):
         # Removing before first =

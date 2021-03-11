@@ -33,13 +33,6 @@ def load_variable_list(filename):
     return variables
 
 
-def load_file(filename):
-    with open(filename, "r", encoding="latin-1") as f:
-        # Read, strip and keep only lines with content
-        _lines = [_l.strip() for _l in f if _l.strip()]
-    return _lines
-
-
 def load_intrinsics():
     package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
@@ -86,12 +79,3 @@ def store_variable_list(list_of_variables, filename, vault):
         for var_id in list_of_variables:
             v = vault.get_variable_by_id(var_id)
             output_file.write(line_format % (v.id, v.name, v.procedure.name, v.procedure.module.name))
-
-
-def store_lines_into_file(_lines, filename):
-    """
-       Saves a list of lines into a file with a given filename.
-       """
-    to_write = "\n".join(_lines).strip()
-    with open(filename, "w") as f:
-        f.write(to_write)
