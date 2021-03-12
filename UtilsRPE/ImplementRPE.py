@@ -374,14 +374,13 @@ class ImplementRPE:
         # In case the procedure is not found, consider it external
         for argument in called_arguments:
             if argument.type == "rpe_var":
-                # # Matches a single variable
-                # if re.match("^\w+$", argument.name):
-                #     temporal_call = Inserter.add_val_to_argument(argument.name, temporal_call)
-                # else:
-                    # All the other cases (operation, hardcoded array, function call, ...) a cast in easier
-                # TODO: if the intent is out we are screwed
-                temporal_call = Inserter.add_real_to_argument(argument.name, temporal_call,
-                                                              VariablePrecision.real_id["dp"])
+                # If it is not a single variable a cast is safe, it must be intent IN
+                if NatureDeterminer.has_operations(argument.name):
+                    temporal_call = Inserter.add_real_to_argument(argument.name, temporal_call,
+                                                                  VariablePrecision.real_id["dp"])
+                else:
+                    # Here we add the real member of the RPE type
+                    temporal_call = Inserter.add_rpe_real_member_to_argument(argument.name, temporal_call)
         return temporal_call.strip()
 
     def _fix_arguments(self, line, subprogram_call):
@@ -396,7 +395,8 @@ class ImplementRPE:
                         if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
                             line = Inserter.add_rpe_to_argument(arg.name, line)
                         elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
-                            line = Inserter.add_real_to_argument(arg.name, line, VariablePrecision.real_id[dummy_a.type])
+                            line = Inserter.add_real_to_argument(arg.name, line,
+                                                                 VariablePrecision.real_id[dummy_a.type])
                     # The value of the argument can be modified by the call, if its an rpe pass the val
                     else:
                         if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:

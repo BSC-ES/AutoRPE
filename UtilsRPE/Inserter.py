@@ -235,6 +235,10 @@ def add_val_to_argument(argument, string):
     return string
 
 
+def add_rpe_real_member_to_argument(argument, string):
+    return replace_variable_exact_match(argument, argument + "%val", string)
+
+
 def add_rpe_to_argument(argument, string):
     # Check we are not casting more than once
     if not string.count("rpe(" + argument + ")") == string.count(argument):
@@ -289,7 +293,6 @@ def add_rpe_to_array_arguments(argument):
     # Remove last comma and closes array
     ret_val = ret_val[:-2] + "/)"
     return ret_val
-
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
     # In case our string does start with a char we'll add the \b to indicate a word border
