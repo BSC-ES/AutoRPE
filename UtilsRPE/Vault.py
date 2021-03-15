@@ -205,7 +205,7 @@ class Vault:
         external_types = [v.type for v in self.variables if v.type.lower() not in
                           [dt.name.lower() for dt in self.derived_types] +
                           ['char', 'character', 'integer', 'logical', 'complex'] +
-                          [*VariablePrecision.real_id]]
+                          [*VariablePrecision.real_id] + ['rpe']]
         # Store the external derived type along with the others
         for external_t in external_types:
             self.derived_types.append(BasicStrucutures.DerivedType(external_t, None, is_external=True))

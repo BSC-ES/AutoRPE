@@ -7,7 +7,7 @@
 type2precision = {"dp": 52, "sp": 23}
 _wp = "dp"
 real_types = ['sp', 'dp']
-real_id = {'sp': 'sp', 'dp': 'dp', 'rpe_var': 'rpe', 'wp': _wp}
+real_id = {'sp': 'sp', 'dp': 'dp', 'wp': _wp}
 lookup_table = {'WP': _wp,
                 'default': _wp,
                 'kind=wp': _wp,
