@@ -105,11 +105,14 @@ def _add_argument_truncation(line, subprogram_call, counter):
         if not s_call.subprogram.is_external:
             for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
                 if dummy_a.intent in ["out", "inout"]:
-                    # The var can not be None, since the intent is out, must be a single var
+                    # The var can not be None: since the intent is out, must be a single var
                     if arg.variable is not None:
-                        if dummy_a.type == "rpe_var" or arg.variable.type == "rpe_var":
-                            # Manages the case in which the dummy is real and we pass a rpe
-                            variables_to_truncate.append(arg.variable.name)
+                        if arg.variable.type == "rpe_var":
+                            # If is a structure the var will be a member, not an actual var: it can't be truncated
+                            if arg.variable.is_member_of:
+                                variables_to_truncate.append(arg.name.replace("%val", "").strip())
+                            else:
+                                variables_to_truncate.append(arg.variable.name)
                             if arg.variable.id is None:
                                 arg.id = counter.count
                                 arg.mutable = True
@@ -121,6 +124,7 @@ def _add_argument_truncation(line, subprogram_call, counter):
         else:
             # If the routine is external
             for argument in s_call.arguments:
+                # If the argument is not a single var, it can not be intent out/inout, to %sbits will stay constant
                 if argument.name.count("%val") and not NatureDeterminer.has_operations(argument.name):
                     variables_to_truncate.append(argument.name.replace("%val", "").strip())
 
