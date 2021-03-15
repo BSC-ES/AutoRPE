@@ -176,7 +176,9 @@ class ImplementRPE:
             # Process subroutine and function calls
             self.fix_subprogram_calls(module)
 
+            # Fix calls to type constructor with RPE components
             self._fix_type_conversion(module)
+
             self._fix_data_statement(module)
 
             # Process read and write calls
@@ -206,9 +208,10 @@ class ImplementRPE:
         for line_index, line in enumerate(module.lines):
             called_derived_type = self._call_to_derived_type_constructor(line, module.module_name)
             if called_derived_type:
-                # Fix constructor call
-                constructor_call = BasicFunctions.close_brackets(line[line.index(called_derived_type.name):])
-                called_arguments = CallManager.find_call_arguments(line[line.index(called_derived_type.name):])
+                # Find call to type constructor
+                constructor_call = BasicFunctions.close_brackets(
+                    line[re.search(r'\b%s\b' % called_derived_type.name, line, re.I).start():])
+                called_arguments = CallManager.find_call_arguments(constructor_call)
                 if not called_arguments:
                     continue
 
