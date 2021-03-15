@@ -240,6 +240,10 @@ def add_val_to_argument(argument, string):
 
 
 def add_rpe_real_member_to_argument(argument, string):
+    if NatureDeterminer.is_an_hardcoded_array(argument):
+        for arg in Splitter.split_hardcoded_array(argument):
+            string = replace_variable_exact_match(arg, arg + "%val", string)
+        return string
     return replace_variable_exact_match(argument, argument + "%val", string)
 
 
@@ -299,7 +303,7 @@ def add_rpe_to_array_arguments(argument):
     return ret_val
 
 def replace_variable_exact_match(piece_to_replace, replacement, str):
-    # In case our string does start with a char we'll add the \b to indicate a word border
+    # In case string does start with a char we'll add the \b to indicate a word border
     if re.match("\w", piece_to_replace.strip()[0]):
         piece_to_replace = "\\b" + piece_to_replace.strip()
 
