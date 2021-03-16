@@ -50,15 +50,12 @@ def attribute_type(attributes, variable=None):
         if re.search(pattern, t0, re.I):
             type_specifier = re.search(pattern, t0, re.I).group(1).strip()
             try:
-                return VariablePrecision.lookup_table[type_specifier]
+                return  VariablePrecision.lookup_table[type_specifier]
             except KeyError:
                 print("Key %s not found in lookup table.", type_specifier)
         else:
-            if variable is not None:
-                print("Type specifier not found in real variable " + variable + " declaration")
-                return VariablePrecision.real_id['wp']
-            else:
-                raise AssertionError("Type specifier not found in real variable declaration")
+            print("Type specifier not found in real variable " + variable + " declaration")
+            return VariablePrecision.real_id['wp']
     else:
         pass
     return var_type.lower()

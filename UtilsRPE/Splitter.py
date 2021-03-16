@@ -95,7 +95,7 @@ def split_elements_by_symbols(string, symbols, procedure, vault):
 
 
 def split_vars_by_allocatable(variables):
-    allocatables = [var for var in variables if var.type == "rpe_var" and var.allocatable]
+    allocatables = [var for var in variables if var.type == "rpe_var" and var.allocatable and not var.is_member_of]
     non_allocatables = [var for var in variables if var.type == "rpe_var" and not var.allocatable]
     return allocatables, non_allocatables
 

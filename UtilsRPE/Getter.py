@@ -355,27 +355,19 @@ def get_interface_from_arguments(arguments, interface, procedure=None, vault=Non
     argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
     argument_dim = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
-    return get_interface_from_arguments_and_info(argument_types, interface, argument_dim, keyword_arguments, vault)
+    return get_interface_from_arguments_and_info(argument_types, interface, argument_dim, keyword_arguments)
 
 
-def get_interface_from_arguments_and_info(argument_types, interface, argument_dimensions=None, keyword_arguments=None,
-                                          vault=None):
+def get_interface_from_arguments_and_info(argument_types, interface, argument_dimensions, keyword_arguments):
     # This function is intended to take the argument info (types and dimensions) and return the subroutine
     # inside the interface that matches it.
     number_of_arguments = len(argument_types)
-    if keyword_arguments is None:
-        keyword_arguments = [False for _x in argument_types]
-    for procedure in interface.subprogram:
-        if not vault:
-            dummy_arguments = procedure.get_dummy_arguments()
-        else:
-            dummy_arguments = [var for var in procedure.variables if var.is_dummy_argument and not var.is_member_of]
 
-        try:
-            mandatory_arguments = [argument for argument in dummy_arguments if not argument.is_optional]
-        except AttributeError:
-            print("A problem with dummy argument in procedure %s", procedure.name)
-        if len(dummy_arguments) < number_of_arguments:
+    for procedure in interface.subprogram:
+
+        mandatory_arguments = [argument for argument in procedure.dummy_arguments if not argument.is_optional]
+
+        if len(procedure.dummy_arguments) < number_of_arguments:
             continue
         if len(mandatory_arguments) > number_of_arguments:
             continue
@@ -396,7 +388,7 @@ def get_interface_from_arguments_and_info(argument_types, interface, argument_di
             else:
                 dummy_type = procedure.get_variable_by_position(index).type
                 dummy_dimension = procedure.get_variable_by_position(index).dimension
-            if dummy_type != argument_type:
+            if not VariablePrecision.type_are_equivalent(dummy_type, argument_type):
                 if (dummy_type in VariablePrecision.real_id and argument_type == "rpe_var") or (
                         dummy_type == "rpe_var" and argument_type in VariablePrecision.real_id):
                     pass

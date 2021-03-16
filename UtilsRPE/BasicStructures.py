@@ -64,7 +64,7 @@ class Procedure:
         self.variables = []
         self.precision = None
         self.interface = None
-        self.dummy_arguments = None
+        self.dummy_arguments = []
         self.uses = []
         self.accessible_var = {}
         self._variables_dictionary = {}
@@ -78,10 +78,9 @@ class Procedure:
         self.variables.append(_variable)
 
     def get_variable_by_position(self, position):
-        for variable in self.variables:
-            if variable.is_dummy_argument:
-                if variable.position == position:
-                    return variable
+        for variable in self.dummy_arguments:
+            if variable.position == position:
+                return variable
         raise Error.VariableNotFound("Variable not found in position %d" % position)
 
     def get_variable_by_name(self, name):
@@ -122,12 +121,6 @@ class Procedure:
                     self.accessible_var[var.name] = [var]
         except AttributeError:
             pass
-
-    def get_dummy_arguments(self):
-        if self.dummy_arguments is None:
-            number_of_dummy_arguments = len([True for var in self.variables if var.is_dummy_argument])
-            self.dummy_arguments = [self.get_variable_by_position(i) for i in range(number_of_dummy_arguments)]
-        return self.dummy_arguments
 
 
 class DerivedType(Procedure):

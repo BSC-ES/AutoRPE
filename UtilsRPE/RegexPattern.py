@@ -36,7 +36,8 @@ array_in_write_statement = r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 # Variables declaration
 variable_declaration = r'\s*::\s*'
 # TYPE
-
+# type(rpe) declaration with assignation
+rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
 # Captures simple types declaration
 simple_type_declaration = "^ *type[^()]*[ \t](\w+) *$"
 # Captures just types declaration with extended the attribute

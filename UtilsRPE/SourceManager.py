@@ -48,6 +48,7 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "atanh", "sqrt", "log",
                            "sum",
                            "erfc",
+                           "merge",
                            "dsqrt", "cmplx", "transfer"]
 
 # List of all the intrinsic

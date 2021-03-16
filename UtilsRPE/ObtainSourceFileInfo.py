@@ -183,7 +183,11 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
     if len(used_modules):
         subprogram.use_only_variables = [m.lower().split("use")[1].strip() for m in used_modules]
     # Reverse approach
-    dummy_arguments = [x.lower() for x in dummy_arguments]
+    dummy_arguments = [x for x in dummy_arguments]
+    # var_names = [AttributeParser.get_variable_name(var.split('::')[1])[0] for var in var_declarations]
+    # for da in dummy_arguments:
+    #     if da not in var_names:
+    #         print("This variable has a different spelling btw declaration and dummy")
     for declaration in var_declarations:
         pattern = "(.*)::(.*)"
         m = re.search(pattern, declaration)
@@ -210,19 +214,19 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
             _v.is_retval = True
             subprogram.type = _var_type
         _v.is_pointer = is_pointer
-        if variable_name.lower() in dummy_arguments:
+        if variable_name in dummy_arguments:
             _v.intent = _intent
             _v.is_optional = _optional
             _v.is_dummy_argument = True
+            subprogram.dummy_arguments.append(_v)
         subprogram.add_variable(_v)
 
     # Save the position of the argument
-    found_vars = [variable.name.lower() for variable in subprogram.variables]
+    found_vars = [variable.name for variable in subprogram.variables]
 
     for index, dummy_argument in enumerate(dummy_arguments):
         if dummy_argument in found_vars:
-            # TODO: save position of already found vars
-            subprogram.get_variable_by_name(dummy_argument).position = index  # variable.position = index
+            subprogram.get_variable_by_name(dummy_argument).position = index
             continue
             # If it's not found its an implicitly declared variable
         if dummy_argument[0] in "ijklmn":
@@ -239,9 +243,10 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         _v.position = index
         _v.is_parameter = False
         subprogram.add_variable(_v)
+        subprogram.dummy_arguments.append(_v)
 
     if subprogram_type == BasicStructures.Function:
-        # In case of function  declaration like INTEGER FUNCTION name() without variables declaration
+        # In case of function  declaration like INTEGER FUNCTION name() without return variable declaration
         if not [var for var in subprogram.variables if var.is_retval]:
             # Add the return value to functions variables
             _v = BasicStructures.Variable(subprogram, ret_val, ret_type, 0, module)
@@ -374,6 +379,7 @@ def find_types(module, vault):
                         v.is_pointer = is_pointer
                         v.is_member_of = type_name
                         derived_type.add_variable(v)
+                        derived_type.dummy_arguments.append(v)
                         variable_counter += 1
     # Now that also the variables have been added to data structure we can fill the dictionary
     for dt in derived_types:

@@ -52,7 +52,7 @@ def code_check_file(file, vault):
             # A subprogram call was found in line
             if dummy_argument is not None:
                 for dummy_arg, called_arg in zip(dummy_argument, called_argument):
-                    if dummy_arg.type != called_arg.type:
+                    if not VariablePrecision.type_are_equivalent(dummy_arg.type, called_arg.type):
                         print(line)
 
 

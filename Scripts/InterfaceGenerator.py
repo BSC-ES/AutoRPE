@@ -124,7 +124,7 @@ if __name__ == "__main__":
     subprogram_code = obtain_subprogram_source(subprogram, path_to_input_sources)
 
     # All possible combinations of precisions x sensitive variables
-    sensitive_variables = [v for v in subprogram.variables if v.is_dummy_argument and v.type == "dp"]
+    sensitive_variables = [v for v in subprogram.dummy_arguments and v.type == "dp"]
     precision_combinations = list(itertools.product(["dp", "sp"], repeat=len(sensitive_variables)))
 
     # Generate the different routine versions
