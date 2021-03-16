@@ -219,7 +219,7 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
             temporal_call = BasicFunctions.split_if_condition(line)
             try:
                 subroutine_calls = \
-                    Getter.get_procedure_inline(temporal_call[1], vault, module.blocks[_index],
+                    CallManager.get_procedure_inline(temporal_call[1], vault, module.blocks[_index],
                                                 only_subroutine=True)
             except Error.ProcedureNotFound as procedure:
                 if procedure.args[0][0] == "apply_truncation":
