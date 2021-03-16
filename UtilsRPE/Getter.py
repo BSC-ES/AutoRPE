@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -58,7 +57,7 @@ def get_variable(contents, procedure=None, vault=None):
 
 
 def get_real_in_line(line, vault, procedure, intent=["out", "inout"]):
-    subprogram_call = get_procedure_inline(line, vault, procedure)
+    subprogram_call = CallManager.get_procedure_inline(line, vault, procedure)
     ret_dummy = []
     ret_var = []
     if not subprogram_call:
@@ -80,74 +79,6 @@ def get_real_in_line(line, vault, procedure, intent=["out", "inout"]):
     if len(ret_dummy):
         return [ret_dummy, ret_var]
     return [None, None]
-
-
-def get_procedure_inline(line, vault, procedure, only_subroutine=False):
-    # To store calls and called procedures names
-    procedure_calls = []
-
-    # Search for calls to subprograms
-    called_subroutines = CallManager.get_subroutine(line, procedure, vault=vault)
-
-    if called_subroutines:
-        for s in called_subroutines:
-            procedure_calls.append(BasicFunctions.close_brackets(line[line.index(s.name):]))
-    if not only_subroutine:
-        called_functions = CallManager.get_function(line, procedure, vault=vault)
-        if called_functions:
-            for f in called_functions:
-                procedure_calls.append(
-                    BasicFunctions.close_brackets(
-                        line[re.search(r'\b%s\b' % f.name, line, re.I).start():])
-                )
-    else:
-        called_functions = []
-
-    # If are there calls to procedures
-    subprogram_call = []
-    if called_subroutines + called_functions:
-        for call, called_subprogram in zip(procedure_calls, called_subroutines + called_functions):
-            called_arguments = CallManager.find_call_arguments(call)
-
-            if not called_arguments:
-                continue
-
-            if isinstance(called_subprogram, BasicStructures.Interface):
-                called_subprogram = get_interface_from_arguments(called_arguments, interface=called_subprogram,
-                                                                 procedure=procedure, vault=vault)
-
-            sub_prog = BasicStructures.SubprogramCall(call, called_subprogram)
-            for index, argument in enumerate(called_arguments):
-
-                key = None
-                try:
-                    if is_keyword_argument(argument):
-                        [key, argument] = argument.split("=", 1)
-                        key = key.strip()
-                        argument = argument.strip()
-                        var_type = get_type_of_contents(argument, procedure=procedure, vault=vault)
-                    else:
-                        var_type = get_type_of_contents(argument, procedure=procedure, vault=vault)
-                except Error.VariableNotFound:
-                    continue
-
-                if not called_subprogram.is_external:
-                    if key is not None:
-                        dummy_var = called_subprogram.get_variable_by_name(key)
-                    else:
-                        dummy_var = called_subprogram.get_variable_by_position(index)
-                    sub_prog.dummy_arguments.append(dummy_var)
-
-                try:
-                    var = get_variable(argument, procedure=procedure, vault=vault)
-                except Error.VariableNotFound:
-                    var = None
-                arg = BasicStructures.Argument(argument, var_type, var)
-                sub_prog.arguments.append(arg)
-
-            subprogram_call.append(sub_prog)
-
-    return subprogram_call
 
 
 def get_pointer_target(line, procedure, vault):
@@ -311,6 +242,7 @@ def get_type_of_contents(contents, procedure, vault):
 
 
 def get_intrinsic_type(function_call, procedure, vault):
+    import AutoRPE.UtilsRPE.SourceManager as SourceManager
     function_name = CallManager.find_called_function(function_call)
     try:
         intrinsic_type = SourceManager.list_of_intrinsics[function_name.lower()]
