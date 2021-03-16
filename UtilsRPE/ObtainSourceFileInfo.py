@@ -71,13 +71,13 @@ def parse_sources(path_to_model_sources, vault):
     # Store the external used data types
     vault.store_external_data_structures()
 
+    # Stores the external function before subroutines, because this can be used as arguments of the second
+    for module in vault.modules:
+        find_external_functions(module, vault)
+
     # Stores the external call found in the code
     for module in vault.modules:
         find_external_subroutines(module, vault)
-
-    # Stores the external call to function found in the code
-    for module in vault.modules:
-        find_external_functions(module, vault)
 
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
@@ -306,7 +306,7 @@ def find_external_functions(module, vault):
     for index, line in enumerate(module.lines):
         # Check if there is a call to function in line
         # the replace spaces is a workaround for the regex to work: it contains a lookahead
-        func_call = re.search(RegexPattern.call_to_function, line.replace("  ", " "), re.I)
+        func_call = re.search(RegexPattern.call_to_function, re.sub('\\s\\s+', r' ', line), re.I)
 
         if func_call and not (line.count("::") or NatureDeterminer.is_function_declaration_statement(line)):
             # Check if the function called is external
