@@ -80,8 +80,19 @@ def replace_structures(string):
     structure = re.findall(RegexPattern.structure, purged_string, re.I)
     if structure:
         for s in structure:
+            # Keep the length of the string constant, so that regex doesn't fail
+            substitution = ""
+            if s.count("ARRAY"):
+                array_number = re.findall(r"\barray(\d+)", s, re.I)
+                len_s = len(s)
+                for number in array_number:
+                    len_s -= len("ARRAY"+number)
+                    substitution += "#"*len(array_store[int(number)])
+                substitution += "#"*len_s
+            else:
+                substitution = "#"*len(s)
             # Don't replace with a word to avoid regex is_call_to_function to match
-            purged_string = purged_string.replace(s, "########")
+            purged_string = purged_string.replace(s, substitution)
         for index, a in enumerate(array):
             purged_string = purged_string.replace("ARRAY" + str(index), array_store[index])
         return purged_string
