@@ -25,6 +25,13 @@ def parse_sources(path_to_model_sources, vault):
         # Add it after the main variables have been found, so as to add them to the variable dictionary as well
         vault.add_procedure(module.main)
 
+    # Adding info on internal declaration of subroutines
+    for procedure in vault.procedures_dictionary:
+        declares = vault.procedures_dictionary[procedure][0].declares
+        if declares:
+            for declared_sbr in declares:
+                vault.procedures_dictionary[declared_sbr][0].scope = vault.procedures_dictionary[procedure][0]
+
     print("\nParsing Interfaces\n")
     # Parsing the interfaces and storing in Module.
     for index, module in enumerate(vault.modules):
@@ -130,7 +137,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
     # TODO: manage cases in which a routine contains other functions declarations.
     stop_index = [index
                   for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
-                  if line.count("contains") or line.count("interface")]
+                  if line.lower().count("contains") or line.lower().count("interface")]
     # A declaration found stop the search there
     if stop_index:
         _subprogram_end = _subprogram_start - 1 + stop_index[0]
@@ -264,12 +271,13 @@ def find_subroutines(module, vault):
 
     for _index, line in enumerate(module.lines):
         # Look if routine starts with (recursive) subroutine
-        if re.search("^\s*\w*\s*subroutine", line, re.IGNORECASE):
-            if line.lower().strip().find("end") == 0:
-                continue
+        sbr_name = re.search(RegexPattern.subroutine_declaration, line, re.IGNORECASE)
+        if sbr_name:
+            sbr_name = sbr_name.group(1)
             subroutine_start = _index
             # Look for end subroutine statements
-            subroutine_end = BasicFunctions.find_next_end(module.lines, _index, "end subroutine")
+            subroutine_end = [index for index, l in enumerate(module.lines)
+                              if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
 
             # Find name and dummy arguments
             subroutine_name, dummy_arguments = get_dummy_arguments(module, _index)
@@ -282,6 +290,14 @@ def find_subroutines(module, vault):
             # Create subroutine objects, with variables and their attribute. Then add it to the module
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
                                            used_modules, subprogram_type=BasicStructures.SubRoutine)
+            # Check if subroutines are defined inside this scope
+            subroutine_lines = module.lines[subroutine_start+1:subroutine_end-1]
+            internal_sbr = [re.search(RegexPattern.subroutine_declaration, l, re.I)  for l in subroutine_lines
+                            if re.search(RegexPattern.subroutine_declaration, l, re.I)]
+            if internal_sbr:
+                sbr_names = [i_s.group(1) for i_s in internal_sbr]
+                subroutine.declares = sbr_names
+
             vault.add_procedure(subroutine)
 
 
@@ -311,7 +327,7 @@ def find_external_functions(module, vault):
     for index, line in enumerate(module.lines):
         # Check if there is a call to function in line
         # the replace spaces is a workaround for the regex to work: it contains a lookahead
-        func_call = re.search(RegexPattern.call_to_function, re.sub('\\s\\s+', r' ', line), re.I)
+        func_call = re.search(RegexPattern.call_to_function, re.sub('\\s\\s+', r' ', line.strip()), re.I)
 
         if func_call and not (line.count("::") or NatureDeterminer.is_function_declaration_statement(line)):
             # Check if the function called is external
@@ -511,9 +527,9 @@ def find_used_modules(module, vault):
             module_name = module_name.split(",")[0].strip()
 
         # Sometimes use statement are repeated
-        if module_name not in module.uses:
-            # Add to the module the used modules
-            used_module = vault[module_name]
+        # Add to the module the used modules
+        used_module = vault[module_name]
+        if used_module not in module.uses:
             # If the module is None it means it is an external import
             if used_module is not None:
                 module.uses.append(used_module)

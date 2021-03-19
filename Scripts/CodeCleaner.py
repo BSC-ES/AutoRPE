@@ -6,7 +6,7 @@
 from AutoRPE.UtilsRPE.Error import PathType
 import AutoRPE.UtilsRPE.Preprocessor as Preprocessor
 from os import mkdir
-from os.path import isdir
+from os.path import isdir, abspath
 from shutil import rmtree
 
 
@@ -35,3 +35,4 @@ if __name__ == "__main__":
     mkdir(path_to_output_sources)
 
     Preprocessor.pre_process_sources(path_to_input_sources, path_to_output_sources)
+    print("\nClean sources created in ", abspath(path_to_output_sources))

@@ -10,7 +10,7 @@ import re
 def is_function_declaration_statement(line):
     # Remove matches inside write(*,*) statements
     line = BasicFunctions.remove_literals(line)
-    # Matches the word functions, excluding the end word
+    # Check for function declaration syntax
     is_start = re.search(RegexPattern.function_declaration, line, re.MULTILINE | re.IGNORECASE)
     if is_start:
         return True
@@ -147,19 +147,36 @@ def has_intrinsics(string):
 def strip_from_intrinsic(string):
     import AutoRPE.UtilsRPE.CallManager as CallManager
     intrinsic = has_intrinsics(string)
+
     while intrinsic:
-        string = re.sub("\\b" + intrinsic + "\\b", "", string, re.I)
+        # Get the intrinsic call
+        intrinsic = BasicFunctions.close_brackets(string[re.search(r'\b%s\b\(' % intrinsic, string, re.I).start():])
+        called_arg = CallManager.find_call_arguments(intrinsic)
+        arguments_to_remove = []
+        for arg in called_arg:
+            if arg.split("=")[0] in list_of_key:
+                arguments_to_remove.append(arg)
+        # Removed key specification
+        for arg in arguments_to_remove:
+            called_arg.remove(arg)
+        # Rejoin pure arguments
+        if len(called_arg) > 1:
+            string = string.replace(intrinsic, "("+",".join(called_arg)+")", re.I)
+        else:
+            string = string.replace(intrinsic, called_arg[0], re.I)
         if BasicFunctions.is_all_inside_parenthesis(string):
+
             string = BasicFunctions.remove_outer_brackets(string)
+        # Check for further intrinsics
         intrinsic = has_intrinsics(string)
+    # Check if is a cast with precision and the precision was not specified via key
     called_arg = CallManager.find_call_arguments("(" + string + ")")
-    # Check if is a cast with precision
     if len(called_arg) == 2:
-        try:
-            VariablePrecision.lookup_table[called_arg[1]]
-            return called_arg[:1]
-        except KeyError:
-            pass
+        if called_arg[1] in VariablePrecision.lookup_table:
+            return [called_arg[0]]
+        # It is the dimension ?
+        if is_a_number(called_arg[1]):
+            return [called_arg[0]]
     if len(called_arg) > 1:
         raise Error.VariableNotFound("The string %s is not a variable" % string)
     return called_arg

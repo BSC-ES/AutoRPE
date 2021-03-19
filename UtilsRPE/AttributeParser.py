@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
@@ -50,9 +51,10 @@ def attribute_type(attributes, variable=None):
         if re.search(pattern, t0, re.I):
             type_specifier = re.search(pattern, t0, re.I).group(1).strip()
             try:
-                return  VariablePrecision.lookup_table[type_specifier]
+                return VariablePrecision.lookup_table[type_specifier]
             except KeyError:
-                print("Key %s not found in lookup table.", type_specifier)
+                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
+                                                % type_specifier)
         else:
             print("Type specifier not found in real variable " + variable + " declaration")
             return VariablePrecision.real_id['wp']

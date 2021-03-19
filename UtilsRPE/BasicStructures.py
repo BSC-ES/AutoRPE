@@ -64,10 +64,12 @@ class Procedure:
         self.variables = []
         self.precision = None
         self.interface = None
+        self.scope = None
+        self.declares = None
         self.dummy_arguments = []
         self.uses = []
         self.accessible_var = {}
-        self._variables_dictionary = {}
+        self.variables_dictionary = {}
 
     def add_variable(self, _variable):
         try:
@@ -85,9 +87,9 @@ class Procedure:
 
     def get_variable_by_name(self, name):
         # In the pre-processing phase this dictionary is empty
-        if self._variables_dictionary:
+        if self.variables_dictionary:
             try:
-                return self._variables_dictionary[name]
+                return self.variables_dictionary[name]
             except KeyError:
                 None
         else:
@@ -97,7 +99,7 @@ class Procedure:
 
     def fill_dictionary_of_variable(self):
         for var in self.variables:
-            self._variables_dictionary[var.name] = var
+            self.variables_dictionary[var.name] = var
 
     def fill_dictionary_of_accessible_var(self):
 
@@ -112,6 +114,12 @@ class Procedure:
                 self.accessible_var[var.name] += [var]
             except KeyError:
                 self.accessible_var[var.name] = [var]
+        if self.scope:
+            for var in self.scope.variables:
+                try:
+                    self.accessible_var[var.name] += [var]
+                except KeyError:
+                    self.accessible_var[var.name] = [var]
         try:
             # Main, Interface and TYPE do not have this attribute
             for var in self.use_only_variables:
@@ -172,13 +180,11 @@ class Module(ReadSourceFile):
         for _index, _line in enumerate(self.lines):
             _line = _line.strip()
             _line = BasicFunctions.remove_literals(_line)
-            _pattern_sub = r"subroutine *(\w*) *\(*"
-            _pattern_func = r"^[^:]*function\b *(\w+) *\(*"
             _pattern = None
             if _line.lower().count("subroutine"):
-                _pattern = _pattern_sub
+                _pattern = RegexPattern.subroutine_declaration
             elif _line.lower().count("function"):
-                _pattern = _pattern_func
+                _pattern = RegexPattern.function_declaration
             elif _line.lower().find("type") == 0:
                 _pattern = RegexPattern.simple_type_declaration
             # We are changing block

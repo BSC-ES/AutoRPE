@@ -66,9 +66,11 @@ pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
 
 # SUBPROGRAM
 
-function_declaration = r'function(?!(?<=\bend function)\s*)[^_]'
+function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
 subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
+# subroutine_declaration = r'subroutine\s+(\w+)\s*\(.*\)'
+subroutine_declaration = r'subroutine\b(?!(?<=\bend subroutine)\s*)\s+(\w+)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 
 

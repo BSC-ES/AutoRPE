@@ -16,9 +16,8 @@ def get_variable(contents, procedure=None, vault=None):
 
     contents = BasicFunctions.remove_literals(contents)
 
-    purged_contents = NatureDeterminer.strip_from_intrinsic(contents)
-    contents = purged_contents[0]
-
+    if NatureDeterminer.has_intrinsics(contents):
+        raise Error.VariableNotFound("The string %s is not a variable" % contents)
     if NatureDeterminer.is_an_hardcoded_array(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
@@ -86,51 +85,47 @@ def get_pointer_target(line, procedure, vault):
     line = BasicFunctions.remove_if_condition(line)
     if line.count("::"):
         line = line.split("::")[1]
-    pointers = line.strip().split("=>")
-    try:
-        ptr = get_variable(pointers[0].strip(), procedure=procedure, vault=vault)
-    except Error.VariableNotFound:
-        # Is a pointer to procedure
-        if vault.get_procedure_by_name(pointers[1].strip(), procedure.module.name):
-            return [None, None]
-        else:
-            raise Error.VariableNotFound
-    if pointers[1].lower().replace(" ", "") == "null()":
+    pointer, target = line.strip().split("=>")
+    pointer = pointer.strip()
+    target = target.strip()
+
+    # Sometimes indexing uses SIZE intrinsic than makes it impossible to find the variable pt4d(1:SIZE(ptab, dim=1))
+    if NatureDeterminer.has_intrinsics(pointer):
+        pointer = NatureDeterminer.strip_from_intrinsic(pointer)[0]
+    ptr = get_variable(pointer, procedure, vault)
+
+    if target.lower().replace(" ", "") == "null()":
         return [None, None]
     else:
         # Is a pointer to procedure
         if ptr.type == 'procedure':
             try:
                 from AutoRPE.UtilsRPE.BasicStructures import Function
-                target = vault.get_procedure_by_name(pointers[1].strip(), procedure.module.name)
+                target = vault.get_procedure_by_name(target.strip(), procedure.module.name)
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target
             except Error.ProcedureNotFound:
                 # It is a pointer to subroutine
                 return [None, None]
         else:
-            target = get_variable(pointers[1].strip(), procedure=procedure, vault=vault)
+            target = get_variable(target, procedure, vault)
     return ptr, target
 
 
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, procedure, vault):
     root = contents.split("%")[0]
-    try:
-        root_variable = procedure.accessible_var[root][0]
-    except KeyError:
-        # Case of procedure or function with a use module, only var statement
-        try:
-            root_variable = [v for v in
-                             procedure.use_only_variables
-                             if v.name.lower() == root][0]
-        except IndexError:
-            raise Error.VariableNotFound
+
+    # Find root variable
+    root_variable = vault.get_variable_by_name(root, procedure)
+
+    # Search for root derived type definition
     root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
     if root_derived_type.is_external:
         return None
     layers = contents.split("%")[1:]
     for l in layers:
+        l = remove_indexing(l)
         try:
             layer = [v for v in root_derived_type.variables if v.name.lower() == l.lower()][0]
         except IndexError:
@@ -169,7 +164,8 @@ def get_type_of_contents(contents, procedure, vault):
 
     if Splitter.split_elements_in_comparison(contents) or \
             contents.lower().count(".false.") or \
-            contents.lower().count(".true."):
+            contents.lower().count(".true.") or \
+            contents.lower().count(".not."):
         return "logical"
 
     # Check if is an hardcoded array, and return the content type
@@ -271,17 +267,20 @@ def get_function_type(function_call, procedure, vault):
             function = vault.get_procedure_by_name(function_name)
         except Error.ProcedureNotFound:
             return None
+        if isinstance(function, BasicStructures.Interface):
+            called_arguments = CallManager.find_call_arguments(function_call)
+            function = get_interface_from_arguments(called_arguments, function, procedure, vault)
         return function.type
 
 
 def get_dimension_of_contents(contents, procedure=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = BasicFunctions.remove_literals(contents)
-    contents = contents
+
     # Its a Char
     if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
         return 0
-    if contents.count(".false.") or contents.count(".true."):
+    if contents.lower().count(".false.") or contents.lower().count(".true."):
         return 0
     if is_keyword_argument(contents):
         return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
@@ -302,6 +301,8 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
                     return dim
             else:
                 contents = CallManager.find_call_arguments(contents)[0]
+        elif fun.lower() == "count":
+            return 0
         else:
             # it was not a cast?
             pass
@@ -374,7 +375,7 @@ def get_interface_from_arguments_and_info(argument_types, interface, argument_di
         match = True
         for index, argument_type in enumerate(argument_types):
             if match is False:
-                continue
+                break
             keyword = keyword_arguments[index]
             if keyword:
                 var = procedure.get_variable_by_name(keyword)

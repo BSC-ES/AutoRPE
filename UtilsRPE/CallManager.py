@@ -64,7 +64,7 @@ def is_call_to_function(contents, procedure=None, vault=None):
     This function first does a first filter checking that the syntax is similar to a function call and afterwards
     uses one of the two possible approaches, depending on having a vault available or not.
     """
-    m = re.match(RegexPattern.call_to_function, contents, re.I)
+    m = re.match(RegexPattern.call_to_function, contents.strip(), re.I)
     if m:
         if contents == BasicFunctions.close_brackets(contents):
             arguments = find_call_arguments(contents)
@@ -248,7 +248,6 @@ def get_procedure_inline(line, vault, procedure, only_subroutine=False):
 
 def get_function(string, procedure, vault):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_function_declaration_statement
-
     if string.count("::") or is_function_declaration_statement(string):
         return []
     # This will avoid error with regex for functions that has a look ahead with exactly one space
@@ -262,6 +261,7 @@ def get_subroutine(string, procedure, vault):
 
 def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     import AutoRPE.UtilsRPE.Getter as Getter
+    string = string.strip()
     string = BasicFunctions.remove_literals(string)
     to_return = []
     unknown_subprogram = []

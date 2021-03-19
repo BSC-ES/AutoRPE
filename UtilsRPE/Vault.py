@@ -134,11 +134,11 @@ class Vault:
                     # Add module used by my use statement
                     for umu in um.uses:
                         # Exclude modules already present
-                        if umu not in [additional_used_modules + module.uses]:
+                        if umu not in additional_used_modules + module.uses:
                             additional_used_modules.append(umu)
 
             # On the first loop, used_modules will be: the use statement made by my used modules
-            # On the second loop used_modules will be: the use statement made their used modules
+            # On the second loop used_modules will be: the use statement made by their used modules
             # Until I recursively visit all the used modules
             while not set(additional_used_modules) == set(module.uses):
                 used_modules = []

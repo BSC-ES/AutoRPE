@@ -6,7 +6,7 @@ import re
 
 def load_sources(path):
     from AutoRPE.UtilsRPE.BasicStructures import ReadSourceFile
-    from os.path import join
+    from os.path import join, abspath
     from os import listdir
     ord_list = listdir(path)
     ord_list.sort()
@@ -14,7 +14,7 @@ def load_sources(path):
                  ord_list if
                  filename.count(".f90") and filename[0][0] != "."]
     if not len(file_list):
-        raise ValueError("No files found in %s folder", path)
+        raise ValueError("No files found in %s folder", abspath(path))
     return file_list
 
 
