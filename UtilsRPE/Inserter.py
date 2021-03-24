@@ -136,9 +136,10 @@ def _add_argument_truncation(line, subprogram_call, counter):
     return call_to_subroutine
 
 
-def insert_variable_precision_specification(variable, module, insertion_line, condition=""):
+def insert_variable_precision_specification(variable, module, insertion_line, condition="", var_name=None):
     # Add precision specification
-    new_line = condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (variable.name, variable.id)
+    var_name = var_name if var_name != None else variable.name
+    new_line = condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, variable.id)
     module.lines.insert(insertion_line, new_line)
 
     # Add variable usage specification
@@ -159,22 +160,36 @@ def insert_variable_usage(variable, module, insertion_line, condition=None):
     module.rebuild_text()
 
 
-def insert_variable_truncation(variable, sourcefile, insertion_line, condition=None):
+def insert_variable_truncation(variable, sourcefile, insertion_line, condition=None, var_name=None):
+    var_name = var_name if var_name != None else variable.name
     if condition is None:
         condition = ""
-    new_line = condition + "    CALL apply_truncation(%s)" % variable.name
+    new_line = condition + "    CALL apply_truncation(%s)" % var_name
     sourcefile.lines.insert(insertion_line, new_line)
     sourcefile.rebuild_text()
 
 
 def insert_variable_precision_specification_to_allocatable(variable, counter_object):
-    module, allocation_line = find_module_and_line_of_allocation(variable)
-    if module:
-        variable.id = counter_object.count
-        variable.mutable = True
-        counter_object.up()
-        insert_variable_precision_specification(variable, module, allocation_line + 1)
-        insert_variable_usage(variable, module, allocation_line + 1)
+    module_where_var_appears = variable.procedure.module.used_by
+    for module in [variable.module] + module_where_var_appears:
+        for line_index, line in enumerate(module.lines):
+            if re.search(r"\ballocate\b\s*\(.*\b" + variable.name + r"\b.*", line, re.I):
+                if variable.is_member_of:
+                    # Get the arguments from ALLOCATE, avoiding any possible extra call or IF stament inline
+                    arguments = CallManager.find_call_arguments(BasicFunctions.remove_if_condition(line))
+                    for arg in arguments:
+                        if arg.count(variable.name):
+                            # Remove the possible array arguments and get only the member and var (foo%var(2:3) --> foo%var)
+                            var_name = arguments[0].split(variable.name)[0] + variable.name
+                            break
+                else:
+                    var_name = None
+                variable.id = counter_object.count
+                variable.mutable = True
+                counter_object.up()
+                insert_variable_precision_specification(variable, module, line_index + 1, var_name=var_name)
+                insert_variable_usage(variable, module, line_index + 1)
+
 
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, counter_object, vault):
@@ -195,6 +210,7 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, coun
 def insert_variable_precision_to_routine_variable(variable, counter_object):
     module, first_use_line = find_first_use(variable)
     if module:
+        var_name = None
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
@@ -203,7 +219,9 @@ def insert_variable_precision_to_routine_variable(variable, counter_object):
             condition = BasicFunctions.close_brackets(_line)
         else:
             condition = ""
-        insert_variable_precision_specification(variable, module, first_use_line, condition)
+        if variable.is_member_of:
+            var_name = BasicFunctions.remove_if_condition(_line).split(variable.name)[0] + variable.name
+        insert_variable_precision_specification(variable, module, first_use_line, condition, var_name=var_name)
         insert_variable_truncation(variable, module, first_use_line + 1, condition)
         insert_variable_usage(variable, module, first_use_line + 2, condition)
     else:
@@ -592,16 +610,6 @@ class Counter:
 
     def up(self, how_much=1):
         self.count += how_much
-
-
-def find_module_and_line_of_allocation(variable):
-    module_where_var_appears = variable.procedure.module.used_by
-    for module in [variable.module] + module_where_var_appears:
-        for line_index, line in enumerate(module.lines):
-            if re.search(r"\ballocate\b\s*\(.*\b" + variable.name + r"\b.*", line, re.I):
-                return module, line_index
-    warnings.warn("Allocation of variable %s not found" % variable.name)
-    return None, None
 
 
 def find_declaration_line(variable, filepath, vault, additional_files=None):
