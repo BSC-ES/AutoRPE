@@ -21,7 +21,7 @@ def get_variable(contents, procedure=None, vault=None):
     if NatureDeterminer.is_an_hardcoded_array(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
-    if Splitter.split_elements_in_comparison(contents):
+    if NatureDeterminer.is_logical_comparison(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
     if NatureDeterminer.has_operations(contents):
@@ -162,10 +162,7 @@ def get_type_of_contents(contents, procedure, vault):
     if contents.count("'") or contents.count("\""):
         return "char"
 
-    if Splitter.split_elements_in_comparison(contents) or \
-            contents.lower().count(".false.") or \
-            contents.lower().count(".true.") or \
-            contents.lower().count(".not."):
+    if NatureDeterminer.is_logical_comparison(contents):
         return "logical"
 
     # Check if is an hardcoded array, and return the content type

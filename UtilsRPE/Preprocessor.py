@@ -32,6 +32,8 @@ def pre_process(file):
 
     # Remove parameter assignation F77 style
     _remove_F77_parameter_declaration(file)
+    # Substitutes all multiple spaces with single spaces
+    remove_multiple_space(file)
     # Put text back together
     file.rebuild_text()
 
@@ -52,6 +54,11 @@ def split_lines(file):
                 _index += 1
         _index += 1
     file.rebuild_text()
+
+
+def remove_multiple_space(file):
+    for index, line in enumerate(file.lines):
+        file.lines[index] = re.sub('\\s\\s+', r' ', line)
 
 
 def split_declarations(file):

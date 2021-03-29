@@ -327,6 +327,7 @@ def find_external_functions(module, vault):
     for index, line in enumerate(module.lines):
         # Check if there is a call to function in line
         # the replace spaces is a workaround for the regex to work: it contains a lookahead
+        line = BasicFunctions.remove_if_condition(line)
         func_call = re.search(RegexPattern.call_to_function, re.sub('\\s\\s+', r' ', line.strip()), re.I)
 
         if func_call and not (line.count("::") or NatureDeterminer.is_function_declaration_statement(line)):

@@ -82,6 +82,13 @@ def is_pointer_assignment(string):
     return False
 
 
+def is_logical_comparison(string):
+    for element in comparison_operators:
+        if string.lower().count(element):
+            return True
+    return False
+
+
 def has_operations(string):
     import AutoRPE.UtilsRPE.CallManager as CallManager
     operations = ["+", "-", "*", "/"]
@@ -209,3 +216,4 @@ def remove_arrays_and_structures(string):
 
 
 list_of_key = ["dim", "mask", "kind", "back"]
+comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]

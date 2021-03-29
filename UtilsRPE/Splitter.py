@@ -49,18 +49,16 @@ def split_elements_in_operations(string, procedure=None, vault=None):
 
 
 def split_elements_in_comparison(string):
-    comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".or.", ".and."]
-
     string = BasicFunction.remove_brackets(string.lower())
 
     elements_in_comparison = [string]
-    for operators in comparison_operators:
+    for operators in NatureDeterminer.comparison_operators:
         # Loop through all operators, because there can be more than one: a == b  .OR. c == 0
         for element in elements_in_comparison:
             if element.count(operators):
                 elements_in_comparison.remove(element)
                 elements_in_comparison.extend([e for e in element.split(operators)])
-    # Something has been splitted
+    # Something has been split
     if len(elements_in_comparison) > 1:
         return elements_in_comparison
     else:

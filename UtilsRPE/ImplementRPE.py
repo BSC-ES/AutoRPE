@@ -118,12 +118,6 @@ class ImplementRPE:
                     replacement = " rpe_var( 52, %s ) " % piece_to_replace_real
                     module.lines[_index] = Inserter.replace_variable_exact_match(piece_to_replace, replacement,
                                                                                  line)
-                elif type_of_exception == "multiple_variables":
-                    for argument in arguments.split(","):
-                        piece_to_replace = argument.split("=")[1].strip()
-                        replacement = " rpe_var(  52, %s ) " % piece_to_replace
-                        line = line.replace(piece_to_replace, replacement)
-                    module.lines[_index] = line
                 elif type_of_exception == "array_initialization":
                     # Keep just the right part of  assignation avoid error when dimensions are specified
                     piece_to_replace = arguments.split("=")[1].strip()
@@ -131,18 +125,13 @@ class ImplementRPE:
 
                     module.lines[_index] = line.replace(piece_to_replace, replacement)
                 elif type_of_exception == "array_reshape":
-                    array = arguments.split("[")[1]
-                    array = array.split("]")[0]
 
-                    # List the unique arguments inside the reshape function
-                    arguments_in_reshape = list(set([a.strip() for a in array.split(",")]))
-
-                    # Add the rpe_var cast into each one of them
-                    for arg in arguments_in_reshape:
-                        piece_to_replace = arg.strip()
-                        replacement = " rpe_var(  52, %s ) " % piece_to_replace
-                        line = line.replace(piece_to_replace, replacement)
+                    # List the arguments inside the RESHAPE function
+                    reshape_arg = CallManager.find_call_arguments(line.split("=")[1])
+                    # Insert the cast to RPE
+                    line = line.replace(reshape_arg[0], Inserter.add_rpe_to_array_arguments(reshape_arg[0]))
                     module.lines[_index] = line
+
                 elif type_of_exception == "has_operation":
                     piece_to_replace = arguments.split("=")[1].strip()
                     # Get the elements in operation
@@ -159,17 +148,18 @@ class ImplementRPE:
                     line = line.replace(piece_to_replace, replacement)
                     module.lines[_index] = line
                 elif type_of_exception == 'has_intrinsics':
-                    # We need to fix ALL instrinsics, because their overload is not available at declaration time
+                    # We need to fix ALL intrinsic, because their overload is not available at declaration time
                     intrinsic_argument = NatureDeterminer.strip_from_intrinsic(arguments.split("=")[1])
                     if len(intrinsic_argument) > 1:
                         raise Error.ExceptionNotManaged("More than one argument here. Please manage exception")
                     intrinsic_argument = intrinsic_argument[0]
                     piece_to_replace = intrinsic_argument
                     # Get the real part of the RPE variable
-                    if NatureDeterminer.has_operations(piece_to_replace):
+                    if NatureDeterminer.is_a_number(intrinsic_argument):
+                        pass
+                    elif NatureDeterminer.has_operations(piece_to_replace):
                         for operand in Splitter.split_elements_in_operations(piece_to_replace):
                             piece_to_replace = Inserter.add_val_to_argument(operand, piece_to_replace)
-
                     else:
                         piece_to_replace = " %s%%val " % piece_to_replace
 
@@ -184,6 +174,8 @@ class ImplementRPE:
                     module.lines[_index] = line.replace(piece_to_replace, replacement)
                 elif type_of_exception == "already_fixed":
                     continue
+                else:
+                    raise Error.ExceptionNotManaged("This %s is not managed yet" % type_of_exception)
         module.rebuild_text()
 
     def fix_derived_type_constructor(self, module):
@@ -219,7 +211,7 @@ class ImplementRPE:
             if matches:
                 read_call = BasicFunctions.close_brackets(matches.groups()[0])
                 # Remove the read call
-                read_arguments = line[matches.start(1):].replace(read_call, "")
+                read_arguments = BasicFunctions.remove_if_condition(line)[matches.start(1):].replace(read_call, "")
                 # Continue just if arguments follow the call
                 if not read_arguments:
                     continue
@@ -294,7 +286,7 @@ class ImplementRPE:
         for _index, _line in enumerate(module.lines):
 
             # No need to fix intrinsics in declaration, they have already been fixed
-            if re.match(RegexPattern.variable_declaration, _line, re.I):
+            if re.search(RegexPattern.variable_declaration, _line, re.I):
                 continue
             # Cycle through the matches, that can be more than one in a line
             replacements = []
@@ -335,10 +327,23 @@ class ImplementRPE:
                     arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
                     for arg in arguments:
                         if arg.count("ALREADY_FIXED_"):
+                            if re.match("ALREADY_FIXED_\d+", arg):
+                                continue
                             if NatureDeterminer.has_operations(arg):
+                                # Split elements, removing the arguments already fixed, adding the others to the loop
                                 arguments.extend([el for el in Splitter.split_elements_in_operations(arg) if
                                                   not el.count("ALREADY_FIXED_")])
-                            continue
+                                continue
+                            if NatureDeterminer.is_logical_comparison(arg):
+                                # For example: mask = iszij1 == ALREADY_FIXED_0
+                                continue
+                            try:
+                                # Case in which an intrinsic is used as indexing of an array
+                                Getter.get_variable(arg, module.blocks[_index], self.vault)
+                            except Error.VariableNotFound:
+                                continue
+                                # raise Error.ExceptionNotManaged("Check this intrinsic please")
+
                         argument_type = Getter.get_type_of_contents(arg, module.blocks[_index], self.vault)
                         if argument_type != 'rpe_var':
                             continue
@@ -430,7 +435,10 @@ class ImplementRPE:
             if arguments.count("=") > 1:
                 type_of_exception = "multiple_variables"
             elif arguments.count("(/"):
-                type_of_exception = "array_initialization"
+                if arguments.count("RESHAPE"):
+                    type_of_exception = "array_reshape"
+                else:
+                    type_of_exception = "array_initialization"
             elif arguments.count("RESHAPE(["):
                 type_of_exception = "array_reshape"
             elif re.search(r"= *\[.*\]", arguments):
