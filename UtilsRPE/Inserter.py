@@ -138,7 +138,7 @@ def _add_argument_truncation(line, subprogram_call, counter):
 
 def insert_variable_precision_specification(variable, module, insertion_line, condition="", var_name=None):
     # Add precision specification
-    var_name = var_name if var_name != None else variable.name
+    var_name = var_name if var_name is not None else variable.name
 
     # Add apply_truncation
     new_line = condition + "    CALL apply_truncation(%s)" % var_name
@@ -161,11 +161,11 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
         for line_index, line in enumerate(module.lines):
             if re.search(r"\ballocate\b\s*\(.*\b" + variable.name + r"\b.*", line, re.I):
                 if variable.is_member_of:
-                    # Get the arguments from ALLOCATE, avoiding any possible extra call or IF stament inline
+                    # Get the arguments from ALLOCATE, avoiding any possible extra call or IF statement inline
                     arguments = CallManager.find_call_arguments(BasicFunctions.remove_if_condition(line))
                     for arg in arguments:
                         if arg.count(variable.name):
-                            # Remove the possible array arguments and get only the member and var (foo%var(2:3) --> foo%var)
+                            # Remove the possible array arguments and get only member and var (foo%var(2:3) --> foo%var)
                             var_name = arg.split(variable.name)[0] + variable.name
                             break
                 else:

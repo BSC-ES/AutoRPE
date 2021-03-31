@@ -37,7 +37,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
         split_elements[index] = element.replace("BEGIN_VECTOR", "(/")
         split_elements[index] = split_elements[index].replace("END_VECTOR", "/)")
 
-    # Substitute back expontenials.
+    # Substitute back exponentials.
     for index, exponential_DPE in enumerate(exponentials_DPE):
         sub = "EXPONENTIAL_DPE" + str(index)
         for element in split_elements:
@@ -93,7 +93,7 @@ def split_elements_by_symbols(string, symbols, procedure, vault):
 
 
 def split_vars_by_allocatable(variables):
-    allocatables = [var for var in variables if var.type == "rpe_var" and (var.allocatable or var.is_pointer is not False)]
+    allocatables = [var for var in variables if var.type == "rpe_var" and (var.allocatable or var.is_pointer)]
     non_allocatables = [var for var in variables if var.type == "rpe_var" and not var.allocatable]
     return allocatables, non_allocatables
 

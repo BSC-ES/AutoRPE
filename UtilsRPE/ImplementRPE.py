@@ -76,8 +76,12 @@ class ImplementRPE:
 
     def fix_sources(self):
         n_of_modules = len(self.vault.modules)
+
         for index, module in enumerate(self.vault.modules):
             print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
+            if index == 0:
+                # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
+                self.fix_interfaces()
 
             # Fix all RPE variables declared with assignation
             self.fix_parameter_declaration(module)
@@ -177,6 +181,30 @@ class ImplementRPE:
                 else:
                     raise Error.ExceptionNotManaged("This %s is not managed yet" % type_of_exception)
         module.rebuild_text()
+
+    def fix_interfaces(self):
+        all_interfaces = self.vault.interfaces_dictionary
+        interfaces_to_fix = [interface for interface in all_interfaces
+                             if len(all_interfaces[interface].key) != len(all_interfaces[interface].subprogram)]
+        if interfaces_to_fix:
+            for interface in interfaces_to_fix:
+                interface = all_interfaces[interface]
+                for module_procedure in interface.key:
+                    if len(interface.key[module_procedure]) > 1:
+                        module_procedure_name = interface.key[module_procedure][1]
+                        for index, line in enumerate(interface.module.lines):
+                            # Matches the name of the interface
+                            match = re.search(r'MODULE PROCEDURE .*(\b%s\b)' % module_procedure_name, line)
+                            if match:
+                                # Remove the offending module procedure, keeps the rest
+                                interface.module.lines[index] = "MODULE PROCEDURE" + \
+                                                      ",".join([i for i in line.split("MODULE PROCEDURE")[1].split(",")
+                                                                if not i.strip() == module_procedure_name])
+                                if interface.module.lines[index].strip() == "MODULE PROCEDURE":
+                                    interface.module.lines[index] = ""
+                                break
+                        if not match:
+                            raise Error.ExceptionNotManaged("An indistinguishable interface was not fixed!")
 
     def fix_derived_type_constructor(self, module):
         for line_index, line in enumerate(module.lines):

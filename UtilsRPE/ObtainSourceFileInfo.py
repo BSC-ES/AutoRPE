@@ -251,7 +251,8 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         _v.is_parameter = False
         subprogram.add_variable(_v)
         subprogram.dummy_arguments.append(_v)
-
+    # Order dummy_arguments by position
+    subprogram.dummy_arguments.sort(key=lambda x: x.position)
     if subprogram_type == BasicStructures.Function:
         # In case of function  declaration like INTEGER FUNCTION name() without return variable declaration
         if not [var for var in subprogram.variables if var.is_retval]:
@@ -503,7 +504,9 @@ def find_interfaces(module, vault):
             interface = BasicStructures.Interface(interface_name, module)
             for ip in interfaced_procedure:
                 interface.add_procedure(vault.procedures_dictionary[ip][0])
+                interface.add_key(vault.procedures_dictionary[ip][0])
             vault.add_procedure(interface)
+            vault.interfaces_dictionary[interface.name] = interface
 
 
 def find_used_modules(module, vault):

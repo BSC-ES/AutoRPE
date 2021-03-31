@@ -19,6 +19,7 @@ class Vault:
         self.variables = []
         self.variables_dictionary = {}
         self.procedures_dictionary = {}
+        self.interfaces_dictionary = {}
         self.derived_types = []
 
         self.indexed_variables = None

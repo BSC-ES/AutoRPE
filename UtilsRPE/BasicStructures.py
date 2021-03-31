@@ -1,6 +1,22 @@
 import AutoRPE.UtilsRPE.Error as Error
 
 
+def generate_dict_key(el_types, el_dimensions, uniform=False):
+    import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+    # Create a key agnostic on the real type
+    if uniform:
+        # Perform a copy not to modify the args in input
+        el_types = el_types[:]
+        for index, t in enumerate(el_types):
+            if t in list(VariablePrecision.real_id) + ["rpe_var"]:
+                el_types[index] = "uniform_real"
+
+    key = [len(el_types)] + \
+          el_types + \
+          el_dimensions
+    return hash(str(key))
+
+
 class ReadSourceFile:
     def __init__(self, _filename):
         # Init variables
@@ -224,6 +240,24 @@ class Interface:
         self.name = _name
         self.module = module
         self.subprogram = []
+        self.key = {}
+        self.agnostic_key = {}
+
+    def add_key(self, module_procedure):
+        mandatory_da = [dummy for dummy in module_procedure.dummy_arguments if not dummy.is_optional]
+        mandatory_da_type = [da.type for da in mandatory_da]
+        mandatory_da_dim = [da.dimension for da in mandatory_da]
+        key = generate_dict_key(mandatory_da_type, mandatory_da_dim)
+        agnostic_key = generate_dict_key(mandatory_da_type, mandatory_da_dim, uniform=True)
+        # Create a unique key from interface argument starting from attribute
+        try:
+            self.key[key] += [module_procedure.name]
+        except KeyError:
+            self.key[key] = [module_procedure.name]
+        try:
+            self.agnostic_key[agnostic_key] = [module_procedure.name]
+        except KeyError:
+            self.agnostic_key[agnostic_key] += [module_procedure.name]
 
     def add_procedure(self, subprogram):
         assert isinstance(subprogram, SubRoutine) or isinstance(subprogram, Function)

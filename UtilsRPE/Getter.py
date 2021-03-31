@@ -353,7 +353,18 @@ def get_interface_from_arguments(arguments, interface, procedure=None, vault=Non
     argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
     argument_dim = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
     keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
+    try:
+        get_interface_from_key(interface, argument_types, argument_dim)
+    except Error.InterfaceNotFound:
+        pass
     return get_interface_from_arguments_and_info(argument_types, interface, argument_dim, keyword_arguments)
+
+
+def get_interface_from_key(interface, argument_types, argument_dimensions):
+    key = BasicStructures.generate_dict_key(argument_types, argument_dimensions, uniform=True)
+    if key in interface.agnostic_key:
+        return interface.agnostic_key[key]
+    raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
 
 
 def get_interface_from_arguments_and_info(argument_types, interface, argument_dimensions, keyword_arguments):
