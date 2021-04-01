@@ -57,8 +57,16 @@ def split_lines(file):
 
 
 def remove_multiple_space(file):
+    import itertools
     for index, line in enumerate(file.lines):
-        file.lines[index] = re.sub('\\s\\s+', r' ', line)
+        match_index = [[i.start(), i.end()] for i in re.finditer('\\s\\s+', line)][::-1]
+        if match_index:
+            literal_masks = BasicFunctions.literal_mask(line)
+            line = list(itertools.chain.from_iterable([list(piece) for piece in list(line)]))
+            for mi in match_index:
+                if not literal_masks[mi[0]]:
+                    line[mi[0]:mi[1]] = " "
+            file.lines[index] = "".join(line)
 
 
 def split_declarations(file):
