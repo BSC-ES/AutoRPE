@@ -152,7 +152,7 @@ def attribute_is_pointer(attributes, variables):
     if isinstance(attributes, str):
         attributes = AttributeParser.attribute_split(attributes)
     assert isinstance(attributes, list)
-    if "pointer" in attributes:
+    if "POINTER" in (a.upper() for a in attributes):
         pointed_object = attributes[0]
         if pointed_object.count("procedure"):
             pointed_object = pointed_object.replace("procedure", "")

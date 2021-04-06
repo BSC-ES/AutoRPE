@@ -202,11 +202,13 @@ class Vault:
             derived_type.fill_dictionary_of_accessible_var()
 
     def store_external_data_structures(self):
+        # Derived data types to avoid
+        avoid_types = [dt.name.lower() for dt in self.derived_types] + ['char', 'character', 'integer', 'logical', 'complex'] + [*VariablePrecision.real_id] + ['rpe']
+
         # Stores names of external data type used in declarations
-        external_types = [v.type for v in self.variables if v.type.lower() not in
-                          [dt.name.lower() for dt in self.derived_types] +
-                          ['char', 'character', 'integer', 'logical', 'complex'] +
-                          [*VariablePrecision.real_id] + ['rpe']]
+        # Use set() to avoid duplicates
+        external_types = set(v.type for v in self.variables if v.type.lower() not in avoid_types)
+
         # Store the external derived type along with the others
         for external_t in external_types:
             self.derived_types.append(BasicStrucutures.DerivedType(external_t, None, is_external=True))
