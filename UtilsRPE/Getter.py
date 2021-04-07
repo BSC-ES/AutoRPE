@@ -223,7 +223,7 @@ def get_type_of_contents(contents, procedure, vault):
     # Check if is a derived data type
     if contents.count("%"):
         if contents.split("%")[-1] == "val":
-            return VariablePrecision.real_id['wp']
+            return VariablePrecision.real_id['dp']
         member = get_structure_member(contents, procedure, vault)
         if member:
             return member.type

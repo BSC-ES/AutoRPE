@@ -36,7 +36,7 @@ if __name__ == "__main__":
     output_vault = args.output_vault
     namelist_path = args.namelist_path
     # Set working precision to single
-    VariablePrecision.set_working_precision('sp')
+    VariablePrecision.set_working_precision('dp')
     # Paths to source folders
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)
