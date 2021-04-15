@@ -46,6 +46,8 @@ extended_type_declaration = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *
 general_type_declaration = '^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
 # Captures end of groups
 end_type_statement = "^ *END TYPE"
+# Captures the variable and value of an assignation
+assignation_val = "^([^\!]*)=([^\!]*)"
 
 # REAL (Can be a variable declaration, or a function ret_val specification)
 

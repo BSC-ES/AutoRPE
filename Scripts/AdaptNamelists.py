@@ -8,11 +8,25 @@
 #
 #
 ############################################
-from AutoRPE.UtilsRPE.SourceManager import load_vault
-from AutoRPE.UtilsRPE.Getter import get_type_of_contents
+from AutoRPE.UtilsRPE.Vault import load_vault
 import re
+import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
-# Few functions needed
+def get_namelist_name(_line):
+    """
+    Return the namelist name if found
+    """
+    _line = _line.strip()
+    if not _line:
+        return False
+    first_character = _line[0]
+    if first_character == "&":
+        if _line.count("!"):
+            _line = _line[:_line.find("!")]
+        return _line[1:].strip()
+    return False
+
 def line_is_assignation(_line):
     """
     Determine whether the string provided is a assignation.
@@ -29,79 +43,64 @@ def line_is_assignation(_line):
         return True
     return False
 
-
-def line_is_real_assignation(_line):
+def get_command_line_arguments():
+    from argparse import ArgumentParser
+    help_text = """
+    This script takes as arguments the path to the vault (-v/--vault) 
+    created by SourcesWithRPE and a flagless list (namelists) of the namelist paths.
     """
-    Determine whether the line is a real assignation.
-    """
-    if _line.count("!"):
-        _line = _line[:_line.find("!")]
-    value = _line.split("=")[1]
-    if value.count(","):
-        return False
-    if value.count("'"):
-        return False
-    if not value.count("."):
-        return False
-    try:
-        float(value)
-        return True
-    except ValueError:
-        return False
+    parser = ArgumentParser(usage=help_text)
 
+    parser.add_argument("-v", "--vault", required=True,
+                        help="Path to a vault generated with MakeVault")
+
+    parser.add_argument('namelists', metavar='namelists', type=str, nargs='+',
+                        help='list of namelist files')
+
+    args = parser.parse_args()
+
+    return args
 
 if __name__ == "__main__":
-    from optparse import OptionParser
 
-    # Use OptionParser to parse command line arguments
-    parser = OptionParser()
-    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE",
-                      help="Path to the vault database")
+    args = get_command_line_arguments()
+    vault_path = args.vault
 
-    (options, args) = parser.parse_args()
-    vault_path = options.vault
-
-    # Check that the vault_path is not None
-    if vault_path is None:
-        parser.print_help()
-        exit(0)
     # Load vault
     vault = load_vault(vault_path)
     if vault is None:
         print("Not able to load %s !\n" % vault_path)
         exit(1)
 
-    # Read paths to namelists from arguments provided
-    if args == []:
-        print("namelists to adapt should be provided as arguments")
-        exit(1)
-    all_namelists = args
-
-    # Regex pattern used to catch the name of the variable which is being modified
-    pattern = "^([^\!]*)=([^\!]*)"
-
     # Loop over all the namelists
-    for namelist in all_namelists:
+    for namelist in args.namelists:
         # Open the file and read the content
         with open(namelist) as f:
             data = [line for line in f]
             # Loop over all the lines
             for index, _l in enumerate(data):
                 # In case the line corresponds to an assignation
+                _name = get_namelist_name(_l)
+                if _name:
+                    namelist_name = _name
                 if line_is_assignation(_l):
                     # Use regex to read the variable name and the assigned value
-                    m = re.search(pattern, _l)
+                    m = re.search(RegexPattern.assignation_val, _l)
                     var, value = m.groups()
                     # Use the vault to determine the type of the variable
-                    type_of_var = get_type_of_contents(var, procedure=None, vault=vault)
+                    try:
+                        variable = vault.get_variable_from_namelist_by_name(var.strip(), namelist_name)
+                    except Error.VariableNotFound:
+                        continue
 
                     # In case the variable is a rpe_var, add a %val suffix
-                    if type_of_var == "rpe_var":
+                    if variable.type == "rpe_var":
                         var = "%s%%val" % var.strip()
                         data[index] = "%s = %s\n" % (var, value)
                     # In case the variable is a fld_n derived type, add a custom fix
-                    if type_of_var == "fld_n":
+                    elif variable.type == "fld_n":
                         split_value = value.split(",")
+                        # Add -1 to the first possition of the list
                         value = value.replace(split_value[1], "-1, " + split_value[1])
                         data[index] = "%s = %s" % (var, value)
 
