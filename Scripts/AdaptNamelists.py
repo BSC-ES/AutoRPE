@@ -51,7 +51,7 @@ def get_command_line_arguments():
     """
     parser = ArgumentParser(usage=help_text)
 
-    parser.add_argument("-v", "--vault", required=True,
+    parser.add_argument("-v", "--vault", required=True, type=Error.PathType(exists=True, type='file'),
                         help="Path to a vault generated with MakeVault")
 
     parser.add_argument('namelists', metavar='namelists', type=str, nargs='+',
@@ -61,19 +61,18 @@ def get_command_line_arguments():
 
     return args
 
+
 if __name__ == "__main__":
 
     args = get_command_line_arguments()
     vault_path = args.vault
+    namelists = args.namelists
 
     # Load vault
     vault = load_vault(vault_path)
-    if vault is None:
-        print("Not able to load %s !\n" % vault_path)
-        exit(1)
 
     # Loop over all the namelists
-    for namelist in args.namelists:
+    for namelist in namelists:
         # Open the file and read the content
         with open(namelist) as f:
             data = [line for line in f]
@@ -91,6 +90,7 @@ if __name__ == "__main__":
                     try:
                         variable = vault.get_variable_from_namelist_by_name(var.strip(), namelist_name)
                     except Error.VariableNotFound:
+                        # A namelist not read in the code has been hit ( probably excluded via preprocessor flag)
                         continue
 
                     # In case the variable is a rpe_var, add a %val suffix
@@ -100,7 +100,7 @@ if __name__ == "__main__":
                     # In case the variable is a fld_n derived type, add a custom fix
                     elif variable.type == "fld_n":
                         split_value = value.split(",")
-                        # Add -1 to the first possition of the list
+                        # Add -1 to the first position of the list
                         value = value.replace(split_value[1], "-1, " + split_value[1])
                         data[index] = "%s = %s" % (var, value)
 
