@@ -14,21 +14,12 @@ import itertools
 from os.path import join, isfile
 
 
-def insert_use_rpe_statement(vault):
+def insert_use_statement(vault):
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
     # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules:
-        module.lines.insert(1, "USE rp_emulator")
+        module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
         module.rebuild_text()
-
-
-def insert_read_precisions_module_to_file_and_save(path_to_output, vault):
-    # Adding the use statement in all the files.
-    line_to_add = "   USE read_precisions\n"
-    for module in vault.modules:
-        module.lines.insert(1, line_to_add)
-        module.rebuild_text()
-        module.save_modified_file(path_to_output)
 
 
 def create_read_precisions_module(path_to_sources, vault=None, target_module=None):
@@ -114,8 +105,8 @@ def _add_argument_truncation(line, subprogram_call, counter):
                             else:
                                 variables_to_truncate.append(arg.variable.name)
                             if arg.variable.id is None:
-                                arg.id = counter.count
-                                arg.mutable = True
+                                arg.variable.id = counter.count
+                                arg.variable.mutable = True
                                 counter.up()
                     else:
                         raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "

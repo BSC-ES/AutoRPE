@@ -41,7 +41,7 @@ class ReadSourceFile:
     def rebuild_text(self):
         self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
 
-    def save_modified_file(self, file_path=None):
+    def save_file(self, file_path=None):
         if file_path:
             path = file_path + "/" + self.filename
         else:

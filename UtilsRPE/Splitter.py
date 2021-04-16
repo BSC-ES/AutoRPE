@@ -93,9 +93,8 @@ def split_elements_by_symbols(string, symbols, procedure, vault):
 
 
 def split_vars_by_allocatable(variables):
-    allocatables = [var for var in variables if var.type == "rpe_var" and (var.allocatable or var.is_pointer)]
-    non_allocatables = [var for var in variables if var.type == "rpe_var" and not var.allocatable]
-    return allocatables, non_allocatables
+    allocatables = [var for var in variables if (var.allocatable or var.is_pointer)]
+    return allocatables, list(set(variables)-set(allocatables))
 
 
 def split_by_appearance_in_namelist(variables):

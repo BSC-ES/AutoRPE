@@ -11,7 +11,7 @@ def pre_process_sources(path_to_input_sources, path_to_output_sources):
     for index, file in enumerate(all_sources):
         print("\rFormatting file %i/%i  %20s" % (index + 1, n_of_file, file.filename), end="")
         pre_process(file)
-        file.save_modified_file(path_to_output_sources)
+        file.save_file(path_to_output_sources)
 
 
 def pre_process(file):
