@@ -225,20 +225,20 @@ def remove_comments(string):
     return string
 
 
-def remove_if_condition(_line):
-    if _line.replace(" ", "").lower().strip().find("if(") == 0:
-        condition = close_brackets(_line)
-        _line = _line.replace(condition, "")
-    return _line
-
-
-def split_if_condition(_line):
+def remove_if_condition(_line, return_if_condition=False):
     if _line.replace(" ", "").lower().strip().find("if(") == 0:
         condition = close_brackets(_line)
         _line = _line.replace(condition, "")
     else:
         condition = ""
-    return [condition, _line]
+    if not return_if_condition:
+        return _line
+    else:
+        return [condition, _line]
+
+
+def split_if_condition(_line):
+    return remove_if_condition(_line, return_if_condition=True)
 
 
 def remove_outer_brackets(string):

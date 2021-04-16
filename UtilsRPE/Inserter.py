@@ -711,6 +711,9 @@ def find_first_use(variable):
                 elif line.find("data ") == 0:
                     continue
                 else:
+                    # Check the variable is not mentioned in a ".NOT.PRESENT" statement
+                    if _check_if_condition(line, variable.name):
+                        continue
                     # The variable is found
                     if in_where_statement:
                         # Inside a where statement
@@ -740,6 +743,16 @@ def find_first_use(variable):
             elif line.find("end where") == 0:
                 in_where_statement = False
     return None, None
+
+
+def _check_if_condition(line, var_name):
+    condition, line = BasicFunctions.split_if_condition(line)
+    if condition:
+        arg = CallManager.find_call_arguments(condition)
+        for i_arg in arg:
+            if re.search(r"\.NOT\.\s*PRESENT\s*\(\s*%s" % var_name, i_arg, re.I):
+                return True
+    return False
 
 
 def _in_which_type_definition(_line, type_def):
