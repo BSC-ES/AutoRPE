@@ -154,18 +154,16 @@ def insert_variable_precision_specification(variable, module, insertion_line, co
 
     module.rebuild_text()
 
-
 def insert_variable_precision_specification_to_allocatable(variable, counter_object):
-    module_where_var_appears = variable.procedure.module.used_by
-    for module in [variable.module] + module_where_var_appears:
+    for module in [variable.module] + variable.procedure.module.used_by:
         for line_index, line in enumerate(module.lines):
             if re.search(r"\ballocate\b\s*\(.*\b" + variable.name + r"\b.*", line, re.I):
                 if variable.is_member_of:
-                    # Get the arguments from ALLOCATE, avoiding any possible extra call or IF statement inline
+                    # Get the arguments from ALLOCATE, avoiding any possible extra call or IF stament inline
                     arguments = CallManager.find_call_arguments(BasicFunctions.remove_if_condition(line))
                     for arg in arguments:
                         if arg.count(variable.name):
-                            # Remove the possible array arguments and get only member and var (foo%var(2:3) --> foo%var)
+                            # Remove the possible array arguments and get only the member and var (foo%var(2:3) --> foo%var)
                             var_name = arg.split(variable.name)[0] + variable.name
                             break
                 else:
@@ -174,8 +172,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
                 variable.mutable = True
                 counter_object.up()
                 insert_variable_precision_specification(variable, module, line_index + 1, var_name=var_name)
-
-
+                return
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, counter_object, vault):
     module = vault[variable.appears_in_namelist[0]]

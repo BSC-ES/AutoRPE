@@ -50,10 +50,16 @@ class Vault:
         for variable in self.variables:
             self.indexed_variables[variable.id] = variable
 
+    def get_variable_from_namelist_by_name(self, var_name, namelist):
+        var = [var for var in self.variables if var.name == var_name and var.appears_in_namelist and namelist in var.appears_in_namelist]
+        if len(var) > 0:
+            return var[0]
+        else:
+            raise Error.VariableNotFound
+
     def get_variable_by_name(self, var_name, procedure):
         # Search just among the accessible variables
         try:
-
             private_variables = procedure.accessible_var[var_name]
 
             if len(private_variables) == 1:
@@ -202,11 +208,13 @@ class Vault:
             derived_type.fill_dictionary_of_accessible_var()
 
     def store_external_data_structures(self):
+        # Derived data types to avoid
+        avoid_types = [dt.name.lower() for dt in self.derived_types] + ['char', 'character', 'integer', 'logical', 'complex'] + [*VariablePrecision.real_id] + ['rpe']
+
         # Stores names of external data type used in declarations
-        external_types = [v.type for v in self.variables if v.type.lower() not in
-                          [dt.name.lower() for dt in self.derived_types] +
-                          ['char', 'character', 'integer', 'logical', 'complex'] +
-                          [*VariablePrecision.real_id] + ['rpe']]
+        # Use set() to avoid duplicates
+        external_types = set(v.type for v in self.variables if v.type.lower() not in avoid_types)
+
         # Store the external derived type along with the others
         for external_t in external_types:
             self.derived_types.append(BasicStrucutures.DerivedType(external_t, None, is_external=True))
