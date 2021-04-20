@@ -50,6 +50,12 @@ class BinarySearchJob(Job):
     def evaluate_fitness(self):
         return self.accuracy_test.evaluate_fitness(self.result())
 
+    def print_info_job(self, status):
+        try:
+            print("Job %s %s %s with fitness: %.4f." % (self.identifier(), self.hash, status, self.evaluate_fitness()))
+        except Errors.FailedValidation:
+            print("Job %s %s %s before computing fitness" % (self.identifier(), self.hash, status))
+
     def create_plots(self):
         return self.accuracy_test.plot(self.result())
 
@@ -130,7 +136,7 @@ class BinarySearchJob(Job):
             # Create plots
             # self.create_plots()
             if success:
-                self.qualify(queue)
+                self.move_to_success(queue)
             else:
                 self.fail(queue)
 
@@ -157,12 +163,9 @@ class BinarySearchJob(Job):
         self.status = "SUCCESS"
         queue.success.append(self)
 
-    def qualify(self, queue):
-        self.move_to_success(queue)
-
     def fail(self, queue):
         from AutoRPE.UtilsWorkflow.Errors import NoException, IntraRoutine, InterModule, IntraModule
-        # If the set can be split
+        # Check the set has not been divided already
         if self.spawn_children():
             print("Job %s %s suspended with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
             queue[self.status].remove(self)
@@ -171,45 +174,12 @@ class BinarySearchJob(Job):
             for ch in self.child:
                 if ch not in queue.all():
                     queue.pending.append(ch)
-        # If the set can not be split, check whether its a exception and handle it
+        # Children of the set have failed, check why and decide what to do
         else:
-            if self.kind_of_exception() == NoException:
-                queue[self.status].remove(self)
-                self.status = "FAILED"
-                queue.failed.append(self)
-                print("Job %s %s failed with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
-            else:
-                # Exception handling
-                print(
-                    "Job %s %s suspended with fitness: %.2f." % (self.identifier(), self.hash, self.evaluate_fitness()))
-                print("Exception found!", self.kind_of_exception())
-                queue[self.status].remove(self)
-                queue.suspended.append(self)
-                self.status = "SUSPENDED"
-
-                child_1, child_2 = self.child
-                # Make that the analysis variables of one child are the forced variables of the other one
-                if child_1.forced_variables is not None:
-                    child_1.forced_variables.extend(child_2.analysis_set)
-                    child_2.forced_variables.extend(child_1.analysis_set)
-                else:
-                    child_1.forced_variables = child_2.analysis_set
-                    child_2.forced_variables = child_1.analysis_set
-                for ch in self.child:
-                    if ch in queue.all():
-                        queue[ch.status].remove(ch)
-                    queue.pending.append(ch)
-                    ch.status = "PENDING"
-                    # Disinherit all child's descendants
-                    for job in ch.descendants():
-                        job.parent = None
-                    ch.child = None
-                # Save disinherited jobs
-                disinherited = [j for j in queue.all() if j.parent is None and j.level != 0]
-                for job in disinherited:
-                    queue[job.status].remove(job)
-                    if job not in queue.disinherited:
-                        queue.disinherited.append(job)
+            from AutoRPE.UtilsWorkflow.ExceptionManager import ExceptionManager
+            exception_manager = ExceptionManager(self.kind_of_exception())
+            exception_manager.divide_and_force(self, queue)
+            # queue.seed_job.graph(queue.disinherited)
 
     def check_child(self, queue):
         # Check if all the child jobs have finished
@@ -261,3 +231,52 @@ class BinarySearchJob(Job):
         if len(ch1_modules.union(ch2_modules)) == 1:
             return IntraModule
         return InterModule
+
+    def graph(self, disinherited):
+        members = self.descendants()
+        def fix_identifier(_id):
+            return _id.replace("l ", "S").replace(":", "_")
+
+        def style(node, disinherited_status=None):
+            if node.status == "SUCCESS":
+                color = "#00b300"
+                if disinherited_status:
+                    color = "#99ff99"
+            elif node.status == "FAILED":
+                color = "#e60000"
+                if disinherited_status:
+                    color = "#ffb3b3"
+            elif node.status == "SUSPENDED":
+                color = "#ffff1a"
+                if disinherited_status:
+                    color = "#ffa"
+            else:
+                color = "#aaa"
+            return "style %s fill:%s\n" % (fix_identifier(node.identifier()), color)
+
+        graph = "graph TD\n"
+        graph += style(self)
+        disinherited_hashes = [d.hash for d in disinherited]
+        for member in members:
+            disinherited_status = False
+            len_set = len(member.variable_set)
+            if len_set == 0:
+                node = "%s --> %s[*]\n"
+            else:
+                node ="%s --> %s["+str(len_set)+"]\n"
+            graph += node % (
+                fix_identifier(member.parent.identifier()), fix_identifier(member.identifier()))
+            if member.hash in disinherited_hashes:
+                disinherited_status = True
+            graph += style(member, disinherited_status)
+        import calendar;
+        import time;
+        ts = calendar.timegm(time.gmtime())
+
+        mermaid_graph_file = open("/home/Earth/sparonuz/Pictures/mermaid/mermaid_chart_"+str(ts)+".txt", "w")
+        mermaid_graph_file.write(graph)
+        mermaid_graph_file.close()
+        return graph
+
+    def plot(self):
+        self.accuracy_test.plot(self._result)

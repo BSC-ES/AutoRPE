@@ -143,9 +143,9 @@ class Job(object):
             completed = False
         if not completed:
             self.update_parameters()
-            # Generate namelist and put it in the remote system
+            # Generate namelist
             generate_namelist(self.variable_set, self.local_namelist, self.vault, self.reduced_precision_level)
-
+            # Put it in the remote system
             self.communicator.put(self.local_namelist, self.remote_namelist)
             # Submit job and obtain job id
             if force is False:

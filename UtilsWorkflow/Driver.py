@@ -83,7 +83,10 @@ class ExperimentDriver(object):
         """
         changes = 0
         for job in self.all():
-            if job.driver(queue=self, max_running_jobs=self.max_running_jobs): changes += 1
+            if job.driver(queue=self, max_running_jobs=self.max_running_jobs):
+                changes += 1
+                self.seed_job.graph(self.disinherited)
+
         self.loop += changes
         return changes
 
@@ -95,35 +98,35 @@ class ExperimentDriver(object):
         for key in self.__dict.keys():
             print("\t%18s: %4i" % (key, len(self[key])))
 
-    def run(self, condition):
-        """
-        Start running the experiment and don't exit until the condition provided is fulfilled.
-        """
-        import time
-
-        loops = 0
-        change_counter = 0
-        wait = False
-        waiting_time = 10
-        while condition(self.seed_job):
-            # Trying to avoid too much ssh polling by waiting if the loop time is less than a threshold
-            loop_start_time = time.time()
-            # Main loop
-            print("ITERATION: %4i" % loops)
-            self.print_status()
-            # Sorting the queue to launch first the lower levels (bigger groups).
-            self.sort(lower_first=True)
-            # Launch one step (will loop through the jobs in the queue and take actions according to their status)
-            change_counter += self.step()
-            if change_counter > 10:
-                self.checkpoint()
-                change_counter = 0
-            loop_end_time = time.time()
-            if wait:
-                while loop_end_time - loop_start_time < waiting_time:
-                    time.sleep(1)
-                    loop_end_time = time.time()
-        print("done")
+    # def run(self, condition):
+    #     """
+    #     Start running the experiment and don't exit until the condition provided is fulfilled.
+    #     """
+    #     import time
+    #
+    #     loops = 0
+    #     change_counter = 0
+    #     wait = False
+    #     waiting_time = 10
+    #     while condition(self.seed_job):
+    #         # Trying to avoid too much ssh polling by waiting if the loop time is less than a threshold
+    #         loop_start_time = time.time()
+    #         # Main loop
+    #         print("ITERATION: %4i" % loops)
+    #         self.print_status()
+    #         # Sorting the queue to launch first the lower levels (bigger groups).
+    #         self.sort(lower_first=True)
+    #         # Launch one step (will loop through the jobs in the queue and take actions according to their status)
+    #         change_counter += self.step()
+    #         if change_counter > 10:
+    #             self.checkpoint()
+    #             change_counter = 0
+    #         loop_end_time = time.time()
+    #         if wait:
+    #             while loop_end_time - loop_start_time < waiting_time:
+    #                 time.sleep(1)
+    #                 loop_end_time = time.time()
+    #     print("done")
 
     def checkpoint(self, filename=None):
         """

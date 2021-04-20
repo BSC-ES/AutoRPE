@@ -1,7 +1,7 @@
 # Functions
 def hash_from_list(_list):
     """
-    Given a list of integers corresponding to variable ids, it generates a uniq hash that identifies it.
+    Given a list of integers corresponding to variable ids, it generates a unique hash that identifies it
     """
     import sys
     _list = list(sorted(_list))
@@ -25,21 +25,21 @@ def generate_jobscript(template, parameters):
     return job
 
 
-def submit_job(job, remote_jobscript, communicator):
+def submit_job(job_text, job_remote_path, communicator):
     """
     Saves a job (text) to a file in the remote machine and submits it to the scheduler.
     """
     import re
     # Creates a new text file in the remote machine and saves the job into it.
-    with communicator.sftp.file(remote_jobscript, "w") as jobscript:
-        jobscript.write(job)
+    with communicator.sftp.file(job_remote_path, "w") as jobscript:
+        jobscript.write(job_text)
 
     # Defining the scheduler submit command
     # TODO: To use this tool with other schedulers, it might be convenient to define it somewhere else.
     scheduler_submit_command = "sbatch"
 
     # Defining the command to submit the job
-    command = "%s %s" % (scheduler_submit_command, remote_jobscript)
+    command = "%s %s" % (scheduler_submit_command, job_remote_path)
 
     # Executing the command using the communicator
     stdin, stdout, stderr = communicator.execute(command)
