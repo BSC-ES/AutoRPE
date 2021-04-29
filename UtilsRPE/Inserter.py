@@ -99,37 +99,40 @@ def _add_argument_truncation(line, subprogram_call, counter):
                     # The var can not be None: since the intent is out, must be a single var
                     if arg.variable is not None:
                         if arg.variable.type == "rpe_var":
-                            # If is a structure the var will be a member, not an actual var: it can't be truncated
-                            if arg.variable.is_member_of:
-                                variables_to_truncate.append(arg.name.replace("%val", "").strip())
-                            else:
-                                variables_to_truncate.append(arg.variable.name)
+                            # If var was not yet assigned an id, assign one and update total number of mutable var
                             if arg.variable.id is None:
                                 arg.variable.id = counter.count
                                 arg.variable.mutable = True
                                 counter.up()
+
+                            variables_to_truncate.append([arg.name.replace("%val", "").strip(),  arg.variable.id])
                     else:
                         raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "
                                                    "like %s "
                                                    % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
         else:
             # If the routine is external
-            for argument in s_call.arguments:
-                # If the argument is not a single var, it can not be intent out/inout, to %sbits will stay constant
-                if argument.name.count("%val") and not NatureDeterminer.has_operations(argument.name):
-                    variables_to_truncate.append(argument.name.replace("%val", "").strip())
+            for arg in s_call.arguments:
+                # If the argument is not a single var, it can not be intent out/inout, so %sbits will stay constant
+                if arg.name.count("%val") and not NatureDeterminer.has_operations(arg.name):
+                    # If var was not yet assigned an id, assign one and update total number of mutable var
+                    if arg.variable.id is None:
+                        arg.variable.id = counter.count
+                        arg.variable.mutable = True
+                        counter.up()
+                    # Add it to the array of variable to truncate
+                    variables_to_truncate.append([arg.name.replace("%val", "").strip(),  arg.variable.id])
 
-        for variable in variables_to_truncate:
+        for var, id_num in variables_to_truncate:
             call_to_subroutine += "\n"
-            call_to_subroutine += if_condition + "    %s%%sbits = emulator_variable_precisions(%i) \n" \
-                                                     % (variable, counter.count)
-            call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % variable
+            call_to_subroutine += if_condition + "    %s%%sbits = emulator_variable_precisions(%i) \n" % (var, id_num)
+            call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % var
     return call_to_subroutine
 
 
-def insert_variable_precision_specification(variable, module, insertion_line, condition="", var_name=None):
-    # Add precision specification
-    var_name = var_name if var_name is not None else variable.name
+def insert_variable_precision_specification(variable, module, insertion_line, condition="", member_name=None):
+    # Get name of variable, or of member if specified
+    var_name = member_name if member_name else variable.name
 
     # Add apply_truncation
     new_line = condition + "    CALL apply_truncation(%s)" % var_name
@@ -155,14 +158,14 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
                     for arg in arguments:
                         if arg.count(variable.name):
                             # Remove the possible array arguments and get only the member and var (foo%var(2:3) --> foo%var)
-                            var_name = arg.split(variable.name)[0] + variable.name
+                            member_name = arg.split(variable.name)[0] + variable.name
                             break
                 else:
-                    var_name = None
+                    member_name = None
                 variable.id = counter_object.count
                 variable.mutable = True
                 counter_object.up()
-                insert_variable_precision_specification(variable, module, line_index + 1, var_name=var_name)
+                insert_variable_precision_specification(variable, module, line_index + 1, member_name=member_name)
                 return
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, counter_object, vault):
@@ -182,7 +185,6 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, coun
 def insert_variable_precision_to_routine_variable(variable, counter_object):
     module, first_use_line = find_first_use(variable)
     if module:
-        var_name = None
         variable.id = counter_object.count
         variable.mutable = True
         counter_object.up()
@@ -191,9 +193,11 @@ def insert_variable_precision_to_routine_variable(variable, counter_object):
             condition = BasicFunctions.close_brackets(_line)
         else:
             condition = ""
+        # In case the variable is member of a structure, remove last indexing from expression and pass this as var name
+        member_name = None
         if variable.is_member_of:
-            var_name = BasicFunctions.remove_if_condition(_line).split(variable.name)[0] + variable.name
-        insert_variable_precision_specification(variable, module, first_use_line, condition, var_name=var_name)
+            member_name = BasicFunctions.remove_if_condition(_line).split(variable.name)[0] + variable.name
+        insert_variable_precision_specification(variable, module, first_use_line, condition, member_name)
     else:
         warnings.warn("Variable %s not found %s in routine %s" % (
             variable.name, variable.procedure.module.name, variable.procedure.name))
