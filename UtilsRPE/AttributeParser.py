@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
@@ -47,11 +48,10 @@ def attribute_type(attributes, variable=None):
     elif var_type == "public":
         return None
     elif var_type == "real":
-        pattern = r"real *\(([^\)]*)\)"
-        if re.search(pattern, t0, re.I):
-            type_specifier = re.search(pattern, t0, re.I).group(1).strip()
+        type_specifier = re.search(RegexPattern.precision_of_real_declaration, t0, re.I)
+        if type_specifier:
             try:
-                return VariablePrecision.lookup_table[type_specifier]
+                return VariablePrecision.lookup_table[type_specifier.group(3)]
             except KeyError:
                 raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
                                                 % type_specifier)

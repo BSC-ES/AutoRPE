@@ -9,13 +9,18 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-from AutoRPE.UtilsRPE.Vault import Vault
+import AutoRPE.UtilsRPE.Vault as Vault
+import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import re
 
 
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
+
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist)
+
+    # Propagate dependency among all variables of type rpe
+    TrackDependency.propagate_dependencies(implementer.vault, var_type="rpe_var")
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -26,7 +31,7 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
     # Add the read_precisions and rpe_emulator use statement into all files (should be accessible for all modules)
     Inserter.insert_use_statement(implementer.vault)
 
-    # Save module txt files to folder
+    # Save module txt files to disk
     implementer.save_files()
 
     # Create the read_precisions.f90 module
@@ -37,13 +42,13 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
 
 class ImplementRPE:
     def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[]):
-        self.file_list = BasicFunctions.load_sources(path_to_input_sources)
+        self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension=".f90")
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Replaces real declaration with RPE declaration
         self.replace_real_with_RPE_declaration()
         # Parse the sources and obtain all info
-        self.vault = Vault(path_to_output_sources)
+        self.vault = Vault.create_database(path_to_output_sources)
 
     def save_files(self):
         for module in self.vault.modules:

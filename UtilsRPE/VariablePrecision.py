@@ -6,24 +6,15 @@
 # Used in track dependency
 type2precision = {"dp": 52, "sp": 23}
 real_id = {'sp': 'sp', 'dp': 'dp', 'wp': 'wp'}
-lookup_table = {'WP': 'wp',
-                'default': 'wp',
-                'kind=wp': 'wp',
-                'KIND=wp': 'wp',
+lookup_table = {'default': 'wp',
                 'wp': 'wp',
                 '8': 'dp',
                 'dp': 'dp',
-                'KIND=dp': 'dp',
-                'kind=dp': 'dp',
-                'KIND=fbdp': 'dp',
-                'KIND=8': 'dp',
+                'fbdp': 'dp',
+                '4': 'sp',
                 'sp': 'sp',
                 'fbsp': 'sp',
-                'kind=fbsp': 'sp',
-                'kind=sp': 'sp',
-                'KIND=fbsp': 'sp',
-                'wp_out': 'sp',
-                '4': 'sp'
+                'wp_out': 'sp'
                 }
 
 # A string would not be updated correctly

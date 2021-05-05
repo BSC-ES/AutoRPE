@@ -55,14 +55,17 @@ def get_variable(contents, procedure=None, vault=None):
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_real_in_line(line, vault, procedure, intent=["out", "inout"]):
+def get_type_in_line(line, vault, procedure, intent=["out", "inout"], var_type=VariablePrecision.real_id):
+    """
+    Find all variables of type var_type in calls or pointer assignation, and return them + their corresponding dummies
+    """
     subprogram_call = CallManager.get_procedure_inline(line, vault, procedure)
     ret_dummy = []
     ret_var = []
     if not subprogram_call:
         if NatureDeterminer.is_pointer_assignment(line):
             ptr, target = get_pointer_target(line, procedure, vault)
-            if [ptr, target] != [None, None] and ptr.type in VariablePrecision.real_id:
+            if [ptr, target] != [None, None] and ptr.type in var_type:
                 # This is needed because we do not have an argument/dummy but we need to copy the 'else' structure
                 arg_trg = BasicStructures.Argument(line.split("=>")[1], target.type, target)
                 return [[ptr], [arg_trg]]
@@ -71,7 +74,7 @@ def get_real_in_line(line, vault, procedure, intent=["out", "inout"]):
             if not s_call.subprogram.is_external:
                 for dummy_a, arg in zip(s_call.dummy_arguments, s_call.arguments):
                     if dummy_a.intent in intent:
-                        if dummy_a.type in VariablePrecision.real_id:
+                        if dummy_a.type in var_type:
                             ret_dummy.append(dummy_a)
                             ret_var.append(arg)
     # Check something was found

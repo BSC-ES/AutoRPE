@@ -4,17 +4,27 @@ import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
-def load_sources(path):
+def load_sources(input_path, extension=[".f90"]):
     from AutoRPE.UtilsRPE.BasicStructures import ReadSourceFile
-    from os.path import join, abspath
-    from os import listdir
-    ord_list = listdir(path)
-    ord_list.sort()
-    file_list = [ReadSourceFile(join(path, filename)) for filename in
-                 ord_list if
-                 filename.count(".f90") and filename[0][0] != "."]
+    from os.path import join, abspath, splitext
+    from os import walk
+    file_list = []
+
+    # If the passed argument is not a list, convert to avoid splitting a string
+    if not isinstance(input_path, list):
+        input_path = [input_path]
+
+    # Reads files for top folder, and searches recursively in sub-folders
+    for path in input_path:
+        for dir_path, dir_name, file_name in walk(path):
+            for f_name in file_name:
+                # Include file with specified extensions and exclude hidden files (like .swp files)
+                file_extension = splitext(f_name)[1]
+                if file_extension in extension and f_name[0][0] != ".":
+                    file_list.append(ReadSourceFile(join(dir_path, f_name), file_extension, no_strip=True))
+
     if not len(file_list):
-        raise ValueError("No files found in %s folder", abspath(path))
+        raise ValueError("No files found in %s folder", abspath(input_path))
     return file_list
 
 
@@ -353,15 +363,3 @@ def merge_line_range(lines, line_index):
 
     return line
 
-
-# Merge lines in file
-def merge_line_in_file(file, line_index):
-    with open(file, "w") as f:
-        lines = [l for l in f]
-        line = merge_line_range(lines, line_index)
-        lines[line_index] = line
-        for j in range(1, merge_line_range.number):
-            lines[line_index + j] = ""
-
-        text = "".join(lines)
-        f.write(text)

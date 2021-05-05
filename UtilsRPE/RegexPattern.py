@@ -37,28 +37,37 @@ loop = r',\s*\w+\s*=\s*\d+\s*,'
 
 # Variables declaration
 variable_declaration = r'\s*::\s*'
+
 # TYPE
+
 # type(rpe) declaration with assignation
 rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
+
+# Given a name match the type declared with this name
+type_name_begin = r'\btype\b.*\b%s\b'
+
 # Captures simple types declaration
-simple_type_declaration = "^ *type[^()]*[ \t](\w+) *$"
+simple_type_declaration = r"^ *type[^()]*[ \t](\w+) *$"
 # Captures just types declaration with extended the attribute
-extended_type_declaration = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
+extended_type_declaration = r"^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
 # Captures type with possible public and extended attributes
-general_type_declaration = '^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
+general_type_declaration = r'^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
 # Captures end of groups
-end_type_statement = "^ *END TYPE"
+end_type_statement = r"^\s*END TYPE"
 # Captures the variable and value of an assignation
-assignation_val = "^([^\!]*)=([^\!]*)"
+assignation_val = r"^([^\!]*)=([^\!]*)"
+
 
 # REAL (Can be a variable declaration, or a function ret_val specification)
 
 # All the lines that declare a real
-general_real_declaration = '^\s*(real).*(::|(function))'
+general_real_declaration = r'^\s*(real).*(::|(function))'
 # real(wp/sp/dp/[...]) :: var
-real_with_precision_declaration = '[^\!]*(real *\([\w= ]*\)).*(::|(function))'
+real_with_precision_declaration = r'[^\!]*(real *\([\w= ]*\)).*(::|(function))'
 # real :: var
-pure_real_declaration = '^\s*\w?(real).*(::|(function))'
+pure_real_declaration = r'^\s*\w?(real).*(::|(function))'
+# REAL((kind=)dp/sp/wp) => group(3) == dp/sp/wp
+precision_of_real_declaration = r'real\s*\(\s*((kind\s*=|)\s*(\w+))\s*\)'
 
 # POINTER
 
@@ -66,7 +75,7 @@ pure_real_declaration = '^\s*\w?(real).*(::|(function))'
 # - group 0 => eventual ptr attributes
 # - group 2 => ptr
 # - group 3 => target
-pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
+pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
 
 # SUBPROGRAM
 
@@ -76,7 +85,7 @@ subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
 # subroutine_declaration = r'subroutine\s+(\w+)\s*\(.*\)'
 subroutine_declaration = r'subroutine\b(?!(?<=\bend subroutine)\s*)\s+(\w+)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
-
+subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 
 # CALL
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b[a-z_]+[\d]*[a-z_]*)\s*\("
@@ -87,9 +96,13 @@ assignation_to_DT = r"(\w+) *\("
 call_to_read = r'^\s*(\bread\b\s*\(.*)'
 
 # Allocation
-variable_allocation = r"allocate *\(.*[^\w]%s[^\w]"
-general_allocation = r'\ballocate\b\s*\(.*'
+allocation_variable_name = r"\ballocate\b\s*\(.*\b%s\b.*"
+allocation_member_name = r"\ballocate\b\s*\(.*(?<=%%)\b%s\b.*"
+allocation_general = r'\ballocate\b\s*\(.*'
 
+
+# search for occurrence of a name, that can be a subprogram name or a variable name, or whatever
+name_occurrence = r"\b%s\b"
 
 # Use statement
 use_statement = r'^use\s'

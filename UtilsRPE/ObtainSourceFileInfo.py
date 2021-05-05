@@ -10,13 +10,14 @@ import re
 
 
 def parse_sources(path_to_model_sources, vault):
-    files = BasicFunctions.load_sources(path_to_model_sources)
+    extension = ".f90"
+    files = BasicFunctions.load_sources(path_to_model_sources, extension)
     # Parsing subprograms and storing info in Module structures.
     n_of_files = len(files)
     print("\n")
     for index, file in enumerate(files):
         print("\rParsing subprograms and variables %i/%i " % (index + 1, n_of_files), end="")
-        module = BasicStructures.Module(file.path)
+        module = BasicStructures.Module(file.path, extension)
         module.main = BasicStructures.Procedure("main", module)
         find_subroutines(module, vault)
         find_functions(module, vault)
@@ -137,7 +138,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
     # TODO: manage cases in which a routine contains other functions declarations.
     stop_index = [index
                   for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
-                  if line.lower().count("contains") or line.lower().count("interface")]
+                  if re.match(r"\bcontains\b", line, re.I) or re.match(r"\binterface\b", line, re.I)]
     # A declaration found stop the search there
     if stop_index:
         _subprogram_end = _subprogram_start - 1 + stop_index[0]
@@ -148,7 +149,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
     # Lines that are variable declarations
     _all_declaration = [_l.strip() for _l in _subprogram_lines if
                         re.search(obj_to_find, _l, re.I) and not
-                        re.search(RegexPattern.general_allocation, _l, re.I)]
+                        re.search(RegexPattern.allocation_general, _l, re.I)]
 
     return _all_declaration
 
@@ -312,15 +313,10 @@ def find_external_subroutines(module, vault):
         if sbr_call:
             # Returns a list, but if the code is preprocessed the list will always have length 1
             try:
-                CallManager.get_subroutine(line, module.blocks[index], vault)
+                CallManager.get_procedure_inline(line, vault, module.blocks[index], only_subroutine=True)
 
-            except Error.ProcedureNotFound as unknown_subroutines:
-                for sbr_name in unknown_subroutines.args[0]:
-                    try:
-                        vault.procedures_dictionary[sbr_name]
-                    except KeyError:
-                        vault.procedures_dictionary[sbr_name] = [BasicStructures.SubRoutine(sbr_name, module=None,
-                                                                                            is_external=True)]
+            except Error.ProcedureNotFound as unknown_subroutines_calls:
+                add_external_subprogram(unknown_subroutines_calls, vault)
 
 
 def find_external_functions(module, vault):
@@ -334,15 +330,23 @@ def find_external_functions(module, vault):
         if func_call and not (line.count("::") or NatureDeterminer.is_function_declaration_statement(line)):
             # Check if the function called is external
             try:
-                CallManager.get_function(line, module.blocks[index], vault)
+                CallManager.get_procedure_inline(line, vault,  module.blocks[index], only_function=True)
 
-            except Error.ProcedureNotFound as unknown_functions:
-                for func_name in unknown_functions.args[0]:
-                    try:
-                        vault.procedures_dictionary[func_name]
-                    except KeyError:
-                        vault.procedures_dictionary[func_name] = [BasicStructures.Function(func_name, module=None,
-                                                                                           is_external=True)]
+            except Error.ProcedureNotFound as unknown_function_calls:
+                add_external_subprogram(unknown_function_calls, vault)
+
+
+def add_external_subprogram(unknown_calls, vault):
+    for subprogram_call in unknown_calls.args[0]:
+        try:
+            vault.procedures_dictionary[subprogram_call.subprogram.name]
+        except KeyError:
+            # Stores the external function in the database
+            vault.procedures_dictionary[subprogram_call.subprogram.name] = [subprogram_call.subprogram]
+            for arg in subprogram_call.arguments:
+                if arg.variable is not None:
+                    # When producing the final list of variable we will have to exclude these variables
+                    arg.variable.is_used_in_external = True
 
 
 def find_types(module, vault):
@@ -577,12 +581,12 @@ def find_function_type_from_header(header, var_declaration):
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
     if fun_type == "real":
         real_declaration = match.group(1)
-        real_type_pattern = r"real\((.*)\)"
-        nt = re.match(real_type_pattern, real_declaration, re.I)
+        nt = re.match(RegexPattern.precision_of_real_declaration, real_declaration, re.I)
         try:
-            fun_type = VariablePrecision.lookup_table[nt.group(1)]
+            fun_type = VariablePrecision.lookup_table[nt.group(3)]
         except AttributeError:
-            fun_type = VariablePrecision.real_id['wp']
+            raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
+                                            % type_specifier)
 
     if match.group(0).count('rpe_var'):
         return 'rpe_var', fun_name

@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import networkx as nx
 
 
@@ -27,17 +28,17 @@ def create_edges(argument, dummy, graph):
                    )
 
 
-def track_dependencies(vault, graph):
+def track_dependencies(vault, graph, var_type):
 
     total = len(vault.modules)
 
-    for index, module in enumerate(vault.modules):
-        print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, module.name), end="")
+    for module_index, module in enumerate(vault.modules):
+        print("\rTracing dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
 
         for index, line in enumerate(module.lines):
             line = BasicFunctions.remove_if_condition(line)
-            # Returns all REAL var on the line and corresponding dummy argument
-            dummy_var, arg = Getter.get_real_in_line(line, vault, module.blocks[index])
+            # Returns all var_type variables find in line and corresponding dummy argument
+            dummy_var, arg = Getter.get_type_in_line(line, vault, module.blocks[index], var_type=var_type)
             if [dummy_var, arg] != [None, None]:
                 # From the argument, get the variable that is bound
                 for dv, v in zip(dummy_var, arg):
@@ -47,15 +48,18 @@ def track_dependencies(vault, graph):
                     create_edges(v.variable, dv, graph)
 
 
-def propagate_dependencies(vault, graph_name):
+def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.real_id):
 
     # Creates a graph to be filled
     graph = nx.DiGraph()
 
     # Track dependencies
-    track_dependencies(vault, graph)
+    track_dependencies(vault, graph, var_type)
 
-    nx.readwrite.gexf.write_gexf(graph,  graph_name)
+    # If a name has been specified, save the graph to disk
+    if graph_name:
+        nx.readwrite.gexf.write_gexf(graph,  graph_name)
+
     variables_in_graph = [v for v in vault.variables if var_identifier(v) in graph.nodes]
     var_dict = {}
 
@@ -73,4 +77,4 @@ def propagate_dependencies(vault, graph_name):
 
 
 def var_identifier(var):
-    return "%s#%s#%s#%s" % (var.name, var.procedure.name, var.procedure.module.name, str(var.id))
+    return "%s#%s#%s#%s" % (var.name, var.procedure.name, var.procedure.module.name, var.incremental_number)

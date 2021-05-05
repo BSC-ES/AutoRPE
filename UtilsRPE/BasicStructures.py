@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.Error as Error
+import itertools
 
 
 def generate_dict_key(el_types, el_dimensions, uniform=False):
@@ -18,28 +19,44 @@ def generate_dict_key(el_types, el_dimensions, uniform=False):
 
 
 class ReadSourceFile:
-    def __init__(self, _filename):
+    def __init__(self, _filename, extension, no_strip=False):
         # Init variables
         self.path = _filename
         self.filename = self.path.split("/")[-1]
-        self.module_name = self.filename.replace(".f90", "")
+        self.module_name = self.filename.replace(extension, "")
         self.lines = []
         self.text = ""
 
         # Read file
-        self.read_file(_filename)
+        self.read_file(_filename, no_strip)
 
-    def read_file(self, _filename):
+    def read_file(self, _filename, no_strip):
         try:
             with open(_filename) as f:
                 self.text = f.read()
-                self.lines = [l.strip() for l in self.text.split("\n")]
+                if not no_strip:
+                    self.lines = [l.strip() for l in self.text.split("\n")]
+                else:
+                    self.lines = [l for l in self.text.split("\n")]
         except UnicodeDecodeError:
-            raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n"
-                                     " Please clean, and retry.", self.path)
+            raise Error.ExceptionNotManaged("The file %s contains non UTF-8 character.\n"
+                                     " Please clean, and retry." % self.path)
 
-    def rebuild_text(self):
-        self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
+    def rebuild_text(self, no_strip=False):
+        # self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
+        old_lines = self.lines[:]
+        self.lines = []
+        for line in old_lines:
+            if line.count("\n"):
+                self.lines.extend(line.split("\n"))
+            else:
+                self.lines.append(line)
+        if no_strip:
+            self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
+        else:
+            self.text = "".join([l + "\n" for l in self.lines[:]])
+        # Remove las line that is an artificial empty line
+        self.text = self.text[:-1]
 
     def save_file(self, file_path=None):
         if file_path:
@@ -51,8 +68,12 @@ class ReadSourceFile:
 
 
 class Variable:
+    # Increment the var number automatically every time a variable is created
+    incremental_number = itertools.count().__next__
+
     def __init__(self, procedure, _name, _type, _dimension, _module=None):
         self.id = None
+        self.incremental_number = Variable.incremental_number()
         self.module = _module
         self.procedure = procedure
         self.name = _name
@@ -66,6 +87,7 @@ class Variable:
         self.position = None
         self.allocatable = False
         self.appears_in_namelist = False
+        self.is_used_in_external = False
         self.precision = None
         self.is_parameter = None
         self.is_member_of = None
@@ -161,8 +183,8 @@ class DerivedType(Procedure):
 
 
 class Module(ReadSourceFile):
-    def __init__(self, file_name):
-        super(Module, self).__init__(file_name)
+    def __init__(self, file_name, extension):
+        super(Module, self).__init__(file_name, extension)
         self.name = self.module_name
         self.main = None
         self.blocks = []

@@ -1,4 +1,4 @@
-import AutoRPE.UtilsRPE.BasicStructures as BasicStrucutures
+import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
@@ -13,8 +13,16 @@ def load_vault(path):
         return None
 
 
+def create_database(path_to_sources):
+    # Initialize an empty database
+    vault = Vault()
+    # Fill it with info from input files
+    ObtainSourceFileInfo.parse_sources(path_to_sources, vault)
+    return vault
+
+
 class Vault:
-    def __init__(self, path_to_input_sources=None):
+    def __init__(self):
         self.modules = []
         self.variables = []
         self.variables_dictionary = {}
@@ -23,9 +31,6 @@ class Vault:
         self.derived_types = []
 
         self.indexed_variables = None
-        # Fill the vault
-        if path_to_input_sources is not None:
-            ObtainSourceFileInfo.parse_sources(path_to_input_sources, self)
 
     def __getitem__(self, item):
         for module in self.modules:
@@ -38,7 +43,7 @@ class Vault:
         except KeyError:
             self.procedures_dictionary[procedure.name] = [procedure]
 
-        if not isinstance(procedure, BasicStrucutures.Interface):
+        if not isinstance(procedure, BasicStructures.Interface):
             for variable in procedure.variables:
                 try:
                     self.variables_dictionary[variable.name] += [variable]
@@ -168,8 +173,8 @@ class Vault:
 
         # Add info when a Func or a Sbr is using a use statement:
         subprograms = [p for p in self.procedures_dictionary.values() if
-                       isinstance(p[0], BasicStrucutures.SubRoutine) or
-                       isinstance(p[0], BasicStrucutures.Function)]
+                       isinstance(p[0], BasicStructures.SubRoutine) or
+                       isinstance(p[0], BasicStructures.Function)]
 
         for subprogram in subprograms:
             # Subprograms with the same name are stored in a list associated with the same key
@@ -217,7 +222,7 @@ class Vault:
 
         # Store the external derived type along with the others
         for external_t in external_types:
-            self.derived_types.append(BasicStrucutures.DerivedType(external_t, None, is_external=True))
+            self.derived_types.append(BasicStructures.DerivedType(external_t, None, is_external=True))
 
     def set_precision_to(self, value):
         """
@@ -229,9 +234,9 @@ class Vault:
 
     def generate_namelist_precisions(self, filename="namelist_precisions"):
         from os.path import abspath
-        rpe_vars = [var for var in self.variables if var.type == "rpe_var"]
-        assigned_rpe_vars = [var for var in rpe_vars if var.mutable]
-        assigned_rpe_vars = sorted(assigned_rpe_vars, key=lambda x: x.id)
+        # Get the mutable variables (they can only be of rpe type) and sort in ascending ID order
+        assigned_rpe_vars = [var for var in self.variables if var.mutable]
+        assigned_rpe_vars.sort(key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
         with open(filename, "w") as namelist:
             namelist.write("! namelist variable precisions\n&precisions\n")

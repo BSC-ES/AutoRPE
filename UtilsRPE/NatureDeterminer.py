@@ -24,6 +24,22 @@ def is_end_function_statement(line):
     return False
 
 
+def is_subprogram(subprogram_name, procedure, vault):
+    # Match the ret val of a function and fortran intrinsics (they can be subroutines)
+    if subprogram_name == procedure.name or subprogram_name.lower() in \
+            SourceManager.Fortran_builtins + list(SourceManager.list_of_intrinsics):
+        return False
+    try:
+        var = vault.variables_dictionary[subprogram_name]
+        # Match variables ensuring that it is not the ret_val of a function with the same name
+        if var[0].procedure.name != var[0].name:
+            return False
+    except KeyError:
+        return True
+    # It is a subprogram
+    return True
+
+
 # Check if a string is a number and returns the type
 def is_a_number(string):
 

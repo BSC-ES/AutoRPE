@@ -1,12 +1,10 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Splitter as Splitter
-import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import warnings
 import re
@@ -153,16 +151,19 @@ def insert_variable_precision_specification(variable, module, insertion_line, co
 def insert_variable_precision_specification_to_allocatable(variable, counter_object):
     for module in [variable.module] + variable.procedure.module.used_by:
         for line_index, line in enumerate(module.lines):
-            if re.search(r"\ballocate\b\s*\(.*\b" + variable.name + r"\b.*", line, re.I):
+            if re.search(RegexPattern.allocation_variable_name % variable.name, line, re.I):
                 if variable.is_member_of:
-                    # Get the arguments from ALLOCATE, avoiding any possible extra call or IF stament inline
+                    # Get the arguments from ALLOCATE, avoiding any possible extra call or IF statement inline
                     arguments = CallManager.find_call_arguments(BasicFunctions.remove_if_condition(line))
                     for arg in arguments:
                         if arg.count(variable.name):
-                            # Remove the possible array arguments and get only the member and var (foo%var(2:3) --> foo%var)
+                            # Remove array arguments (if any) and get only the member and var: foo%var(2:3) --> foo%var
                             member_name = arg.split(variable.name)[0] + variable.name
                             break
                 else:
+                    # Check that we did not match a member with the same name: a_i will also match %a_i
+                    if re.search(RegexPattern.allocation_member_name % variable.name, line.replace(" ",""), re.I):
+                        continue
                     member_name = None
                 variable.id = counter_object.count
                 variable.mutable = True
@@ -217,7 +218,7 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                     CallManager.get_procedure_inline(temporal_call[1], vault, module.blocks[_index],
                                                      only_subroutine=True)
             except Error.ProcedureNotFound as procedure:
-                if procedure.args[0][0] == "apply_truncation":
+                if procedure.args[0][0].subprogram.name == "apply_truncation":
                     continue
                 raise Error.ProcedureNotFound(procedure.args)
             # If something was found check is using a rpe variable
@@ -477,129 +478,6 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
         return False
 
 
-# This function will find the file where a variable is declared and will replace the declaration
-# with a new one using the new precision spec.
-def replace_declaration(variable, file_paths, vault, target_precision="dp"):
-    files = file_paths
-    module = variable.procedure.module.name
-    module_file_paths = SourceManager.match_module_and_filename(module, files)
-    replacement_done = False
-    for filepath in module_file_paths:
-        try:
-            additional_files = []
-            declaration_line_indexes = find_declaration_line(variable, filepath, vault, additional_files)
-        except Error.LineNotFound:
-            if len(additional_files):
-                for h90_file in additional_files:
-                    h90_file_path = [file for file in file_paths if file.count(h90_file)]
-                    module_file_paths.extend(h90_file_path)
-            else:
-                pass
-            continue
-        replacement_done = True
-        with open(filepath, "r") as f:
-            try:
-                data = [l for l in f]
-            except UnicodeDecodeError:
-                raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
-                                         "Please clean, and retry.", filepath)
-            for declaration_line_index in declaration_line_indexes:
-                declaration_line = data[declaration_line_index]
-                new_line = replace_real_declaration(variable, declaration_line, target_precision=target_precision)
-                data[declaration_line_index] = new_line
-            updated_text = "".join(data)
-        with open(filepath, "w") as output:
-            output.write(updated_text)
-    if not replacement_done:
-        print("Declaration of variable %s with id %i not found in module %s" % (
-            variable.name, variable.id, variable.procedure.module.name))
-
-
-def change_code(list_filename, source_path, vault_path, target_precision="dp"):
-    # The purpose of this function is to modify the declarations of several variables in a source-code.
-    # As inputs it takes the path to the file with the list of variables, the path to the sources that will be modified
-    # and the path to the vault database containing information about the code.
-    #
-    # This function takes the following inputs:
-    # - list_filename: Path to a file that contains a list of variables that will be modified in the code
-    # - source_path: Path to a folder that contains the source files of the code corresponding to the vault.
-    # - vault_path: Path to a vault database.
-
-    vault = SourceManager.load_vault(vault_path)
-    variable_ids = SourceManager.load_variable_list(list_filename)
-    file_paths = SourceManager.expand_sources(source_path=source_path)
-
-    variables = [vault.get_variable_by_id(_id) for _id in variable_ids]
-    for variable in variables:
-        replace_declaration(variable, file_paths, vault, target_precision=target_precision)
-
-
-# This function takes a declaration line (string) and updates it with the new type
-# If the declaration contains more variables it keeps the other variables with the original attributes.
-def replace_real_declaration(variable, declaration_line, target_precision="dp"):
-    declaration_line_without_comments = BasicFunctions.remove_comments(declaration_line).strip()
-
-    attributes, arguments = declaration_line_without_comments.split("::")
-    variable_name = AttributeParser.get_variable_name(arguments)
-
-    # Real statement pattern
-    pattern = "real *\(([^\)]*)\)"
-
-    if len(variable_name) == 1:
-        m = re.search(pattern, declaration_line_without_comments, re.I)
-        if m:
-            real_statement = m.group(0)
-            precision_specification = m.group(1)
-            new_real_statement = real_statement.replace(precision_specification, target_precision)
-            new_declaration_line_without_comments = \
-                declaration_line_without_comments.replace(real_statement, new_real_statement)
-            new_declaration_line = \
-                declaration_line.replace(declaration_line_without_comments, new_declaration_line_without_comments)
-        else:
-            warnings.warn("Problems finding real statement:\n%s" % declaration_line)
-            new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
-                                   declaration_line
-        return new_declaration_line
-    else:
-        m = re.search(pattern, attributes, re.I)
-        if m:
-            real_statement = m.group(0)
-            precision_specification = m.group(1)
-            new_real_statement = real_statement.replace(precision_specification, target_precision)
-            new_attributes = attributes.replace(real_statement, new_real_statement)
-            additional_declaration = "%s :: %s" % (new_attributes, variable.name)
-            m = re.search(r"(.*\b)%s(\b.*)" % variable.name, declaration_line_without_comments)
-            if m:
-
-                declaration_line_without_selected_var = "".join(m.groups(0))
-            else:
-                warnings.warn("WTF?")
-
-            # Comma patterns to remove the extra comma
-            beginning_pat = "::( *\,)"
-            beginning_pat_substitution = "::"
-            middle_pat = ",( *,)"
-            middle_pat_sub = ","
-            last_pat = "(, *)$"
-            last_pat_sub = ""
-
-            for pat, sub in [(beginning_pat, beginning_pat_substitution), (middle_pat, middle_pat_sub),
-                             (last_pat, last_pat_sub)]:
-                m = re.search(pat, declaration_line_without_selected_var)
-                if m:
-                    new_declaration_line_without_comments = re.sub(pat, sub, declaration_line_without_selected_var)
-                    new_declaration_line = declaration_line.replace(declaration_line_without_comments,
-                                                                    new_declaration_line_without_comments)
-                    break
-        else:
-            pass
-
-        # Adding proper indentation
-        leading_spaces = (len(new_declaration_line) - len(new_declaration_line.lstrip()))
-        new_declaration_line = "%s%s\n%s" % (
-            leading_spaces * " ", additional_declaration.lstrip(), new_declaration_line)
-
-        return new_declaration_line
 
 
 ## PRIVATE
@@ -610,84 +488,6 @@ class Counter:
 
     def up(self, how_much=1):
         self.count += how_much
-
-
-def find_declaration_line(variable, filepath, vault, additional_files=None):
-    # Finds line at which the variable is declared
-    # WARNING: if the line of the declaration is split, it merges the line in the file
-    #          and therefore this function can modify the file
-    import re
-    # Declaration patterns
-
-    # Standard pattern
-    pattern = r"::.*\b%s\b" % variable.name
-
-    # Exception pattern (line is split)
-    exception_pattern = r"&.*\b%s\b" % variable.name
-    # Common real variable declaration pattern
-    real_pattern = r"real.*::"
-
-    def load_lines(filepath):
-        with open(filepath, "r") as f:
-            # Sometimes people decide that is ok to copy and paste non UTF-8 character in comments. It isn't.
-            try:
-                lines = [l for l in f]
-            except UnicodeDecodeError:
-                raise UnicodeDecodeError("The file %s contains non UTF-8 character.\n "
-                                         "Please clean, and retry.", filepath)
-        return lines
-
-    # Check if the file contains exceptions and fix them
-    check_for_exceptions = True
-    while check_for_exceptions:
-        # Setting this to False, will only activate this again in case a case is found
-        check_for_exceptions = False
-        lines = load_lines(filepath=filepath)
-        for index, line in enumerate(lines):
-            line = BasicFunctions.remove_comments(line).strip()
-            if current_block.block[index] == variable.procedure:
-                m = re.search(exception_pattern, line)
-                if m:
-                    declaration_displacement = 1
-                    if BasicFunctions.remove_comments(lines[index - 1]).strip()[0] == "&":
-                        while BasicFunctions.remove_comments(lines[index - declaration_displacement]).strip()[0] == "&":
-                            declaration_displacement = declaration_displacement + 1
-                    if re.search(real_pattern, lines[index - declaration_displacement], re.I):
-                        BasicFunctions.merge_line_range(lines, index - declaration_displacement)
-                        check_for_exceptions = True
-                        break
-
-    # Lines should be already updated since in case being modified it checks for exceptions again.
-
-    # Search for declarations
-    declarations = []
-
-    type_def = None
-    for index, line in enumerate(lines):
-        line = BasicFunctions.remove_comments(line).strip()
-        type_def = _in_which_type_definition(line, type_def)
-        if re.search(pattern, line):
-            if current_block.block[index] == variable.procedure:
-                if variable.is_member_of is None:
-                    declarations.append(index)
-                elif variable.is_member_of == type_def:
-                    declarations.append(index)
-                else:
-                    pass
-
-    if declarations:
-        return declarations
-
-    include_declaration = [line for line in lines if line.count("#include")]
-    # If no line has been found in this file searches for possible additional files
-    if additional_files is not None:
-        for declaration in include_declaration:
-            h90_file = declaration.split("#include")[1]
-            if h90_file.lower().count("h90"):
-                h90_file = h90_file.strip().replace("\"", "")
-                additional_files.append(h90_file)
-    raise Error.LineNotFound
-
 
 def find_first_use(variable):
     procedure = variable.procedure

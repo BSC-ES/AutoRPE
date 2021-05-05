@@ -16,7 +16,7 @@
 #       * bar(sp)
 #
 
-from AutoRPE.UtilsRPE.Inserter import replace_real_declaration
+from AutoRPE.UtilsRPE.Inserter import replace_real_precision
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.Vault as Vault
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -88,9 +88,9 @@ def generate_routine_versions(precision_combinations, sensitive_variables, subpr
             line_index = \
                 [idx for idx, l in enumerate(new_subprogram_code) if re.search(r".*::.*\b%s\b" % variable.name, l, re.I)][0]
             # Update line
-            new_subprogram_code[line_index] = replace_real_declaration(variable,
-                                                                       new_subprogram_code[line_index],
-                                                                       combination[index])
+            new_subprogram_code[line_index] = replace_real_precision(variable,
+                                                                     new_subprogram_code[line_index],
+                                                                     combination[index])
 
         # Update name
         new_subprogram_code[0] = new_subprogram_code[0].replace(subprogram.name, new_subprogram_name)

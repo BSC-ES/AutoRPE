@@ -68,7 +68,7 @@ if __name__ == "__main__":
         # Loading vault
         vault = load_vault(vault_path)
     else:
-        vault = Vault.Vault(path_to_input_sources)
+        vault = Vault.create_database(path_to_input_sources)
 
     # Find all files in sources
     all_sources = BasicFunctions.load_sources(path_to_input_sources)

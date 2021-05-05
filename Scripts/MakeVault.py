@@ -7,7 +7,7 @@ def get_command_line_arguments():
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("-i", "--input-source", default=None, required=True,
+    parser.add_argument("-i", "--input-source", required=True, type=PathType(exists=True, type="dir"),
                         help="Path to clean input fortran files")
     parser.add_argument("-o", "--output-vault", default="vault.pkl",
                         help="Name of the output vault file")
@@ -36,7 +36,7 @@ if __name__ == "__main__":
 
     # Parse input sources and stores info in vault
     print("Creating a database from sources found in:\n %s" % path_to_input_sources)
-    vault = Vault.Vault(path_to_input_sources)
+    vault = Vault.create_database(path_to_input_sources)
 
     # Store the dependencies btw variables, and create a graph for visualization
     TrackDependency.propagate_dependencies(vault, "./graph.gexf")

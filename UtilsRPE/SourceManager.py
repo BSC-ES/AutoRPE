@@ -51,6 +51,13 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "merge",
                            "dsqrt", "cmplx", "transfer"]
 
+Fortran_builtins = ["dimension", "intent", "type",
+                    "if", "elseif", "while",
+                    "allocate", "deallocate",
+                    "write", "read", "open", "inquire", "close",
+                    "where", "case", "character", "format", "flush", "rewind"]
+
+
 # List of all the intrinsic
 list_of_intrinsics = load_intrinsics()
 
