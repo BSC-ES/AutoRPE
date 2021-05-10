@@ -22,7 +22,8 @@ lookup_table = {'WP': 'wp',
                 'kind=fbsp': 'sp',
                 'kind=sp': 'sp',
                 'KIND=fbsp': 'sp',
-                'wp_out': 'sp'
+                'wp_out': 'sp',
+                '4': 'sp'
                 }
 
 # A string would not be updated correctly

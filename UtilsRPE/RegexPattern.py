@@ -31,6 +31,8 @@ hardcoded_array = r"\s*(\(\/|\[)(.*)(\/\)|\])"
 # the second argument has the type of the first el of the array
 array_in_write_statement = r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 
+loop = r',\s*\w+\s*=\s*\d+\s*,'
+
 #### DECLARATION
 
 # Variables declaration

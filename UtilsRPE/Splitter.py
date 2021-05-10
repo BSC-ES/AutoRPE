@@ -1,9 +1,10 @@
+import re
+
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunction
 import AutoRPE.UtilsRPE.CallManager as CallManager
+import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-import AutoRPE.UtilsRPE.Error as Error
-import re
 
 
 def split_hardcoded_array(string):
@@ -29,6 +30,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
     for index, exponential_DPE in enumerate(exponentials_DPE):
         string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
 
+    # Remove brackets used prioritize operation : (a + b) * c => a + b * c
     string = BasicFunction.remove_brackets(string)
 
     split_elements = split_elements_by_symbols(string, operations, procedure, vault)
@@ -37,7 +39,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
         split_elements[index] = element.replace("BEGIN_VECTOR", "(/")
         split_elements[index] = split_elements[index].replace("END_VECTOR", "/)")
 
-    # Substitute back exponentials.
+    # Substitute back exponential
     for index, exponential_DPE in enumerate(exponentials_DPE):
         sub = "EXPONENTIAL_DPE" + str(index)
         for element in split_elements:
@@ -71,7 +73,11 @@ def split_elements_by_symbols(string, symbols, procedure, vault):
     if functions:
         for index, function in enumerate(functions):
             dictionary_of_replacements["REPLACEMENT%i" % index] = function
-            string = string.replace(function, "REPLACEMENT%i" % index)
+            string_for_regex = function.replace('(', "\(")
+            string_for_regex = string_for_regex.replace(')', "\)")
+            string_for_regex = string_for_regex.replace('*', "\*")
+            string_for_regex = string_for_regex.replace('+', "\+")
+            string = re.sub(r'\b%s' % string_for_regex, "REPLACEMENT%i" % index, string)
 
     listed_text = [c for c in string]
     parenthesis_counter = 0
@@ -84,10 +90,10 @@ def split_elements_by_symbols(string, symbols, procedure, vault):
             listed_text[index] = "#"
     string = "".join(listed_text)
     arguments = [x.strip() for x in string.split("#") if x.strip()]
-    for index, argument in enumerate(arguments):
-        for key, function in dictionary_of_replacements.items():
-            if key in argument:
-                arguments[index] = arguments[index].replace(key, function)
+
+    for key, function in dictionary_of_replacements.items():
+        while key in arguments:
+            arguments[arguments.index(key)] = arguments[arguments.index(key)].replace(key, function)
 
     return arguments
 

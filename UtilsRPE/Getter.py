@@ -274,6 +274,10 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
     # TODO: Improve this function to work properly in all cases.
     contents = BasicFunctions.remove_literals(contents)
 
+    # Remove possible +/- before variables
+    if contents[0] == "-" or contents[0] == "+":
+        contents = contents[1:]
+
     # Its a Char
     if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
         return 0
@@ -287,7 +291,7 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
     # Adding a workaround for casts
     if CallManager.is_call_to_function(contents, procedure, vault):
         fun = CallManager.find_called_function(contents)
-        if fun.lower() in ["real", "rpe", "sqrt", "min", "max"]:
+        if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs"]:
             return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
         elif fun.lower() == "sum" or fun.lower() == "maxval":
             if contents.lower().count("dim="):

@@ -68,6 +68,7 @@ def add_sbits_to_rpe_variables(vault):
     rpe_variables = [var for var in vault.variables if condition(var) and var.dimension is not None]
     allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
     var_counter = Counter()
+
     # Allocatable
     for variable in allocatable:
         insert_variable_precision_specification_to_allocatable(variable, var_counter)
@@ -105,7 +106,7 @@ def _add_argument_truncation(line, subprogram_call, counter):
                                 arg.variable.mutable = True
                                 counter.up()
 
-                            variables_to_truncate.append([arg.name.replace("%val", "").strip(),  arg.variable.id])
+                            variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id])
                     else:
                         raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "
                                                    "like %s "
@@ -121,7 +122,7 @@ def _add_argument_truncation(line, subprogram_call, counter):
                         arg.variable.mutable = True
                         counter.up()
                     # Add it to the array of variable to truncate
-                    variables_to_truncate.append([arg.name.replace("%val", "").strip(),  arg.variable.id])
+                    variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id])
 
         for var, id_num in variables_to_truncate:
             call_to_subroutine += "\n"
@@ -148,6 +149,7 @@ def insert_variable_precision_specification(variable, module, insertion_line, co
 
     module.rebuild_text()
 
+
 def insert_variable_precision_specification_to_allocatable(variable, counter_object):
     for module in [variable.module] + variable.procedure.module.used_by:
         for line_index, line in enumerate(module.lines):
@@ -167,6 +169,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
                 counter_object.up()
                 insert_variable_precision_specification(variable, module, line_index + 1, member_name=member_name)
                 return
+
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, counter_object, vault):
     module = vault[variable.appears_in_namelist[0]]
@@ -212,7 +215,7 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
             try:
                 subroutine_calls = \
                     CallManager.get_procedure_inline(temporal_call[1], vault, module.blocks[_index],
-                                                only_subroutine=True)
+                                                     only_subroutine=True)
             except Error.ProcedureNotFound as procedure:
                 if procedure.args[0][0] == "apply_truncation":
                     continue
@@ -222,6 +225,7 @@ def insert_variable_precision_after_subroutine_call(vault, counter):
                 module.lines[_index] = line.replace(temporal_call[1],
                                                     _add_argument_truncation(temporal_call, subroutine_calls, counter))
         module.rebuild_text()
+
 
 # End fo rpe insertion
 
@@ -249,19 +253,33 @@ def add_rpe_to_argument(argument, string):
     return string
 
 
+# Transforms a number in an rpe variables =>  1.0 in rpe( 52, 1.0). Used to fix parameters assignation
+def add_rpe_type_constructor(argument, string):
+    # Deal with cases of array or reshape functions
+    if argument.count("RESHAPE") or re.search(r"= *\[.*\]", argument):
+        # List the arguments inside the RESHAPE function and avoid adding the cast to dimensions
+        argument = CallManager.find_call_arguments(argument)[0]
+        return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument), string)
+    if argument.count("(/"):
+        # Add rpe constructor to all numbers inside the array
+        return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument), string)
+
+    return replace_variable_exact_match(argument, "rpe_var( 52, " + argument + ")", string)
+
+
 def add_real_to_argument(argument, string, precision=VariablePrecision.real_id["wp"]):
-    # Check we are not casting more than once
+    # Check we are not casting more than once or fixing an arg already fixed
     precision = ", " + precision
     if string.count("real(" + argument + precision + ")") == string.count(argument):
         return string
-    if NatureDeterminer.has_operations(argument):
-        return string.replace(argument, "real(" + argument + precision + ")")
 
-    if NatureDeterminer.is_an_hardcoded_array(argument):
-        new_arg = add_real_to_array_arguments(argument)
-
-    else:
-        new_arg = "real(" + argument + precision + ")"
+    # # Avoid add real to all array element if is an array with a loop
+    # if NatureDeterminer.is_an_hardcoded_array(argument) and \
+    #         not NatureDeterminer.is_an_hardcoded_array_with_loop(argument):
+    #     new_arg = add_real_to_array_arguments(argument)
+    #
+    # else:
+    new_arg = "real(" + argument + precision + ")"
 
     string = replace_variable_exact_match(argument, new_arg, string)
     return string
@@ -300,20 +318,24 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
     if re.match("\w", piece_to_replace.strip()[0]):
         piece_to_replace = "\\b" + piece_to_replace.strip()
 
-    # Adapt the string to fulfill regex rules
+    # Escape operation signs that means something in  regex patterns
     piece_to_replace = piece_to_replace.replace("+", r"\+")
     piece_to_replace = piece_to_replace.replace("-", r"\-")
     piece_to_replace = piece_to_replace.replace("*", r"\*")
+    # For floating point numbers
+    piece_to_replace = piece_to_replace.replace(".", r"\.")
     if piece_to_replace.count("("):
-        piece_to_replace = piece_to_replace.replace("(", "\s*\(")
+        piece_to_replace = piece_to_replace.replace("(", r"\s*\(")
         # Avoid matching structures
         if not piece_to_replace.count("%"):
-            piece_to_replace = piece_to_replace.replace(")", "\)(?!%)")
+            piece_to_replace = piece_to_replace.replace(")", r"\)(?!%)")
         else:
-            piece_to_replace = piece_to_replace.replace(")", "\)")
+            piece_to_replace = piece_to_replace.replace(")", r"\)")
     else:
-        piece_to_replace = piece_to_replace + "\\b(?!%val)"
-        piece_to_replace = piece_to_replace + "\\b(?! *\()"
+        # Only if last element of expression is not a floating point number
+        if not piece_to_replace.strip()[-1] == ".":
+            piece_to_replace = piece_to_replace + r"\b(?!%val)"
+            piece_to_replace = piece_to_replace + r"\b(?! *\()"
         # Before performing the substitution remove strings to avoid substitution inside them
     mask = BasicFunctions.literal_mask(string)
     literal_part = []
@@ -342,7 +364,7 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
         len_keyword = len(keyword.group(1))
         n_of_literal += 1
         literal_part.append([])
-        for i in range(keyword.start(), keyword.start()+len_keyword):
+        for i in range(keyword.start(), keyword.start() + len_keyword):
             literal_part[n_of_literal].append(string[i])
             string[i] = "#"
 
@@ -353,6 +375,9 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
     # Substitutes one at a time the placeholder for the char
     for index, substitution in enumerate(literal_part):
         string = re.sub("#+", "".join(literal_part[index]), string, 1)
+
+    if not string.count(replacement):
+        warnings.warn(" The requested substitution %s was not possible in string %s" % (replacement, string))
 
     return string
 
@@ -576,6 +601,7 @@ def replace_real_declaration(variable, declaration_line, target_precision="dp"):
 
         return new_declaration_line
 
+
 ## PRIVATE
 
 class Counter:
@@ -769,4 +795,3 @@ def _in_which_type_definition(_line, type_def):
         if m:
             return None
     return type_def
-

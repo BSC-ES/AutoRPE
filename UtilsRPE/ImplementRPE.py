@@ -106,85 +106,47 @@ class ImplementRPE:
             self.fix_pointer_assignations(module)
 
     def fix_parameter_declaration(self, module):
-        # If there's an assignation whe have to find a workaround
+        # If there's an assignation whe have to convert everything to an rpe constructor call
         for _index, line in enumerate(module.lines):
             if re.search(RegexPattern.rpe_parameter_declaration, line, flags=re.I):
                 arguments = line.split("::")[1]
 
-                type_of_exception = self._find_kind_of_parameter_exception(arguments)
+                assignation = arguments.split("=")[1].strip()
+                content_of_declaration = self._find_kind_of_parameter_declaration(assignation, module.blocks[_index])
 
-                # The assignation is made through a real number
-                if type_of_exception == 'is_a_number':
-                    piece_to_replace = arguments.split("=")[1].strip()
-                    replacement = " rpe_var( 52, %s ) " % piece_to_replace
-                    module.lines[_index] = line.replace(piece_to_replace, replacement)
-                # The assignation is made with a RPE variable
-                elif type_of_exception == "regular":
-                    piece_to_replace = arguments.split("=")[1].strip()
-                    # take the real part of the RPE var
-                    piece_to_replace_real = " %s%%val " % piece_to_replace
-                    replacement = " rpe_var( 52, %s ) " % piece_to_replace_real
-                    module.lines[_index] = Inserter.replace_variable_exact_match(piece_to_replace, replacement,
-                                                                                 line)
-                elif type_of_exception == "array_initialization":
-                    # Keep just the right part of  assignation avoid error when dimensions are specified
-                    piece_to_replace = arguments.split("=")[1].strip()
-                    replacement = Inserter.add_rpe_to_array_arguments(piece_to_replace)
+                # The argument need to be converted to real
+                if not content_of_declaration == "is_a_number":
+                    # Take the real part of the rpe expression, to be passed to the RPE constructor
+                    assignation_real_part = self.get_assignation_real_part(module.blocks[_index], assignation, line,
+                                                                           content_of_declaration)
+                    # Substituting the assignation with its real part in line
+                    line = line.replace(assignation, assignation_real_part)
+                    assignation = assignation_real_part
 
-                    module.lines[_index] = line.replace(piece_to_replace, replacement)
-                elif type_of_exception == "array_reshape":
+                # Add the rpe constructor to assignation in line
+                module.lines[_index] = Inserter.add_rpe_type_constructor(assignation, line)
 
-                    # List the arguments inside the RESHAPE function
-                    reshape_arg = CallManager.find_call_arguments(line.split("=")[1])
-                    # Insert the cast to RPE
-                    line = line.replace(reshape_arg[0], Inserter.add_rpe_to_array_arguments(reshape_arg[0]))
-                    module.lines[_index] = line
-
-                elif type_of_exception == "has_operation":
-                    piece_to_replace = arguments.split("=")[1].strip()
-                    # Get the elements in operation
-                    split_elements = Splitter.split_elements_in_operations(piece_to_replace)
-                    replacement = " rpe_var(  52, %s ) " % piece_to_replace
-                    for element in split_elements:
-                        operand = element.strip()
-
-                        # If is a real
-                        if not (NatureDeterminer.is_a_number(operand) or NatureDeterminer.has_intrinsics(operand)):
-                            operands_real_part = " %s%%val " % operand
-                            replacement = Inserter.replace_variable_exact_match(operand, operands_real_part,
-                                                                                replacement)
-                    line = line.replace(piece_to_replace, replacement)
-                    module.lines[_index] = line
-                elif type_of_exception == 'has_intrinsics':
-                    # We need to fix ALL intrinsic, because their overload is not available at declaration time
-                    intrinsic_argument = NatureDeterminer.strip_from_intrinsic(arguments.split("=")[1])
-                    if len(intrinsic_argument) > 1:
-                        raise Error.ExceptionNotManaged("More than one argument here. Please manage exception")
-                    intrinsic_argument = intrinsic_argument[0]
-                    piece_to_replace = intrinsic_argument
-                    # Get the real part of the RPE variable
-                    if NatureDeterminer.is_a_number(intrinsic_argument):
-                        pass
-                    elif NatureDeterminer.has_operations(piece_to_replace):
-                        for operand in Splitter.split_elements_in_operations(piece_to_replace):
-                            piece_to_replace = Inserter.add_val_to_argument(operand, piece_to_replace)
-                    else:
-                        piece_to_replace = " %s%%val " % piece_to_replace
-
-                    # Substitute the mach back in the line
-                    line = line.replace(intrinsic_argument, piece_to_replace)
-
-                    # Cast intrinsic to RPE type
-                    piece_to_replace = line.split("=")[1].strip()
-                    replacement = " rpe_var( 52, %s ) " % piece_to_replace
-
-                    # Save changes
-                    module.lines[_index] = line.replace(piece_to_replace, replacement)
-                elif type_of_exception == "already_fixed":
-                    continue
-                else:
-                    raise Error.ExceptionNotManaged("This %s is not managed yet" % type_of_exception)
         module.rebuild_text()
+
+    def get_assignation_real_part(self, procedure, argument, line, type_of_exception):
+        """Return the real part of the rpe expression passed"""
+        # The assignation is made with a simple RPE variable
+        if type_of_exception == "rpe_var":
+
+            # Take the real part of the RPE var
+            return argument + "%val"
+
+        elif type_of_exception == "has_operation":
+
+            # add %val member to rpe variable among the operands
+            return self.get_operation_real_part(argument, procedure)
+        elif type_of_exception == 'has_intrinsics':
+
+            # Check if the intrinsic argument is an rpe var, and add the %val where needed
+            return self.get_intrinsic_real_part(argument, procedure)
+
+        else:
+            raise Error.ExceptionNotManaged("This %s is not managed yet" % type_of_exception)
 
     def fix_interfaces(self):
         all_interfaces = self.vault.interfaces_dictionary
@@ -202,8 +164,9 @@ class ImplementRPE:
                             if match:
                                 # Remove the offending module procedure, keeps the rest
                                 interface.module.lines[index] = "MODULE PROCEDURE" + \
-                                                      ",".join([i for i in line.split("MODULE PROCEDURE")[1].split(",")
-                                                                if not i.strip() == module_procedure_name])
+                                                                ",".join([i for i in
+                                                                          line.split("MODULE PROCEDURE")[1].split(",")
+                                                                          if not i.strip() == module_procedure_name])
                                 if interface.module.lines[index].strip() == "MODULE PROCEDURE":
                                     interface.module.lines[index] = ""
                                 break
@@ -379,12 +342,12 @@ class ImplementRPE:
                         argument_type = Getter.get_type_of_contents(arg, module.blocks[_index], self.vault)
                         if argument_type != 'rpe_var':
                             continue
+
                         if re.match("^\w+$", arg):
                             replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
                         else:
                             replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match],
                                                                                   VariablePrecision.real_id["wp"])
-
             for i_match, (piece_to_replace, replacement) in reversed(
                     list(enumerate(zip(pieces_to_replace, replacements)))):
                 # Starting from the end, and substituting just first match we avoid re-substituting matches
@@ -451,35 +414,71 @@ class ImplementRPE:
             if subprogram_call:
                 module.lines[_index] = line.replace(temporal_call, self._fix_arguments(temporal_call, subprogram_call))
 
-    def _find_kind_of_parameter_exception(self, arguments):
-        if not arguments.count(","):
-            argument = arguments.split("=")[1]
-            num_type = NatureDeterminer.is_a_number(argument)
-            if num_type:
-                return "is_a_number"
-            if NatureDeterminer.has_operations(argument):
-                type_of_exception = 'has_operation'
-            elif NatureDeterminer.has_intrinsics(argument):
-                type_of_exception = 'has_intrinsics'
-            else:
-                type_of_exception = "regular"
-        else:
-            if arguments.count("=") > 1:
-                type_of_exception = "multiple_variables"
-            elif arguments.count("(/"):
-                if arguments.count("RESHAPE"):
-                    type_of_exception = "array_reshape"
-                else:
-                    type_of_exception = "array_initialization"
-            elif arguments.count("RESHAPE(["):
-                type_of_exception = "array_reshape"
-            elif re.search(r"= *\[.*\]", arguments):
-                type_of_exception = "array_reshape"
-            elif arguments.count("rpe_var("):
+    def _find_kind_of_parameter_declaration(self, argument, procedure):
+        """Return the nature of the parameter declaration. Depending on the type, the fix will be different"""
+        # These are real, but need some manipulation before adding the RPE constructor
+        if argument.count(","):
+            if argument.count("(/") or argument.count("RESHAPE([") or re.search(r"= *\[.*\]", argument):
+                type_of_exception = "is_a_number"
+            elif argument.count("rpe_var("):
                 type_of_exception = "already_fixed"
+        else:
+            # Get the type of content
+            content_type = Getter.get_type_of_contents(argument, procedure, self.vault)
+
+            # Check for intrinsic first: they return a real, but their argument need to be fixed if its an RPE
+            if NatureDeterminer.has_intrinsics(argument):
+                type_of_exception = 'has_intrinsics'
+            # If it doesn't have intrinsic and is real or integer, then is a number: just add and RPE constructor
+            elif content_type in list(VariablePrecision.real_id.keys()) + ['integer']:
+                return "is_a_number"
+            # Need to split operand, find rpe_variable and take their real part
+            elif NatureDeterminer.has_operations(argument):
+                type_of_exception = 'has_operation'
+            # Just a %val will be added
             else:
-                raise TypeError("Unexpected kind of exception")
+                type_of_exception = "rpe_var"
+
+        if not type_of_exception:
+            raise Error.ExceptionNotManaged("Unknown type of parameter declaration")
         return type_of_exception
+
+    def get_operation_real_part(self, argument, procedure):
+        # Get the elements in operation
+        split_elements = Splitter.split_elements_in_operations(argument)
+        argument_real_part = argument
+        for element in split_elements:
+            # If is an RPE get the real part
+            element = element.strip()
+
+            if Getter.get_type_of_contents(element, procedure, self.vault) == 'rpe_var':
+                element_real_part = " %s%%val " % element
+            # In case of intrinsic we need to fix the argument, because it has to be real
+            elif NatureDeterminer.has_intrinsics(element):
+                element_real_part = self.get_intrinsic_real_part(element, procedure)
+            else:
+                continue
+            argument_real_part = Inserter.replace_variable_exact_match(element, element_real_part,
+                                                                       argument_real_part)
+        return argument_real_part
+
+    def get_intrinsic_real_part(self, element, procedure):
+        # We need to fix ALL intrinsic, because their overload is not available at declaration time
+        intrinsic_argument = NatureDeterminer.strip_from_intrinsic(element)
+        rpe_element = []
+        for el in intrinsic_argument:
+            if Getter.get_type_of_contents(el, procedure, self.vault) == 'rpe_var':
+                # Get the real part of the RPE variable
+                if NatureDeterminer.has_operations(el):
+                    # List rpe element involved in the operation
+                    rpe_element.extend([op for op in Splitter.split_elements_in_operations(el)
+                                        if Getter.get_type_of_contents(op, procedure, self.vault) == "rpe_var"])
+
+                else:
+                    rpe_element.append(el)
+        for el in rpe_element:
+            element = Inserter.replace_variable_exact_match(el, el + "%val", element)
+        return element
 
     def _call_to_derived_type_constructor(self, line, module_name):
         line = BasicFunctions.remove_literals(line)

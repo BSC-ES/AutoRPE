@@ -73,6 +73,14 @@ def is_an_hardcoded_array(string):
     return False
 
 
+# def is_an_hardcoded_array_with_loop(string):
+#     match = re.match(RegexPattern.hardcoded_array, string)
+#     if match:
+#         if re.search(RegexPattern.loop, string):
+#             return True
+#     return False
+
+
 def is_pointer_assignment(string):
     pattern = ".* => .*"
     mask = BasicFunctions.literal_mask(string)

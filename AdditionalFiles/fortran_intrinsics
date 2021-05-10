@@ -90,7 +90,7 @@ DSHIFTL,None,Combined left shift
 DSHIFTR,None,Combined right shift
 DTIME,None,Execution time subroutine (or function)
 EOSHIFT,None,End-off shift elements of an array
-EPSILON,None,Epsilon function
+EPSILON,content_type,Epsilon function
 ERF,None,Error function
 ERFC,None,Complementary error function
 ERFC_SCALED,None,Exponentially-scaled complementary error function

@@ -256,8 +256,11 @@ def remove_empty_lines(_lines):
     return [_l for _l in _lines if _l.strip()]
 
 
-# Used in split_elements_in_operations
 def remove_brackets(string):
+    """
+    Remove those brackets that do not belong to arrays, but are used to prioritize operations
+    ((a(1)*b(3)) + c(2)) => a(1) * b(3) + c(2)
+    """
     replacement_index = 0
     arrays = True
     replacement_list = []
@@ -282,7 +285,7 @@ def remove_brackets(string):
     functions = re.search(r"\w+\s*\(", string)
     if functions:
         matches = re.finditer(r"\w+\s*\(", string, flags=re.I)
-        matches_start = [m.start(0) for m in matches]
+        matches_start = [m.start(0) for m in matches][::-1]
         for start in matches_start:
             func = close_brackets(string[start:])
             string = string.replace(func, "REPLACEMENT" + str(replacement_index))
