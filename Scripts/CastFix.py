@@ -1,107 +1,40 @@
-from AutoRPE.UtilsRPE.BasicStructures import Interface
-from AutoRPE.UtilsRPE.SourceManager import load_variable_list, load_vault, expand_sources
-from os.path import basename
-import re
+import AutoRPE.UtilsRPE.ModifyCodeUtils as ModifyCodeUtils
+import AutoRPE.UtilsRPE.Vault as Vault
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
 
-# Script that automatically creates different versions of a routine with different precisions
-def fix_casts(source_path, vault_path, list_filename=None):
-    vault = load_vault(vault_path)
-    pattern = r"call.*\b(real\(.*)"
-    cast_pattern = r"\b(real\(.*)"
-    pattern_precision = r"\b([wds]p|[8]) *\)"
-    call_pattern = r"call *\b(\w*)\b"
+def get_command_line_arguments():
+    import argparse
+    from AutoRPE.UtilsRPE.Error import PathType
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--preprocessed-input-files", required=True, type=PathType(exists=True, type="dir"), nargs='+',
+                        help="Path to the preprocessed sources")
+    parser.add_argument("--original-input-files", required=True, type=PathType(exists=True, type="dir"), nargs='+',
+                        help="Path to the non preprocessed sources")
+    parser.add_argument("--vault", default=None, type=PathType(exists=True, type="file"),
+                        help="For debug purposes")
 
-    lookup_table = {52: "dp", 23: "sp"}
-
-    if list_filename is not None:
-        # Update vault precisions with variable list
-        variables_to_update = load_variable_list(list_filename)
-        for variable in vault.variables:
-            if variable.id in variables_to_update:
-                variable.precision = 52
-
-    file_paths = expand_sources(source_path=source_path)
-    for file_path in file_paths:
-        if not (file_path.count(".F90") or file_path.count(".f90") or file_path.count(".h90")):
-            continue
-        file_modified = False
-        module_name = basename(file_path).split(".")[0]
-        with open(file_path, "r", encoding="latin-1") as f:
-            lines = [l for l in f]
-            for line_index, line in enumerate(lines):
-                # Check if there's a routine call with a cast to real
-                if re.search(pattern, line, re.I):
-                    try:
-                        calls = call_to_subroutine(line)
-                    except ValueError:
-                        continue
-                    for call in calls:
-                        arguments = find_call_arguments(call)
-                        procedure_name = re.search(call_pattern, call, re.I).group(1)
-                        try:
-                            procedure = vault.get_procedure_by_name(procedure_name, module_name)
-                        except ProcedureNotFound:
-                            continue
-                        # If it is an interface, find the specific procedure being used
-                        if isinstance(procedure, Interface):
-                            try:
-                                procedure = match_arguments_and_interface(arguments, interface=procedure, vault=vault)
-                            except AssertionError:
-                                procedure = None
-                        for index, argument in enumerate(arguments):
-                            if re.search(cast_pattern, argument, re.I):
-                                if procedure is not None:
-                                    if not is_keyword_argument(argument):
-                                        target_precision = procedure.get_variable_by_position(index).precision
-                                    else:
-                                        key = argument.split("=")[0].strip()
-                                        target_precision = procedure.get_variable_by_name(key).precision
-                                else:
-                                    # For now we will assume that in this case it is not necessary to change the cast
-                                    continue
-                                    # Problematic to assume that the precision of an external procedure is either double or single
-                                    # target_precision = 52
-                                    target_precision = 23
-                                try:
-                                    target_precision = lookup_table[target_precision]
-                                except KeyError:
-                                    raise KeyError("target_precision %s not found in lookup_table", target_precision)
-                                cast = close_brackets(re.search(cast_pattern, argument, re.I).group(1))
-                                precision = re.search(pattern_precision, cast, re.I).group(1)
-                                if precision.strip() == target_precision:
-                                    continue
-                                else:
-                                    cast_replacement = re.sub(r"(.*\b)[wds]p( *\).*)", r"\1%s\2" % target_precision,
-                                                              cast, re.I)
-                                    line = line.replace(cast, cast_replacement)
-                                    lines[line_index] = line
-                                    file_modified = True
-        if file_modified:
-            text = "".join(lines).strip()
-            with open(file_path, "w") as f:
-                f.write(text)
+    return parser.parse_args()
 
 
 if __name__ == "__main__":
-    # Getting Command line options
-    from optparse import OptionParser
-
-    help_text = """
-    """
-    parser = OptionParser(usage=help_text)
-    parser.add_option("-l", "--variable-list", dest="variable_list",
-                      help="Path to the filename with the list of variables.", default=None, metavar="FILE")
-    parser.add_option("-v", "--vault", dest="vault", default=None, metavar="FILE")
-    parser.add_option("-s", "--input-source", dest="input_source", default=None, metavar="FILE")
-
-    (options, args) = parser.parse_args()
-    vault_path = options.vault
-    source_path = options.input_source
-    list_filename = options.variable_list
-
-    if source_path is None or vault_path is None:
-        print("\nArgument -s/--input-source and -v/--vault are mandatory\n")
-        parser.print_help()
-        exit(1)
-    fix_casts(source_path, vault_path, list_filename)
+    args = get_command_line_arguments()
+    preprocessed_input_files = args.preprocessed_input_files
+    original_input_files = args.original_input_files
+    vault = args.vault
+    # Set working precision to double, since it is the precision used to compile preprocessed sources
+    VariablePrecision.set_working_precision('dp')
+    if vault is None:
+        vault = Vault.create_database(preprocessed_input_files, extension=".f90")
+    else:
+        # This is useful when debugging: it is not needed to generate a vault at every run
+        vault = Vault.load_vault(vault)
+    # Set working precision to single, so as to find the needed fixes
+    VariablePrecision.set_working_precision('sp')
+    # Search in preprocessed code where fixes are due
+    dictionary_of_fixes = ModifyCodeUtils.get_fixes(vault)
+    # Retrieve these calls in the original code, and fix them
+    fixed_modules = ModifyCodeUtils.add_cast(original_input_files, dictionary_of_fixes)
+    # Save fixed sources
+    for module in fixed_modules:
+        module.save_file()

@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
@@ -208,7 +207,7 @@ def is_call_to_function_vault(contents, procedure, vault):
     function_name = re.match(pattern, contents).group(1)
 
     # Its a call to an intrinsic
-    if function_name.lower() in SourceManager.list_of_intrinsics:
+    if function_name.lower() in BasicFunctions.list_of_intrinsics:
         return True
     if procedure.get_variable_by_name(function_name):
         return False
@@ -328,7 +327,7 @@ def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
 
 def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
     import AutoRPE.UtilsRPE.Getter as Getter
-    subprogram_call = BasicStructures.SubprogramCall(call.strip(), subprogram)
+    subprogram_call = BasicStructures.SubprogramCall(call.strip(), subprogram, procedure)
 
     for index, argument in enumerate(called_arguments):
 
@@ -343,10 +342,7 @@ def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
                 var_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=vault)
         except Error.VariableNotFound:
             # An external variable has been used
-            arg = BasicStructures.Argument(argument, type="external", var=None)
-            subprogram_call.arguments.append(arg)
-            continue
-
+            var_type = "external"
 
         if not subprogram_call.subprogram.is_external:
             if key is not None:
@@ -355,10 +351,14 @@ def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
                 dummy_var = subprogram_call.subprogram.get_variable_by_position(index)
             subprogram_call.dummy_arguments.append(dummy_var)
 
-        try:
-            var = Getter.get_variable(argument, procedure=procedure, vault=vault)
-        except Error.VariableNotFound:
-            var = None
-        arg = BasicStructures.Argument(argument, var_type, var)
+        if not var_type == "external":
+            try:
+                var = Getter.get_variable(argument, procedure=procedure, vault=vault)
+            except Error.VariableNotFound:
+                var = None
+            arg = BasicStructures.Argument(argument, var_type, var)
+        else:
+            arg = BasicStructures.Argument(argument, type="external", var=None)
+
         subprogram_call.arguments.append(arg)
     return subprogram_call

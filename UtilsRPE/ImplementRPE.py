@@ -6,7 +6,6 @@ import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Vault as Vault
@@ -14,10 +13,20 @@ import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import re
 
 
+# Hardcoded list, this should be solved
+list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
+                           "isnan", "count", "abs", "mod", "reshape",
+                           "atanh", "sqrt", "log",
+                           "sum",
+                           "erfc",
+                           "merge",
+                           "dsqrt", "cmplx", "transfer"]
+
+
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
 
     # Changes all the real declaration for RPE declaration
-    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist)
+    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90")
 
     # Propagate dependency among all variables of type rpe
     TrackDependency.propagate_dependencies(implementer.vault, var_type="rpe_var")
@@ -41,14 +50,14 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
 
 
 class ImplementRPE:
-    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[]):
-        self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension=".f90")
+    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90"):
+        self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension)
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
-        # Replaces real declaration with RPE declaration
+        # Replaces real declaration with RPE declaration and save files to output sources
         self.replace_real_with_RPE_declaration()
-        # Parse the sources and obtain all info
-        self.vault = Vault.create_database(path_to_output_sources)
+        # Parse the sources and obtain all info in the output sources
+        self.vault = Vault.create_database(path_to_output_sources, extension)
 
     def save_files(self):
         for module in self.vault.modules:
@@ -293,7 +302,7 @@ class ImplementRPE:
             pieces_to_replace = []
             matches_start_list = []
             mask = BasicFunctions.literal_mask(_line)
-            for intrinsic in SourceManager.list_of_intrinsics_2fix:
+            for intrinsic in list_of_intrinsics_2fix:
 
                 # Search for the intrinsics
                 fun = r"[ ,(+-=*](%s *)\(" % intrinsic
@@ -403,7 +412,7 @@ class ImplementRPE:
                         if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
                             line = Inserter.add_val_to_argument(arg.name, line)
                         else:
-                            Error.ExceptionNotManaged("Here we should use temporal variables")
+                            raise Error.ExceptionNotManaged("Here we should use temporal variables")
             else:
                 line = self._fix_external_call(s_call, line)
         return line

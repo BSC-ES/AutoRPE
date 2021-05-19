@@ -9,16 +9,13 @@ import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
-def parse_sources(path_to_model_sources, vault):
-    extension = ".f90"
-    files = BasicFunctions.load_sources(path_to_model_sources, extension)
+def parse_sources(file_list, vault, extension):
     # Parsing subprograms and storing info in Module structures.
-    n_of_files = len(files)
+    n_of_files = len(file_list)
     print("\n")
-    for index, file in enumerate(files):
+    for index, file in enumerate(file_list):
         print("\rParsing subprograms and variables %i/%i " % (index + 1, n_of_files), end="")
-        module = BasicStructures.Module(file.path, extension)
-        module.main = BasicStructures.Procedure("main", module)
+        module = BasicStructures.Module(file, extension)
         find_subroutines(module, vault)
         find_functions(module, vault)
         find_module_variables(module)
@@ -582,12 +579,15 @@ def find_function_type_from_header(header, var_declaration):
     if fun_type == "real":
         real_declaration = match.group(1)
         nt = re.match(RegexPattern.precision_of_real_declaration, real_declaration, re.I)
-        try:
-            fun_type = VariablePrecision.lookup_table[nt.group(3)]
-        except AttributeError:
-            raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
-                                            % type_specifier)
-
+        if nt is not None:
+            try:
+                fun_type = VariablePrecision.lookup_table[nt.group(3)]
+            except KeyError:
+                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
+                                                % nt.group(3))
+        else:
+            print("Type specifier not found in real function " + header + " declaration")
+            return VariablePrecision.real_id['wp']
     if match.group(0).count('rpe_var'):
         return 'rpe_var', fun_name
     else:

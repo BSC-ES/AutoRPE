@@ -52,14 +52,16 @@ def set_working_precision(working_precision):
     value_of_working_precision['wp'] = working_precision
 
 
-def type_are_equivalent(type1, type2):
+def type_are_equivalent(type1, type2, working_precision=None):
+    if working_precision is None:
+        working_precision = value_of_working_precision['wp']
     type_set = set([type1, type2])
     if len(type_set) == 1:
         return True
     # In case a variable is wp, and the other has the actual precision specified
     if 'wp' in type_set:
         type_set.remove("wp")
-        type_set.add(value_of_working_precision['wp'])
+        type_set.add(working_precision)
         if len(type_set) == 1:
             return True
     return False

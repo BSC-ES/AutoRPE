@@ -315,29 +315,13 @@ def add_rpe_to_array_arguments(argument):
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, string):
-    # In case string does start with a char we'll add the \b to indicate a word border
-    if re.match("\w", piece_to_replace.strip()[0]):
-        piece_to_replace = "\\b" + piece_to_replace.strip()
+    # Prepare the string for a regex, i.e escaping brackets or wildcards
+    piece_to_replace = RegexPattern.escape_string(piece_to_replace)
 
-    # Escape operation signs that means something in  regex patterns
-    piece_to_replace = piece_to_replace.replace("+", r"\+")
-    piece_to_replace = piece_to_replace.replace("-", r"\-")
-    piece_to_replace = piece_to_replace.replace("*", r"\*")
-    # For floating point numbers
-    piece_to_replace = piece_to_replace.replace(".", r"\.")
-    if piece_to_replace.count("("):
-        piece_to_replace = piece_to_replace.replace("(", r"\s*\(")
-        # Avoid matching structures
-        if not piece_to_replace.count("%"):
-            piece_to_replace = piece_to_replace.replace(")", r"\)(?!%)")
-        else:
-            piece_to_replace = piece_to_replace.replace(")", r"\)")
-    else:
-        # Only if last element of expression is not a floating point number
-        if not piece_to_replace.strip()[-1] == ".":
-            piece_to_replace = piece_to_replace + r"\b(?!%val)"
-            piece_to_replace = piece_to_replace + r"\b(?! *\()"
-        # Before performing the substitution remove strings to avoid substitution inside them
+    if not piece_to_replace.strip()[-1] == ".":
+        piece_to_replace = piece_to_replace + r"(?!%val)"
+        piece_to_replace = piece_to_replace + r"(?! *\()"
+    # Before performing the substitution remove strings to avoid substitution inside them
     mask = BasicFunctions.literal_mask(string)
     literal_part = []
     n_of_literal = -1

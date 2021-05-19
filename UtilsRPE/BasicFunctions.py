@@ -4,8 +4,16 @@ import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
+def load_source_file(_filename, extension, no_strip=False):
+    import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+    # Create a SourceFile object
+    file = BasicStructures.SourceFile(_filename, extension)
+    # Load the file text into the object
+    file.read_file(_filename, no_strip)
+    return file
+
+
 def load_sources(input_path, extension=[".f90"]):
-    from AutoRPE.UtilsRPE.BasicStructures import ReadSourceFile
     from os.path import join, abspath, splitext
     from os import walk
     file_list = []
@@ -21,11 +29,25 @@ def load_sources(input_path, extension=[".f90"]):
                 # Include file with specified extensions and exclude hidden files (like .swp files)
                 file_extension = splitext(f_name)[1]
                 if file_extension in extension and f_name[0][0] != ".":
-                    file_list.append(ReadSourceFile(join(dir_path, f_name), file_extension, no_strip=True))
+                    file_list.append(load_source_file(join(dir_path, f_name), file_extension, no_strip=True))
 
     if not len(file_list):
         raise ValueError("No files found in %s folder", abspath(input_path))
     return file_list
+
+
+def load_intrinsics():
+    from os.path import abspath, dirname
+    package_directory = dirname(abspath(__file__))
+    # Hardcoded path to file.
+    with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
+        intrinsics = dict((intrinsic.split(',')[0].lower(), intrinsic.split(',')[1]) for intrinsic in f)
+
+    return intrinsics
+
+
+# List of all the intrinsic
+list_of_intrinsics = load_intrinsics()
 
 
 def literal_mask(string):
@@ -245,6 +267,19 @@ def remove_if_condition(_line, return_if_condition=False):
         return _line
     else:
         return [condition, _line]
+
+
+def remove_else_condition(line):
+    import re
+    if line.replace(" ", "").lower().strip().find("else") == 0:
+        line = re.sub(r"^\s*else\s*;", "", line, flags=re.I)
+    return line
+
+
+def remove_if_else_condition(line):
+    line = remove_if_condition(line)
+    line = remove_else_condition(line)
+    return line
 
 
 def split_if_condition(_line):

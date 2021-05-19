@@ -132,7 +132,6 @@ class PrecisionAnalysis:
 
     def run(self):
         ###############################################
-        from AutoRPE.UtilsRPE.SourceManager import store_variable_list
         from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint
         import time
 
@@ -198,12 +197,8 @@ class PrecisionAnalysis:
             return False
 
         # Save lists of variables
-        store_variable_list(experiment.seed_job.variable_set,
-                           "%s_final_set.txt" % self.experiment_name,
-                           vault=self.vault)
-        store_variable_list(experiment.seed_job.banned_variables,
-                           "%s_banned_variables.txt" % self.experiment_name,
-                           vault=self.vault)
+        self.store_variable_list(experiment.seed_job.variable_set, "final_set.txt")
+        self.store_variable_list(experiment.seed_job.banned_variables, "banned_variables.txt")
 
         # Saving a last checkpoint
         checkpoint(experiment, 1000, filename="end_checkpoint.pkl")
@@ -212,3 +207,17 @@ class PrecisionAnalysis:
         # create_explorer(experiment=experiment, vault=self.vault)
         # Return success
         return True
+
+    def store_variable_list(self, list_of_variables, filename):
+        filename = self.experiment_name + "_" + filename
+        # Save list of variables into a txt file
+        # Sort and keep only uniq values
+        list_of_variables = list(sorted(set(list_of_variables)))
+        line_format = "%5i    # %20s %25s %20s\n"
+        with open(filename, "w") as output_file:
+            # Add header
+            output_file.write("#%5s     %20s %25s %20s\n%s\n" % ("ID", "variable", "routine", "module", 100 * "#"))
+            # Add variables
+            for var_id in list_of_variables:
+                v = self.vault.get_variable_by_id(var_id)
+                output_file.write(line_format % (v.id, v.name, v.procedure.name, v.procedure.module.name))

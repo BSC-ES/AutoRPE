@@ -1,10 +1,16 @@
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 
 import re
+
+
+Fortran_builtins = ["dimension", "intent", "type",
+                    "if", "elseif", "while",
+                    "allocate", "deallocate",
+                    "write", "read", "open", "inquire", "close",
+                    "where", "case", "character", "format", "flush", "rewind"]
 
 
 def is_function_declaration_statement(line):
@@ -27,7 +33,7 @@ def is_end_function_statement(line):
 def is_subprogram(subprogram_name, procedure, vault):
     # Match the ret val of a function and fortran intrinsics (they can be subroutines)
     if subprogram_name == procedure.name or subprogram_name.lower() in \
-            SourceManager.Fortran_builtins + list(SourceManager.list_of_intrinsics):
+            Fortran_builtins + list(BasicFunctions.list_of_intrinsics):
         return False
     try:
         var = vault.variables_dictionary[subprogram_name]
@@ -170,7 +176,7 @@ def has_intrinsics(string):
     for name in possible_intrinsics:
         # Remove last parenthesis and leading spaces
         name = name[:-1].strip()
-        if name.lower() in SourceManager.list_of_intrinsics:
+        if name.lower() in BasicFunctions.list_of_intrinsics:
             return name
     return None
 

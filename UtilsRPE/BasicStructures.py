@@ -18,17 +18,13 @@ def generate_dict_key(el_types, el_dimensions, uniform=False):
     return hash(str(key))
 
 
-class ReadSourceFile:
-    def __init__(self, _filename, extension, no_strip=False):
-        # Init variables
+class SourceFile:
+    def __init__(self, _filename, extension, lines=[], text=""):
         self.path = _filename
         self.filename = self.path.split("/")[-1]
         self.module_name = self.filename.replace(extension, "")
-        self.lines = []
-        self.text = ""
-
-        # Read file
-        self.read_file(_filename, no_strip)
+        self.lines = lines
+        self.text = text
 
     def read_file(self, _filename, no_strip):
         try:
@@ -40,9 +36,9 @@ class ReadSourceFile:
                     self.lines = [l for l in self.text.split("\n")]
         except UnicodeDecodeError:
             raise Error.ExceptionNotManaged("The file %s contains non UTF-8 character.\n"
-                                     " Please clean, and retry." % self.path)
+                                            " Please clean, and retry." % self.path)
 
-    def rebuild_text(self, no_strip=False):
+    def rebuild_text(self, strip=False):
         # self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
         old_lines = self.lines[:]
         self.lines = []
@@ -51,7 +47,7 @@ class ReadSourceFile:
                 self.lines.extend(line.split("\n"))
             else:
                 self.lines.append(line)
-        if no_strip:
+        if strip:
             self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
         else:
             self.text = "".join([l + "\n" for l in self.lines[:]])
@@ -63,6 +59,8 @@ class ReadSourceFile:
             path = file_path + "/" + self.filename
         else:
             path = self.path
+        # Update text so as to save to disk the most updated version
+        self.rebuild_text()
         with open(path, "w") as output_file:
             output_file.write(self.text)
 
@@ -182,11 +180,11 @@ class DerivedType(Procedure):
                 return variable
 
 
-class Module(ReadSourceFile):
-    def __init__(self, file_name, extension):
-        super(Module, self).__init__(file_name, extension)
+class Module(SourceFile):
+    def __init__(self, source_file, extension):
+        super(Module, self).__init__(source_file.path, extension, source_file.lines, source_file.text)
         self.name = self.module_name
-        self.main = None
+        self.main = Procedure("main", self)
         self.blocks = []
         self.variables = []
         self.precision = None
@@ -200,18 +198,31 @@ class Module(ReadSourceFile):
         _variable.procedure = self
         self.variables.append(_variable)
 
-    def update_blocks(self, vault):
+    def update_blocks(self, vault, remove_comments=False):
+        """For each line of the module store the the "block",
+        i.e. the object corresponding to the procedure the line belongs to.
+        If the line corresponds to the start of a block, returns the name of this procedure
+        If the line corresponds to the end of a block, returns main/father structure
+        If is neither of these cases, returns the same block.
+        A block can be: a subprogram or a data type"""
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
-        # Routine to know if we are entering or exiting a procedure
-        # If the line corresponds to the start of a procedure, returns the name of this procedure
-        # If the line corresponds to the end of a procedure, returns None
-        # If is neither one of these cases, returns the same procedure
         block = self.main
-        parent_block = None
+        parent_block = block
         # Rebuild the text
-        text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
+        if not remove_comments:
+            text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
+        else:
+            text = ""
+            for line in self.lines:
+                # Remove comments, but not remove the line: we need line numbers to stay the same sa in the original
+                line = BasicFunctions.remove_comments(line)
+                # Remove preprocessor directives, not sure this is needed
+                if line.count("#"):
+                    line = ""
+                text += line + "\n"
+
         self.lines = text.split("\n")
         # Reset the list
         self.blocks = []
@@ -223,7 +234,7 @@ class Module(ReadSourceFile):
                 _pattern = RegexPattern.subroutine_declaration
             elif _line.lower().count("function"):
                 _pattern = RegexPattern.function_declaration
-            elif _line.lower().find("type") == 0:
+            elif _line.lower().count("type"):
                 _pattern = RegexPattern.simple_type_declaration
             # We are changing block
             if _pattern is not None:
@@ -319,8 +330,9 @@ class Argument:
 
 
 class SubprogramCall:
-    def __init__(self, call, subprogram):
+    def __init__(self, call, subprogram, block):
         self.call = call
         self.subprogram = subprogram
+        self.block = block
         self.arguments = []
         self.dummy_arguments = []

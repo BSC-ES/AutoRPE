@@ -5,13 +5,20 @@ import re
 
 
 # Remove comments, empty lines and old style declaration
-def pre_process_sources(path_to_input_sources, path_to_output_sources):
-    all_sources = BasicFunctions.load_sources(path_to_input_sources, extension=".f90")
-    n_of_file = len(all_sources)
-    for index, file in enumerate(all_sources):
+# def pre_process_sources(path_to_input_sources, path_to_output_sources):
+#     all_sources = BasicFunctions.load_sources(path_to_input_sources, extension=".f90")
+#     n_of_file = len(all_sources)
+#     for index, file in enumerate(all_sources):
+#         print("\rFormatting file %i/%i  %20s" % (index + 1, n_of_file, file.filename), end="")
+#         pre_process(file)
+#         file.save_file(path_to_output_sources)
+
+def pre_process_sources(input_file_list):
+    """  Remove comments, empty lines and old style declaration"""
+    n_of_file = len(input_file_list)
+    for index, file in enumerate(input_file_list):
         print("\rFormatting file %i/%i  %20s" % (index + 1, n_of_file, file.filename), end="")
         pre_process(file)
-        file.save_file(path_to_output_sources)
 
 
 def pre_process(file):

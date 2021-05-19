@@ -82,14 +82,16 @@ pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
 function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
 subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
-# subroutine_declaration = r'subroutine\s+(\w+)\s*\(.*\)'
 subroutine_declaration = r'subroutine\b(?!(?<=\bend subroutine)\s*)\s+(\w+)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 
 # CALL
-call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b[a-z_]+[\d]*[a-z_]*)\s*\("
+# (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
+call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?![0-9])[a-z0-9_]+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
+call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
+call_to_subroutine_name = r'^\s*call\s+%s'
 assignation_to_DT = r"(\w+) *\("
 
 # CALL to READ
@@ -100,9 +102,40 @@ allocation_variable_name = r"\ballocate\b\s*\(.*\b%s\b.*"
 allocation_member_name = r"\ballocate\b\s*\(.*(?<=%%)\b%s\b.*"
 allocation_general = r'\ballocate\b\s*\(.*'
 
-
-# search for occurrence of a name, that can be a subprogram name or a variable name, or whatever
-name_occurrence = r"\b%s\b"
+# Reshape:
+# - group 0 => The entire call
+# - group 1 => the hardcoded array being reshaped
+reshape_function = r'RESHAPE\s*\(\s*(\(\/(.*)\/\))\s*,\s*\(\s*\/(.*)\/\)\s*\)'
 
 # Use statement
 use_statement = r'^use\s'
+
+# Assignation like a = b
+# - group 0 a =
+# - group 3 b
+assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
+
+
+def escape_string(string):
+    import re
+    escaped_string = string
+    # In case string does start with a char we'll add the \b to indicate a word border
+    if re.match(r"\w", escaped_string.strip()[0]):
+        escaped_string = r'\b' + escaped_string.strip()
+
+    # Escape operation signs that means something in  regex patterns
+    escaped_string = escaped_string.replace("+", r"\+")
+    escaped_string = escaped_string.replace("-", r"\-")
+    escaped_string = escaped_string.replace("*", r"\*")
+    # For floating point numbers
+    escaped_string = escaped_string.replace(".", r"\.")
+    if escaped_string.count("("):
+        escaped_string = escaped_string.replace("(", r"\s*\(")
+        # Avoid matching structures
+        if not escaped_string.count("%"):
+            escaped_string = escaped_string.replace(")", r"\)(?!%)")
+        else:
+            escaped_string = escaped_string.replace(")", r"\)")
+    if not escaped_string.strip()[-1] == ")":
+        escaped_string += r"\b"
+    return escaped_string

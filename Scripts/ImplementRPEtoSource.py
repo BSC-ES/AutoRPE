@@ -1,14 +1,28 @@
 ############################################
-# Takes as input clean sources and substitutes all real declaration with RPE variables.
+# Takes as input preprocessed sources and substitutes all real declaration with RPE variables.
+# Fixes all incoherence that can arise from these changes
 # Produces a vault with the info on these new sources produced.
 ############################################
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 from AutoRPE.UtilsRPE.ImplementRPE import Implement_RPE
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
 from os import mkdir
 from os.path import isdir
 from shutil import rmtree
+
+
+def load_list_of_files_to_keep_unmodified(filename=None):
+    from os.path import isfile, abspath, dirname
+    if filename is None:
+        package_directory = dirname(abspath(__file__))
+        # Hardcoded path to file.
+        filename = package_directory + "/../AdditionalFiles/list_of_files_to_keep_unmodified.txt"
+    if isfile(filename):
+        print("Loading list of exceptions from %s\n\n" % filename)
+        with open(filename) as f:
+            return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
+    else:
+        return None
 
 
 def get_command_line_arguments():
@@ -45,7 +59,7 @@ if __name__ == "__main__":
     print("Starting the implementation of the reduced precision emulator in:\n   %s\n\n" % path_to_input_sources)
 
     # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
-    preprocess_blacklist = SourceManager.load_list_of_files_to_keep_unmodified()
+    preprocess_blacklist = load_list_of_files_to_keep_unmodified()
 
     # Format text + replace real declarations with type(rpe_var)
     vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_blacklist)

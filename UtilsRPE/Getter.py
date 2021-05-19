@@ -162,7 +162,11 @@ def get_type_of_contents(contents, procedure, vault):
 
     if contents.lower()[0] in ["'", '"'] or contents.lower()[:4].strip() == 'trim':
         return "char"
-    if contents.count("'") or contents.count("\""):
+
+    # For contents like 'ctmp1//\'\'//cltype//\'\'' or'(\'-\', ji=1,13)'
+    # but just if is the actual argument, and not argument of a function (in this case return actual function type!)
+    if contents.count("//") or contents.count("\'") \
+            and not CallManager.is_call_to_function(contents, procedure, vault):
         return "char"
 
     if NatureDeterminer.is_logical_comparison(contents):
@@ -179,19 +183,20 @@ def get_type_of_contents(contents, procedure, vault):
 
     # Check if is a call to function including intrinsic
     if CallManager.is_call_to_function(contents, procedure, vault):
-        function_type = get_function_type(contents, procedure, vault)
-        if function_type:
-            if function_type == "external":
-                return None
-            else:
-                return function_type
+        return get_function_type(contents, procedure, vault)
 
     if NatureDeterminer.has_operations(contents):
         split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
-        types = set(get_type_of_contents(element, procedure, vault) for element in split_elements)
-        if None in types:
-            # Case of external types
-            types.remove(None)
+        types = []
+        for element in split_elements:
+            try:
+                types.append(get_type_of_contents(element, procedure, vault))
+            except Error.VariableNotFound as e:
+                continue
+        # Case of external structures or functions
+        types = [t for t in types if (t is not None and t != "external")]
+        types = set(types)
+
         if len(types) > 1:
             # Different types were used in the operation
             return BasicFunctions.combine_types(set(types))
@@ -238,10 +243,9 @@ def get_type_of_contents(contents, procedure, vault):
 
 
 def get_intrinsic_type(function_call, procedure, vault):
-    import AutoRPE.UtilsRPE.SourceManager as SourceManager
     function_name = CallManager.find_called_function(function_call)
     try:
-        intrinsic_type = SourceManager.list_of_intrinsics[function_name.lower()]
+        intrinsic_type = BasicFunctions.list_of_intrinsics[function_name.lower()]
     except KeyError:
         return None
     if intrinsic_type == 'content_type':
@@ -258,15 +262,14 @@ def get_intrinsic_type(function_call, procedure, vault):
 
 def get_function_type(function_call, procedure, vault):
     # Check if is an intrinsic
-    if NatureDeterminer.has_intrinsics(function_call):
+    intrinsic = NatureDeterminer.has_intrinsics(function_call)
+    # Avoid to match with function  that has intrinsic as argument: iom_axis(size(rd3,3)) is NOT an intrinsic
+    if intrinsic == CallManager.find_called_function(function_call):
         return get_intrinsic_type(function_call, procedure, vault)
     else:
         # Must be a function stored in vault
         function_name = CallManager.find_called_function(function_call)
-        try:
-            function = vault.get_procedure_by_name(function_name)
-        except Error.ProcedureNotFound:
-            return None
+        function = vault.get_procedure_by_name(function_name)
         if isinstance(function, BasicStructures.Interface):
             called_arguments = CallManager.find_call_arguments(function_call)
             function = get_interface_from_arguments(called_arguments, function, procedure, vault)

@@ -1,6 +1,8 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.Preprocessor as Preprocessor
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 
@@ -13,11 +15,15 @@ def load_vault(path):
         return None
 
 
-def create_database(path_to_sources):
+def create_database(path_to_sources, extension=".f90"):
     # Initialize an empty database
     vault = Vault()
-    # Fill it with info from input files
-    ObtainSourceFileInfo.parse_sources(path_to_sources, vault)
+    # Load all the files in the provided path with extension
+    file_list = BasicFunctions.load_sources(path_to_sources, extension)
+    # Removes comment and join split lines
+    Preprocessor.pre_process_sources(file_list)
+    # Fill database with info from input files
+    ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
     return vault
 
 

@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.ModifyCodeUtils as ModifyCodeUtils
 import AutoRPE.UtilsRPE.Vault as Vault
 
@@ -22,9 +21,18 @@ def change_code(sources_path, var_to_be_changed, target_precision):
         ModifyCodeUtils.update_precision_declaration(variable, modules, target_precision)
         print("Updated precision of var ", variable.name, index)
 
-    # # Save file to disk overwriting originals (this way preserve the folder structure, too difficult to reproduce)
-    # for module in modules:
-    #     module.save_file()
+    # Save file to disk overwriting originals (this way preserve the folder structure, too difficult to reproduce)
+    for module in modules:
+        module.save_file()
+
+
+def load_variable_list(filename):
+    # Load list of variables
+    from numpy import loadtxt
+    list_of_variables = loadtxt(filename, dtype=int).tolist()
+    if not isinstance(list_of_variables, list):
+        list_of_variables = [list_of_variables]
+    return list_of_variables
 
 
 def get_command_line_arguments():
@@ -59,7 +67,7 @@ if __name__ == "__main__":
     VariablePrecision.set_working_precision(working_precision)
 
     # Load list of variable ids
-    variable_id = SourceManager.load_variable_list(variable_list)
+    variable_id = load_variable_list(variable_list)
     vault = Vault.load_vault(vault_path)
 
     # Get variables from their ids
@@ -70,18 +78,17 @@ if __name__ == "__main__":
     variables += used_var_in_ext
 
     # Propagate dependencies of the variables using same_as property
-    dependent_var = []
     for var in variables:
         for additional_var in var.same_as:
             # Only if the variable has an id ban it
-            if additional_var.id:
-                dependent_var.append(additional_var)
+            if additional_var not in variables:
+                variables.append(additional_var)
 
     # Keep unique values
-    all_variables = list(set(variables + dependent_var))
+    all_variables = list(set(variables))
 
     # This is for debugging purposes; from a run to the next we want errors to happen always in the same order
-    all_variables.sort(key=lambda x: x.id)
+    all_variables.sort(key=lambda x: x.incremental_number)
 
     # Change precision of variables in source code
     change_code(input_files, all_variables, variable_precision)
