@@ -16,6 +16,11 @@ def get_variable(contents, procedure=None, vault=None):
 
     contents = BasicFunctions.remove_literals(contents)
 
+    # Remove the indexing from array and DT:
+    #   ght_abl <-- ght_abl(2:jpka)
+    #   todelay%z1d <-- todelay(ji)%z1d(:)
+    contents = remove_indexing(contents)
+
     if NatureDeterminer.has_intrinsics(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
     if NatureDeterminer.is_an_hardcoded_array(contents):
@@ -27,10 +32,6 @@ def get_variable(contents, procedure=None, vault=None):
     if NatureDeterminer.has_operations(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
-    # Remove the indexing from array and DT:
-    #   ght_abl <-- ght_abl(2:jpka)
-    #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = remove_indexing(contents)
     if re.search(RegexPattern.variable, contents):
         try:
             return vault.get_variable_by_name(var_name=contents, procedure=procedure)
@@ -115,38 +116,50 @@ def get_pointer_target(line, procedure, vault):
     return ptr, target
 
 
+
 # Retrieve variable corresponding to a structure member
 def get_structure_member(contents, procedure, vault):
-    root = contents.split("%")[0]
+
+    # The first part will be the root
+    split_contents = contents.split("%", 1)
 
     # Find root variable
-    root_variable = vault.get_variable_by_name(root, procedure)
+    root_variable = vault.get_variable_by_name(split_contents[0], procedure)
 
     # Search for root derived type definition
-    root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
-    if root_derived_type.is_external:
+    root_dt = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
+    if root_dt.is_external:
         return None
-    layers = contents.split("%")[1:]
-    for l in layers:
-        l = remove_indexing(l)
-        try:
-            layer = [v for v in root_derived_type.variables if v.name.lower() == l.lower()][0]
-        except IndexError:
-            # It means that mother type is an extended type
-            try:
-                layer = [v for v in root_derived_type.extension.variables if v.name.lower() == l.lower()][0]
-            except IndexError:
-                raise Error.MemberNotFound
-            if layer:
-                pass
-            else:
-                raise Error.VariableNotFound("Variable %s not found", contents)
+
+    # Iterate while it can be split by '%'
+    while len(split_contents) > 1:
+        # Check if it's a function call (procedure pointer)
+        match = re.match(RegexPattern.call_to_function, split_contents[1])
+        if match:
+            member = match.group(1)
+        else:
+            split_contents = split_contents[1].split("%", 1)
+            member = remove_indexing(split_contents[0])
 
         try:
-            root_derived_type = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
+            # Iterate the derived type variables and it's extension variables (type, extends(extended_t) :: my_t)
+            search_array = root_dt.variables + (root_dt.extension.variables if root_dt.extension is not None else [])
+            layer = [v for v in search_array if v.name.lower() == member.lower()][0]
         except IndexError:
-            if l == contents.split("%")[-1]:
-                pass
+            # We couldn't found the member
+            raise Error.MemberNotFound
+
+        # If type is procedure, we can return
+        if layer.type == 'procedure':
+            return layer
+
+        try:
+            # Search if the member is another dt
+            root_dt = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
+        except IndexError:
+            # If split contents it's 1, it means that it's the final layer
+            if len(split_contents) == 1 or layer.type == 'procedure':
+                return layer
             else:
                 raise Error.VariableNotFound("Variable %s not found", contents)
 
@@ -159,6 +172,9 @@ def get_type_of_contents(contents, procedure, vault):
     # Basic check
     if contents[0] == "-" or contents[0] == "+":
         contents = contents[1:]
+
+    if contents.find("rpe_var(") == 0:
+        return "rpe_var"
 
     if contents.lower()[0] in ["'", '"'] or contents.lower()[:4].strip() == 'trim':
         return "char"
@@ -186,23 +202,24 @@ def get_type_of_contents(contents, procedure, vault):
         return get_function_type(contents, procedure, vault)
 
     if NatureDeterminer.has_operations(contents):
-        split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
-        types = []
-        for element in split_elements:
-            try:
-                types.append(get_type_of_contents(element, procedure, vault))
-            except Error.VariableNotFound as e:
-                continue
-        # Case of external structures or functions
-        types = [t for t in types if (t is not None and t != "external")]
-        types = set(types)
-
-        if len(types) > 1:
-            # Different types were used in the operation
-            return BasicFunctions.combine_types(set(types))
-        else:
-            # Operands were all of the same type
-            return types.pop()
+        try:
+            split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
+            types = []
+            for element in split_elements:
+                try:
+                    types.append(get_type_of_contents(element, procedure, vault))
+                except Error.VariableNotFound as e:
+                    continue
+            # Remove any possible None
+            types = set([t for t in types if (t is not None and t != "external")])
+            if len(types) > 1:
+                # Different types were used in the operation
+                return BasicFunctions.combine_types(types)
+            else:
+                # Operands were all of the same type
+                return types.pop()
+        except Error.SplitElementError:
+            pass
 
     if is_keyword_argument(contents):
         # Removing before first =
@@ -221,20 +238,31 @@ def get_type_of_contents(contents, procedure, vault):
     # Remove the indexing from array and DT:
     #   ght_abl <-- ght_abl(2:jpka)
     #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = remove_indexing(contents)
+    clean_contents = remove_indexing(contents)
 
     # Search if is a simple variable
-    if re.search(RegexPattern.variable, contents):
-        var = vault.get_variable_by_name(contents, procedure)
+    if re.search(RegexPattern.variable, clean_contents):
+        var = vault.get_variable_by_name(clean_contents, procedure)
         return var.type
 
     # Check if is a derived data type
-    if contents.count("%"):
-        if contents.split("%")[-1] == "val":
+    if clean_contents.count("%"):
+        if clean_contents.split("%")[-1] == "val":
             return VariablePrecision.real_id['dp']
-        member = get_structure_member(contents, procedure, vault)
+        member = get_structure_member(clean_contents, procedure, vault)
         if member:
-            return member.type
+            # If it's a procedure we need to make it recursive to get the function type
+            if member.type == 'procedure':
+                try:
+                    # First it's a string
+                    contents = member.is_pointer + contents.split(member.name, 1)[1]
+                except TypeError:
+                    # Later is a list of procedures
+                    contents = member.is_pointer[0].name + contents.split(member.name, 1)[1]
+                # Make it recursive for pointers to procedures
+                return get_type_of_contents(contents, procedure, vault)
+            else:
+                return member.type
         else:
             # Case of an external data type
             return None
@@ -254,7 +282,7 @@ def get_intrinsic_type(function_call, procedure, vault):
         return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
     elif intrinsic_type == 'wp':
         return VariablePrecision.real_id['wp']
-    elif intrinsic_type is None:
+    elif intrinsic_type in [None, 'None']:
         raise ValueError("Please add the type specification for this intrinsic: %s" % function_name)
     else:
         return intrinsic_type

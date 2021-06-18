@@ -354,6 +354,7 @@ def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
         if not var_type == "external":
             try:
                 var = Getter.get_variable(argument, procedure=procedure, vault=vault)
+                var_type = var_type if var_type is not None else var.type
             except Error.VariableNotFound:
                 var = None
             arg = BasicStructures.Argument(argument, var_type, var)

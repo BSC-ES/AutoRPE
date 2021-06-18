@@ -20,7 +20,8 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "sum",
                            "erfc",
                            "merge",
-                           "dsqrt", "cmplx", "transfer"]
+                           "dsqrt", "cmplx", "transfer",
+                           "matmul", "dot_product"]
 
 
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
@@ -104,6 +105,9 @@ class ImplementRPE:
             # Fix all RPE variables declared with assignation
             self.fix_parameter_declaration(module)
 
+            # Remove keyword PURE from function declarations
+            self.fix_pure_functions(module)
+
             # Process intrinsic calls
             self.fix_intrinsic_functions(module)
 
@@ -118,6 +122,11 @@ class ImplementRPE:
 
             # Fix pointer assignations
             self.fix_pointer_assignations(module)
+
+    def fix_pure_functions(self, module):
+        for _index, line in enumerate(module.lines):
+            if re.search(RegexPattern.pure_function_declaration, line, flags=re.IGNORECASE):
+                module.lines[_index] = re.sub(RegexPattern.pure_function_declaration, "function ", line, flags=re.IGNORECASE)
 
     def fix_parameter_declaration(self, module):
         # If there's an assignation whe have to convert everything to an rpe constructor call
@@ -190,7 +199,7 @@ class ImplementRPE:
     def fix_derived_type_constructor(self, module):
         for line_index, line in enumerate(module.lines):
             called_derived_type = self._call_to_derived_type_constructor(line, module.module_name)
-            if called_derived_type:
+            if called_derived_type and not called_derived_type.is_external:
                 # Find call to type constructor
                 constructor_call = BasicFunctions.close_brackets(
                     line[re.search(r'\b%s\b' % called_derived_type.name, line, re.I).start():])
@@ -225,7 +234,8 @@ class ImplementRPE:
                 if not read_arguments:
                     continue
                 replacement = read_arguments.replace(" ", "")
-                arguments = Splitter.split_read_arguments(replacement)
+                # Add parenthesis because the read() don't use them
+                arguments = CallManager.find_call_arguments("(" + replacement + ")")
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
@@ -242,8 +252,8 @@ class ImplementRPE:
         pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
 
         for l_index, line in enumerate(module.lines):
-            if re.search("WRITE *\(", line):
-                wc = BasicFunctions.close_brackets(line[line.find("WRITE"):])
+            if re.search("(?<!\w)(WRITE) *\(", line, re.IGNORECASE):
+                wc = BasicFunctions.close_brackets(line[line.lower().find("write"):])
 
                 line = line.replace(wc, "WRITE()")
                 matches = re.search(pattern, line.strip(), re.IGNORECASE)
@@ -286,9 +296,10 @@ class ImplementRPE:
                     pointer = pointer_assignation.group(2).strip()
                     target = pointer_assignation.group(3).strip()
                     pointer_type = Getter.get_type_of_contents(pointer, module.blocks[line_index], self.vault)
-                    target_type = Getter.get_type_of_contents(target, module.blocks[line_index], self.vault)
-                    if pointer_type in VariablePrecision.real_id and target_type == "rpe_var":
-                        module.lines[line_index] = line.replace(target, "%s%%val" % target)
+                    if pointer_type in VariablePrecision.real_id:
+                        target_type = Getter.get_type_of_contents(target, module.blocks[line_index], self.vault)
+                        if target_type == "rpe_var":
+                            module.lines[line_index] = line.replace(target, "%s%%val" % target)
 
     def fix_intrinsic_functions(self, module):
         # Fix all the intrinsics function that are not overloaded in the RPE library
@@ -386,6 +397,7 @@ class ImplementRPE:
         return temporal_call.strip()
 
     def _fix_arguments(self, line, subprogram_call):
+        original_line = line
         for s_call in subprogram_call:
             if not s_call.subprogram.is_external:
                 for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
@@ -415,18 +427,26 @@ class ImplementRPE:
                             raise Error.ExceptionNotManaged("Here we should use temporal variables")
             else:
                 line = self._fix_external_call(s_call, line)
+
+        # Nothing needed to be fixed
+        if original_line == line:
+            return None
         return line
 
     def fix_subprogram_calls(self, module):
-
         for _index, line in enumerate(module.lines):
-            # Returns arguments of subprograms call and corresponding type and dummy
-            temporal_call = BasicFunctions.remove_if_condition(line)
-            subprogram_call = \
-                CallManager.get_procedure_inline(temporal_call, self.vault, module.blocks[_index])
-            # If something was found check if can be fixed
-            if subprogram_call:
-                module.lines[_index] = line.replace(temporal_call, self._fix_arguments(temporal_call, subprogram_call))
+            if_condition, conditional_piece = BasicFunctions.split_if_condition(line)
+            for piece in if_condition, conditional_piece:
+                subprogram_call = \
+                    CallManager.get_procedure_inline(piece, self.vault, module.blocks[_index])
+                # If something was found check if it has to be fixed
+                if subprogram_call:
+                    fix = self._fix_arguments(piece, subprogram_call)
+                    # Something needed fix: substitute in line
+                    if fix:
+                        line = line.replace(piece, fix)
+            module.lines[_index] = line
+
 
     def _find_kind_of_parameter_declaration(self, argument, procedure):
         """Return the nature of the parameter declaration. Depending on the type, the fix will be different"""
@@ -501,9 +521,7 @@ class ImplementRPE:
             for m in matches:
                 fun_name = m.groups()[0]
                 try:
-                    procedure = self.vault.get_procedure_by_name(fun_name, module_name)
-                    if isinstance(procedure, BasicStructures.DerivedType):
-                        return procedure
-                except Error.ProcedureNotFound:
+                    return self.vault.get_derived_type_constructor(fun_name)
+                except Error.DerivedTypeNotFound:
                     pass
         return None

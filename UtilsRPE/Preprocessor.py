@@ -77,13 +77,14 @@ def remove_multiple_space(file):
 
 
 def split_declarations(file):
+    import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
     # Split declarations of variables putting a single variable in each line
     _index = 0
     length = len(file.lines)
     while _index < length:
         line = file.lines[_index]
         line = BasicFunctions.remove_literals(line)
-        if line.count("::"):
+        if line.count("::") and not re.search(RegexPattern.string_array_initialization, line):
             attributes, arguments = line.split("::")
             arguments = CallManager.find_call_arguments("c(%s)" % arguments)
             if len(arguments) > 1:

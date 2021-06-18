@@ -116,60 +116,6 @@ def split_vars_by_main_or_not(variables):
     return in_main, not_in_main
 
 
-def split_read_arguments(string):
-    arguments = []
-
-    # Check for structures like a()%b()
-    match_arr_struct = re.findall(RegexPattern.array_with_array_member, string, re.I)
-    for struct in match_arr_struct:
-        arguments.append(struct)
-        string = string.replace(struct, "")
-        if not string:
-            return arguments
-
-    # Check for structures like a()%b
-    match_arr_struct = re.findall(RegexPattern.array_with_member, string, re.I)
-    for vec in match_arr_struct:
-        arguments.append(vec)
-        string = string.replace(vec, "")
-        if not string:
-            return arguments
-
-    # Check for structures like a%b
-    match_struct = re.findall(RegexPattern.array_with_member, string, re.I)
-    for struct in match_struct:
-        arguments.append(struct)
-        string = string.replace(struct, "")
-        if not string:
-            return arguments
-
-    # Check for vectors like a()
-    match_vec = re.findall(RegexPattern.array, string, re.I)
-    for vec in match_vec:
-        arguments.append(vec)
-        string = string.replace(vec, "")
-        if not string:
-            return arguments
-
-    # Checkall vectors are pruned parenthesis can be deleted
-    string = string.replace("(", "")
-    string = string.replace(")", "")
-
-    # Check for lists
-    if string.count("="):
-        # remove index of lists, that are integers
-        indexes = re.findall(r"\w+=\d+", string)
-        for index in indexes:
-            string = string.replace(index, "")
-    # The rest is just scalar
-    for scalar in string.split(","):
-        # add just if is not empty
-        if not scalar:
-            continue
-        arguments.append(scalar)
-    return arguments
-
-
 def split_line_container_and_arguments(string):
     # Given a line containing a call to a write function, it returns the list of the arguments and the
     # remaining of the line without the arguments.

@@ -135,11 +135,11 @@ class Vault:
         except KeyError:
             return None
 
-    def get_derived_type(self, item):
-        # Purpose: Retrieve a derived type by name
-        for dt in self.derived_types:
-            if dt.name.lower() == item.lower():
-                return dt
+    def get_derived_type_constructor(self, item):
+        try:
+            return [dt for dt in self.derived_types if dt.name.lower() == item.lower()][0]
+        except (IndexError, KeyError) as e:
+            return None
 
     def expand_use_statement(self):
         for module in self.modules:

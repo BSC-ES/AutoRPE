@@ -11,21 +11,23 @@ variable = r"^\w+$"
 #### ARRAY
 # Matches simple array, and sliced array
 array = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
-match_array_brackets = r"\w+\s*(\(\s*[\w,:\d\s+\-\*=]+\s*\))"
+match_array_brackets = r"\w*\s*(\(\s*[\w,:\d\s+\-\*=]+\s*\))"
 # array(:)%b
 array_with_member = array + r"%\w+"
 #  array(:)%b(:)
 array_with_array_member = array + "%" + array
 
 ###### STRUCTURE
-# Simple strucure a%b%c
-structure = r"\w+%*\w*%\w+"
+# Simple multulayer strucure a%b%c%...
+structure = r"\w+(?:%\w+)+"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
 
 # Matches with the (/old, style, vec /) or the new [array, style]
 # hardcoded_array = r"(\(\/|\[)(\s*[\w\s,%.()\+\-=*]*\s*)(\/\)|\])"
 hardcoded_array = r"\s*(\(\/|\[)(.*)(\/\)|\])"
+hardcoded_array_parenthesis = r"\s*(\(\/)(.*)(\/\))"
+hardcoded_array_brackets = r"\s*(\[)(.*)(\])"
 # In write statement there can be a statement like
 # WRITE(numout,9402) jj, (ilci(ji,jj), ilcj(ji,jj),ji=il1,il2)
 # the second argument has the type of the first el of the array
@@ -34,7 +36,10 @@ array_in_write_statement = r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 loop = r',\s*\w+\s*=\s*\d+\s*,'
 
 #### DECLARATION
-
+# simple contains keyword
+contains_declaration = r'\s*\bcontains\b\s*'
+# simple interface keyword
+interface_declaration = r'\s*\binterface\b\s*'
 # Variables declaration
 variable_declaration = r'\s*::\s*'
 
@@ -57,6 +62,10 @@ end_type_statement = r"^\s*END TYPE"
 # Captures the variable and value of an assignation
 assignation_val = r"^([^\!]*)=([^\!]*)"
 
+
+# Array of strings init
+# Captures strings like --> axis = [character(len=256) :: 'T', 'Z', 'Y', 'X']
+string_array_initialization = r'\s*\[character.*::.*\]'
 
 # REAL (Can be a variable declaration, or a function ret_val specification)
 
@@ -100,7 +109,10 @@ call_to_read = r'^\s*(\bread\b\s*\(.*)'
 # Allocation
 allocation_variable_name = r"\ballocate\b\s*\(.*\b%s\b.*"
 allocation_member_name = r"\ballocate\b\s*\(.*(?<=%%)\b%s\b.*"
-allocation_general = r'\ballocate\b\s*\(.*'
+general_allocation = r'\ballocate\b\s*\(.*'
+
+# PURE function
+pure_function_declaration = r"\s*(pure)\s+(function)\s*"
 
 # Reshape:
 # - group 0 => The entire call
@@ -108,7 +120,7 @@ allocation_general = r'\ballocate\b\s*\(.*'
 reshape_function = r'RESHAPE\s*\(\s*(\(\/(.*)\/\))\s*,\s*\(\s*\/(.*)\/\)\s*\)'
 
 # Use statement
-use_statement = r'^use\s'
+use_statement = r'(?<!\w)use\s'
 
 # Assignation like a = b
 # - group 0 a =

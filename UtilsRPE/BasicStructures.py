@@ -137,6 +137,12 @@ class Procedure:
         for var in self.variables:
             self.variables_dictionary[var.name] = var
 
+    def add_accessible_var(self, var):
+        try:
+            self.accessible_var[var.name] += [var]
+        except KeyError:
+            self.accessible_var[var.name] = [var]
+
     def fill_dictionary_of_accessible_var(self):
 
         if isinstance(self, DerivedType):
@@ -146,23 +152,16 @@ class Procedure:
             return
 
         for var in self.variables + self.module.variables + self.module.accessible_var:
-            try:
-                self.accessible_var[var.name] += [var]
-            except KeyError:
-                self.accessible_var[var.name] = [var]
+            self.add_accessible_var(var)
+
         if self.scope:
             for var in self.scope.variables:
-                try:
-                    self.accessible_var[var.name] += [var]
-                except KeyError:
-                    self.accessible_var[var.name] = [var]
+                self.add_accessible_var(var)
+
         try:
             # Main, Interface and TYPE do not have this attribute
             for var in self.use_only_variables:
-                try:
-                    self.accessible_var[var.name] += [var]
-                except KeyError:
-                    self.accessible_var[var.name] = [var]
+                self.add_accessible_var(var)
         except AttributeError:
             pass
 
@@ -232,10 +231,13 @@ class Module(SourceFile):
             _pattern = None
             if _line.lower().count("subroutine"):
                 _pattern = RegexPattern.subroutine_declaration
+                _group_idx = 0
             elif _line.lower().count("function"):
                 _pattern = RegexPattern.function_declaration
+                _group_idx = 0
             elif _line.lower().count("type"):
-                _pattern = RegexPattern.simple_type_declaration
+                _group_idx = -1
+                _pattern = RegexPattern.general_type_declaration
             # We are changing block
             if _pattern is not None:
                 # We are exiting a block
@@ -255,7 +257,7 @@ class Module(SourceFile):
                     match = re.search(_pattern, _line, flags=re.IGNORECASE)
                     # cases like variables names that contains "function" in it will not match
                     if match is not None:
-                        block_name = match.groups()[0].strip()
+                        block_name = match.groups()[_group_idx].strip()
 
                         try:
                             block = vault.get_procedure_by_name(block_name, self.module_name)
@@ -269,12 +271,13 @@ class Module(SourceFile):
 
 
 class Interface:
-    def __init__(self, _name, module):
+    def __init__(self, _name, module, is_abstract=False):
         self.name = _name
         self.module = module
         self.subprogram = []
         self.key = {}
         self.agnostic_key = {}
+        self.is_abstract = is_abstract
 
     def add_key(self, module_procedure):
         mandatory_da = [dummy for dummy in module_procedure.dummy_arguments if not dummy.is_optional]

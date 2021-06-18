@@ -133,9 +133,10 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
     # Definition: Given the line numbers where a routine starts and ends,
     # return list of strings containing declarations
     # TODO: manage cases in which a routine contains other functions declarations.
+
     stop_index = [index
                   for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
-                  if re.match(r"\bcontains\b", line, re.I) or re.match(r"\binterface\b", line, re.I)]
+                  if re.search(RegexPattern.contains_declaration, line, re.I) or re.search(RegexPattern.interface_declaration, line, re.I)]
     # A declaration found stop the search there
     if stop_index:
         _subprogram_end = _subprogram_start - 1 + stop_index[0]
@@ -146,7 +147,8 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
     # Lines that are variable declarations
     _all_declaration = [_l.strip() for _l in _subprogram_lines if
                         re.search(obj_to_find, _l, re.I) and not
-                        re.search(RegexPattern.allocation_general, _l, re.I)]
+                        (re.search(RegexPattern.general_allocation, _l, re.I) or
+                         re.search(RegexPattern.string_array_initialization, _l, re.I))]
 
     return _all_declaration
 
@@ -275,8 +277,11 @@ def find_subroutines(module, vault):
             sbr_name = sbr_name.group(1)
             subroutine_start = _index
             # Look for end subroutine statements
-            subroutine_end = [index for index, l in enumerate(module.lines)
-                              if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
+            try:
+                subroutine_end = [index for index, l in enumerate(module.lines)
+                                  if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
+            except IndexError:
+                raise Error.SubprogramNotFound('The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(subname=sbr_name, module=module.name))
 
             # Find name and dummy arguments
             subroutine_name, dummy_arguments = get_dummy_arguments(module, _index)
@@ -444,6 +449,7 @@ def find_module_variables(module):
                     v.is_pointer = is_pointer
                     v.is_parameter = is_parameter
                     module.main.add_variable(v)
+                    module.main.add_accessible_var(v)
                     module.variables.append(v)
 
 
@@ -483,11 +489,17 @@ def find_functions(module, vault):
 def find_interfaces(module, vault):
     # Definition: Looks into the sourcefile for interface declarations, storing the name.
     for _index, _line in enumerate(module.lines):
-        if _line.strip().lower().find("interface") == 0:
+        if _line.strip().lower().find("interface") == 0 or _line.strip().lower().find("abstract interface") == 0:
             interface_start = _index
             interface_end = BasicFunctions.find_next_end(module.lines, _index, "end interface")
             try:
-                interface_name = _line.split()[1].strip()
+                # Check if it is abstract or not
+                if _line.strip().lower().find("abstract interface") == 0:
+                    interface_name = None
+                    is_abstract = True
+                else:
+                    interface_name = _line.split()[1].strip()
+                    is_abstract = False
             except IndexError:
                 # interface to an external procedure or a procedure used in a procedure with the DEFERRED attribute
                 continue
@@ -498,11 +510,16 @@ def find_interfaces(module, vault):
                     line_procedure = line_procedure.replace("MODULE PROCEDURE", "")
                     line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                     interfaced_procedure += line_procedure
-                elif interface_line.strip().lower().strip().find("subroutine") == 0:
+                elif interface_line.strip().lower().strip().find("subroutine") == 0 \
+                        or interface_line.strip().lower().strip().find("function") == 0:
                     subroutine_name = interface_line[:interface_line.find("(")].split()[1]
                     interfaced_procedure += [subroutine_name]
 
-            interface = BasicStructures.Interface(interface_name, module)
+            # Create a name for the abstract interface based on the procedures names
+            if interface_name is None:
+                interface_name = "abstract_interface_" + "_".join(interfaced_procedure).replace(" ", "_")
+
+            interface = BasicStructures.Interface(interface_name, module, is_abstract)
             for ip in interfaced_procedure:
                 interface.add_procedure(vault.procedures_dictionary[ip][0])
                 interface.add_key(vault.procedures_dictionary[ip][0])
@@ -514,7 +531,7 @@ def find_used_modules(module, vault):
     for index, line in enumerate(module.lines):
         line = line.strip().lower()
         # First line will module name, which we want to skip
-        if line.lower().find("module ") == 0:
+        if line.lower().find("module ") == 0 or line.lower().find("program ") == 0:
             continue
         # No need to parse the entire file
         if not line.find("use ") == 0:
@@ -619,7 +636,9 @@ def process_pointers(vault):
                 search_array = vault.derived_types
             elif var.type == "procedure":
                 pointer_name = var.is_pointer
-                search_array = list(vault.procedures_dictionary)
+                search_array = []
+                for val in vault.procedures_dictionary.values():
+                    search_array += val
             else:
                 # It is a pointer to real or a pointer to integer
                 continue

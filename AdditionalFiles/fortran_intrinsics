@@ -255,7 +255,7 @@ SPREAD,None,Add a dimension to an array
 SQRT,content_type,Square-root function
 SRAND,None,Reinitialize the random number generator
 STAT,None,Get file status
-STORAGE_SIZE,None,Storage size in bits
+STORAGE_SIZE,integer,Storage size in bits
 SUM,content_type,Sum of array elements
 SYMLNK,None,Create a symbolic link
 SYSTEM,None,Execute a shell command
