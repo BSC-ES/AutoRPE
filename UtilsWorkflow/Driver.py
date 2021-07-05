@@ -24,7 +24,7 @@ class ExperimentDriver(object):
     def __init__(self, seed_job=None, max_running_jobs=100):
 
         self.loop = 0
-        # Initialize the different lists
+        # Initialize the different lists of Binary jobs
         self.pending = []
         self.running = []
         self.success = []
@@ -39,7 +39,7 @@ class ExperimentDriver(object):
                        "SUSPENDED": self.suspended,
                        "DISINHERITED": self.disinherited,
                        }
-        # Save the seed job
+        # Save the seed job, i.e. the seed of the father of the binary tree
         self.seed_job = seed_job
         # Set the number of maximum jobs running at the same time
         self.max_running_jobs = max_running_jobs
@@ -81,6 +81,7 @@ class ExperimentDriver(object):
         The function will loop through the jobs in the queue and will execute the driver.
         :return: Number of jobs that changed status
         """
+        self.sort(lower_first=True)
         changes = 0
         for job in self.all():
             if job.driver(queue=self, max_running_jobs=self.max_running_jobs):
@@ -88,6 +89,9 @@ class ExperimentDriver(object):
                 self.seed_job.graph(self.disinherited)
 
         self.loop += changes
+        # In case the status of any of the jobs from the experiment changed, print the status.
+        if changes:
+            self.print_status()
         return changes
 
     def print_status(self):

@@ -21,6 +21,7 @@ def load_source_file(_filename, extension, no_strip=False):
 
 
 def load_sources(input_path, extension=[".f90"]):
+    from warnings import warn
     from os.path import join, abspath, splitext
     from os import walk
     file_list = []
@@ -40,6 +41,23 @@ def load_sources(input_path, extension=[".f90"]):
 
     if not len(file_list):
         raise ValueError("No files found in %s folder", abspath(input_path))
+    # If h90 extension was specified then append included files to including modules
+    if ".h90" in extension:
+        for file in file_list:
+            header_files = [l.lower().split("include")[1] for l in file.lines if
+                            # remove comments and literals and search for the # include path
+                            re.search(RegexPattern.name_occurrence % "include", remove_comments(remove_literals(l)), re.I)]
+            for h_90 in header_files:
+                h_90 = h_90.replace("\"", "").strip()
+                h_90 = h_90.replace("\'", "").strip()
+                try:
+                    h_90 = [f for f in file_list if f.filename.lower() == h_90.lower()][0]
+                except IndexError:
+                    warn("Header file %s not found among input files" % h_90)
+                    continue
+                file.header_files.append(h_90)
+            file.preprocess_header_file()
+
     return file_list
 
 
@@ -289,6 +307,18 @@ def remove_if_else_condition(line):
     return line
 
 
+def remove_keywords(arguments):
+    """
+        In case there's a keyword argument, return only the value.
+        """
+    patt = "[a-zA-Z_0-9]* *=(.*)"
+    for index, argument in enumerate(arguments):
+        m = re.match(patt, argument.strip())
+        if m:
+            arguments[index] = m.group(1).strip()
+    return arguments
+
+
 def split_if_condition(_line):
     return remove_if_condition(_line, return_if_condition=True)
 
@@ -307,6 +337,8 @@ def remove_empty_lines(_lines):
     """
     return [_l for _l in _lines if _l.strip()]
 
+def remove_spaces(string):
+    return re.sub('\\s\\s+', r' ', string)
 
 def remove_brackets(string):
     """
@@ -353,6 +385,46 @@ def remove_brackets(string):
         string = string.replace("REPLACEMENT" + str(index), replacement)
 
     return string
+
+
+def remove_indexing(content):
+    import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+    # If there are not brackets, there is no indexing
+    if not content.count("("):
+        return content
+    # If the variable is already a simple name
+    if re.match(RegexPattern.variable, content):
+        # Case of a recursive call
+        content = content.replace("XXX", "%")
+        return content
+    # If is a simple array with indexing
+    array = NatureDeterminer.is_an_array(content)
+    if array:
+        # Case of a recursive call
+        array = array.replace("XXX", "%")
+        return array
+    # Avoid problem with structure used as index
+    content = content.replace("%", "XXX")
+    # Used to avoid recursion error
+    clean_content = content
+    # Replace hardcoded array
+    hard_code_array = re.search(RegexPattern.hardcoded_array, clean_content)
+    if hard_code_array:
+        clean_content = clean_content.replace(hard_code_array.group(), "")
+        # Remove possible container of hardcoded array
+        clean_content = clean_content.replace("()", "")
+    match_array_brackets = re.findall(RegexPattern.match_array_brackets, clean_content)
+    for brackets in match_array_brackets:
+        clean_content = clean_content.replace(brackets, "")
+    # Recursively remove brackets
+    if not re.search(RegexPattern.variable, clean_content) and not re.search(RegexPattern.structure, clean_content):
+        # This check avoid infinite recursion, if the function has not changed anything returns
+        if clean_content != content:
+            return remove_indexing(clean_content)
+
+    # Reinsert structure markers
+    clean_content = clean_content.replace("XXX", "%")
+    return clean_content
 
 
 def merge_lines(_lines):

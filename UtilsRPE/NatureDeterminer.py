@@ -131,6 +131,14 @@ def is_logical_comparison(string):
     return False
 
 
+def is_keyword_argument(argument):
+    pattern = "^[^()'\"=]*=[^=]"
+    if re.search(pattern, argument):
+        return True
+    else:
+        return False
+
+
 def has_operations(string):
     import AutoRPE.UtilsRPE.CallManager as CallManager
     operations = ["+", "-", "*", "/"]
@@ -167,6 +175,10 @@ def has_operations(string):
     exp_DPE = re.search(RegexPattern.number_exp_DPE_notation, string)
     if exp_DPE:
         string = string.replace(exp_DPE.group(), 'EXPONENTIAL_DPE')
+    # The number to some power are not considered to have operation
+    exp_var = re.search(RegexPattern.number_exponentiation, string)
+    if exp_var:
+        string = string.replace(exp_var.group(), 'EXPONENTIAL_VAR')
 
     for op in operations:
         if op in string:

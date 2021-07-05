@@ -327,13 +327,14 @@ def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
 
 def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
     import AutoRPE.UtilsRPE.Getter as Getter
+    import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
     subprogram_call = BasicStructures.SubprogramCall(call.strip(), subprogram, procedure)
 
     for index, argument in enumerate(called_arguments):
 
         key = None
         try:
-            if Getter.is_keyword_argument(argument):
+            if NatureDeterminer.is_keyword_argument(argument):
                 [key, argument] = argument.split("=", 1)
                 key = key.strip()
                 argument = argument.strip()

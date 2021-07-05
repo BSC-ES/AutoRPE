@@ -19,7 +19,7 @@ def get_variable(contents, procedure=None, vault=None):
     # Remove the indexing from array and DT:
     #   ght_abl <-- ght_abl(2:jpka)
     #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = remove_indexing(contents)
+    contents = BasicFunctions.remove_indexing(contents)
 
     if NatureDeterminer.has_intrinsics(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
@@ -48,7 +48,7 @@ def get_variable(contents, procedure=None, vault=None):
         except Error.MemberNotFound:
             raise Error.VariableNotFound
 
-    if is_keyword_argument(contents):
+    if NatureDeterminer.is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         return get_variable(contents, procedure, vault)
@@ -137,7 +137,7 @@ def get_structure_member(contents, procedure, vault):
             member = match.group(1)
         else:
             split_contents = split_contents[1].split("%", 1)
-            member = remove_indexing(split_contents[0])
+            member = BasicFunctions.remove_indexing(split_contents[0])
 
         try:
             # Iterate the derived type variables and it's extension variables (type, extends(extended_t) :: my_t)
@@ -219,7 +219,7 @@ def get_type_of_contents(contents, procedure, vault):
         except Error.SplitElementError:
             pass
 
-    if is_keyword_argument(contents):
+    if NatureDeterminer.is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         try:
@@ -241,7 +241,7 @@ def get_type_of_contents(contents, procedure, vault):
     # Remove the indexing from array and DT:
     #   ght_abl(2:jpka+b) --> ght_abl
     #   todelay(ji)%z1d(:) --> todelay%z1d
-    clean_contents = remove_indexing(contents)
+    clean_contents = BasicFunctions.remove_indexing(contents)
 
     # Search if is a simple variable
     if re.search(RegexPattern.variable, clean_contents):
@@ -320,7 +320,7 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
         return 0
     if contents.lower().count(".false.") or contents.lower().count(".true."):
         return 0
-    if is_keyword_argument(contents):
+    if NatureDeterminer.is_keyword_argument(contents):
         return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     if NatureDeterminer.is_an_hardcoded_array(contents):
@@ -393,7 +393,7 @@ def get_variable_id(vault, variable_name, procedure_name=None, module_name=None,
 def get_interface_from_arguments(arguments, interface, procedure=None, vault=None):
     argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
     argument_dim = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
-    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
+    keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in arguments]
     try:
         get_interface_from_key(interface, argument_types, argument_dim)
     except Error.InterfaceNotFound:
@@ -457,14 +457,6 @@ def get_interface_from_arguments_and_info(argument_types, interface, argument_di
     raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
 
 
-def is_keyword_argument(argument):
-    pattern = "^[^()'\"=]*=[^=]"
-    if re.search(pattern, argument):
-        return True
-    else:
-        return False
-
-
 def get_type_of_real_cast(string):
     # Leave only the arguments
     arguments = CallManager.find_call_arguments(string)
@@ -477,37 +469,4 @@ def get_type_of_real_cast(string):
         return VariablePrecision.lookup_table[arg_type.lower()]
 
 
-def remove_indexing(content):
-    # If the variable is already a simple name
-    if re.match(RegexPattern.variable, content):
-        # Case of a recursive call
-        content = content.replace("XXX", "%")
-        return content
-    # If is a simple array with indexing
-    array = NatureDeterminer.is_an_array(content)
-    if array:
-        # Case of a recursive call
-        array = array.replace("XXX", "%")
-        return array
-    # Avoid problem with structure used as index
-    content = content.replace("%", "XXX")
-    # Used to avoid recursion error
-    clean_content = content
-    # Replace hardcoded array
-    hard_code_array = re.search(RegexPattern.hardcoded_array, clean_content)
-    if hard_code_array:
-        clean_content = clean_content.replace(hard_code_array.group(), "")
-        # Remove possible container of hardcoded array
-        clean_content = clean_content.replace("()", "")
-    match_array_brackets = re.findall(RegexPattern.match_array_brackets, clean_content)
-    for brakets in match_array_brackets:
-        clean_content = clean_content.replace(brakets, "")
-    # Recursively remove brackets
-    if not re.search(RegexPattern.variable, clean_content) and not re.search(RegexPattern.structure, clean_content):
-        # This check avoid infinite recursion, if the function has not changed anything returns
-        if clean_content != content:
-            return remove_indexing(clean_content)
 
-    # Reinsert structure markers
-    clean_content = clean_content.replace("XXX", "%")
-    return clean_content

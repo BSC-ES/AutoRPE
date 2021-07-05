@@ -52,10 +52,42 @@ class ExceptionManager:
                 if job not in queue.disinherited:
                     queue.disinherited.append(job)
 
+    def choose_child(self, analyzed_job, queue):
+        from AutoRPE.UtilsWorkflow.Errors import NoException
+        if self.exception == NoException:
+            analyzed_job.move_to_failed(queue)
+        elif len(analyzed_job.child[0].analysis_set) == len(analyzed_job.child[1].analysis_set) == 1:
+            # the variables are good separately but bad together
+            analyzed_job.banned_variables += analyzed_job.child[0].analysis_set + analyzed_job.child[1].analysis_set \
+                                             + analyzed_job.child[0].banned_variables + analyzed_job.child[
+                                                 1].banned_variables
+            analyzed_job.move_to_failed(queue)
+        else:
+            # Exception handling
+            analyzed_job.print_info_job("suspended")
+            print("Exception found!", analyzed_job.kind_of_exception())
+
+            if len(analyzed_job.child[0].banned_variables) > len(analyzed_job.child[1].banned_variables):
+                failed_child = analyzed_job.child[0]
+                success_child = analyzed_job.child[1]
+            else:
+                failed_child = analyzed_job.child[1]
+                success_child = analyzed_job.child[0]
+
+            failed_child.move_to_failed(queue)
+            # queue[failed_child.status].remove(failed_child)
+            # queue.failed.append(failed_child)
+            # failed_child.status = "FAILED"
+            analyzed_job.analysis_set = success_child.analysis_set
+            analyzed_job.banned_variables = failed_child.analysis_set + failed_child.banned_variables + \
+                                            success_child.banned_variables
+            analyzed_job.move_to_success(queue)
+            # queue.success.append(analyzed_job)
+            # analyzed_job.status = "SUCCESS"
+
     # Do not perform other action, the set is considered as FAILED
     def divide_or_fail(self, analyzed_job, queue):
         queue[analyzed_job.status].remove(analyzed_job)
         analyzed_job.status = "FAILED"
         queue.failed.append(analyzed_job)
         analyzed_job.print_info_job("failed")
-

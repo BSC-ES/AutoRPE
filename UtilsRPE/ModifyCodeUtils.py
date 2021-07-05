@@ -6,6 +6,7 @@ import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
@@ -267,12 +268,29 @@ def add_preprocessor_cast(var_name, precision, original_module, original_line):
         cast = "CASTDP(%s)"
     else:
         raise Error.ExceptionNotManaged("Wrong input precision")
-    for index, line in enumerate(original_module.lines[original_line.idx: original_line.idx +
-                                                                          original_line.n_of_merged_lines]):
+    check_line = original_module.lines[original_line.idx: original_line.idx + original_line.n_of_merged_lines]
+    found = [l for l in check_line if l.count(var_name
+                                              )]
+    if not found:
+        check_line = [BasicFunctions.remove_comments(c).replace("&", "") for c in check_line]
+        full_line = " ".join(check_line)
+        full_line = BasicFunctions.remove_spaces(full_line)
+        var_name = BasicFunctions.remove_spaces(var_name)
+        if full_line.count(var_name):
+            original_module.lines[original_line.idx] = full_line
+            original_module.lines[original_line.idx + 1: original_line.idx + original_line.n_of_merged_lines] = ""
+            check_line = original_module.lines[original_line.idx: original_line.idx + original_line.n_of_merged_lines]
+             # fix_split_argument(var_name, precision, original_module, original_line)
+        else:
+            print("No line among the ones passed contain the variable")
+            return original_line.idx, original_module.lines[original_line.idx]
+    for index, line in enumerate(check_line):
         # Avoid casting more than once but check if on another split line the variable is present
         if line.count(cast % var_name):
             purged_line = BasicFunctions.remove_literals(line)
-            if purged_line.count(cast % var_name) != purged_line.count(var_name):
+            name_occurrence = [i for i in re.findall(RegexPattern.escape_string(var_name), purged_line)]
+            cast_occurrence = [i for i in re.findall(RegexPattern.escape_string(cast % var_name), purged_line)]
+            if len(cast_occurrence) != len(name_occurrence):
                 raise Error.ExceptionNotManaged("Line was not fixed properly: check")
             continue
         if line.count(var_name):
@@ -288,12 +306,27 @@ def add_preprocessor_cast(var_name, precision, original_module, original_line):
 
 def find_subprogram_call(subprogram_call, argument_index, original_modules):
     module = subprogram_call.block.module
-    # Search just for the first one to fix
-    argument_names = [subprogram_call.arguments[index].name for index in argument_index]
+
     # Find the original module
     original_module = [om for om in original_modules if om.module_name == module.name][0]
+
+    # The arguments of the call in the preprocessed file
+    argument_names = [subprogram_call.arguments[index].name for index in argument_index]
+    # Check if among arguments is present some preprocessor variable and substitute it
+    argument_names = substitute_preprocessor_var(argument_names, original_module)
+    # Remove indexing, to try and match also when index are obtained by pre-processing
+    argument_names = [BasicFunctions.remove_indexing(ag) for ag in argument_names]
+    # Once index have been removed arguments with operation will no longer match: split the operation into single args
+    for ind, arg in enumerate(argument_names):
+        if NatureDeterminer.has_operations(arg):
+            del argument_names[ind]
+            argument_names.extend(Splitter.split_elements_in_operations(arg))
+    # Remove leading spaces to avoid missing the match
+    argument_names = [BasicFunctions.remove_spaces(ag) for ag in argument_names]
+
     # Find start and end of subprogram block where the fix is due
-    indices = find_subprogram_lines(subprogram_call.block, original_module)
+    indices = Inserter.find_subprogram_lines(subprogram_call.block, original_module)
+
     # Name of the function to be searched
     if subprogram_call.subprogram.interface:
         subprogram_name = subprogram_call.subprogram.interface.name
@@ -305,30 +338,109 @@ def find_subprogram_call(subprogram_call, argument_index, original_modules):
         subprogram_pattern = RegexPattern.call_to_subroutine_name
     else:
         raise Error.ExceptionNotManaged("Something unexpected ended up here!")
+
     # Initialize the object to be filled within the loop
     found_lines = FoundLines(original_module)
+
     # Search for all the calls with this program name and argument inside the subprogram body
     for index, line in enumerate(original_module.lines[indices[0]:indices[1] + 1]):
         # Return merged line if the line is split
         line = BasicFunctions.merge_line_range(original_module.lines, indices[0] + index)
+        # Remove comments, char and if condition to avoid false positive
         line = BasicFunctions.remove_comments(line)
         line = BasicFunctions.remove_if_else_condition(line)
-        # Avoid matching  when the variable is on one side of the equation and the function on the other
+        line = BasicFunctions.remove_literals(line)
+        # Remove spaces to avoid differences with match name
+        line = BasicFunctions.remove_spaces(line)
+        # Avoid matching when the variable is on one side of the equation and the function on the other
         assignation = re.search(RegexPattern.assignation, line, re.I)
         if assignation:
             line = assignation.group(3)
+
         if re.search(subprogram_pattern % subprogram_name, line, re.I):
-            # The function is found: check is a call with all the arguments to fix
-            arg_found = [ag for ag in argument_names if re.search(RegexPattern.escape_string(ag), line, re.I)]
-            if len(arg_found) == len(argument_names):
-                line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
-                found_lines.lines.append(line_obj)
+            # The function is found: check it is a call with all the arguments to fix
+            arg_found = 0
+            for ag in set(argument_names):
+                # the set avoid checking twice for the same name: the findall will return the real number of matches
+                arg_found += len(re.findall(RegexPattern.escape_string(ag), line, re.I))
+            if arg_found == len(argument_names):
+                original_args = BasicFunctions.remove_keywords(CallManager.find_call_arguments(line))
+                found = True
+                for arg_index in argument_index:
+                    # Get the arguments of the call in the original file
+                    original_args[arg_index] = remove_cast(original_args[arg_index])
+                    # If the argument contains operations: check the number of operands correspond
+                    if NatureDeterminer.has_operations(original_args[arg_index]):
+                        if len(Splitter.split_elements_in_operations(original_args[arg_index])) != \
+                                len(Splitter.split_elements_in_operations(subprogram_call.arguments[arg_index].name)):
+                            # It was a false positive: don't store the result
+                            found = False
+                            break
+                    # Update the argument names with the ones really present in the original file
+                    subprogram_call.arguments[arg_index].name = original_args[arg_index]
+                if found:
+                    line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
+                    found_lines.lines.append(line_obj)
         # if line was split, jump the merged indices
         for i in range(BasicFunctions.merge_line_range.number - 1):
             continue
-    if not found_lines:
+
+    if not found_lines.lines:
         raise Error.LineNotFound("Something went wrong")
     return found_lines
+
+
+def remove_cast(argument):
+    cast = re.search(RegexPattern.name_occurrence % 'CASTWP', argument)
+    if cast:
+        cast_call = BasicFunctions.close_brackets(argument[cast.start():])
+        cast_argument = CallManager.find_call_arguments(cast_call)
+        return cast_argument[0]
+    return argument
+
+
+def substitute_preprocessor_var(arguments, orginal_module):
+    """Searches if the argument is the byproduct of some processor substitution"""
+    if not orginal_module.header_files:
+        return arguments
+    new_argument = arguments[:]
+    for ind, argument in enumerate(arguments):
+        # Remove indexing  to facilitate the regex match
+        if NatureDeterminer.has_operations(argument):
+            argument = Splitter.split_elements_in_operations(argument)
+            for i, a in enumerate(argument):
+                if a.count("("):
+                    argument[i] = BasicFunctions.remove_indexing(a)
+        else:
+            if argument.count("("):
+                argument = BasicFunctions.remove_indexing(argument)
+            argument = [argument]
+        # Search for every key of the dictionary if the values matches the argument
+        found = False
+        for function in orginal_module.dictionary_of_definition:
+            if found:
+                break
+            # Multiple entries: preprocessor directives depend on compilation key, and we are storing all definitions
+            for definition in orginal_module.dictionary_of_definition[function]:
+                # Remove index from the value to facilitate the match
+                if NatureDeterminer.has_operations(definition):
+                    # Stop check if the len of the argument does not correspond: avoid checking DO loops definition,etc
+                    if len(argument) != len(Splitter.split_elements_in_operations(definition)):
+                        continue
+                # Check if the arg is present in the value of dictionary
+                found_arg = [arg for arg in argument if re.search(r'\b%s\(*' % arg, definition)]
+                # The argument must be of same length of the key
+                if len(found_arg) == len(argument):
+                    # Delete original argument and substitute with key of dictionary
+                    del new_argument[ind]
+                    # Remove key indexing: basically store the name of the function and not the dummy argument
+                    if function.count("("):
+                        function = BasicFunctions.remove_indexing(function)
+                    new_argument.append(function)
+                    # No need to go on in the research, go to next argument
+                    found = True
+                    break
+    return new_argument
 
 
 def previous_line_is_split(index, module_lines):
@@ -569,22 +681,29 @@ def add_cast(original_input_files, dictionary_of_fix):
     original_modules = BasicFunctions.load_sources(original_input_files, extension=[".f90", ".F90", ".h90"])
     print("\n")
     len_of_fix = len(dictionary_of_fix)
-    for index, subprogram_name in enumerate(dictionary_of_fix):
-        print("\rFixing exception %i/%i" % (index + 1, len_of_fix), end="")
+    for fix_ind, subprogram_name in enumerate(dictionary_of_fix):
+        print("\rFixing exception %i/%i" % (fix_ind + 1, len_of_fix), end="")
         subprogram_cast = dictionary_of_fix[subprogram_name]
+        # Remove identical calls because they could be fixed twice
+        unique_subprogram_cast = subprogram_cast[:]
+        for sbpr_ind, sbpr_cast in enumerate(subprogram_cast):
+            # Cast with identical call and block are considered identical
+            call = sbpr_cast.subprogram_call.call
+            block_call = sbpr_cast.subprogram_call.block
+            if len([c for c in unique_subprogram_cast if c.subprogram_call.call == call and
+                                                         c.subprogram_call.block == block_call]) > 1:
+                unique_subprogram_cast.remove(sbpr_cast)
 
-        for call in subprogram_cast:
+        for call_ind, call in enumerate(unique_subprogram_cast):
             found_lines = find_subprogram_call(call.subprogram_call, call.argument_index,
                                                original_modules=original_modules)
-            if not found_lines.lines:
-                raise Error.LineNotFound("There was some problem with the call %" % call.subprogram_call.call)
             for line in found_lines.lines:
                 original_module = found_lines.original_module
                 add_include_clause(original_module)
 
                 # Fix all the argument that need cast in line
-                for ind in call.argument_index:
-                    var_to_fix = call.subprogram_call.arguments[ind].name
+                for arg_ind in call.argument_index:
+                    var_to_fix = call.subprogram_call.arguments[arg_ind].name
                     index, fixed_line = add_preprocessor_cast(var_to_fix, call.precision, original_module, line)
                     original_module.lines[index] = fixed_line
     return original_modules

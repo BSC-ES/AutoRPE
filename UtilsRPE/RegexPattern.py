@@ -5,6 +5,8 @@ real_number_with_precision = r"^[0-9\.]*_[a-zA-Z]+$"
 integer_number_with_precision = r"^[0-9\.]*_\d+$"
 # Pattern for numbers in exponential form, or numbers with double precision exponent
 number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
+# Pattern for numbers with exponentiation, var**2
+number_exponentiation = r'\w+(\*\*\d+)'
 
 #### VARIABLE
 variable = r"^\w+$"
@@ -105,7 +107,7 @@ subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?![0-9])[a-z0-9_]+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
 call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
-call_to_subroutine_name = r'^\s*call\s+%s'
+call_to_subroutine_name = r'^\s*call\s+%s\b'
 assignation_to_DT = r"(\w+) *\("
 
 # CALL to READ

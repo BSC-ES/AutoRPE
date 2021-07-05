@@ -151,10 +151,10 @@ def _add_argument_truncation(line, subprogram_call, counter):
                 # error #7835: Record fields or array elements or sections of pointers are not themselves pointers.
                 if var.count("%"):
                     indexed_member = var.split("%")[-1]
-                    member_name = Getter.remove_indexing(indexed_member)
+                    member_name = BasicFunctions.remove_indexing(indexed_member)
                     deindexed_var = var.replace(indexed_member, member_name)
                 else:
-                    deindexed_var = Getter.remove_indexing(var)
+                    deindexed_var = BasicFunctions.remove_indexing(var)
                 call_to_subroutine += "if(associated(%s)) then\n" % deindexed_var
             call_to_subroutine += if_condition + "    %s%%sbits = emulator_variable_precisions(%i) \n" % (var, id_num)
             call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % var
@@ -190,7 +190,7 @@ def _get_member_name(arg, module, line_index, vault, variable):
     arg = arg.replace(" ", "").strip()
 
     # Get variable name without indexing (foo(n)%var --> foo%var)
-    clean_contents = Getter.remove_indexing(arg)
+    clean_contents = BasicFunctions.remove_indexing(arg)
     member_type = Getter.get_type_of_contents(clean_contents, module.blocks[line_index], vault)
 
     # Get the variable
@@ -215,7 +215,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
                     # Get the arguments from ALLOCATE, avoiding any possible extra call or IF statement inline
                     arguments = CallManager.find_call_arguments(BasicFunctions.remove_if_condition(line))
                     for arg in arguments:
-                        cleaned_arg = Getter.remove_indexing(arg)
+                        cleaned_arg = BasicFunctions.remove_indexing(arg)
                         if cleaned_arg.count(variable.name):
                             # Get variable name without indexing (foo(n)%var --> foo%var)
                             member_name = _get_member_name(arg, module, line_index, vault, variable)
@@ -441,18 +441,6 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
     return string
 
 
-def _remove_keywords(arguments):
-    """
-        In case there's a keyword argument, return only the value.
-        """
-    patt = "[a-zA-Z_0-9]* *=(.*)"
-    for index, argument in enumerate(arguments):
-        m = re.match(patt, argument.strip())
-        if m:
-            arguments[index] = m.group(1).strip()
-    return arguments
-
-
 def find_call_in_original_file(subprogram, argument, argument_index, _file, target_type="dp", fix=False):
     """
         Open a file and look for a specific line that contains the subprogram and the arguments.
@@ -510,7 +498,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
 
                 if len(calls) > 1:
                     print("Now what?")
-                arguments = _remove_keywords(CallManager.find_call_arguments(calls[0]))
+                arguments = BasicFunctions.remove_keywords(CallManager.find_call_arguments(calls[0]))
                 # Check if the argument is placed in the proper place
                 try:
                     if arguments.index(argument) != argument_index:

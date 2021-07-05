@@ -25,6 +25,9 @@ class SourceFile:
         self.module_name = self.filename.replace(extension, "")
         self.lines = lines
         self.text = text
+        # h90 files included through #include clause
+        self.header_files = []
+        self.dictionary_of_definition = {}
 
     def read_file(self, _filename, no_strip):
         try:
@@ -64,6 +67,28 @@ class SourceFile:
         with open(path, "w") as output_file:
             output_file.write(self.text)
 
+    def preprocess_header_file(self):
+        import re
+        import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        import AutoRPE.UtilsRPE.Splitter as Splitter
+        for file in self.header_files:
+            for line in file.lines:
+                line = BasicFunctions.remove_comments(line)
+                if re.search("#\s*define", line):
+                    line = line.split("define")[1]
+                    defined_function = re.search(r'\w+\(', line, re.I)
+                    if defined_function:
+                        # Store definition without indexing
+                        defined_function = BasicFunctions.close_brackets(line)
+                        function_definition = line.replace(defined_function, "")
+                    else:
+                        defined_function = re.search(r'\w+', line, re.I).group()
+                        function_definition = line.replace(defined_function, "")
+                    try:
+                        self.dictionary_of_definition[defined_function.strip()] += [function_definition.strip()]
+                    except KeyError:
+                        self.dictionary_of_definition[defined_function.strip()] = [function_definition.strip()]
 
 class Variable:
     # Increment the var number automatically every time a variable is created
