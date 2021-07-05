@@ -121,7 +121,7 @@ def _add_argument_truncation(line, subprogram_call, counter):
                                 arg.variable.mutable = True
                                 counter.up()
 
-                            variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id])
+                            variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id, arg.variable.is_pointer])
                     else:
                         raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "
                                                    "like %s "
@@ -137,12 +137,17 @@ def _add_argument_truncation(line, subprogram_call, counter):
                         arg.variable.mutable = True
                         counter.up()
                     # Add it to the array of variable to truncate
-                    variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id])
+                    variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id, arg.variable.is_pointer])
 
-        for var, id_num in variables_to_truncate:
+        for var, id_num, is_pointer in variables_to_truncate:
             call_to_subroutine += "\n"
+            if is_pointer:
+                call_to_subroutine += "if(associated(%s)) then\n" % var
             call_to_subroutine += if_condition + "    %s%%sbits = emulator_variable_precisions(%i) \n" % (var, id_num)
             call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % var
+            if is_pointer:
+                call_to_subroutine += "\nend if"
+
     return call_to_subroutine
 
 
@@ -150,14 +155,38 @@ def insert_variable_precision_specification(variable, module, insertion_line, co
     # Get name of variable, or of member if specified
     var_name = member_name if member_name else variable.name
 
-    # Add apply_truncation
-    module.lines[insertion_line] += "\n" + condition + "    CALL apply_truncation(%s)" % var_name
+    if variable.is_pointer and not variable.allocatable:
+        module.lines[insertion_line] += "\nif(associated(%s)) then" % var_name
 
     # Add sbits    
     module.lines[insertion_line] += "\n" + condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, variable.id)
 
+    # Add apply_truncation
+    module.lines[insertion_line] += "\n" + condition + "    CALL apply_truncation(%s)" % var_name
+
     # Add variable usage specification
     module.lines[insertion_line] += "\n" + condition + "    variable_is_used(%i) = .true." % variable.id
+
+    if variable.is_pointer and not variable.allocatable:
+        module.lines[insertion_line] += "\nend if"
+
+
+def _get_member_name(arg, module, line_index, vault, variable):
+    # Get variable name without indexing (foo(n)%var --> foo%var)
+    clean_contents = Getter.remove_indexing(arg)
+    member_type = Getter.get_type_of_contents(clean_contents, module.blocks[line_index], vault)
+
+    # Get the variable
+    if clean_contents.count("%"):
+        var = Getter.get_structure_member(clean_contents, module.blocks[line_index], vault)
+    else:
+        var = vault.get_variable_by_name(clean_contents, module.blocks[line_index])
+
+    # Fix only if it's an rpe_var and it's the "same" variable
+    if member_type != 'rpe_var' or not variable.is_equal_to(var):
+        return None
+
+    return arg.split(variable.name)[0] + variable.name
 
 
 def insert_variable_precision_specification_to_allocatable(variable, counter_object, vault):
@@ -172,11 +201,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
                         cleaned_arg = Getter.remove_indexing(arg)
                         if cleaned_arg.count(variable.name):
                             # Get variable name without indexing (foo(n)%var --> foo%var)
-                            member_name = arg.split(variable.name)[0] + variable.name
-                            member_type = Getter.get_type_of_contents(member_name, module.blocks[line_index], vault)
-                            # Fix only if it's an rpe_var
-                            if member_type != 'rpe_var':
-                                member_name = None
+                            member_name = _get_member_name(arg, module, line_index, vault, variable)
                             break
                     if not member_name:
                         continue

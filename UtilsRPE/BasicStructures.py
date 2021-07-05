@@ -92,6 +92,13 @@ class Variable:
         self.mutable = None
         self.same_as = []
 
+    def is_equal_to(self, other):
+        return self.name == other.name and \
+               self.type == other.type and \
+               self.is_member_of == other.is_member_of and \
+               self.dimension == other.dimension and \
+               self.is_pointer == other.is_pointer
+
 
 class Procedure:
     def __init__(self, _name, module):
