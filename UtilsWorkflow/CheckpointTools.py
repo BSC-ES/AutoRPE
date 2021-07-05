@@ -3,7 +3,7 @@ def checkpoint(queue, iteration, save=True, filename="checkpoint.pkl"):
         print("Saving checkpoint!", end="\r")
         import pickle
         import sys
-        sys.setrecursionlimit(2000)
+        sys.setrecursionlimit(8000)
 
         all_jobs = queue.all() + queue.disinherited
 
