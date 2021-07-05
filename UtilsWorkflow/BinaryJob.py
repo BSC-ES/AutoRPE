@@ -3,6 +3,7 @@
 #
 # Import the Job class
 from AutoRPE.UtilsWorkflow.Job import Job
+import AutoRPE.EvaluationScripts.plot_result as plot_result
 
 
 # Extend it
@@ -86,9 +87,9 @@ class BinarySearchJob(Job):
             # Check if all variables are from the same module
             variables = [self.vault.get_variable_by_id(_id) for _id in self.analysis_set]
             routines = set([v.procedure for v in variables])
-            modules = set([r.module for r in routines])
-            if len(modules) == 1:
-                return False
+            # modules = set([r.module for r in routines])
+            # if len(routines) == 1:
+            #     return False
             if len(self.analysis_set) >= 2:
                 _set1, _set2 = divide_set(self.analysis_set, self.vault)
                 self.child = []
@@ -139,13 +140,20 @@ class BinarySearchJob(Job):
                 self.move_to_success(queue)
             else:
                 self.fail(queue)
+                # self.create_plots()
+                plot_result.plot_result(
+                    input_file=self._result,
+                    limits=self.accuracy_test.limits,
+                    ensemble_members_path=self.accuracy_test.members_path,
+                    output_folder=self.local_folder + "/plot/plot_Test" + str(self.hash)
+                )
 
         elif remote_status == "FAILED":
             if self.retrials < self.max_retrials:
                 self.submit(force=True)
                 self.retrials += 1
             else:
-                raise AssertionError("SLURM job failed!")
+                raise AssertionError("SLURM job in remote rundir %s failed!" % self.remote_rundir)
         elif remote_status == 'CANCELLED+':
             self.submit(force=True)
             self.retrials = 0
@@ -259,21 +267,30 @@ class BinarySearchJob(Job):
         disinherited_hashes = [d.hash for d in disinherited]
         for member in members:
             disinherited_status = False
-            len_set = len(member.variable_set)
-            if len_set == 0:
-                node = "%s --> %s[*]\n"
+            len_analysis_set = len(member.analysis_set)
+            len_banned_var = len(member.banned_variables)
+
+            if len_analysis_set == 0:
+                if len_banned_var:
+                    node ="%s --> %s[ * + " + str(len_banned_var)+"]\n"
+                else:
+                    node = "%s --> %s[*]\n"
             else:
-                node ="%s --> %s["+str(len_set)+"]\n"
+                if len_banned_var:
+                    node ="%s --> %s["+ str(len_analysis_set) + "+" + str(len_banned_var)+"]\n"
+                else:
+                    node = "%s --> %s[" + str(len_analysis_set) + "]\n"
+
             graph += node % (
                 fix_identifier(member.parent.identifier()), fix_identifier(member.identifier()))
             if member.hash in disinherited_hashes:
                 disinherited_status = True
             graph += style(member, disinherited_status)
-        import calendar;
-        import time;
+        import calendar
+        import time
         ts = calendar.timegm(time.gmtime())
 
-        mermaid_graph_file = open("/home/Earth/sparonuz/Pictures/mermaid/mermaid_chart_"+str(ts)+".txt", "w")
+        mermaid_graph_file = open(self.local_folder+"/mermaid/mermaid_chart_"+str(ts)+".txt", "w")
         mermaid_graph_file.write(graph)
         mermaid_graph_file.close()
         return graph
