@@ -142,7 +142,6 @@ class PrecisionAnalysis:
 
         # After that we will initialize the experiment driver
         self.setup()
-        experiment = self.experiment_driver
 
         # Define a condition to keep iterating with the refinement
         def condition(_job):
@@ -151,57 +150,40 @@ class PrecisionAnalysis:
             # The condition of running will be True until the status of the job becomes SUCCESS
             return _job.status != "SUCCESS"
 
-        # Start dynamic workflow
-        try:
-            change_counter = 0
+        # Use a signal catcher to handle experiment pause
+        killer = GracefulKiller()
+        change_counter = 0
+        # Run the whole analysis until the top run succeed
+        while condition(self.experiment_driver.seed_job):
+            # Loop through the jobs in the queue and take actions if required
+            step_change = self.experiment_driver.step()
 
-            # Boolean to control weather we are waiting a minimum amount of time for each step or not.
-            wait = True
-            waiting_time = 10.
-            # Use a signal catcher to handle experiment pause
-            killer = GracefulKiller()
-            while condition(experiment.seed_job):
-                # Trying to avoid too much ssh polling by waiting if the loop time is less than a threshold
-                loop_start_time = time.time()
-                # Main loop
-                # Sorting the queue to launch first the lower levels (bigger groups).
-                experiment.sort(lower_first=True)
-                # Launch one step (will loop through the jobs in the queue and take actions according to their status)
-                step_change = experiment.step()
-
-                # In case the status of any of the jobs from the experiment changed, print the status.
-                if step_change:
-                    experiment.print_status()
+            # In case there hasn't been any change, this prevents the script of polling SLURM too much
+            if step_change == 0:
+                time.sleep(10.0)
+            else:
                 # Check how many jobs did change status in order to save experiment checkpoints from time to time
                 change_counter += step_change
                 if change_counter > 10:
-                    experiment.checkpoint()
+                    self.experiment_driver.checkpoint()
                     change_counter = 0
-                loop_end_time = time.time()
 
-                # In case there hasn't been any change, this prevents the script of polling slurm too much
-                if step_change == 0 and wait:
-                    while loop_end_time - loop_start_time < waiting_time:
-                        time.sleep(1)
-                        loop_end_time = time.time()
-                # If there was a signal during this loop:
-                if killer.kill_now:
-                    experiment.checkpoint(filename="paused_checkpoint.pkl")
-                    print("Exiting...")
-                    exit(0)
-        except AssertionError as err:
-            print(err)
-            # For now skip the explorer part
-            # Create HTML explorer to make result exploration easier
-            # create_explorer(experiment=experiment, vault=vault)
-            return False
+            # If there was a signal during this loop:
+            if killer.kill_now:
+                self.experiment_driver.checkpoint(filename="paused_checkpoint.pkl")
+                print("Exiting...")
+                exit(0)
 
         # Save lists of variables
-        self.store_variable_list(experiment.seed_job.variable_set, "final_set.txt")
-        self.store_variable_list(experiment.seed_job.banned_variables, "banned_variables.txt")
+        store_variable_list(self.experiment_driver.seed_job.variable_set,
+                            "%s_final_set.txt" % self.experiment_name,
+                            vault=self.vault)
+        store_variable_list(self.experiment_driver.seed_job.banned_variables,
+                            "%s_banned_variables.txt" % self.experiment_name,
+                            vault=self.vault)
 
         # Saving a last checkpoint
-        checkpoint(experiment, 1000, filename="end_checkpoint.pkl")
+        checkpoint(self.experiment_driver, 1000, filename="end_checkpoint.pkl")
 
         # Probably not working right now
         # create_explorer(experiment=experiment, vault=self.vault)
