@@ -4,7 +4,8 @@ import numpy as np
 applying_filter = True
 #variables_to_test = ["tos", "sos", "vos", "uos", "zos"]
 #variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t", "bgvolssh"]
-variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t", "bgvolssh", "e3t"]
+# variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t", "bgvolssh", "e3t"]
+variables_to_test = ["bgheatco", "bgsaltco", "bgvole3t", "bgvolssh", "e3w"]
 
 
 def load_limits(filename="limits.pkl"):
@@ -14,26 +15,6 @@ def load_limits(filename="limits.pkl"):
 def load_rmse_file(_filename):
     # Routine that reads a netcdf file
     return pkl.load(open(_filename, "rb"))
-
-
-def read_arguments():
-    # Using optparse library to get command line options and arguments
-    from optparse import OptionParser
-
-    # Reading the command line arguments and
-    # Creating the parser
-    parser = OptionParser()
-    # Adding options
-    # Option for generating simplified output
-    # parser.add_option("-r", help="Reference File", dest="reference", type="string", default="year_01")
-    parser.add_option("-f", help="File to evaluate", dest="to_evaluate", type="string")
-
-    # Parse arguments and options
-    (options, args) = parser.parse_args()
-
-    _evaluated_filename_pattern = options.to_evaluate
-
-    return _evaluated_filename_pattern
 
 
 def evaluate_dictionaries(simulation_rmse, limit_file):
@@ -96,3 +77,26 @@ def list_of_failed_variables(simulation_rmse, limit_file):
             except KeyError:
                 pass
     return failed_variables
+
+
+def get_command_line_arguments():
+    import argparse
+    from AutoRPE.UtilsRPE.Error import PathType
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit-file", required=True, type=PathType(exists=True, type='file'),
+                        help="Path to the limit file")
+    parser.add_argument("--simulation-RMSE-file", required=True, type=PathType(exists=True, type='file'),
+                        help="Path to rmse file produced by a run in the analysis")
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    import pickle as pkl
+    args = get_command_line_arguments()
+
+    limit_file = args.limit_file
+    rmse_file = args.simulation_RMSE_file
+
+    limit = pkl.load(open(limit_file, "rb"))
+    rmse = pkl.load(open(rmse_file, "rb"))
+    failed_var = list_of_failed_variables(rmse, limit)
