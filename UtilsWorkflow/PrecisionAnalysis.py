@@ -1,6 +1,13 @@
 import signal
 from AutoRPE.UtilsWorkflow.Communicator import SSH
 
+class Counter:
+    def __init__(self):
+        self.count = 0
+
+    def up(self, how_much=1):
+        self.count += how_much
+        return self.count - 1
 
 class GracefulKiller:
     """
@@ -57,6 +64,9 @@ class PrecisionAnalysis:
         # Initialize an empty experiment driver
         self.experiment_driver = None
 
+        # Used to give an incremental ID to jobs  (for visualization)
+        self.counter = Counter()
+
     def setup(self):
         """
         This method sets up the experiment driver in order to start with the experiment.
@@ -86,7 +96,8 @@ class PrecisionAnalysis:
                                            vault=self.vault,
                                            template=self.job_template,
                                            accuracy_test=self.accuracy_test,
-                                           local_folder=self.local_folder)
+                                           local_folder=self.local_folder,
+                                           counter=self.counter)
             # Defining it's level to 0
             starting_job.level = 0
             # Initializing an empty queue for the execution
@@ -175,12 +186,8 @@ class PrecisionAnalysis:
                 exit(0)
 
         # Save lists of variables
-        store_variable_list(self.experiment_driver.seed_job.variable_set,
-                            "%s_final_set.txt" % self.experiment_name,
-                            vault=self.vault)
-        store_variable_list(self.experiment_driver.seed_job.banned_variables,
-                            "%s_banned_variables.txt" % self.experiment_name,
-                            vault=self.vault)
+        self.store_variable_list(self.experiment_driver.seed_job.variable_set, "final_set.txt")
+        self.store_variable_list(self.experiment_driver.seed_job.banned_variables, "banned_variables.txt")
 
         # Saving a last checkpoint
         checkpoint(self.experiment_driver, 1000, filename="end_checkpoint.pkl")
