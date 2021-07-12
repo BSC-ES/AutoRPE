@@ -34,5 +34,5 @@ if __name__ == "__main__":
         rmtree(path_to_output_sources)
     mkdir(path_to_output_sources)
 
-    Preprocessor.pre_process_sources(path_to_input_sources, path_to_output_sources)
+    Preprocessor.clean_sources(path_to_input_sources, path_to_output_sources)
     print("\nClean sources created in ", abspath(path_to_output_sources))

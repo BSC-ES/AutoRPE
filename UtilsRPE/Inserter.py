@@ -12,11 +12,13 @@ import re
 import itertools
 from os.path import join, isfile
 
+
 def insert_use_rp_emulator_in_function(func_name, module):
     for idx, line in enumerate(module.lines):
         if re.search(RegexPattern.subprogram_name_declaration % func_name, line, flags=re.IGNORECASE):
             module.lines.insert(idx + 1, "USE rp_emulator")
             return
+
 
 def insert_use_statement(vault):
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
@@ -36,6 +38,7 @@ def insert_use_statement(vault):
                         insert_use_rp_emulator_in_function(subprogram.name, interface.module)
                         interface.module.rebuild_text()
                         break
+
 
 def create_read_precisions_module(path_to_sources, vault=None, target_module=None):
     from os.path import dirname, abspath
@@ -121,7 +124,8 @@ def _add_argument_truncation(line, subprogram_call, counter):
                                 arg.variable.mutable = True
                                 counter.up()
 
-                            variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id, arg.variable.is_pointer])
+                            variables_to_truncate.append(
+                                [arg.name.replace("%val", "").strip(), arg.variable.id, arg.variable.is_pointer])
                     else:
                         raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "
                                                    "like %s "
@@ -137,12 +141,21 @@ def _add_argument_truncation(line, subprogram_call, counter):
                         arg.variable.mutable = True
                         counter.up()
                     # Add it to the array of variable to truncate
-                    variables_to_truncate.append([arg.name.replace("%val", "").strip(), arg.variable.id, arg.variable.is_pointer])
+                    variables_to_truncate.append(
+                        [arg.name.replace("%val", "").strip(), arg.variable.id, arg.variable.is_pointer])
 
         for var, id_num, is_pointer in variables_to_truncate:
             call_to_subroutine += "\n"
             if is_pointer:
-                call_to_subroutine += "if(associated(%s)) then\n" % var
+                # Remove indexing to avoid
+                # error #7835: Record fields or array elements or sections of pointers are not themselves pointers.
+                if var.count("%"):
+                    indexed_member = var.split("%")[-1]
+                    member_name = Getter.remove_indexing(indexed_member)
+                    deindexed_var = var.replace(indexed_member, member_name)
+                else:
+                    deindexed_var = Getter.remove_indexing(var)
+                call_to_subroutine += "if(associated(%s)) then\n" % deindexed_var
             call_to_subroutine += if_condition + "    %s%%sbits = emulator_variable_precisions(%i) \n" % (var, id_num)
             call_to_subroutine += if_condition + "    CALL apply_truncation(%s)" % var
             if is_pointer:
@@ -158,8 +171,9 @@ def insert_variable_precision_specification(variable, module, insertion_line, co
     if variable.is_pointer and not variable.allocatable:
         module.lines[insertion_line] += "\nif(associated(%s)) then" % var_name
 
-    # Add sbits    
-    module.lines[insertion_line] += "\n" + condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, variable.id)
+    # Add sbits
+    module.lines[insertion_line] += "\n" + condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (
+        var_name, variable.id)
 
     # Add apply_truncation
     module.lines[insertion_line] += "\n" + condition + "    CALL apply_truncation(%s)" % var_name
@@ -172,6 +186,9 @@ def insert_variable_precision_specification(variable, module, insertion_line, co
 
 
 def _get_member_name(arg, module, line_index, vault, variable):
+    # Remove leading spaces
+    arg = arg.replace(" ", "").strip()
+
     # Get variable name without indexing (foo(n)%var --> foo%var)
     clean_contents = Getter.remove_indexing(arg)
     member_type = Getter.get_type_of_contents(clean_contents, module.blocks[line_index], vault)
@@ -207,7 +224,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
                         continue
                 else:
                     # Check that we did not match a member with the same name: a_i will also match %a_i
-                    if re.search(RegexPattern.allocation_member_name % variable.name, line.replace(" ",""), re.I):
+                    if re.search(RegexPattern.allocation_member_name % variable.name, line.replace(" ", ""), re.I):
                         continue
 
                 variable.id = counter_object.count
@@ -519,6 +536,35 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
         return False
 
 
+def find_subprogram_lines(subprogram, module):
+    indices = []
+    # if module is None:
+    #     module = subprogram.module
+    begin_pattern = RegexPattern.subprogram_name_declaration % subprogram.name
+    end_pattern = RegexPattern.subprogram_name_end_declaration % subprogram.name
+    # First find the subprogram body inside the module
+    for index, line in enumerate(module.lines):
+        # If it's the start or end of the subprogram
+        line = BasicFunctions.remove_comments(line)
+        if re.search(begin_pattern, line, re.I):
+            indices.append(index)
+            # End of the program was hit
+            if re.search(end_pattern, line, re.I):
+                break
+    if not len(indices):
+        raise Error.ProcedureNotFound
+    # In case more than one start/end index was found:
+    #
+    #   #if defined key_agrif
+    #      RECURSIVE SUBROUTINE stp_MLF( )
+    #         INTEGER             ::   kstp   ! ocean time-step index
+    #   #else
+    #      SUBROUTINE stp_MLF( kstp )
+    #         INTEGER, INTENT(in) ::   kstp   ! ocean time-step index
+    #   #endif
+    #
+    # return the broader range
+    return indices[0], indices[-1]
 
 
 ## PRIVATE
@@ -530,74 +576,60 @@ class Counter:
     def up(self, how_much=1):
         self.count += how_much
 
+
 def find_first_use(variable):
-    procedure = variable.procedure
-    module = procedure.module
+    subprogram = variable.procedure
+    module = subprogram.module
 
     # pattern = '(^|\W+)%s(\W+|$)' % variable.name
-    pattern = r'\W*%s\W*' % variable.name
-    searching = False
     loop_level = 0
     loop_start = None
-    in_where_statement = False
+    where_level = 0
     where_statement_start = None
 
-    # Scroll all the lines
-    for line_index, line in enumerate(module.lines):
-        line = line.strip().lower()
-        # Until it finds the subroutine to which the variables belongs (routine.name)
-        if not searching:
-            match = re.search(r"(subroutine|function)\s+\b%s\b" % procedure.name, line, re.IGNORECASE)
-            if match:
-                searching = True
-        # In the subroutine
-        else:
-            # Scroll all the lines searching for the first use
-            if re.search(pattern, line, re.IGNORECASE):
-                # skip declarations: bad workaround, but avoids false positive that will block compilation.
-                if line.count("::") or line.lower().count("implicit none"):
-                    continue
-                # Skip the first line
-                elif line.count("subroutine") or line.count("function"):
-                    # Reach the end: the variable has not been used
-                    if line.count("end subroutine") or line.count("end function"):
-                        break
-                    continue
-                # Skip import statements
-                elif line.find("use ") == 0:
-                    continue
-                # Other statement
-                elif line.find("data ") == 0:
-                    continue
-                elif _check_if_condition(line, variable.name):
-                    continue
+    # Find start and end of subprogram declaration
+    indices = find_subprogram_lines(subprogram, module)
 
-                elif in_where_statement:
-                    # Inside a where statement
-                    return module, where_statement_start
-                elif loop_level > 0:
-                    # In a (nested) loop
-                    return module, loop_start
+    # Search for first use, avoiding subprogram declaration and end lines
+    # We will need to add indices[0] - 1 to the line_index return value since that's our starting index
+    for line_index, line in enumerate(module.lines[indices[0] + 1:indices[1]]):
+        # Skip all declarations to avoids false positive that will block compilation.
+        if line.count("::") or line.lower().count("implicit none") or line.find("use ") == 0:
+            continue
+
+        # Scroll subprogram's lines searching for the first use
+        if re.search(RegexPattern.name_occurrence % variable.name, line, re.IGNORECASE):
+            # Check the variable is not mentioned in a ".NOT.PRESENT" statement
+            if _check_if_condition(line, variable.name):
+                continue
+            # The variable is found: : return line -1, because it will be inserted at the end of that line
+            if where_level > 0:
+                # Inside a where statement
+                return module, indices[0] + where_statement_start
+            else:
+                # In a (nested) loop
+                if loop_level > 0:
+                    return module, indices[0] + loop_start
+                # On a normal line
                 else:
-                    return module, line_index
-
-            elif line.count("end subroutine"):
-                break
-            # Whenever a 'do loop' starts increment nesting index
-            elif re.search(r"^ *do *[\w]* *=", line, re.IGNORECASE):
-                if loop_level == 0:
-                    loop_start = line_index
-                loop_level += 1
-            # Whenever a 'do loop' ends decrement nesting index
-            # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
-            elif re.search(r"^ *end\s*do", line, re.IGNORECASE):
-                loop_level -= 1
-            # Do the same for where statement
-            elif line.find("where") == 0:
-                in_where_statement = True
+                    return module, indices[0] + line_index
+        # Whenever a 'do loop' starts increment nesting index
+        elif re.search(r"^ *do *[\w]* *=", line, re.IGNORECASE):
+            if loop_level == 0:
+                loop_start = line_index
+            loop_level += 1
+        # Whenever a 'do loop' ends decrement nesting index
+        # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
+        elif re.search(r"^ *end\s*do", line, re.IGNORECASE):
+            loop_level -= 1
+        # Do the same for where statement
+        elif line.lower().strip().find("where") == 0:
+            if where_level == 0:
                 where_statement_start = line_index
-            elif line.find("end where") == 0:
-                in_where_statement = False
+            where_level += 1
+        elif line.lower().strip().find("end where") == 0:
+            where_level -= 1
+    # The variable was not found in the subroutine
     return None, None
 
 

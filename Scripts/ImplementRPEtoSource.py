@@ -30,7 +30,7 @@ def get_command_line_arguments():
     from AutoRPE.UtilsRPE.Error import PathType
     parser = argparse.ArgumentParser()
     parser.add_argument("-i", "--input-sources", required=True, type=PathType(exists=True, type='dir'),
-                        help="Path to a folder that contains the preprocessed cleaned code source")
+                        help="Path to a folder that contains the preprocessed code source")
     parser.add_argument("-o", "--output-sources", default="SourcesWithRPE",
                         help="Path to the folder that will contain the AutoRPE implementation ")
     parser.add_argument("--output-vault", default="vault.pkl",
@@ -49,7 +49,7 @@ if __name__ == "__main__":
     path_to_output_sources = args.output_sources
     output_vault = args.output_vault
     namelist_path = args.namelist_path
-    # Set working precision to single
+    # Set working precision
     VariablePrecision.set_working_precision('dp')
     # Paths to source folders
     if isdir(path_to_output_sources):

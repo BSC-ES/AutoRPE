@@ -35,7 +35,7 @@ def parse_sources(file_list, vault, extension):
     for index, module in enumerate(vault.modules):
         find_interfaces(module, vault)
 
-    # # Fill vault variable list:
+    # Fill vault variable list:
     for procedures in vault.procedures_dictionary.values():
         for proc in procedures:
             if not isinstance(proc, BasicStructures.Interface):
@@ -136,7 +136,8 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
 
     stop_index = [index
                   for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
-                  if re.search(RegexPattern.contains_declaration, line, re.I) or re.search(RegexPattern.interface_declaration, line, re.I)]
+                  if re.search(RegexPattern.name_occurrence % 'contains', line, re.I)
+                  or re.search(RegexPattern.name_occurrence % 'interface', line, re.I)]
     # A declaration found stop the search there
     if stop_index:
         _subprogram_end = _subprogram_start - 1 + stop_index[0]
@@ -146,7 +147,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_
 
     # Lines that are variable declarations
     _all_declaration = [_l.strip() for _l in _subprogram_lines if
-                        re.search(obj_to_find, _l, re.I) and not
+                        re.search(obj_to_find, BasicFunctions.remove_literals(_l), re.I) and not
                         (re.search(RegexPattern.general_allocation, _l, re.I) or
                          re.search(RegexPattern.string_array_initialization, _l, re.I))]
 
@@ -296,11 +297,11 @@ def find_subroutines(module, vault):
                                            used_modules, subprogram_type=BasicStructures.SubRoutine)
             # Check if subroutines are defined inside this scope
             subroutine_lines = module.lines[subroutine_start+1:subroutine_end-1]
-            internal_sbr = [re.search(RegexPattern.subroutine_declaration, l, re.I)  for l in subroutine_lines
-                            if re.search(RegexPattern.subroutine_declaration, l, re.I)]
-            if internal_sbr:
-                sbr_names = [i_s.group(1) for i_s in internal_sbr]
-                subroutine.declares = sbr_names
+            internal_subprogram = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subroutine_lines
+                                   if re.search(RegexPattern.subprogram_declaration, l, re.I)]
+            if internal_subprogram:
+                subprogram_names = [i_s.group(2) for i_s in internal_subprogram]
+                subroutine.declares = subprogram_names
 
             vault.add_procedure(subroutine)
 
@@ -326,16 +327,17 @@ def find_external_functions(module, vault):
     for index, line in enumerate(module.lines):
         # Check if there is a call to function in line
         # the replace spaces is a workaround for the regex to work: it contains a lookahead
-        line = BasicFunctions.remove_if_condition(line)
-        func_call = re.search(RegexPattern.call_to_function, re.sub('\\s\\s+', r' ', line.strip()), re.I)
+        if_condition, conditional_piece = BasicFunctions.split_if_condition(line)
+        for piece in if_condition, conditional_piece:
+            func_call = re.search(RegexPattern.call_to_function, re.sub('\\s\\s+', r' ', piece.strip()), re.I)
 
-        if func_call and not (line.count("::") or NatureDeterminer.is_function_declaration_statement(line)):
-            # Check if the function called is external
-            try:
-                CallManager.get_procedure_inline(line, vault,  module.blocks[index], only_function=True)
+            if func_call and not (piece.count("::") or NatureDeterminer.is_function_declaration_statement(piece)):
+                # Check if the function called is external
+                try:
+                    CallManager.get_procedure_inline(piece, vault,  module.blocks[index], only_function=True)
 
-            except Error.ProcedureNotFound as unknown_function_calls:
-                add_external_subprogram(unknown_function_calls, vault)
+                except Error.ProcedureNotFound as unknown_function_calls:
+                    add_external_subprogram(unknown_function_calls, vault)
 
 
 def add_external_subprogram(unknown_calls, vault):
@@ -353,7 +355,6 @@ def add_external_subprogram(unknown_calls, vault):
 
 def find_types(module, vault):
     # Looks into the module lines for type declaration
-    import AutoRPE.UtilsRPE.RegexPattern as RegexPatter
     # Look into each line
     in_type_declaration = False
     derived_types = []
@@ -363,7 +364,7 @@ def find_types(module, vault):
         # Look if routine starts with subroutine
         if not in_type_declaration:
             # check if a type has been declared
-            m = re.search(RegexPatter.simple_type_declaration, line, re.IGNORECASE)
+            m = re.search(RegexPattern.simple_type_declaration, line, re.IGNORECASE)
             if m:
                 in_type_declaration = True
                 variable_counter = 0
@@ -372,7 +373,7 @@ def find_types(module, vault):
                 derived_types.append(derived_type)
 
             # Case in which a type is extending another type
-            match_extend = re.search(RegexPatter.extended_type_declaration, line, re.IGNORECASE)
+            match_extend = re.search(RegexPattern.extended_type_declaration, line, re.IGNORECASE)
             if match_extend:
                 in_type_declaration = True
                 variable_counter = 0
@@ -382,7 +383,7 @@ def find_types(module, vault):
                 derived_types.append(derived_type)
         else:
             # Check if we are exiting a type declaration
-            m = re.search(RegexPatter.end_type_statement, line, re.IGNORECASE)
+            m = re.search(RegexPattern.end_type_statement, line, re.IGNORECASE)
             if m:
                 in_type_declaration = False
             else:
@@ -412,7 +413,6 @@ def find_types(module, vault):
 
 
 def find_module_variables(module):
-    import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
     line_to_check = True
 

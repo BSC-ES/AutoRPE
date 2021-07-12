@@ -116,10 +116,8 @@ def get_pointer_target(line, procedure, vault):
     return ptr, target
 
 
-
-# Retrieve variable corresponding to a structure member
 def get_structure_member(contents, procedure, vault):
-
+    """Retrieve variable corresponding to last member of a structure"""
     # The first part will be the root
     split_contents = contents.split("%", 1)
 
@@ -234,10 +232,15 @@ def get_type_of_contents(contents, procedure, vault):
     num_type = NatureDeterminer.is_a_number(contents)
     if num_type:
         return num_type
+    # # This function is vault agnostic, but the possibiliy of a function call
+    # array = NatureDeterminer.is_an_array(contents)
+    # if array:
+    #     # Now the array will match with a simple variable
+    #     contents = array
 
     # Remove the indexing from array and DT:
-    #   ght_abl <-- ght_abl(2:jpka)
-    #   todelay%z1d <-- todelay(ji)%z1d(:)
+    #   ght_abl(2:jpka+b) --> ght_abl
+    #   todelay(ji)%z1d(:) --> todelay%z1d
     clean_contents = remove_indexing(contents)
 
     # Search if is a simple variable
@@ -468,14 +471,24 @@ def get_type_of_real_cast(string):
     if len(arguments) == 1:
         return VariablePrecision.real_id['wp']
     elif len(arguments) == 2:
-        argument, type = arguments
-        return VariablePrecision.lookup_table[type]
+        argument, arg_type = arguments
+        # In case the type is specified along with keyword
+        arg_type = re.sub(r'kind=', '', arg_type, flags=re.I)
+        return VariablePrecision.lookup_table[arg_type.lower()]
 
 
 def remove_indexing(content):
     # If the variable is already a simple name
     if re.match(RegexPattern.variable, content):
+        # Case of a recursive call
+        content = content.replace("XXX", "%")
         return content
+    # If is a simple array with indexing
+    array = NatureDeterminer.is_an_array(content)
+    if array:
+        # Case of a recursive call
+        array = array.replace("XXX", "%")
+        return array
     # Avoid problem with structure used as index
     content = content.replace("%", "XXX")
     # Used to avoid recursion error
