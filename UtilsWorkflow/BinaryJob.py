@@ -17,6 +17,7 @@ class BinarySearchJob(Job):
                  template="",
                  local_folder=None,
                  accuracy_test=None,
+                 counter=None
                  ):
         super().__init__(analysis_variables,
                          forced_variables=forced_variables,
@@ -37,6 +38,9 @@ class BinarySearchJob(Job):
         self.local_folder = local_folder
         self.max_retrials = 1
         self.retrials = 0
+        self.counter = counter
+        self.incremental_id = counter.up() if counter is not None else None
+
 
     def identifier(self):
         from AutoRPE.UtilsWorkflow.Utils import var_set_identifier
@@ -102,6 +106,7 @@ class BinarySearchJob(Job):
                                           template=self.template,
                                           accuracy_test=self.accuracy_test,
                                           local_folder=self.local_folder,
+                                          counter=self.counter
                                           )
                     job.parent = self
                     job.child_number = index
@@ -141,12 +146,12 @@ class BinarySearchJob(Job):
             else:
                 self.fail(queue)
                 # self.create_plots()
-                plot_result.plot_result(
-                    input_file=self._result,
-                    limits=self.accuracy_test.limits,
-                    ensemble_members_path=self.accuracy_test.members_path,
-                    output_folder=self.local_folder + "/plot/plot_Test" + str(self.hash)
-                )
+                # plot_result.plot_result(
+                #     input_file=self._result,
+                #     limits=self.accuracy_test.limits,
+                #     ensemble_members_path=self.accuracy_test.members_path,
+                #     output_folder=self.local_folder + "/plot/plot_Test" + str(self.hash)
+                # )
 
         elif remote_status == "FAILED":
             if self.retrials < self.max_retrials:
@@ -171,6 +176,12 @@ class BinarySearchJob(Job):
         self.status = "SUCCESS"
         queue.success.append(self)
 
+    def move_to_failed(self, queue):
+        queue[self.status].remove(self)
+        self.status = "FAILED"
+        queue.failed.append(self)
+        self.print_info_job("failed")
+
     def fail(self, queue):
         from AutoRPE.UtilsWorkflow.Errors import NoException, IntraRoutine, InterModule, IntraModule
         # Check the set has not been divided already
@@ -182,11 +193,12 @@ class BinarySearchJob(Job):
             for ch in self.child:
                 if ch not in queue.all():
                     queue.pending.append(ch)
-        # Children of the set have failed, check why and decide what to do
+        # Either both child failed or the father failed while the child were ok, check why and decide what to do
         else:
             from AutoRPE.UtilsWorkflow.ExceptionManager import ExceptionManager
             exception_manager = ExceptionManager(self.kind_of_exception())
-            exception_manager.divide_and_force(self, queue)
+            exception_manager.choose_child(self, queue)
+            # exception_manager.divide_and_force(self, queue)
             # queue.seed_job.graph(queue.disinherited)
 
     def check_child(self, queue):
@@ -264,26 +276,27 @@ class BinarySearchJob(Job):
 
         graph = "graph TD\n"
         graph += style(self)
-        disinherited_hashes = [d.hash for d in disinherited]
+        disinherited_jobs = [d.incremental_number for d in disinherited]
         for member in members:
             disinherited_status = False
             len_analysis_set = len(member.analysis_set)
             len_banned_var = len(member.banned_variables)
+            ID = member.incremental_id
 
             if len_analysis_set == 0:
                 if len_banned_var:
-                    node ="%s --> %s[ * + " + str(len_banned_var)+"]\n"
+                    node ="%s --> %s[ " + str(ID) + " : *+" + str(len_banned_var) + "]\n"
                 else:
-                    node = "%s --> %s[*]\n"
+                    node ="%s --> %s[*]\n"
             else:
                 if len_banned_var:
-                    node ="%s --> %s["+ str(len_analysis_set) + "+" + str(len_banned_var)+"]\n"
+                    node ="%s --> %s[ " + str(ID) + " : " + str(len_analysis_set) + "+" + str(len_banned_var ) + "]\n"
                 else:
-                    node = "%s --> %s[" + str(len_analysis_set) + "]\n"
+                    node ="%s --> %s[" + str(ID) + " : " + str(len_analysis_set) + "]\n"
 
             graph += node % (
                 fix_identifier(member.parent.identifier()), fix_identifier(member.identifier()))
-            if member.hash in disinherited_hashes:
+            if member.incremental_id in disinherited_jobs:
                 disinherited_status = True
             graph += style(member, disinherited_status)
         import calendar
