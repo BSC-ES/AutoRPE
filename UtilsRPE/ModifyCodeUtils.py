@@ -293,7 +293,7 @@ def find_subprogram_call(subprogram_call, argument_index, original_modules):
     # Find the original module
     original_module = [om for om in original_modules if om.module_name == module.name][0]
     # Find start and end of subprogram block where the fix is due
-    indices = find_subprogram_lines(subprogram_call.block, original_module)
+    indices = Inserter.find_subprogram_lines(subprogram_call.block, original_module)
     # Name of the function to be searched
     if subprogram_call.subprogram.interface:
         subprogram_name = subprogram_call.subprogram.interface.name
