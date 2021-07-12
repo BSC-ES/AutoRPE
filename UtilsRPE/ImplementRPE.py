@@ -1,5 +1,4 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -11,7 +10,6 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Vault as Vault
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import re
-
 
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
@@ -25,7 +23,6 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
 
 
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
-
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90")
 
@@ -234,8 +231,22 @@ class ImplementRPE:
                 if not read_arguments:
                     continue
                 replacement = read_arguments.replace(" ", "")
-                # Add parenthesis because the read() don't use them
+                # Add parenthesis because the read() doesn't use them
                 arguments = CallManager.find_call_arguments("(" + replacement + ")")
+
+                # Further separate arguments. Used in case of loops READ(inum,*) ( tpifl (jfl), jfl=1, jpnrstflo)
+                list_arguments = []
+                index_to_remove = []
+                for argument_index, argument in enumerate(arguments):
+                    if BasicFunctions.is_all_inside_parenthesis(argument):
+                        index_to_remove.append(argument_index)
+                        argument = CallManager.find_call_arguments(argument)
+                        list_arguments.extend(argument)
+                # Remove the original argument
+                for i in index_to_remove[::-1]:
+                    del arguments[i]
+                # Add the split argument
+                arguments.extend([i for i in list_arguments])
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
@@ -253,7 +264,8 @@ class ImplementRPE:
 
         for l_index, line in enumerate(module.lines):
             if re.search("(?<!\w)(WRITE) *\(", line, re.IGNORECASE):
-                wc = BasicFunctions.close_brackets(line[line.lower().find("write"):])
+                wc = BasicFunctions.close_brackets(line[re.search(RegexPattern.name_occurrence % "write",
+                                                                  line, re.I).start():])
 
                 line = line.replace(wc, "WRITE()")
                 matches = re.search(pattern, line.strip(), re.IGNORECASE)
@@ -434,6 +446,7 @@ class ImplementRPE:
         return line
 
     def fix_subprogram_calls(self, module):
+        # Returns arguments of subprograms call and corresponding type and dummy
         for _index, line in enumerate(module.lines):
             if_condition, conditional_piece = BasicFunctions.split_if_condition(line)
             for piece in if_condition, conditional_piece:
@@ -446,7 +459,6 @@ class ImplementRPE:
                     if fix:
                         line = line.replace(piece, fix)
             module.lines[_index] = line
-
 
     def _find_kind_of_parameter_declaration(self, argument, procedure):
         """Return the nature of the parameter declaration. Depending on the type, the fix will be different"""
@@ -521,7 +533,9 @@ class ImplementRPE:
             for m in matches:
                 fun_name = m.groups()[0]
                 try:
-                    return self.vault.get_derived_type_constructor(fun_name)
+                    derived_type = self.vault.get_derived_type_constructor(fun_name)
+                    if derived_type:
+                        return derived_type
                 except Error.DerivedTypeNotFound:
                     pass
         return None

@@ -46,8 +46,8 @@ def is_subprogram(subprogram_name, procedure, vault):
     return True
 
 
-# Check if a string is a number and returns the type
 def is_a_number(string):
+    """Check if a string is a number and returns the type"""
 
     # Check if is just white spaces
     if not string.strip():
@@ -86,6 +86,18 @@ def is_a_number(string):
             return VariablePrecision.real_id['wp']
     except ValueError:
         return False
+
+
+def is_an_array(string, vault=None):
+    """ Check if the string is an array with indexing"""
+    starts_with_array = re.search(r'^\s*(\w+)\(', string, re.I)
+    if starts_with_array:
+        # Check if the entire expression is just an array
+        array = BasicFunctions.close_brackets(string[starts_with_array.start():])
+        if array == string:
+            # Returns the name of the array or the function
+            return starts_with_array.group(1)
+    return None
 
 
 def is_an_hardcoded_array(string):
@@ -138,6 +150,7 @@ def has_operations(string):
         return False
     if CallManager.is_call_to_function(string):
         return False
+
     # Remove the unary operators
     if string[0] == '-' or string[0] == '+':
         string = string[1:]
@@ -227,6 +240,10 @@ def remove_arrays_and_structures(string):
     replacement_index = 0
     arrays = True
     replacement_list = []
+    # Check if the entire string is an array
+    array = is_an_array(string)
+    if array:
+        return "REPLACEMENT"
     # Checks for all array pattern, and substitute with string
     while arrays:
         arrays = re.findall(RegexPattern.array, string)

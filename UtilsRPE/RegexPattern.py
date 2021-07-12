@@ -1,6 +1,6 @@
 # Stores pattern reused along the code
 
-# Capures a real number with precision specification: 0.5_dp / 0_sp
+# Captures a real number with precision specification: 0.5_dp / 0_sp
 real_number_with_precision = r"^[0-9\.]*_[a-zA-Z]+$"
 integer_number_with_precision = r"^[0-9\.]*_\d+$"
 # Pattern for numbers in exponential form, or numbers with double precision exponent
@@ -8,6 +8,7 @@ number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 
 #### VARIABLE
 variable = r"^\w+$"
+name_occurrence = r'\b%s\b'
 #### ARRAY
 # Matches simple array, and sliced array
 array = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
@@ -90,7 +91,9 @@ pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
 
 function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
-subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
+# - group 1 => subprogram type
+# - group 2 => subprogram name
+subprogram_declaration = r'(subroutine|function)\s+(\w+)\s*\(.*\)'
 subroutine_declaration = r'subroutine\b(?!(?<=\bend subroutine)\s*)\s+(\w+)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
@@ -148,6 +151,7 @@ def escape_string(string):
             escaped_string = escaped_string.replace(")", r"\)(?!%)")
         else:
             escaped_string = escaped_string.replace(")", r"\)")
-    if not escaped_string.strip()[-1] == ")":
+    # If the string is not ending with a symbol
+    if re.match(r'\w', escaped_string.strip()[-1]):
         escaped_string += r"\b"
     return escaped_string

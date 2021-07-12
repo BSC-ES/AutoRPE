@@ -226,41 +226,10 @@ def find_structure_declarations_index(structure, module):
     return [start, end]
 
 
-def find_subprogram_lines(subprogram, module):
-    indices = []
-    # if module is None:
-    #     module = subprogram.module
-    begin_pattern = RegexPattern.subprogram_name_declaration % subprogram.name
-    end_pattern = RegexPattern.subprogram_name_end_declaration % subprogram.name
-    # First find the subprogram body inside the module
-    for index, line in enumerate(module.lines):
-        # If it's the start or end of the subprogram
-        line = BasicFunctions.remove_comments(line)
-        if re.search(begin_pattern, line, re.I):
-            indices.append(index)
-            # End of the program was hit
-            if re.search(end_pattern, line, re.I):
-                break
-    if not len(indices):
-        raise Error.ProcedureNotFound
-    # In case more than one start/end index was found:
-    #
-    #   #if defined key_agrif
-    #      RECURSIVE SUBROUTINE stp_MLF( )
-    #         INTEGER             ::   kstp   ! ocean time-step index
-    #   #else
-    #      SUBROUTINE stp_MLF( kstp )
-    #         INTEGER, INTENT(in) ::   kstp   ! ocean time-step index
-    #   #endif
-    #
-    # return the broather range
-    return indices[0], indices[-1]
-
-
 def find_subprogram_declarations_index(subprogram, module):
     """Find start and end indexes of variables declaration in subprogram code """
     # Find start and end of subprogram declaration
-    indices = find_subprogram_lines(subprogram, module)
+    indices = Inserter.find_subprogram_lines(subprogram, module)
 
     start = -1
     end = 0
@@ -452,7 +421,7 @@ def arguments_to_cast(subprogram_call):
                 if dummy_a.intent == "in":
                     # If is wp, maintain wp
                     # If is sp for sure there is a dp version of this, otherwise the code would not work in dp
-                    if  dummy_a.type in [VariablePrecision.real_id['sp'], VariablePrecision.real_id['wp']]:
+                    if dummy_a.type in [VariablePrecision.real_id['sp'], VariablePrecision.real_id['wp']]:
                         cast_precision = "wp"
                     else:
                         # There is no sp/dp interface (otherwise we would be in the other branch of the if/else)

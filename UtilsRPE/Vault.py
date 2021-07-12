@@ -21,7 +21,7 @@ def create_database(path_to_sources, extension=".f90"):
     # Load all the files in the provided path with extension
     file_list = BasicFunctions.load_sources(path_to_sources, extension)
     # Removes comment and join split lines
-    Preprocessor.pre_process_sources(file_list)
+    Preprocessor.clean_sources(file_list)
     # Fill database with info from input files
     ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
     return vault

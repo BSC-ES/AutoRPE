@@ -33,7 +33,7 @@ def track_dependencies(vault, graph, var_type):
     total = len(vault.modules)
 
     for module_index, module in enumerate(vault.modules):
-        print("\rTracing dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
+        print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
 
         for index, line in enumerate(module.lines):
             line = BasicFunctions.remove_if_condition(line)
