@@ -370,6 +370,9 @@ def remove_brackets(string):
 
 def remove_indexing(content):
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+    # If there are not brackets, there is no indexing
+    if not content.count("("):
+        return content
     # If the variable is already a simple name
     if re.match(RegexPattern.variable, content):
         # Case of a recursive call
