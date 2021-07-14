@@ -341,6 +341,9 @@ def find_subprogram_call(subprogram_call, argument_index, original_modules):
             # The function is found: check is a call with all the arguments to fix
             arg_found = [ag for ag in argument_names if re.search(RegexPattern.escape_string(ag), line, re.I)]
             if len(arg_found) == len(argument_names):
+                # Update the argument names with the ones really present in the original file
+                for arg_index in argument_index:
+                    subprogram_call.arguments[arg_index].name = CallManager.find_call_arguments(line)[arg_index]
                 line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
                 found_lines.lines.append(line_obj)
         # if line was split, jump the merged indices
