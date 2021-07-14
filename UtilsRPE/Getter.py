@@ -48,7 +48,7 @@ def get_variable(contents, procedure=None, vault=None):
         except Error.MemberNotFound:
             raise Error.VariableNotFound
 
-    if is_keyword_argument(contents):
+    if NatureDeterminer.is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         return get_variable(contents, procedure, vault)
@@ -219,7 +219,7 @@ def get_type_of_contents(contents, procedure, vault):
         except Error.SplitElementError:
             pass
 
-    if is_keyword_argument(contents):
+    if NatureDeterminer.is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         try:
@@ -320,7 +320,7 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
         return 0
     if contents.lower().count(".false.") or contents.lower().count(".true."):
         return 0
-    if is_keyword_argument(contents):
+    if NatureDeterminer.is_keyword_argument(contents):
         return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     if NatureDeterminer.is_an_hardcoded_array(contents):
@@ -393,7 +393,7 @@ def get_variable_id(vault, variable_name, procedure_name=None, module_name=None,
 def get_interface_from_arguments(arguments, interface, procedure=None, vault=None):
     argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
     argument_dim = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
-    keyword_arguments = [_x.split("=")[0].strip() if is_keyword_argument(_x) else False for _x in arguments]
+    keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in arguments]
     try:
         get_interface_from_key(interface, argument_types, argument_dim)
     except Error.InterfaceNotFound:
@@ -455,14 +455,6 @@ def get_interface_from_arguments_and_info(argument_types, interface, argument_di
         if match:
             return procedure
     raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
-
-
-def is_keyword_argument(argument):
-    pattern = "^[^()'\"=]*=[^=]"
-    if re.search(pattern, argument):
-        return True
-    else:
-        return False
 
 
 def get_type_of_real_cast(string):

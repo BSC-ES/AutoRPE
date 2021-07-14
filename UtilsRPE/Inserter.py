@@ -441,18 +441,6 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
     return string
 
 
-def _remove_keywords(arguments):
-    """
-        In case there's a keyword argument, return only the value.
-        """
-    patt = "[a-zA-Z_0-9]* *=(.*)"
-    for index, argument in enumerate(arguments):
-        m = re.match(patt, argument.strip())
-        if m:
-            arguments[index] = m.group(1).strip()
-    return arguments
-
-
 def find_call_in_original_file(subprogram, argument, argument_index, _file, target_type="dp", fix=False):
     """
         Open a file and look for a specific line that contains the subprogram and the arguments.
@@ -510,7 +498,7 @@ def find_call_in_original_file(subprogram, argument, argument_index, _file, targ
 
                 if len(calls) > 1:
                     print("Now what?")
-                arguments = _remove_keywords(CallManager.find_call_arguments(calls[0]))
+                arguments = BasicFunctions.remove_keywords(CallManager.find_call_arguments(calls[0]))
                 # Check if the argument is placed in the proper place
                 try:
                     if arguments.index(argument) != argument_index:

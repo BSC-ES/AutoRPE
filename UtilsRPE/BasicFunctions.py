@@ -300,6 +300,18 @@ def remove_if_else_condition(line):
     return line
 
 
+def remove_keywords(arguments):
+    """
+        In case there's a keyword argument, return only the value.
+        """
+    patt = "[a-zA-Z_0-9]* *=(.*)"
+    for index, argument in enumerate(arguments):
+        m = re.match(patt, argument.strip())
+        if m:
+            arguments[index] = m.group(1).strip()
+    return arguments
+
+
 def split_if_condition(_line):
     return remove_if_condition(_line, return_if_condition=True)
 

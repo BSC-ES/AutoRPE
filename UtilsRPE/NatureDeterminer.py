@@ -131,6 +131,14 @@ def is_logical_comparison(string):
     return False
 
 
+def is_keyword_argument(argument):
+    pattern = "^[^()'\"=]*=[^=]"
+    if re.search(pattern, argument):
+        return True
+    else:
+        return False
+
+
 def has_operations(string):
     import AutoRPE.UtilsRPE.CallManager as CallManager
     operations = ["+", "-", "*", "/"]
