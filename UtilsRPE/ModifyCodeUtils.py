@@ -641,8 +641,17 @@ def add_cast(original_input_files, dictionary_of_fix):
     for index, subprogram_name in enumerate(dictionary_of_fix):
         print("\rFixing exception %i/%i" % (index + 1, len_of_fix), end="")
         subprogram_cast = dictionary_of_fix[subprogram_name]
+        # Remove identical calls because they could be fixed twice
+        unique_subprogram_cast = subprogram_cast[:]
+        for sbpr_ind, sbpr_cast in enumerate(subprogram_cast):
+            # Cast with identical call and block are considered identical
+            call = sbpr_cast.subprogram_call.call
+            block_call = sbpr_cast.subprogram_call.block
+            if len([c for c in unique_subprogram_cast if c.subprogram_call.call == call and
+                                                         c.subprogram_call.block == block_call]) > 1:
+                unique_subprogram_cast.remove(sbpr_cast)
 
-        for call in subprogram_cast:
+        for ind, call in enumerate(unique_subprogram_cast):
             found_lines = find_subprogram_call(call.subprogram_call, call.argument_index,
                                                original_modules=original_modules)
             for line in found_lines.lines:
