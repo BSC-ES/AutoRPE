@@ -364,11 +364,18 @@ def find_subprogram_call(subprogram_call, argument_index, original_modules):
             if arg_found == len(argument_names):
                 # Update the argument names with the ones really present in the original file
                 original_args = BasicFunctions.remove_keywords(CallManager.find_call_arguments(line))
+                found = True
                 for arg_index in argument_index:
                     original_args[arg_index] = remove_cast(original_args[arg_index])
+                    if NatureDeterminer.has_operations(original_args[arg_index]):
+                        if len(Splitter.split_elements_in_operations(original_args[arg_index])) != \
+                                len(Splitter.split_elements_in_operations(subprogram_call.arguments[arg_index].name)):
+                            found = False
+                            break
                     subprogram_call.arguments[arg_index].name = original_args[arg_index]
-                line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
-                found_lines.lines.append(line_obj)
+                if found:
+                    line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
+                    found_lines.lines.append(line_obj)
         # if line was split, jump the merged indices
         for i in range(BasicFunctions.merge_line_range.number - 1):
             continue
