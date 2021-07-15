@@ -22,6 +22,10 @@ def split_elements_in_operations(string, procedure=None, vault=None):
         return None
     operations = ["+", "-", "*", "/"]
     exponentials_DPE = re.findall(RegexPattern.number_exp_DPE_notation, string, re.I)
+    exp_var = re.finditer(RegexPattern.number_exponentiation, string, re.I)
+    # When the var is elevate to some power, remove the power
+    for e_var in exp_var:
+        string = string.replace(e_var.group(1), "")
 
     string = string.replace("(/", "BEGIN_VECTOR")
     string = string.replace("/)", "END_VECTOR")
