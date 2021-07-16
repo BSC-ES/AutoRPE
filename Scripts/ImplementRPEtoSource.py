@@ -24,6 +24,27 @@ def load_list_of_files_to_keep_unmodified(filename=None):
     else:
         return None
 
+def load_list_of_reals_to_keep_unmodified(filename=None):
+    from os.path import isfile, abspath, dirname
+    list_to_return = []
+    if filename is None:
+        package_directory = dirname(abspath(__file__))
+        # Hardcoded path to file.
+        filename = package_directory + "/../AdditionalFiles/list_of_reals_to_keep_unmodified.txt"
+    if isfile(filename):
+        print("Loading list of exceptions from %s\n\n" % filename)
+        with open(filename) as f:
+            for l in f:
+                if l.strip() and l.strip()[0] != "#":
+                    data = l.strip().split(";")
+                    list_to_return.append({
+                        "var_name": data[0],
+                        "module": data[1],
+                        "derived_type": data[2]
+                    })
+        return list_to_return
+    else:
+        return None
 
 def get_command_line_arguments():
     import argparse
@@ -59,10 +80,13 @@ if __name__ == "__main__":
     print("Starting the implementation of the reduced precision emulator in:\n   %s\n\n" % path_to_input_sources)
 
     # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
-    preprocess_blacklist = load_list_of_files_to_keep_unmodified()
+    preprocess_files_blacklist = load_list_of_files_to_keep_unmodified()
+
+    # List of reals that should not be processed, as red from "list_of_reals_to_keep_unmodified.txt"
+    preprocess_reals_blacklist = load_list_of_reals_to_keep_unmodified()
 
     # Format text + replace real declarations with type(rpe_var)
-    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_blacklist)
+    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist, preprocess_reals_blacklist)
 
     # Set the precision of all variables to 52 (double precision real)
     vault.set_precision_to(52)

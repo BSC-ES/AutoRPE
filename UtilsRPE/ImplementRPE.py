@@ -22,9 +22,10 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "matmul", "dot_product"]
 
 
-def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
+def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], reals_blacklist=[]):
+
     # Changes all the real declaration for RPE declaration
-    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90")
+    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90", reals_blacklist=reals_blacklist)
 
     # Propagate dependency among all variables of type rpe
     TrackDependency.propagate_dependencies(implementer.vault, var_type="rpe_var")
@@ -48,10 +49,11 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
 
 
 class ImplementRPE:
-    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90"):
+    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90", reals_blacklist=[]):
         self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension)
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
+        self.reals_blacklist = reals_blacklist
         # Replaces real declaration with RPE declaration and save files to output sources
         self.replace_real_with_RPE_declaration()
         # Parse the sources and obtain all info in the output sources
@@ -63,6 +65,7 @@ class ImplementRPE:
 
     def replace_real_with_RPE_declaration(self):
         n_of_file = len(self.file_list)
+        dt_name = ''
         for index, source_file in enumerate(self.file_list):
             if source_file.filename not in self.blacklist:
                 print("\rReplacing real variables %i/%i  %20s" % (index + 1, n_of_file, source_file.filename), end="")
@@ -72,20 +75,27 @@ class ImplementRPE:
                 for _index, line in enumerate(source_file.lines):
                     _match = re.search(RegexPattern.general_real_declaration, line, flags=re.I)
                     if _match:
-                        _match_real_with_prec = re.search(RegexPattern.real_with_precision_declaration, line,
-                                                          flags=re.I)
-                        if _match_real_with_prec:
-                            real_type = _match_real_with_prec.groups()[0]
-                            line = line.replace(real_type, "type(rpe_var)")
-                            source_file.lines[_index] = line
-                        else:
-                            _match = re.search(RegexPattern.pure_real_declaration, line, flags=re.I)
-                            if _match:
-                                real_type = _match.groups()[0]
+                        if not BasicFunctions.is_in_reals_blacklist(self.reals_blacklist, line, source_file.module_name, dt_name):
+                            _match_real_with_prec = re.search(RegexPattern.real_with_precision_declaration, line,
+                                                              flags=re.I)
+                            if _match_real_with_prec:
+                                real_type = _match_real_with_prec.groups()[0]
+                                line = line.replace(real_type, "type(rpe_var)")
+                                source_file.lines[_index] = line
                             else:
-                                raise Exception
-                            line = line.replace(real_type, "type(rpe_var)")
-                            source_file.lines[_index] = line
+                                _match = re.search(RegexPattern.pure_real_declaration, line, flags=re.I)
+                                if _match:
+                                    real_type = _match.groups()[0]
+                                else:
+                                    raise Exception
+                                line = line.replace(real_type, "type(rpe_var)")
+                                source_file.lines[_index] = line
+                    else:
+                        _match = re.search(RegexPattern.general_type_declaration, line, re.IGNORECASE)
+                        if _match:
+                            dt_name = _match.groups()[-1].strip()
+                        elif re.search(RegexPattern.end_type_statement, line, re.IGNORECASE):
+                            dt_name = ''
                 source_file.rebuild_text()
 
             source_file.save_file(self.output_path)

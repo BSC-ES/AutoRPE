@@ -3,6 +3,13 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
+def is_in_reals_blacklist(blacklist, line, module, dt=''):
+    for v in blacklist:
+        if module == v['module'] and \
+                dt.lower() == v['derived_type'].lower() and \
+                re.search(RegexPattern.real_variable_declaration_name % v['var_name'], line, re.IGNORECASE):
+            return True
+    return False
 
 def load_source_file(_filename, extension, no_strip=False):
     import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
