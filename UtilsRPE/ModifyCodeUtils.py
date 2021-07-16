@@ -306,14 +306,27 @@ def add_preprocessor_cast(var_name, precision, original_module, original_line):
 
 def find_subprogram_call(subprogram_call, argument_index, original_modules):
     module = subprogram_call.block.module
-    # Search just for the first one to fix
-    argument_names = [subprogram_call.arguments[index].name for index in argument_index]
+
     # Find the original module
     original_module = [om for om in original_modules if om.module_name == module.name][0]
+
+    # The arguments of the call in the preprocessed file
+    argument_names = [subprogram_call.arguments[index].name for index in argument_index]
     # Check if among arguments is present some preprocessor variable and substitute it
     argument_names = substitute_preprocessor_var(argument_names, original_module)
+    # Remove indexing, to try and match also when index are obtained by pre-processing
+    argument_names = [BasicFunctions.remove_indexing(ag) for ag in argument_names]
+    # Once index have been removed arguments with operation will no longer match: split the operation into single args
+    for ind, arg in enumerate(argument_names):
+        if NatureDeterminer.has_operations(arg):
+            del argument_names[ind]
+            argument_names.extend(Splitter.split_elements_in_operations(arg))
+    # Remove leading spaces to avoid missing the match
+    argument_names = [BasicFunctions.remove_spaces(ag) for ag in argument_names]
+
     # Find start and end of subprogram block where the fix is due
     indices = Inserter.find_subprogram_lines(subprogram_call.block, original_module)
+
     # Name of the function to be searched
     if subprogram_call.subprogram.interface:
         subprogram_name = subprogram_call.subprogram.interface.name
@@ -325,8 +338,10 @@ def find_subprogram_call(subprogram_call, argument_index, original_modules):
         subprogram_pattern = RegexPattern.call_to_subroutine_name
     else:
         raise Error.ExceptionNotManaged("Something unexpected ended up here!")
+
     # Initialize the object to be filled within the loop
     found_lines = FoundLines(original_module)
+
     # Search for all the calls with this program name and argument inside the subprogram body
     for index, line in enumerate(original_module.lines[indices[0]:indices[1] + 1]):
         # Return merged line if the line is split
@@ -337,41 +352,31 @@ def find_subprogram_call(subprogram_call, argument_index, original_modules):
         line = BasicFunctions.remove_literals(line)
         # Remove spaces to avoid differences with match name
         line = BasicFunctions.remove_spaces(line)
-        # Remove CASTWP to facilitate the match
-        # line = remove_cast_function(line)
-        # Avoid matching  when the variable is on one side of the equation and the function on the other
+        # Avoid matching when the variable is on one side of the equation and the function on the other
         assignation = re.search(RegexPattern.assignation, line, re.I)
         if assignation:
             line = assignation.group(3)
 
         if re.search(subprogram_pattern % subprogram_name, line, re.I):
-            # Remove indexing, to try and match also when index are obtained by pre-processing
-            argument_names = [BasicFunctions.remove_indexing(ag) for ag in argument_names]
-            # Once we remove indexing the match will no longer work if there are operations
-            for ind, arg in enumerate(argument_names):
-                if NatureDeterminer.has_operations(arg):
-                    del argument_names[ind]
-                    argument_names.extend(Splitter.split_elements_in_operations(arg))
-
-            # Remove leading spaces to avoid missing the match
-            argument_names = [BasicFunctions.remove_spaces(ag) for ag in argument_names]
-
             # The function is found: check it is a call with all the arguments to fix
             arg_found = 0
             for ag in set(argument_names):
                 # the set avoid checking twice for the same name: the findall will return the real number of matches
                 arg_found += len(re.findall(RegexPattern.escape_string(ag), line, re.I))
             if arg_found == len(argument_names):
-                # Update the argument names with the ones really present in the original file
                 original_args = BasicFunctions.remove_keywords(CallManager.find_call_arguments(line))
                 found = True
                 for arg_index in argument_index:
+                    # Get the arguments of the call in the original file
                     original_args[arg_index] = remove_cast(original_args[arg_index])
+                    # If the argument contains operations: check the number of operands correspond
                     if NatureDeterminer.has_operations(original_args[arg_index]):
                         if len(Splitter.split_elements_in_operations(original_args[arg_index])) != \
                                 len(Splitter.split_elements_in_operations(subprogram_call.arguments[arg_index].name)):
+                            # It was a false positive: don't store the result
                             found = False
                             break
+                    # Update the argument names with the ones really present in the original file
                     subprogram_call.arguments[arg_index].name = original_args[arg_index]
                 if found:
                     line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
