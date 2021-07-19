@@ -1,14 +1,26 @@
 import numpy as np
-# TODO: Probably should keep this module as a standalone module and avoid importing things from AutoRPE
 from AutoRPE.EvaluationScripts.accuracy_test_with_limit_file import list_of_failed_variables
-
-def load_pkl(_filename):
-    import pickle as pkl
-
-    return pkl.load(open(_filename, "rb"))
+import pickle as pkl
 
 
-def plot_result(input_file, limits, ensemble_members_path, variable_summary=None, output_folder=None):
+def get_command_line_arguments():
+    from argparse import ArgumentParser
+    from AutoRPE.UtilsRPE.Error import PathType
+
+    parser = ArgumentParser()
+    parser.add_argument("--input-file", required=True, type=PathType(exists=True, type='file'),
+                        help="path to the RMSE you want to plot")
+    parser.add_argument("--member-files", required=True, nargs='+', type=PathType(exists=True, type='file'),
+                        help="List of member gird RMSE files for a particular member")
+    parser.add_argument("--limits-file", required=True, type=PathType(exists=True, type='file'),
+                        help="Path to the limit file")
+    parser.add_argument("--output-folder", required=True, type=PathType(exists=True, type='dir'),
+                        help="Folder where the plot will be saved")
+
+    return parser.parse_args()
+
+
+def plot_result(in_file, limits, ensemble_members_path, variable_summary, out_folder):
     import matplotlib
     import matplotlib.pyplot as plt
     from os.path import isdir
@@ -16,10 +28,10 @@ def plot_result(input_file, limits, ensemble_members_path, variable_summary=None
     from AutoRPE.EvaluationScripts.gallery_creator import create_viewer
 
     # Create the directory if it does not exist
-    if isdir(output_folder):
+    if isdir(out_folder):
         return
     else:
-        mkdir(output_folder)
+        mkdir(out_folder)
 
     matplotlib.use('Agg', force=True)
     # The result file has to be a dictionary containing the results from an experiment
@@ -27,19 +39,19 @@ def plot_result(input_file, limits, ensemble_members_path, variable_summary=None
     # Load members data
     members = []
     for member in ensemble_members_path:
-        members.append(load_pkl(member))
+        members.append(pkl.load(open(member, "rb")))
 
     # List of failed variables
     try:
-        failed_variables = list_of_failed_variables(input_file, limits)
+        failed_variables = list_of_failed_variables(in_file, limits)
     except AttributeError:
         failed_variables = []
 
-    if input_file is not None:
-        grids = input_file.keys()
+    if in_file is not None:
+        grids = in_file.keys()
         variables = {}
         for grid in grids:
-            variables[grid] = input_file[grid].keys()
+            variables[grid] = in_file[grid].keys()
     elif limits is not None:
         grids = limits.keys()
         variables = {}
@@ -86,8 +98,8 @@ def plot_result(input_file, limits, ensemble_members_path, variable_summary=None
                     plt.plot(member[grid][variable], color="gray", alpha=.2)
 
             # Plot input_file being evaluated
-            if input_file is not None:
-                vdata = input_file[grid][variable]
+            if in_file is not None:
+                vdata = in_file[grid][variable]
                 plt.plot(vdata, color="red")
                 plt.scatter(range(len(vdata)), vdata, color="red")
 
@@ -101,10 +113,27 @@ def plot_result(input_file, limits, ensemble_members_path, variable_summary=None
             plt.xlabel("Time (days)")
             plt.ylabel("RMSE")
             if variable in failed_variables:
-                plt.savefig("%s/%s.png" % (output_folder, variable), facecolor='#e8bcbc')
+                plt.savefig("%s/%s.png" % (out_folder, variable), facecolor='#e8bcbc')
             else:
-                plt.savefig("%s/%s.png" % (output_folder, variable))
+                plt.savefig("%s/%s.png" % (out_folder, variable))
             plt.clf()
 
-    create_viewer(output_folder+"", variable_summary=variable_summary)
+    create_viewer(out_folder + "", variable_summary=variable_summary)
 
+
+if __name__ == "__main__":
+    args = get_command_line_arguments()
+    input_file = args.input_file
+    member_files = args.member_files
+    limits_file = args.limits_file
+    output_folder = args.output_folder
+
+    input_file = pkl.load(open(input_file, "rb"))
+    limits_file = pkl.load(open(limits_file, "rb"))
+
+    plot_result(
+        in_file=input_file,
+        out_folder=output_folder,
+        limits=limits_file,
+        ensemble_members_path=member_files,
+    )
