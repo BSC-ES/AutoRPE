@@ -390,7 +390,7 @@ class ImplementRPE:
                         if argument_type != 'rpe_var':
                             continue
 
-                        if re.match("^\w+$", arg):
+                        if re.match(RegexPattern.variable, arg):
                             replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
                         else:
                             replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match],

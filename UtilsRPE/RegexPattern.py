@@ -6,7 +6,7 @@ integer_number_with_precision = r"^[0-9\.]*_\d+$"
 # Pattern for numbers in exponential form, or numbers with double precision exponent
 number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 # Pattern for numbers with exponentiation, var**2
-number_exponentiation = r'\w+(\*\*\d+)'
+number_exponentiation = r'\w+(\*\*\d+(\.\d*|_\w+)*)'
 
 #### VARIABLE
 variable = r"^\w+$"

@@ -26,6 +26,9 @@ def split_elements_in_operations(string, procedure=None, vault=None):
     # When the var is elevate to some power, remove the power
     for e_var in exp_var:
         string = string.replace(e_var.group(1), "")
+        # If is just a single variable, return it
+        if re.match(RegexPattern.variable, string, re.I):
+            return [string]
 
     string = string.replace("(/", "BEGIN_VECTOR")
     string = string.replace("/)", "END_VECTOR")
