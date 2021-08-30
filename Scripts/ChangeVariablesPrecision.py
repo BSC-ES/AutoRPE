@@ -27,11 +27,18 @@ def change_code(sources_path, var_to_be_changed, target_precision):
         module.save_file()
 
 
+def load_used_variables(filename):
+    f = open(filename, 'r')
+    lines = f.readlines()
+    used_variables = [l for l in lines if l.split()[1] == 'T']
+    return [int(u.split()[0]) for u in used_variables]
+
+
 def load_variable_list(filename, vault):
     """Recreate the list of banned variables from the info in comments of banned variable list, because
     if the AutoRPE version changed during the workflow the ids would no longer correspond to the right variables!"""
     from numpy import genfromtxt
-    file_of_banned_var = genfromtxt(filename,  skip_header=2, dtype='str', comments="!!")
+    file_of_banned_var = genfromtxt(filename, skip_header=2, dtype='str', comments="!!")
 
     # Firs column will be ids of variables, second a separator
     id_of_banned_var = [line[0] for line in file_of_banned_var]
@@ -44,7 +51,8 @@ def load_variable_list(filename, vault):
 
     list_of_variables = []
     for v_name, v_procedure, v_module in zip(var_name, var_procedure, var_module):
-        variable = [v for v in vault.variables if v.name == v_name and v.procedure.name == v_procedure and v.module.name == v_module]
+        variable = [v for v in vault.variables if
+                    v.name == v_name and v.procedure.name == v_procedure and v.module.name == v_module]
         if len(variable) > 1:
             raise Error.ExceptionNotManaged("The variable spec were not enough to identify the variable")
         else:
@@ -60,7 +68,9 @@ def get_command_line_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input-files", required=True, type=PathType(exists=True, type="dir"), nargs='+',
                         help="Path to the non preprocessed sources")
-    parser.add_argument("--variable-list", required=True, type=PathType(exists=True, type='file'),
+    parser.add_argument("--banned-variables", required=True, type=PathType(exists=True, type='file'),
+                        help="Path to the filename with the list of variables")
+    parser.add_argument("--used-variables", required=True, type=PathType(exists=True, type='file'),
                         help="Path to the filename with the list of variables")
     parser.add_argument("--vault", required=True, type=PathType(exists=True, type='file'),
                         help="Path to vault generated either from RPE implementation")
@@ -77,7 +87,8 @@ if __name__ == "__main__":
     args = get_command_line_arguments()
 
     input_files = args.input_files
-    variable_list = args.variable_list
+    banned_variables = args.banned_variables
+    used_variables = args.used_variables
     vault_path = args.vault
     variable_precision = args.variable_precision
     working_precision = args.working_precision
@@ -87,27 +98,33 @@ if __name__ == "__main__":
 
     # Load list of variable ids
     vault = Vault.load_vault(vault_path)
-    variable_id = load_variable_list(variable_list, vault)
-
+    banned_variable_id = load_variable_list(banned_variables, vault)
     # Get variables from their ids
-    variables = [vault.get_variable_by_id(identifier) for identifier in variable_id]
+    banned_variables = [vault.get_variable_by_id(identifier) for identifier in banned_variable_id]
+    # Add unused variables
+    used_variables_id = load_used_variables(used_variables)
+    unused_variables = [v for v in vault.variables if v.id and v.id not in used_variables_id]
+    banned_variables += unused_variables
 
     # List variables used in external calls, because they have to be change precision too
     used_var_in_ext = [v for v in vault.variables if v.is_used_in_external and v.type == "rpe_var"]
-    variables += used_var_in_ext
+    banned_variables += used_var_in_ext
+    # List of real that did not enter in the analysis
+    unanalyzed_real = [v for v in vault.variables if v.type == 'rpe_var' and v.id is None]
+    banned_variables += used_var_in_ext
 
     # Propagate dependencies of the variables using same_as property
-    for var in variables:
+    for var in banned_variables:
         for additional_var in var.same_as:
             # Only if the variable has an id ban it
-            if additional_var not in variables:
-                variables.append(additional_var)
+            if additional_var not in banned_variables:
+                banned_variables.append(additional_var)
 
     # Keep unique values
-    all_variables = list(set(variables))
+    all_banned_variables = list(set(banned_variables))
 
     # This is for debugging purposes; from a run to the next we want errors to happen always in the same order
-    all_variables.sort(key=lambda x: x.incremental_number)
+    all_banned_variables.sort(key=lambda x: x.incremental_number)
 
     # Change precision of variables in source code
-    change_code(input_files, all_variables, variable_precision)
+    change_code(input_files, all_banned_variables, variable_precision)

@@ -13,6 +13,7 @@ import re
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
+
 def get_namelist_name(_line):
     """
     Return the namelist name if found
@@ -26,6 +27,7 @@ def get_namelist_name(_line):
             _line = _line[:_line.find("!")]
         return _line[1:].strip()
     return False
+
 
 def line_is_assignation(_line):
     """
@@ -43,18 +45,19 @@ def line_is_assignation(_line):
         return True
     return False
 
+
 def get_command_line_arguments():
     from argparse import ArgumentParser
     help_text = """
     This script takes as arguments the path to the vault (-v/--vault) 
-    created by SourcesWithRPE and a flagless list (namelists) of the namelist paths.
+    created by SourcesWithRPE and a list of the namelist paths.
     """
     parser = ArgumentParser(usage=help_text)
 
-    parser.add_argument("-v", "--vault", required=True, type=Error.PathType(exists=True, type='file'),
+    parser.add_argument('--vault', required=True, type=Error.PathType(exists=True, type='file'),
                         help="Path to a vault generated with MakeVault")
 
-    parser.add_argument('namelists', metavar='namelists', type=str, nargs='+',
+    parser.add_argument('--namelist', required=True, type=Error.PathType(exists=True, type="file"), nargs='+',
                         help='list of namelist files')
 
     args = parser.parse_args()
@@ -66,7 +69,7 @@ if __name__ == "__main__":
 
     args = get_command_line_arguments()
     vault_path = args.vault
-    namelists = args.namelists
+    namelists = args.namelist
 
     # Load vault
     vault = load_vault(vault_path)
@@ -82,7 +85,7 @@ if __name__ == "__main__":
                 _name = get_namelist_name(_l)
                 if _name:
                     namelist_name = _name
-                if line_is_assignation(_l):
+                elif line_is_assignation(_l):
                     # Use regex to read the variable name and the assigned value
                     m = re.search(RegexPattern.assignation_val, _l)
                     var, value = m.groups()
@@ -101,8 +104,11 @@ if __name__ == "__main__":
                     elif variable.type == "fld_n":
                         split_value = value.split(",")
                         # Add -1 to the first position of the list
+                        #value = value.replace(split_value[1], "-1, " + split_value[1]+ ",-1")
                         value = value.replace(split_value[1], "-1, " + split_value[1])
                         data[index] = "%s = %s" % (var, value)
+                else:
+                    continue
 
             # Join all the lines
             text = "".join(data)

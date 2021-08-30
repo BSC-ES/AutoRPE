@@ -16,6 +16,9 @@ def update_precision_declaration(variable, modules, target_precision="dp"):
     Find the file where a variable is declared and replace the declaration precision specification with target_precision
     """
     var_module = variable.procedure.module.name
+    # Skip variables in module example, that since is not really compiled contains errors
+    if var_module == 'module_example':
+        return
     # This is the module where the variables appear declared once the code is preprocessed
     preprocessed_module = [m for m in modules if m.module_name == var_module]
 
@@ -26,10 +29,6 @@ def update_precision_declaration(variable, modules, target_precision="dp"):
     included_files = find_included_files(preprocessed_module, modules)
 
     # Find the variable original module and line declaration, merge the line if is split
-    if variable.is_retval:
-        print("The variable %s is actually a function. Skip" % variable.name)
-        return
-
     original_module, index_to_modify = find_and_merge_variable_declaration_line(variable, preprocessed_module,
                                                                                 included_files)
     line_to_modify = original_module.lines[index_to_modify]
@@ -62,41 +61,42 @@ def replace_real_precision(variable, declaration_line, target_precision="dp"):
     import warnings
     declaration_line_without_comments = BasicFunctions.remove_comments(declaration_line).strip()
 
-    attributes, arguments = declaration_line_without_comments.split("::")
-    variable_name = AttributeParser.get_variable_name(arguments)
-
-    # Real statement pattern precision_of_real_declaration
-    pattern = "real *\(([^\)]*)\)"
+    if variable.is_retval and NatureDeterminer.is_function_declaration_statement(declaration_line_without_comments):
+        # A function return value was specified in front of the function name: variable name is function name
+        variable_name = [variable.name]
+    else:
+        # Check how many variables are declared on this line
+        attributes, arguments = declaration_line_without_comments.split("::")
+        variable_name = AttributeParser.get_variable_name(arguments)
 
     if len(variable_name) == 1:
-        m = re.search(pattern, declaration_line_without_comments, re.I)
+        # Matches with the entire real declaration, group 3 specifies the precision
+        m = re.search(RegexPattern.precision_of_real_declaration, declaration_line_without_comments, re.I)
         if m:
-            real_statement = m.group(0)
-            precision_specification = m.group(1)
+            real_statement = m.group()
+            precision_specification = m.group(3)
             new_real_statement = real_statement.replace(precision_specification, target_precision)
             new_declaration_line_without_comments = \
                 declaration_line_without_comments.replace(real_statement, new_real_statement)
             new_declaration_line = \
                 declaration_line.replace(declaration_line_without_comments, new_declaration_line_without_comments)
+            return new_declaration_line
         else:
-            warnings.warn("Problems finding real statement:\n%s" % declaration_line)
-            new_declaration_line = "! WARNING!! the declaration hasn't been properly fixed!\n" + \
-                                   declaration_line
-        return new_declaration_line
+            raise Error.ExceptionNotManaged("Problems finding real statement:\n%s" % declaration_line)
     else:
-        m = re.search(pattern, attributes, re.I)
+        m = re.search(RegexPattern.precision_of_real_declaration, attributes, re.I)
         if m:
             real_statement = m.group(0)
-            precision_specification = m.group(1)
+            precision_specification = m.group(3)
             new_real_statement = real_statement.replace(precision_specification, target_precision)
             new_attributes = attributes.replace(real_statement, new_real_statement)
             additional_declaration = "%s :: %s" % (new_attributes, variable.name)
             m = re.search(r"(.*\b)%s(\b.*)" % variable.name, declaration_line_without_comments)
             if m:
 
-                declaration_line_without_selected_var = "".join(m.groups(0))
+                declaration_line_without_selected_var = "".join(m.groups())
             else:
-                warnings.warn("WTF?")
+                raise Error.ExceptionNotManaged("WTF?")
 
             # Comma patterns to remove the extra comma
             beginning_pat = "::( *\,)"
@@ -164,6 +164,8 @@ def find_and_merge_variable_declaration_line(variable, module, additional_module
 
     if declaration_index is None:
         # The var can be declared in some .h90 included file
+        if variable.is_retval:
+            return find_function_type_specification(variable.procedure, module)
         if not additional_modules:
             raise Error.ExceptionNotManaged("Check for variables in include files, probably recursively")
         for additional_mod in additional_modules:
@@ -227,6 +229,15 @@ def find_structure_declarations_index(structure, module):
     return [start, end]
 
 
+def find_function_type_specification(subprogram, module):
+    indices = Inserter.find_subprogram_lines(subprogram, module)
+    declaration_line = module.lines[indices[0]]
+    if re.search(RegexPattern.function_precision_declaration, declaration_line, re.I):
+        return module, indices[0]
+    else:
+        raise Error.ExceptionNotManaged("Check for variables in include files, probably recursively")
+
+
 def find_subprogram_declarations_index(subprogram, module):
     """Find start and end indexes of variables declaration in subprogram code """
     # Find start and end of subprogram declaration
@@ -248,11 +259,17 @@ def find_subprogram_declarations_index(subprogram, module):
         # First declaration found
         if start < 0:
             start = indices[0] + index
-
-        # There can be anything but comments among var declarations (but they can be split)
-        # if is not a declaration means the body of the function begun
+            continue
+        # Skip possible preprocessor directives (cyclone introduces optional variables)
+        if line.count('#'):
+            continue
+        # Excluding preprocessor directives there can be only comments among var declarations (but they can be split)
+        # if it is not a declaration means the body of the function begun
         if not (line.count('::') or previous_line_is_split(indices[0] + index, module.lines)) and start > 0:
             end = indices[0] + index - 1
+            # If last line was a preprocessor line, we need to remove it
+            if module.lines[end].count('#'):
+                end = end - 1
             break
 
     # Return variables declaration line indexes

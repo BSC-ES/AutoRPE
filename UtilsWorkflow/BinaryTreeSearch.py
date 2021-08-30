@@ -1,6 +1,7 @@
 import signal
 from AutoRPE.UtilsWorkflow.Communicator import SSH
 
+
 class Counter:
     def __init__(self):
         self.count = 0
@@ -8,6 +9,7 @@ class Counter:
     def up(self, how_much=1):
         self.count += how_much
         return self.count - 1
+
 
 class GracefulKiller:
     """
@@ -28,12 +30,11 @@ class GracefulKiller:
         self.kill_now = True
 
 
-class PrecisionAnalysis:
+class BinaryTreeSearch:
     def __init__(self, remote_hostname, remote_user, remote_scratch,
                  local_folder, job_template, vault,
-                 reduced_precision_level, analysis_variables, accuracy_test, max_running_jobs,
-                 experiment_name="PrecisionAnalysis",
-                 forced_variables=None, checkpoint_name=None):
+                 reduced_precision_level, accuracy_test, max_running_jobs,
+                 experiment_name="BinaryTreeSearch", checkpoint_name=None):
 
         self.experiment_name = experiment_name
         # Remote connection related parameters
@@ -52,150 +53,146 @@ class PrecisionAnalysis:
         self.accuracy_test = accuracy_test
         self.job_template = job_template
         self.vault = vault
-        self.analysis_variables = analysis_variables
-        if forced_variables is not None:
-            self.forced_variables = forced_variables[:]
-        else:
-            self.forced_variables = None
 
         # In case of starting from a checkpoint
         self.checkpoint_name = checkpoint_name
 
         # Initialize an empty experiment driver
-        self.experiment_driver = None
+        self.binary_tree = None
 
         # Used to give an incremental ID to jobs  (for visualization)
         self.counter = Counter()
 
-    def setup(self):
+    def setup(self, analysis_set):
         """
         This method sets up the experiment driver in order to start with the experiment.
         """
-        from AutoRPE.UtilsWorkflow.BinaryJob import BinarySearchJob
-        from AutoRPE.UtilsWorkflow.Driver import ExperimentDriver
-        from AutoRPE.UtilsWorkflow.CheckpointTools import recover_checkpoint
+        from AutoRPE.UtilsWorkflow.Job import Job
+        from AutoRPE.UtilsWorkflow.BinaryTree import BinaryTree
 
-        # Keeping the variables that have an id (it's precision can be changed in the code)
-        variables = [v for v in self.vault.variables if v.id is not None]
-
-        # ??? This does not make any sense, variables will always coincide with self.analysis_var
-        if self.analysis_variables:
-            variables = [v for v in variables if v.id in self.analysis_variables]
-
-        print("Starting analysis with %i variables" % len(variables))
-        # Original set including all the variables
-        original_set = [v.id for v in variables]
-
+        print("Starting analysis with %i variables" % len(analysis_set))
         # Create the starting job or recover it from a checkpoint
         if self.checkpoint_name is None:
             # Creating the first set that will include all the variables
-            starting_job = BinarySearchJob(analysis_variables=original_set,
-                                           forced_variables=self.forced_variables,
-                                           reduced_precision_level=self.reduced_precision_level,
-                                           communicator=self.communicator,
-                                           vault=self.vault,
-                                           template=self.job_template,
-                                           accuracy_test=self.accuracy_test,
-                                           local_folder=self.local_folder,
-                                           counter=self.counter)
+            root = Job(analysis_variables=analysis_set,
+                       forced_variables=[],
+                       reduced_precision_level=self.reduced_precision_level,
+                       communicator=self.communicator,
+                       vault=self.vault,
+                       template=self.job_template,
+                       local_folder=self.local_folder,
+                       result_filename=self.accuracy_test.result_filename,
+                       counter=self.counter)
             # Defining it's level to 0
-            starting_job.level = 0
-            # Initializing an empty queue for the execution
-            experiment = ExperimentDriver(starting_job)
+            root.level = 0
+            # Initialize the Tree with the root job
+            binary_tree = BinaryTree(root, self.accuracy_test)
         else:
             # Loading from checkpoint
             print("Resuming from %s" % self.checkpoint_name)
-            experiment, starting_job, loops = recover_checkpoint(communicator=self.communicator, vault=self.vault,
-                                                                 filename=self.checkpoint_name)
-            # As the checkpoint can come from a different local platform, need to adjust template and local folder.
-            for job in experiment.all():
-                job.template = self.job_template
-                job.local_folder = self.local_folder
-            starting_job.vault = self.vault
+            binary_tree = self.recover_checkpoint()
 
         # Save the experiment driver in the class object
-        self.experiment_driver = experiment
+        self.binary_tree = binary_tree
 
-    def initial_check(self):
-        from AutoRPE.UtilsWorkflow.BinaryJob import BinarySearchJob
+    def initial_check(self, id_unused_var):
+        from AutoRPE.UtilsWorkflow.Job import Job
         import time
         # Make a double-precision run to be sure that the accuracy test works as expected
-        check_job = BinarySearchJob(
-            analysis_variables=[],
-            forced_variables=self.forced_variables,
+        check_job = Job(
+            analysis_variables=id_unused_var,
+            forced_variables=[],
             reduced_precision_level=self.reduced_precision_level,
             communicator=self.communicator,
             vault=self.vault,
             template=self.job_template,
-            accuracy_test=self.accuracy_test,
+            result_filename=self.accuracy_test.result_filename,
             local_folder=self.local_folder
         )
         # Submit job and wait until it finishes
-        check_job.submit()
+        check_job.run_job()
         while check_job.remote_status != "COMPLETED" and check_job.remote_status != "FAILED":
             time.sleep(5)
 
         # Check that the job ran successfully
-        if check_job.evaluate_success():
+        if self.accuracy_test.evaluate_success(check_job.remote_rundir):
             print("Basic test was successful, continuing with the analysis")
         else:
             raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")
 
-    def run(self):
+    def run(self, analysis_set, id_unused_var):
         ###############################################
-        from AutoRPE.UtilsWorkflow.CheckpointTools import checkpoint
         import time
-
+        import calendar
+        # Pass the communicator to the accuracy test, so it can download the data
+        self.accuracy_test.communicator = self.communicator
         # Before starting running the analysis, it is convenient to perform an initial check to assert that
         # setting all the analysis variables in double precision it passes the test.
         # Otherwise it would mean that we are trying to do something impossible.
-        self.initial_check()
+        self.initial_check(id_unused_var)
 
         # After that we will initialize the experiment driver
-        self.setup()
+        self.setup(analysis_set)
 
         # Define a condition to keep iterating with the refinement
-        def condition(_job):
+        def root_job_succeeded(_job):
             if _job.status == "FAILED":
                 raise AssertionError("Whole set job ended with a failed result. Should check what happened.")
-            # The condition of running will be True until the status of the job becomes SUCCESS
-            return _job.status != "SUCCESS"
+            # The root_job_succeeded of running will be True until the status of the job becomes SUCCESS
+            return _job.status == "SUCCESS"
 
         # Use a signal catcher to handle experiment pause
         killer = GracefulKiller()
         change_counter = 0
-        # Run the whole analysis until the top run succeed
-        while condition(self.experiment_driver.seed_job):
+        # Run the whole analysis until the root job succeed
+        while not root_job_succeeded(self.binary_tree.root):
             # Loop through the jobs in the queue and take actions if required
-            step_change = self.experiment_driver.step()
+            step_change = self.binary_tree.step()
 
             # In case there hasn't been any change, this prevents the script of polling SLURM too much
             if step_change == 0:
                 time.sleep(10.0)
+                # pass
             else:
                 # Check how many jobs did change status in order to save experiment checkpoints from time to time
                 change_counter += step_change
                 if change_counter > 10:
-                    self.experiment_driver.checkpoint()
+                    self.binary_tree.checkpoint()
                     change_counter = 0
 
             # If there was a signal during this loop:
             if killer.kill_now:
-                self.experiment_driver.checkpoint(filename="paused_checkpoint.pkl")
+                self.binary_tree.checkpoint(filename="paused_checkpoint.pkl")
                 print("Exiting...")
                 exit(0)
 
+        ts = calendar.timegm(time.gmtime())
+
         # Save lists of variables
-        self.store_variable_list(self.experiment_driver.seed_job.variable_set, "final_set.txt")
-        self.store_variable_list(self.experiment_driver.seed_job.banned_variables, "banned_variables.txt")
+        self.store_variable_list(self.binary_tree.root.variable_set, "final_set_" + str(ts) + ".txt")
+        self.store_variable_list(self.binary_tree.root.banned_variables, "banned_variables_" + str(ts) + ".txt")
 
         # Saving a last checkpoint
-        checkpoint(self.experiment_driver, 1000, filename="end_checkpoint.pkl")
+        self.binary_tree.checkpoint(iteration=1000, filename="end_checkpoint.pkl")
 
         # Probably not working right now
         # create_explorer(experiment=experiment, vault=self.vault)
         # Return success
         return True
+
+    def recover_checkpoint(self):
+        import pickle as pkl
+        binary_tree, iteration = pkl.load(open(self.checkpoint_name, "rb"))
+        all_jobs = binary_tree.all() + binary_tree.disinherited
+        for job in all_jobs:
+            job.communicator = self.communicator
+            job.vault = self.vault
+            job.template = self.job_template
+            job.local_folder = self.local_folder
+        job_with_no_parent = [job for job in all_jobs if job.parent is None and job.level == 0]
+        root = job_with_no_parent[0]
+        root.vault = self.vault
+        return binary_tree
 
     def store_variable_list(self, list_of_variables, filename):
         filename = self.experiment_name + "_" + filename

@@ -12,6 +12,8 @@ import re
 # Output:
 #       -attributes_list: list containing strings with the different attributes
 def attribute_split(attributes):
+    if not isinstance(attributes, str):
+        return attributes
     attributes_list = replace_comma_outside_parenthesis_by_hashtag(attributes)
     attributes_list = [l.strip().replace("#", ",") for l in attributes_list.split(",")]
     return attributes_list
@@ -144,13 +146,13 @@ def attribute_is_allocatable(attributes):
             return True
     return False
 
+
 def attribute_is_pointer(attributes, variables):
-    import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
     # Description: Given a list of attributes, check if pointer is among them
     # Input: List of attributes
     # Output: boolean
     if isinstance(attributes, str):
-        attributes = AttributeParser.attribute_split(attributes)
+        attributes = attribute_split(attributes)
     assert isinstance(attributes, list)
     if "POINTER" in (a.upper() for a in attributes):
         pointed_object = attributes[0]
@@ -184,7 +186,6 @@ def parse_attributes(attributes, variables):
 # TODO: If the string of arguments contains parenthesis, we should keep information about the dimensions.
 # TODO: If the argument has a value declaration, we should get rid of this.
 def get_variable_name(attributes):
-
     attributes = BasicFunctions.remove_literals(attributes)
     attributes = replace_comma_outside_parenthesis_by_hashtag(attributes)
     attributes = [l.strip().replace("#", ",") for l in attributes.split(",")]

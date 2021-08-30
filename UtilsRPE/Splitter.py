@@ -106,7 +106,7 @@ def split_elements_by_symbols(string, symbols, procedure, vault):
 
 
 def split_vars_by_allocatable(variables):
-    allocatables = [var for var in variables if (var.allocatable or var.is_pointer)]
+    allocatables = [var for var in variables if (var.is_allocatable or var.is_pointer)]
     return allocatables, list(set(variables)-set(allocatables))
 
 
@@ -116,11 +116,21 @@ def split_by_appearance_in_namelist(variables):
     return in_namelist, not_in_namelist
 
 
-def split_vars_by_main_or_not(variables):
-    in_main = [var for var in variables if var.procedure.name == "main"]
+def split_vars_by_main(variables, vault):
+    # Get all variables not declared global
     not_in_main = [var for var in variables if var.procedure.name != "main"]
+    # Get all the structures not declared in main, that has a rpe member
+    type_with_rpe_member = list(set([a.is_member_of.lower() for a in not_in_main if a.is_member_of]))
+    # Get all the variables, non global, that has such a type
+    not_in_main_rpe_member = [var for var in vault.variables if var.type.lower() in type_with_rpe_member
+                           and not var.procedure.name == 'main']
+    # Remove members from non global variables
+    not_in_main = [v for v in not_in_main if not v.is_member_of]
 
-    return in_main, not_in_main
+    # At this point all variables in main with allocatable or namelist attribute have been assigned an id
+    in_main = [var for var in variables if var.procedure.name == "main" and not var.id]
+
+    return not_in_main_rpe_member, not_in_main, in_main
 
 
 def split_line_container_and_arguments(string):

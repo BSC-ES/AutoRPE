@@ -91,7 +91,7 @@ if __name__ == "__main__":
     # Set the precision of all variables to 52 (double precision real)
     vault.set_precision_to(52)
 
-    # Generate the namelist
-    vault.generate_namelist_precisions(namelist_path)
+    # # Generate the namelist
+    # vault.generate_namelist_precisions(namelist_path)
 
     vault.save(output_vault)

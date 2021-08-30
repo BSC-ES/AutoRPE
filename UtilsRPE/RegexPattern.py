@@ -8,6 +8,7 @@ number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 # Pattern for numbers with exponentiation, var**2
 number_exponentiation = r'\w+(\*\*\d+(\.\d*|_\w+)*)'
 
+
 #### VARIABLE
 variable = r"^\w+$"
 name_occurrence = r'\b%s\b'
@@ -95,6 +96,7 @@ pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
 
 function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
+function_precision_declaration = precision_of_real_declaration + r'\s+FUNCTION'
 # - group 1 => subprogram type
 # - group 2 => subprogram name
 subprogram_declaration = r'(subroutine|function)\s+(\w+)\s*\(.*\)'

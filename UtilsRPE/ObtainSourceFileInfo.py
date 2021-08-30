@@ -214,7 +214,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
             raise AssertionError("Problem identifying variable declaration.")
         variable_name = variable_name[0]
         _v = BasicStructures.Variable(subprogram, variable_name, _var_type, _dimension, module)
-        _v.allocatable = _allocatable
+        _v.is_allocatable = _allocatable
         _v.is_parameter = is_parameter
         # If the variable name is the same of the function or is return statement
         # if obj_type == BasicStructures.Function and _v.name.lower() == ret_val.lower():
@@ -399,7 +399,7 @@ def find_types(module, vault):
                         v = BasicStructures.Variable(derived_type, var, var_type, dimension, module)
                         v.position = variable_counter
                         v.is_dummy_argument = True
-                        v.allocatable = allocatable
+                        v.is_allocatable = allocatable
                         v.is_parameter = is_parameter
                         v.is_pointer = is_pointer
                         v.is_member_of = type_name
@@ -445,7 +445,7 @@ def find_module_variables(module):
             if var_type:
                 for variable in variables:
                     v = BasicStructures.Variable(module.main, variable, var_type, dimension, module)
-                    v.allocatable = allocatable
+                    v.is_allocatable = allocatable
                     v.is_pointer = is_pointer
                     v.is_parameter = is_parameter
                     module.main.add_variable(v)

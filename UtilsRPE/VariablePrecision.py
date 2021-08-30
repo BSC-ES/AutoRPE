@@ -8,6 +8,7 @@ type2precision = {"dp": 52, "sp": 23}
 real_id = {'sp': 'sp', 'dp': 'dp', 'wp': 'wp'}
 lookup_table = {'default': 'wp',
                 'wp': 'wp',
+                'WP': 'wp',
                 '8': 'dp',
                 'dp': 'dp',
                 'fbdp': 'dp',
