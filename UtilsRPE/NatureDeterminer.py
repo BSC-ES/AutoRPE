@@ -56,8 +56,7 @@ def is_a_number(string):
         string = string.lower().strip()
 
     # Remove unary operator if present
-    if string[0] == '-' or string[0] == '+':
-        string = string[1:]
+    string = BasicFunctions.remove_unary_operator(string)
 
     if has_intrinsics(string):
         return False
@@ -65,17 +64,18 @@ def is_a_number(string):
     # Checks for number in exponential notation
     exp = re.match("^" + RegexPattern.number_exp_DPE_notation + "$", string)
     # Checks for number with precision specified
-    real_with_prec = re.match(RegexPattern.real_number_with_precision, string)
-    if exp or real_with_prec:
+    real_with_precision = re.match("^" + RegexPattern.real_number_with_precision + "$", string)
+    if real_with_precision:
         # In case the number is a hardcoded real with a type specification,
         # check the lookup table to know to which type it corresponds and return it
-        try:
-            new_type = VariablePrecision.lookup_table[string.split("_")[1]]
-        except IndexError:
-            return VariablePrecision.real_id['wp']
+        new_type = VariablePrecision.lookup_table[real_with_precision.group(2)]
         return new_type
-    integer_with_prec = re.match(RegexPattern.integer_number_with_precision, string)
-    if integer_with_prec:
+
+    if exp:
+        return VariablePrecision.real_id['wp']
+
+    integer_with_precision = re.match(RegexPattern.integer_number_with_precision, string)
+    if integer_with_precision:
         return "integer"
     # Check for pure integer and real numbers
     try:
@@ -160,8 +160,7 @@ def has_operations(string):
         return False
 
     # Remove the unary operators
-    if string[0] == '-' or string[0] == '+':
-        string = string[1:]
+    string = BasicFunctions.remove_unary_operator(string)
 
     # Replace char that can cause false positive
     string = string.replace("=-", 'EQUAL_MIN')
@@ -201,8 +200,11 @@ def has_intrinsics(string):
     for name in possible_intrinsics:
         # Remove last parenthesis and leading spaces
         name = name[:-1].strip()
-        if name.lower() in BasicFunctions.list_of_intrinsics:
+        try:
+            BasicFunctions.list_of_intrinsics[name.lower()]
             return name
+        except KeyError:
+            continue
     return None
 
 
@@ -212,9 +214,13 @@ def strip_from_intrinsic(string):
 
     while intrinsic:
         # Get the intrinsic call
-        intrinsic = BasicFunctions.close_brackets(string[re.search(r'\b%s\b\(' % intrinsic, string, re.I).start():])
-        called_arg = CallManager.find_call_arguments(intrinsic)
+        intrinsic_call = BasicFunctions.close_brackets(
+            string[re.search(RegexPattern.name_occurrence % intrinsic, string, re.I).start():])
+        called_arg = CallManager.find_call_arguments(intrinsic_call)
         arguments_to_remove = []
+        if intrinsic.lower() == 'reshape':
+            # Remove loop index if present
+            called_arg = called_arg[:1]
         for arg in called_arg:
             if arg.split("=")[0] in list_of_key:
                 arguments_to_remove.append(arg)
@@ -223,9 +229,9 @@ def strip_from_intrinsic(string):
             called_arg.remove(arg)
         # Rejoin pure arguments
         if len(called_arg) > 1:
-            string = string.replace(intrinsic, "("+",".join(called_arg)+")", re.I)
+            string = string.replace(intrinsic_call, "("+",".join(called_arg)+")", re.I)
         else:
-            string = string.replace(intrinsic, called_arg[0], re.I)
+            string = string.replace(intrinsic_call, called_arg[0], re.I)
         if BasicFunctions.is_all_inside_parenthesis(string):
 
             string = BasicFunctions.remove_outer_brackets(string)

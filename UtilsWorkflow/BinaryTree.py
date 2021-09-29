@@ -102,7 +102,7 @@ class BinaryTree:
         if remote_status == "COMPLETED":
             job.retrials = 0
             # Passes on the remote directory and the communicator so as to retrieve pkl result file
-            success = self.accuracy_test.evaluate_success(job.remote_rundir)
+            success = self.accuracy_test.evaluate_success(remote_rundir=job.remote_rundir)
             # Create plots
             # self.create_plots()
             if success:

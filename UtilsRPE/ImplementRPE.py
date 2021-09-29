@@ -27,8 +27,8 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], r
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90", reals_blacklist=reals_blacklist)
 
-    # Propagate dependency among all variables of type rpe
-    TrackDependency.propagate_dependencies(implementer.vault, var_type="rpe_var")
+    # Propagate dependency among all variables of type rpe (and those real in black listed modules)
+    TrackDependency.propagate_dependencies(implementer.vault, var_type=["rpe_var"] + list(VariablePrecision.real_id))
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -486,7 +486,7 @@ class ImplementRPE:
             if NatureDeterminer.has_intrinsics(argument):
                 type_of_exception = 'has_intrinsics'
             # If it doesn't have intrinsic and is real or integer, then is a number: just add and RPE constructor
-            elif content_type in list(VariablePrecision.real_id.keys()) + ['integer']:
+            elif content_type in list(VariablePrecision.real_id) + ['integer']:
                 return "is_a_number"
             # Need to split operand, find rpe_variable and take their real part
             elif NatureDeterminer.has_operations(argument):

@@ -11,26 +11,44 @@ import re
 import warnings
 
 
-def get_variable(contents, procedure=None, vault=None):
+def get_variable(contents, procedure=None, vault=None, clean=False):
     contents = contents.replace(" ", "").strip()
 
     contents = BasicFunctions.remove_literals(contents)
 
-    # Remove the indexing from array and DT:
-    #   ght_abl <-- ght_abl(2:jpka)
-    #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = BasicFunctions.remove_indexing(contents)
-
+    if clean:
+        contents = BasicFunctions.remove_unary_operator(contents)
     if NatureDeterminer.has_intrinsics(contents):
-        raise Error.VariableNotFound("The string %s is not a variable" % contents)
+        if clean:
+            contents_no_intrinsic = NatureDeterminer.strip_from_intrinsic(contents)
+            ret_val = []
+            for c_no_i in contents_no_intrinsic:
+                if not NatureDeterminer.is_a_number(c_no_i):
+                    ret_val.append(get_variable(c_no_i, procedure, vault=vault))
+            return ret_val
+        else:
+            raise Error.VariableNotFound("The string %s is not a variable" % contents)
     if NatureDeterminer.is_an_hardcoded_array(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
     if NatureDeterminer.is_logical_comparison(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
+    # Remove the indexing from array and DT:
+    #   ght_abl <-- ght_abl(2:jpka)
+    #   todelay%z1d <-- todelay(ji)%z1d(:)
+    contents = BasicFunctions.remove_indexing(contents)
+
     if NatureDeterminer.has_operations(contents):
-        raise Error.VariableNotFound("The string %s is not a variable" % contents)
+        if clean:
+            operand = Splitter.split_elements_in_operations(contents, procedure, vault)
+            ret_val = []
+            for op in operand:
+                if not NatureDeterminer.is_a_number(op):
+                    ret_val.append(get_variable(op, procedure, vault=vault))
+            return ret_val
+        else:
+            raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
     if re.search(RegexPattern.variable, contents):
         try:
@@ -68,7 +86,7 @@ def get_type_in_line(line, vault, procedure, intent=["out", "inout"], var_type=V
             ptr, target = get_pointer_target(line, procedure, vault)
             if [ptr, target] != [None, None] and ptr.type in var_type:
                 # This is needed because we do not have an argument/dummy but we need to copy the 'else' structure
-                arg_trg = BasicStructures.Argument(line.split("=>")[1], target.type, target)
+                arg_trg = BasicStructures.Argument(line.split("=>")[1], type=target.type, var=target)
                 return [[ptr], [arg_trg]]
     else:
         for s_call in subprogram_call:
@@ -168,8 +186,7 @@ def get_type_of_contents(contents, procedure, vault):
     contents = contents.replace(" ", "").strip()
 
     # Basic check
-    if contents[0] == "-" or contents[0] == "+":
-        contents = contents[1:]
+    contents = BasicFunctions.remove_unary_operator(contents)
 
     if contents.find("rpe_var(") == 0:
         return "rpe_var"
@@ -291,6 +308,26 @@ def get_intrinsic_type(function_call, procedure, vault):
         return intrinsic_type
 
 
+def check_interface(subprogram_call, uniform_intent=None):
+    """The vault has been created with wp=dp, so some interfaces are the _dp instead of _sp"""
+    import AutoRPE.UtilsRPE.Getter as Getter
+    interface = subprogram_call.subprogram.interface
+    argument_types = [a.type for a in subprogram_call.arguments]
+    # We are going to suppose that dimension are fine, AutoRPE is not changing anything with this respect
+    argument_dim = [a.dimension for a in subprogram_call.dummy_arguments]
+    argument_intent = [a.intent for a in subprogram_call.dummy_arguments]
+    try:
+        return Getter.get_interface_from_key(interface, argument_types, argument_dim, argument_intent,
+                                             uniform=uniform_intent)
+    except Error.InterfaceNotFound:
+        keyword_arguments = [a.keyword for a in subprogram_call.arguments]
+        try:
+            return Getter.get_interface_from_arguments_and_info(argument_types, interface, argument_dim, keyword_arguments)
+        except Error.InterfaceNotFound:
+            pass
+        return False
+
+
 def get_function_type(function_call, procedure, vault):
     # Check if is an intrinsic
     intrinsic = NatureDeterminer.has_intrinsics(function_call)
@@ -312,8 +349,7 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
     contents = BasicFunctions.remove_literals(contents)
 
     # Remove possible +/- before variables
-    if contents[0] == "-" or contents[0] == "+":
-        contents = contents[1:]
+    contents = BasicFunctions.remove_unary_operator(contents)
 
     # Its a Char
     if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
@@ -391,20 +427,45 @@ def get_variable_id(vault, variable_name, procedure_name=None, module_name=None,
 
 
 def get_interface_from_arguments(arguments, interface, procedure=None, vault=None):
-    argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
-    argument_dim = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
+    argument_types = []
+    argument_dimension = []
+    for subprogram in interface.subprogram:
+        subprogram_signature = [da.dimension for da in subprogram.dummy_arguments]
+        subprogram_types = [da.type for da in subprogram.dummy_arguments]
+        if subprogram_signature not in argument_dimension:
+            argument_dimension.append(subprogram_signature)
+        if subprogram_types not in argument_types:
+            argument_types.append(subprogram_types)
+
+    if len(argument_dimension) > 1 or len((argument_dimension[0])) > len(arguments):
+
+        argument_dimension = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
+    else:
+        argument_dimension = argument_dimension[0]
+    if len(argument_types) > 1 or len((argument_types[0])) > len(arguments):
+        argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
+    else:
+        argument_types = argument_types[0]
+
     keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in arguments]
     try:
-        get_interface_from_key(interface, argument_types, argument_dim)
+        return get_interface_from_key(interface, argument_types, argument_dimension)
     except Error.InterfaceNotFound:
-        pass
-    return get_interface_from_arguments_and_info(argument_types, interface, argument_dim, keyword_arguments)
+        return get_interface_from_arguments_and_info(argument_types, interface, argument_dimension, keyword_arguments)
 
 
-def get_interface_from_key(interface, argument_types, argument_dimensions):
-    key = BasicStructures.generate_dict_key(argument_types, argument_dimensions, uniform=True)
-    if key in interface.agnostic_key:
-        return interface.agnostic_key[key]
+def get_interface_from_key(interface, argument_types, argument_dimensions, argument_intent=None, uniform=None):
+    key = BasicStructures.generate_dict_key(argument_types, argument_dimensions, argument_intent, uniform)
+    if uniform and key in interface.agnostic_key[uniform]:
+        # Return the list of names
+        key_list = interface.agnostic_key[uniform][key]
+        if len(key_list) == 1:
+            return interface[key_list[0]]
+        else:
+            raise Error.InterfaceNotFound("More than a matching routine found for interface : %s" % interface.name)
+    if not uniform and key in interface.key:
+        # Return corresponding subprogram
+        return interface[interface.key[key]]
     raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
 
 

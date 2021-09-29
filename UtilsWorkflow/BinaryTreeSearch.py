@@ -81,7 +81,7 @@ class BinaryTreeSearch:
                        vault=self.vault,
                        template=self.job_template,
                        local_folder=self.local_folder,
-                       result_filename=self.accuracy_test.result_filename,
+                       result_filename=self.accuracy_test.filename_to_evaluate,
                        counter=self.counter)
             # Defining it's level to 0
             root.level = 0
@@ -106,7 +106,7 @@ class BinaryTreeSearch:
             communicator=self.communicator,
             vault=self.vault,
             template=self.job_template,
-            result_filename=self.accuracy_test.result_filename,
+            result_filename=self.accuracy_test.filename_to_evaluate,
             local_folder=self.local_folder
         )
         # Submit job and wait until it finishes
@@ -115,7 +115,7 @@ class BinaryTreeSearch:
             time.sleep(5)
 
         # Check that the job ran successfully
-        if self.accuracy_test.evaluate_success(check_job.remote_rundir):
+        if self.accuracy_test.evaluate_success(remote_rundir=check_job.remote_rundir):
             print("Basic test was successful, continuing with the analysis")
         else:
             raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")

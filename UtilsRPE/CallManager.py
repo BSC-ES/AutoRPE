@@ -17,7 +17,6 @@ def call_to_subroutine(string):
     return ret_val
 
 
-
 def calls_to_functions(string, procedure, vault):
     """ Return the list strings corresponding to the list of functions called in line"""
     if procedure:
@@ -238,10 +237,10 @@ def get_procedure_inline(line, vault, procedure, only_subroutine=False, only_fun
 
     # Search for calls to subprograms
     if not only_function:
-        called_subroutines = get_subroutine(line, procedure, vault=vault)
+        called_subroutines = get_subroutine(line, procedure, vault)
 
     if not only_subroutine:
-        called_functions = get_function(line, procedure, vault=vault)
+        called_functions = get_function(line, procedure, vault)
 
     return called_subroutines + called_functions
 
@@ -328,11 +327,16 @@ def get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
 def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
     import AutoRPE.UtilsRPE.Getter as Getter
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
-    subprogram_call = BasicStructures.SubprogramCall(call.strip(), subprogram, procedure)
+    # Interfaces can be called both with function name or the interface name
+    subprogram_name = subprogram.name
+    if subprogram.interface:
+        if re.search(RegexPattern.name_occurrence % subprogram.interface.name, call):
+            subprogram_name = subprogram.interface.name
+    subprogram_call = BasicStructures.SubprogramCall(call.strip(), subprogram_name, subprogram, procedure)
 
     for index, argument in enumerate(called_arguments):
 
-        key = None
+        key = False
         try:
             if NatureDeterminer.is_keyword_argument(argument):
                 [key, argument] = argument.split("=", 1)
@@ -346,7 +350,7 @@ def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
             var_type = "external"
 
         if not subprogram_call.subprogram.is_external:
-            if key is not None:
+            if key:
                 dummy_var = subprogram_call.subprogram.get_variable_by_name(key)
             else:
                 dummy_var = subprogram_call.subprogram.get_variable_by_position(index)
@@ -358,7 +362,7 @@ def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
                 var_type = var_type if var_type is not None else var.type
             except Error.VariableNotFound:
                 var = None
-            arg = BasicStructures.Argument(argument, var_type, var)
+            arg = BasicStructures.Argument(argument, key, var_type, var)
         else:
             arg = BasicStructures.Argument(argument, type="external", var=None)
 

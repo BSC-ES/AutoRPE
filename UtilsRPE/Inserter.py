@@ -534,98 +534,14 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
         string = re.sub("#+", "".join(literal_part[index]), string, 1)
 
     if not string.count(replacement):
-        warnings.warn(" The requested substitution %s was not possible in string %s" % (replacement, string))
+        raise Error.ExceptionNotManaged("Impossible substitution: %s in line %s" % (replacement, piece_to_replace))
 
     return string
 
 
-def find_call_in_original_file(subprogram, argument, argument_index, _file, target_type="dp", fix=False):
-    """
-        Open a file and look for a specific line that contains the subprogram and the arguments.
-    """
-    # TODO: Probably shouldn't use sp and wp since those are model specific.
-    if target_type == "sp":
-        target_type = "wp"
-    # Add a cast to the proper type
-    new_argument = "REAL(%s, %s)" % (argument, target_type)
-    # Fix in case the argument already had a cast, in which case we'll only change the type of the cast
-    if new_argument.count("REAL(REAL("):
-        patt = "REAL\((.*),(.*)\)"
-        m = re.search(patt, argument)
-        new_argument = "REAL(%s, %s)" % (m.group(1), target_type)
-    # Fix the pattern to account for regex rules
-    pattern = r"\b%s\b####$$$$%s" % (subprogram, argument)
-    pattern = pattern.replace("(", "\(")
-    pattern = pattern.replace(")", "\)")
-    pattern = pattern.replace("+", "\+")
-    pattern = pattern.replace("*", "\*")
-    pattern = pattern.replace("####", ".*")
-    pattern = pattern.replace("$$$$", r"(\b|, *)")
-    pattern += r"(\b|[, )])"
-
-    # Initialize found to False
-    found = False
-
-    # Open file
-    with open(_file, "r") as f:
-        lines = [l for l in f]
-        for line_index, line in enumerate(lines):
-            if line.lower().count("subroutine") or line.lower().count("function"):
-                continue
-
-            # In case there's a call to the target routine with a line continuation, fix it and call again the function
-            if line.lower().count(subprogram):
-                # The line contains the subprogram name but the pattern doesn't match
-                line = BasicFunctions.remove_comments(lines[line_index]).strip()
-                # Check if it is a call with split args
-                if line and line.strip()[-1] == "&":
-                    line = BasicFunctions.merge_line_range(lines, line_index)
-                    m = re.search(pattern, line, re.I)
-                    if m:
-                        # It merge the split call in one single line
-                        BasicFunctions.merge_line_in_file(_file, line_index)
-                        # Now the function can properly fix the call
-                        return find_call_in_original_file(subprogram, argument, argument_index, _file, target_type, fix)
-            else:
-                continue
-
-            # Look for the call to the routine with the proper arguments
-            m = re.search(pattern, line, re.I)
-            if m:
-                calls = CallManager.call_to_subroutine(line)
-
-                if len(calls) > 1:
-                    print("Now what?")
-                arguments = BasicFunctions.remove_keywords(CallManager.find_call_arguments(calls[0]))
-                # Check if the argument is placed in the proper place
-                try:
-                    if arguments.index(argument) != argument_index:
-                        continue
-                except ValueError:
-                    # It seems that this can happen if the exact same combination
-                    # of routine argument has been fixed before.
-                    continue
-                found = True
-                # TODO: Need to account for the possibility of having the same argument in different positions.
-                new_line = replace_variable_exact_match(argument, new_argument, line)
-                lines[line_index] = new_line + "\n"
-
-    # In case we found the call overwrite the file with the fix
-    # Otherwise return False
-    if found:
-        if fix:
-            code = "".join(lines).strip()
-            with open(_file, "w") as output:
-                output.write(code)
-        return True
-    else:
-        return False
-
-
 def find_subprogram_lines(subprogram, module):
     indices = []
-    # if module is None:
-    #     module = subprogram.module
+
     begin_pattern = RegexPattern.subprogram_name_declaration % subprogram.name
     end_pattern = RegexPattern.subprogram_name_end_declaration % subprogram.name
     # First find the subprogram body inside the module
@@ -638,7 +554,12 @@ def find_subprogram_lines(subprogram, module):
             if re.search(end_pattern, line, re.I):
                 break
     if not len(indices):
-        raise Error.ProcedureNotFound
+        for h in module.header_files:
+            try:
+                return find_subprogram_lines(subprogram, h)
+            except Error.ProcedureNotFound:
+                continue
+        raise Error.ProcedureNotFound(" Procedure %s not found" % subprogram.name)
     # In case more than one start/end index was found:
     #
     #   #if defined key_agrif
@@ -650,7 +571,7 @@ def find_subprogram_lines(subprogram, module):
     #   #endif
     #
     # return the broader range
-    return indices[0], indices[-1]
+    return module, [indices[0], indices[-1]]
 
 
 ## PRIVATE
@@ -712,14 +633,14 @@ def insert_variable_precision_to_main_variable(in_main, counter, vault):
 
 
 def insert_variable_precision_to_output_dummy(variable, counter_object, vault):
-    import AutoRPE.UtilsRPE.ModifyCodeUtils as ModifyCodeUtils
+    import AutoRPE.UtilsRPE.PostProc.OriginalFilesManager as OriginalFilesManager
     subprogram = variable.procedure
     module = subprogram.module
 
     # Find start and end of subprogram declaration
-    indices = ModifyCodeUtils.find_subprogram_declarations_index(subprogram, module)
+    module, indices = OriginalFilesManager.find_subprogram_declarations_index(subprogram, module)
     first_use_line = indices[1]
-    # The variable is not used in the subrou
+    # The variable is not used in the subroutine
     if not find_first_use_of_variable(variable):
         return
     if variable.is_optional:
@@ -727,23 +648,19 @@ def insert_variable_precision_to_output_dummy(variable, counter_object, vault):
     else:
         condition = ""
 
-    if module:
-        variable.id = counter_object.count
-        variable.mutable = True
-        counter_object.up()
-        _line = module.lines[first_use_line]
+    variable.id = counter_object.count
+    variable.mutable = True
+    counter_object.up()
+    _line = module.lines[first_use_line]
 
-        # member_name = None
-        # if variable.is_member_of:
-        #     member_name = BasicFunctions.remove_if_condition(_line).split(variable.name)[0] + variable.name
-        module.lines[first_use_line] = insert_variable_precision_specification(variable, module.lines[first_use_line],
-                                                                               condition,
-                                                                               apply_truncation=True)
-        module.rebuild_text()
-        module.update_blocks(vault)
-    else:
-        warnings.warn("Variable %s not found %s in routine %s" % (
-            variable.name, variable.procedure.module.name, variable.procedure.name))
+    # member_name = None
+    # if variable.is_member_of:
+    #     member_name = BasicFunctions.remove_if_condition(_line).split(variable.name)[0] + variable.name
+    module.lines[first_use_line] = insert_variable_precision_specification(variable, module.lines[first_use_line],
+                                                                           condition,
+                                                                           apply_truncation=True)
+    module.rebuild_text()
+    module.update_blocks(vault)
 
 
 def find_first_use_of_variable(variable):
@@ -753,7 +670,7 @@ def find_first_use_of_variable(variable):
     module = subprogram.module
 
     # Find start and end of subprogram declaration
-    indices = find_subprogram_lines(subprogram, module)
+    module, indices = find_subprogram_lines(subprogram, module)
 
     # Search for first use, avoiding subprogram declaration and end lines
     # We will need to add indices[0] - 1 to the line_index return value since that's our starting index
@@ -780,7 +697,7 @@ def find_first_use_of_member(variable, member):
     where_statement_start = None
 
     # Find start and end of subprogram declaration
-    indices = find_subprogram_lines(subprogram, module)
+    module, indices = find_subprogram_lines(subprogram, module)
 
     # Search for first use, avoiding subprogram declaration and end lines
     # We will need to add indices[0] - 1 to the line_index return value since that's our starting index
@@ -814,13 +731,13 @@ def find_first_use_of_member(variable, member):
                     else:
                         return module, indices[0] + line_index, condition
         # Whenever a 'do loop' starts increment nesting index
-        elif re.search(r"^ *do *[\w]* *=", line, re.IGNORECASE):
+        elif re.search(RegexPattern.do_loop, line, re.IGNORECASE):
             if loop_level == 0:
                 loop_start = line_index
             loop_level += 1
         # Whenever a 'do loop' ends decrement nesting index
         # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
-        elif re.search(r"^ *end\s*do", line, re.IGNORECASE):
+        elif re.search(RegexPattern.end_do_loop, line, re.IGNORECASE):
             loop_level -= 1
         # Do the same for where statement
         elif line.lower().strip().find("where") == 0:

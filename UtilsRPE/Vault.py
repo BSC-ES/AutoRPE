@@ -3,6 +3,7 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Preprocessor as Preprocessor
+import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 
@@ -24,6 +25,8 @@ def create_database(path_to_sources, extension=".f90"):
     Preprocessor.clean_sources(file_list)
     # Fill database with info from input files
     ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
+    # Fill "same_as" properties of variables, i.e. the list of variables that are not independent
+    TrackDependency.propagate_dependencies(vault)
     return vault
 
 
@@ -34,7 +37,9 @@ class Vault:
         self.variables_dictionary = {}
         self.procedures_dictionary = {}
         self.interfaces_dictionary = {}
+        self.dictionary_of_calls = {}
         self.derived_types = []
+        self.variables_hash_table = {}
 
         self.indexed_variables = None
 
@@ -60,6 +65,11 @@ class Vault:
         self.indexed_variables = {}
         for variable in self.variables:
             self.indexed_variables[variable.id] = variable
+
+    def fill_hash_table(self):
+        if not self.variables_hash_table:
+            for variable in self.variables:
+                self.variables_hash_table[variable.hash_id] = variable
 
     def get_variable_from_namelist_by_name(self, var_name, namelist):
         var = [var for var in self.variables if var.name == var_name and var.appears_in_namelist and namelist in var.appears_in_namelist]
@@ -121,6 +131,10 @@ class Vault:
             self.index_variables()
 
         return self.indexed_variables[var_id]
+
+    def get_variable_by_hash(self, var_name, var_procedure, var_module):
+        var_hash = BasicFunctions.hash_from_list([var_name, var_procedure, var_module])
+        return self.variables_hash_table[var_hash]
 
     def get_procedure_by_name(self, item, module_name=None):
         # Purpose: Retrieve a procedure by name
@@ -255,18 +269,6 @@ class Vault:
                     line_text % (var.id, var.precision, var.name, var.procedure.name, var.procedure.module.name))
             namelist.write("/\n")
         print("\nNamelist written to " + abspath(filename))
-
-    def assign_ids_to_immutable_variables(self):
-        # Loop over rpe-variables and assign an id to those that don't have any, setting them to mutable=False
-        last_id = max([v.id for v in self.variables if v.mutable is True])
-
-        counter = last_id + 1
-        for variable in self.variables:
-            if variable.type == "rpe_var":
-                if variable.id is None:
-                    variable.id = counter
-                    variable.mutable = False
-                    counter += 1
 
     def save(self, path):
         import sys

@@ -29,7 +29,7 @@ def create_edges(argument, dummy, graph):
 
 
 def track_dependencies(vault, graph, var_type):
-
+    import AutoRPE.UtilsRPE.Error as Error
     total = len(vault.modules)
 
     for module_index, module in enumerate(vault.modules):
@@ -38,7 +38,10 @@ def track_dependencies(vault, graph, var_type):
         for index, line in enumerate(module.lines):
             line = BasicFunctions.remove_if_condition(line)
             # Returns all var_type variables find in line and corresponding dummy argument
-            dummy_var, arg = Getter.get_type_in_line(line, vault, module.blocks[index], var_type=var_type)
+            try:
+                dummy_var, arg = Getter.get_type_in_line(line, vault, module.blocks[index], var_type=var_type)
+            except Error.ProcedureNotFound:
+                continue
             if [dummy_var, arg] != [None, None]:
                 # From the argument, get the variable that is bound
                 for dv, v in zip(dummy_var, arg):

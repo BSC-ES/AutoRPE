@@ -66,6 +66,9 @@ def parse_sources(file_list, vault, extension):
     for module in vault.modules:
         module.update_blocks(vault)
 
+    # Create an has table where variables identified by name + procedure + module
+    vault.fill_hash_table()
+
     # Add to variables info about their belongings in namelist, to be used when inserting the %sbits info
     for module in vault.modules:
         find_namelist_variable(module, vault)
@@ -83,6 +86,19 @@ def parse_sources(file_list, vault, extension):
     # Stores the external call found in the code
     for module in vault.modules:
         find_external_subroutines(module, vault)
+
+    for module in vault.modules:
+        fill_line_info_call(module, vault)
+
+    # Fill var info on used in external
+    for procedure in vault.dictionary_of_calls:
+        list_of_call = vault.dictionary_of_calls[procedure]
+        if list_of_call[0].subprogram.is_external:
+            for call in list_of_call:
+                for arg in call.arguments:
+                    variable = arg.variable
+                    if variable is not None:
+                        variable.is_used_in_external = True
 
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
@@ -129,7 +145,8 @@ def get_dummy_arguments(module, index):
     return name, dummy_arguments
 
 
-def find_subprogram_declaration(module, _subprogram_start, _subprogram_end, obj_to_find=RegexPattern.variable_declaration):
+def find_subprogram_declaration(module, _subprogram_start, _subprogram_end,
+                                obj_to_find=RegexPattern.variable_declaration):
     # Definition: Given the line numbers where a routine starts and ends,
     # return list of strings containing declarations
     # TODO: manage cases in which a routine contains other functions declarations.
@@ -192,10 +209,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         subprogram.use_only_variables = [m.lower().split("use")[1].strip() for m in used_modules]
     # Reverse approach
     dummy_arguments = [x for x in dummy_arguments]
-    # var_names = [AttributeParser.get_variable_name(var.split('::')[1])[0] for var in var_declarations]
-    # for da in dummy_arguments:
-    #     if da not in var_names:
-    #         print("This variable has a different spelling btw declaration and dummy")
+
     for declaration in var_declarations:
         pattern = "(.*)::(.*)"
         m = re.search(pattern, declaration)
@@ -232,26 +246,14 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
     # Save the position of the argument
     found_vars = [variable.name for variable in subprogram.variables]
 
+    # Add position to dummy arguments
     for index, dummy_argument in enumerate(dummy_arguments):
-        if dummy_argument in found_vars:
-            subprogram.get_variable_by_name(dummy_argument).position = index
-            continue
-            # If it's not found its an implicitly declared variable
-        if dummy_argument[0] in "ijklmn":
-            var_type = "integer"
-        else:
-            var_type = VariablePrecision.real_id['wp']
-        dimension = 0
-        intent = None
-        optional = None
-        _v = BasicStructures.Variable(subprogram, dummy_argument, var_type, dimension, module)
-        _v.intent = intent
-        _v.is_optional = optional
-        _v.is_dummy_argument = True
-        _v.position = index
-        _v.is_parameter = False
-        subprogram.add_variable(_v)
-        subprogram.dummy_arguments.append(_v)
+        # Check that the dummy are all correctly spelled, otherwise a variable will be duplicated
+        if dummy_argument not in found_vars:
+            raise Error.VariableNotFound("The variable %s is misspelled in subprogram %s declaration in module %s "
+                                         % (dummy_argument, routine_name, module.name))
+
+        subprogram.get_variable_by_name(dummy_argument).position = index
     # Order dummy_arguments by position
     subprogram.dummy_arguments.sort(key=lambda x: x.position)
     if subprogram_type == BasicStructures.Function:
@@ -282,7 +284,9 @@ def find_subroutines(module, vault):
                 subroutine_end = [index for index, l in enumerate(module.lines)
                                   if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
             except IndexError:
-                raise Error.SubprogramNotFound('The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(subname=sbr_name, module=module.name))
+                raise Error.SubprogramNotFound(
+                    'The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(
+                        subname=sbr_name, module=module.name))
 
             # Find name and dummy arguments
             subroutine_name, dummy_arguments = get_dummy_arguments(module, _index)
@@ -296,7 +300,7 @@ def find_subroutines(module, vault):
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
                                            used_modules, subprogram_type=BasicStructures.SubRoutine)
             # Check if subroutines are defined inside this scope
-            subroutine_lines = module.lines[subroutine_start+1:subroutine_end-1]
+            subroutine_lines = module.lines[subroutine_start + 1:subroutine_end - 1]
             internal_subprogram = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subroutine_lines
                                    if re.search(RegexPattern.subprogram_declaration, l, re.I)]
             if internal_subprogram:
@@ -334,7 +338,7 @@ def find_external_functions(module, vault):
             if func_call and not (piece.count("::") or NatureDeterminer.is_function_declaration_statement(piece)):
                 # Check if the function called is external
                 try:
-                    CallManager.get_procedure_inline(piece, vault,  module.blocks[index], only_function=True)
+                    CallManager.get_procedure_inline(piece, vault, module.blocks[index], only_function=True)
 
                 except Error.ProcedureNotFound as unknown_function_calls:
                     add_external_subprogram(unknown_function_calls, vault)
@@ -351,6 +355,41 @@ def add_external_subprogram(unknown_calls, vault):
                 if arg.variable is not None:
                     # When producing the final list of variable we will have to exclude these variables
                     arg.variable.is_used_in_external = True
+
+
+def fill_line_info_call(module, vault):
+    for line_index, line in enumerate(module.lines):
+        # Remove if condition
+        line = module.line_info[line_index].unconditional_line
+        if_condition = module.line_info[line_index].if_condition
+        for line_part in line, if_condition:
+            try:
+                # Returns arguments of subprograms call and corresponding type and dummy
+                subprogram_call = \
+                    CallManager.get_procedure_inline(line_part, vault, module.blocks[line_index])
+            except Error.InterfaceNotFound:
+                # The interface does not yet exist for dp/sp variables
+                VariablePrecision.set_working_precision('dp')
+                subprogram_call = \
+                    CallManager.get_procedure_inline(line_part, vault, module.blocks[line_index])
+                VariablePrecision.set_working_precision('sp')
+            #  Add found call
+            if subprogram_call:
+                module.line_info[line_index].subprogram_call.extend(subprogram_call)
+
+    # Once the module has been parse, add the calls to the vault dictionary
+    for line_index, line_info in enumerate(module.line_info):
+        for s_call in line_info.subprogram_call:
+            # Name will be subprogram name + module name, to avoid confusion among subprogram with same name
+            if not s_call.subprogram.is_external:
+                name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
+            else:
+                name = s_call.subprogram.name
+            s_call.line_info = line_info.basic_info()
+            try:
+                vault.dictionary_of_calls[name] += [s_call]
+            except KeyError:
+                vault.dictionary_of_calls[name] = [s_call]
 
 
 def find_types(module, vault):
@@ -413,7 +452,6 @@ def find_types(module, vault):
 
 
 def find_module_variables(module):
-
     line_to_check = True
 
     pattern = "(.*)::(.*)"
@@ -522,7 +560,7 @@ def find_interfaces(module, vault):
             interface = BasicStructures.Interface(interface_name, module, is_abstract)
             for ip in interfaced_procedure:
                 interface.add_procedure(vault.procedures_dictionary[ip][0])
-                interface.add_key(vault.procedures_dictionary[ip][0])
+            interface.generate_key()
             vault.add_procedure(interface)
             vault.interfaces_dictionary[interface.name] = interface
 

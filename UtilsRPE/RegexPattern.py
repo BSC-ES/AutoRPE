@@ -1,14 +1,15 @@
 # Stores pattern reused along the code
 
 # Captures a real number with precision specification: 0.5_dp / 0_sp
-real_number_with_precision = r"^[0-9\.]*_[a-zA-Z]+$"
+real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
 integer_number_with_precision = r"^[0-9\.]*_\d+$"
 # Pattern for numbers in exponential form, or numbers with double precision exponent
 number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 # Pattern for numbers with exponentiation, var**2
 number_exponentiation = r'\w+(\*\*\d+(\.\d*|_\w+)*)'
 
-
+# Unary operator, i.e. +/- when preceding a variable
+unary_operator = r'^\s*[\+\-]'
 #### VARIABLE
 variable = r"^\w+$"
 name_occurrence = r'\b%s\b'
@@ -38,6 +39,8 @@ hardcoded_array_brackets = r"\s*(\[)(.*)(\])"
 array_in_write_statement = r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 
 loop = r',\s*\w+\s*=\s*\d+\s*,'
+do_loop = r'^ *do *[\w]* *='
+end_do_loop = r"^ *end\s*do"
 
 #### DECLARATION
 # simple contains keyword
@@ -136,6 +139,9 @@ use_statement = r'(?<!\w)use\s'
 # - group 3 b
 assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 
+# Identify the cast introduced for mixed precision purpose
+CAST = r'CAST(WP|DP)'
+
 
 def escape_string(string):
     import re
@@ -161,3 +167,17 @@ def escape_string(string):
     if re.match(r'\w', escaped_string.strip()[-1]):
         escaped_string += r"\b"
     return escaped_string
+
+
+def escape_deindexed_structures(string):
+    arguments = string.split("%")
+    arguments[-1] = "%" + arguments[-1] + r"\b"
+    arguments[0] = arguments[0] + r"[\w\( \),\d]*"
+    return "".join(arguments)
+
+
+def check_keyword(line, key):
+    import re
+    """Check if a variables is called following a keyword with the same name"""
+    key = escape_string(key)
+    return re.search(r'(%s\s*=\s*)%s' % (key, key), line, re.I)

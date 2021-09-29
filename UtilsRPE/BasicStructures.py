@@ -2,20 +2,32 @@ import AutoRPE.UtilsRPE.Error as Error
 import itertools
 
 
-def generate_dict_key(el_types, el_dimensions, uniform=False):
+def generate_dict_key(el_types, el_dimensions, el_intent=None,  uniform=None):
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+    import hashlib
     # Create a key agnostic on the real type
-    if uniform:
+    el_types = el_types[:]
+    if uniform == 'all':
         # Perform a copy not to modify the args in input
-        el_types = el_types[:]
         for index, t in enumerate(el_types):
             if t in list(VariablePrecision.real_id) + ["rpe_var"]:
                 el_types[index] = "uniform_real"
+    elif uniform == 'in':
+        # Perform a copy not to modify the args in input
+        for index, i in enumerate(el_intent):
+            if i == 'in' and el_types[index] in list(VariablePrecision.real_id) + ["rpe_var"]:
+                el_types[index] = "uniform_real"
+    else:
+        el_types = el_types[:]
+        for index, t in enumerate(el_types):
+            if t == 'wp':
+                el_types[index] = VariablePrecision.value_of_working_precision['wp']
 
-    key = [len(el_types)] + \
-          el_types + \
-          el_dimensions
-    return hash(str(key))
+    key = [len(el_types)] + el_types + el_dimensions
+
+    string_to_hash = "".join([str(k) for k in key])
+    hash_object = hashlib.md5(string_to_hash.encode())
+    return hash_object.hexdigest()
 
 
 class SourceFile:
@@ -70,8 +82,12 @@ class SourceFile:
     def preprocess_header_file(self):
         import re
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
-        import AutoRPE.UtilsRPE.Splitter as Splitter
+
+        # Avoid including files more than once
+        self.header_files = list(set(self.header_files))
+        # Some header files include themselves, avoid infinite loop
+        self.header_files = [f for f in self.header_files if f != self]
+
         for file in self.header_files:
             for line in file.lines:
                 line = BasicFunctions.remove_comments(line)
@@ -90,11 +106,13 @@ class SourceFile:
                     except KeyError:
                         self.dictionary_of_definition[defined_function.strip()] = [function_definition.strip()]
 
+
 class Variable:
     # Increment the var number automatically every time a variable is created
     incremental_number = itertools.count().__next__
 
     def __init__(self, procedure, _name, _type, _dimension, _module=None):
+        import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
         self.id = None
         self.incremental_number = Variable.incremental_number()
         self.module = _module
@@ -116,6 +134,7 @@ class Variable:
         self.is_member_of = None
         self.mutable = None
         self.same_as = []
+        self.hash_id = BasicFunctions.hash_from_list([self.name, self.procedure.name, self.module.name])
 
     def is_equal_to(self, other):
         return self.name == other.name and \
@@ -123,6 +142,20 @@ class Variable:
                self.is_member_of == other.is_member_of and \
                self.dimension == other.dimension and \
                self.is_pointer == other.is_pointer
+
+
+class LineInfo:
+    def __init__(self, line, index, loop_index):
+        import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+        self.line = line
+        self.line_number = index
+        self.if_condition, self.unconditional_line = BasicFunctions.remove_if_condition(line, True)
+        self.loop_depth = loop_index
+        self.subprogram_call = []
+
+    def basic_info(self):
+        """Return all the info except the subprogram call, i.e. the info to be stored in subprogram call obj"""
+        return LineInfo(self.line, self.line_number, self.loop_depth)
 
 
 class Procedure:
@@ -217,12 +250,14 @@ class Module(SourceFile):
         self.name = self.module_name
         self.main = Procedure("main", self)
         self.blocks = []
+        self.line_info = []
         self.variables = []
         self.precision = None
         self.uses = []
         self.used_by = []
         self.accessible_var = []
         self.indirect_accessible_var = []
+        self.fill_line_info()
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable)
@@ -247,7 +282,7 @@ class Module(SourceFile):
         else:
             text = ""
             for line in self.lines:
-                # Remove comments, but not remove the line: we need line numbers to stay the same sa in the original
+                # Remove comments, but not remove the line: we need line numbers to stay the same as in the original
                 line = BasicFunctions.remove_comments(line)
                 # Remove preprocessor directives, not sure this is needed
                 if line.count("#"):
@@ -300,6 +335,23 @@ class Module(SourceFile):
                             parent_block = block
             # For every line, stores the block which the line belongs to
             self.blocks.append(block)
+        self.fill_line_info()
+
+    def fill_line_info(self):
+        import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+        import re
+        import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+        loop_depth = 0
+        self.line_info = []
+        for index, line in enumerate(self.lines):
+            if re.search(RegexPattern.do_loop, line, re.I):
+                loop_depth += 1
+            # Whenever a 'do loop' ends decrement nesting index
+            # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
+            elif re.search(RegexPattern.end_do_loop, line, re.I):
+                loop_depth -= 1
+            # Store the object in the array
+            self.line_info.append(LineInfo(line, index, loop_depth))
 
 
 class Interface:
@@ -310,22 +362,40 @@ class Interface:
         self.key = {}
         self.agnostic_key = {}
         self.is_abstract = is_abstract
+    #
+    def __getitem__(self, item):
+        for subprogram in self.subprogram:
+            if subprogram.name == item:
+                return subprogram
 
-    def add_key(self, module_procedure):
-        mandatory_da = [dummy for dummy in module_procedure.dummy_arguments if not dummy.is_optional]
-        mandatory_da_type = [da.type for da in mandatory_da]
-        mandatory_da_dim = [da.dimension for da in mandatory_da]
-        key = generate_dict_key(mandatory_da_type, mandatory_da_dim)
-        agnostic_key = generate_dict_key(mandatory_da_type, mandatory_da_dim, uniform=True)
-        # Create a unique key from interface argument starting from attribute
-        try:
-            self.key[key] += [module_procedure.name]
-        except KeyError:
-            self.key[key] = [module_procedure.name]
-        try:
-            self.agnostic_key[agnostic_key] = [module_procedure.name]
-        except KeyError:
-            self.agnostic_key[agnostic_key] += [module_procedure.name]
+    def generate_key(self):
+        # Just in case that we have to regenerate the key, empty the dict
+        self.key = {}
+        self.agnostic_key['all'] = {}
+        self.agnostic_key['in'] = {}
+        for module_procedure in self.subprogram:
+            mandatory_da = [dummy for dummy in module_procedure.dummy_arguments if not dummy.is_optional]
+            mandatory_da_type = [da.type for da in mandatory_da]
+            mandatory_da_dim = [da.dimension for da in mandatory_da]
+            mandatory_da_intent = [da.intent for da in mandatory_da]
+            key = generate_dict_key(mandatory_da_type, mandatory_da_dim)
+            agnostic_key_all = generate_dict_key(mandatory_da_type, mandatory_da_dim,
+                                                 el_intent=mandatory_da_intent, uniform='all')
+            # This is needed in post processing phase, when just intent out/inout intent have to be coherent
+            agnostic_key_in = generate_dict_key(mandatory_da_type, mandatory_da_dim,
+                                                el_intent=mandatory_da_intent, uniform='in')
+            # Create a unique key from interface argument starting from attribute
+            self.key[key] = module_procedure.name
+            try:
+                # This key will store sp/dp version of interface
+                self.agnostic_key['all'][agnostic_key_all] += [module_procedure.name]
+            except KeyError:
+                self.agnostic_key['all'][agnostic_key_all] = [module_procedure.name]
+            try:
+                # This key will match when cast on output args are needed
+                self.agnostic_key['in'][agnostic_key_in] += [module_procedure.name]
+            except KeyError:
+                self.agnostic_key['in'][agnostic_key_in] = [module_procedure.name]
 
     def add_procedure(self, subprogram):
         assert isinstance(subprogram, SubRoutine) or isinstance(subprogram, Function)
@@ -358,16 +428,19 @@ class Function(Procedure):
 
 
 class Argument:
-    def __init__(self, name, type=None, var=None):
+    def __init__(self, name, keyword=False, type=None, var=None):
         self.name = name
+        self.keyword = keyword
         self.type = type
         self.variable = var
 
 
 class SubprogramCall:
-    def __init__(self, call, subprogram, block):
+    def __init__(self, call, name, subprogram, block):
         self.call = call
+        self.name = name
         self.subprogram = subprogram
         self.block = block
         self.arguments = []
         self.dummy_arguments = []
+        self.cast = None

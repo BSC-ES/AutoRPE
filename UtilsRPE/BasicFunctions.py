@@ -3,6 +3,7 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
+
 def is_in_reals_blacklist(blacklist, line, module, dt=''):
     for v in blacklist:
         if module == v['module'] and \
@@ -10,6 +11,7 @@ def is_in_reals_blacklist(blacklist, line, module, dt=''):
                 re.search(RegexPattern.real_variable_declaration_name % v['var_name'], line, re.IGNORECASE):
             return True
     return False
+
 
 def load_source_file(_filename, extension, no_strip=False):
     import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
@@ -126,6 +128,12 @@ def remove_literals(string):
     return modified_string
 
 
+def remove_unary_operator(string):
+    """Remove unary operator if present"""
+    import re
+    return re.sub(RegexPattern.unary_operator, "", string)
+
+
 def replace_structures(string):
     array = re.findall(RegexPattern.array, string, re.I)
     purged_string = string
@@ -221,6 +229,19 @@ def create_type_combinations(case_types):
     return new_types
 
 
+def hash_from_list(string_list):
+    """ Compute an hash value given a list of string """
+    import hashlib
+    if not isinstance(string_list, list):
+        raise Error.ExceptionNotManaged("This input should be a string list")
+    string_to_hash = ""
+    for i_str in string_list:
+        string_to_hash += i_str
+
+    hash_object = hashlib.md5(string_to_hash.encode())
+    return hash_object.hexdigest()
+
+
 def find_next_end(lines, _index, end_statement):
     import re
     """ 
@@ -297,14 +318,20 @@ def remove_if_condition(_line, return_if_condition=False):
 def remove_else_condition(line):
     import re
     if line.replace(" ", "").lower().strip().find("else") == 0:
-        line = re.sub(r"^\s*else\s*;", "", line, flags=re.I)
+        # This way we will also transform elseif condition in simple if
+        line = re.sub(r"^\s*else\s*", "", line, flags=re.I)
     return line
 
 
-def remove_if_else_condition(line):
-    line = remove_if_condition(line)
+def clean_if_else_condition(line, function_name):
+    """ Remove condition, if function is inside, gives back the call"""
     line = remove_else_condition(line)
-    return line
+    condition, call = split_if_condition(line)
+    function_call = re.search(RegexPattern.name_occurrence % function_name, condition)
+    if function_call:
+        return close_brackets(condition[function_call.start():])
+    else:
+        return call
 
 
 def remove_keywords(arguments):
@@ -337,8 +364,10 @@ def remove_empty_lines(_lines):
     """
     return [_l for _l in _lines if _l.strip()]
 
+
 def remove_spaces(string):
     return re.sub('\\s\\s+', r' ', string)
+
 
 def remove_brackets(string):
     """
