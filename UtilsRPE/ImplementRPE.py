@@ -28,7 +28,7 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], r
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90", reals_blacklist=reals_blacklist)
 
     # Propagate dependency among all variables of type rpe (and those real in black listed modules)
-    TrackDependency.propagate_dependencies(implementer.vault, var_type=["rpe_var"] + list(VariablePrecision.real_id))
+    # TrackDependency.propagate_dependencies(implementer.vault, var_type=["rpe_var"] + list(VariablePrecision.real_id))
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -179,29 +179,31 @@ class ImplementRPE:
             raise Error.ExceptionNotManaged("This %s is not managed yet" % type_of_exception)
 
     def fix_interfaces(self):
+        """
+        Substituting sp/dp real with RPE var, some interfaces are become indistinguishable
+        """
         all_interfaces = self.vault.interfaces_dictionary
         interfaces_to_fix = [interface for interface in all_interfaces
                              if len(all_interfaces[interface].key) != len(all_interfaces[interface].subprogram)]
         if interfaces_to_fix:
             for interface in interfaces_to_fix:
                 interface = all_interfaces[interface]
-                for module_procedure in interface.key:
-                    if len(interface.key[module_procedure]) > 1:
-                        module_procedure_name = interface.key[module_procedure][1]
-                        for index, line in enumerate(interface.module.lines):
-                            # Matches the name of the interface
-                            match = re.search(r'MODULE PROCEDURE .*(\b%s\b)' % module_procedure_name, line)
-                            if match:
-                                # Remove the offending module procedure, keeps the rest
-                                interface.module.lines[index] = "MODULE PROCEDURE" + \
-                                                                ",".join([i for i in
-                                                                          line.split("MODULE PROCEDURE")[1].split(",")
-                                                                          if not i.strip() == module_procedure_name])
-                                if interface.module.lines[index].strip() == "MODULE PROCEDURE":
-                                    interface.module.lines[index] = ""
-                                break
-                        if not match:
-                            raise Error.ExceptionNotManaged("An indistinguishable interface was not fixed!")
+                interface_to_remove = [n.name for n in interface.subprogram if n.name not in interface.key.values()]
+                for interface_name in interface_to_remove:
+                    for index, line in enumerate(interface.module.lines):
+                        # Matches the name of the interface
+                        match = re.search(r'MODULE PROCEDURE .*(\b%s\b)' % interface_name, line)
+                        if match:
+                            # Remove the offending module procedure, keeps the rest
+                            interface.module.lines[index] = "MODULE PROCEDURE" + \
+                                                            ",".join([i for i in
+                                                                      line.split("MODULE PROCEDURE")[1].split(",")
+                                                                      if not i.strip() == interface_name])
+                            if interface.module.lines[index].strip() == "MODULE PROCEDURE":
+                                interface.module.lines[index] = ""
+                            break
+                    if not match:
+                        raise Error.ExceptionNotManaged("An indistinguishable interface was not fixed!")
 
     def fix_derived_type_constructor(self, module):
         for line_index, line in enumerate(module.lines):
