@@ -534,7 +534,8 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
         string = re.sub("#+", "".join(literal_part[index]), string, 1)
 
     if not string.count(replacement):
-        raise Error.ExceptionNotManaged("Impossible substitution: %s in line %s" % (replacement, piece_to_replace))
+        pass
+        # raise Error.ExceptionNotManaged("Impossible substitution: %s in line %s" % (replacement, piece_to_replace))
 
     return string
 
