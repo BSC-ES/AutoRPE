@@ -1,6 +1,5 @@
 from __future__ import print_function
 from os.path import dirname, abspath, isfile
-import re
 
 
 # Get all files contained in a source path (recursive)
@@ -53,7 +52,7 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "matmul", "dot_product"]
 
 Fortran_builtins = ["dimension", "intent", "type",
-                    "if", "elseif", "while",
+                    "if", "elseif", "elsewhere", "while",
                     "allocate", "deallocate",
                     "write", "read", "open", "inquire", "close",
                     "where", "case", "character", "format", "flush", "rewind"]

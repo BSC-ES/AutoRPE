@@ -25,10 +25,8 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], reals_blacklist=[]):
 
     # Changes all the real declaration for RPE declaration
-    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90", reals_blacklist=reals_blacklist)
-
-    # Propagate dependency among all variables of type rpe (and those real in black listed modules)
-    # TrackDependency.propagate_dependencies(implementer.vault, var_type=["rpe_var"] + list(VariablePrecision.real_id))
+    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90",
+                               reals_blacklist=reals_blacklist)
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -57,7 +55,7 @@ class ImplementRPE:
         # Replaces real declaration with RPE declaration and save files to output sources
         self.replace_real_with_RPE_declaration()
         # Parse the sources and obtain all info in the output sources
-        self.vault = Vault.create_database(path_to_output_sources, extension)
+        self.vault = Vault.create_database(path_to_output_sources, extension, tracking=False)
 
     def save_files(self):
         for module in self.vault.modules:
@@ -103,11 +101,13 @@ class ImplementRPE:
     def fix_sources(self):
         n_of_modules = len(self.vault.modules)
 
+        # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
+        self.fix_interfaces()
+
+        self.fix_subprogram_calls_new()
+
         for index, module in enumerate(self.vault.modules):
             print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
-            if index == 0:
-                # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
-                self.fix_interfaces()
 
             # Fix all RPE variables declared with assignation
             self.fix_parameter_declaration(module)
@@ -117,9 +117,6 @@ class ImplementRPE:
 
             # Process intrinsic calls
             self.fix_intrinsic_functions(module)
-
-            # Process subroutine and function calls
-            self.fix_subprogram_calls(module)
 
             # Fix calls to type constructor with RPE components
             self.fix_derived_type_constructor(module)
@@ -420,42 +417,50 @@ class ImplementRPE:
                     temporal_call = Inserter.add_rpe_real_member_to_argument(argument.name, temporal_call)
         return temporal_call.strip()
 
-    def _fix_arguments(self, line, subprogram_call):
-        original_line = line
-        for s_call in subprogram_call:
-            if not s_call.subprogram.is_external:
-                for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
-                    # This argument is coherent
-                    if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type):
-                        continue
-                    # Inconsistency between used argument and what the call expects
-                    if dummy_a.intent == "in":
-                        if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
-                            line = Inserter.add_rpe_to_argument(arg.name, line)
-                        elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
-                            # For sure there is a dp version of this subprogram, otherwise the code would not work in dp
-                            if dummy_a.type == VariablePrecision.real_id['sp']:
-                                line = Inserter.add_real_to_argument(arg.name, line,
-                                                                     VariablePrecision.real_id['wp'])
-                            else:
-                                # If dp: if a sp version of the subprogram existed we would have catch it with previous if
-                                #        -> mantain dp
-                                # If wp: mantain wp
-                                line = Inserter.add_real_to_argument(arg.name, line,
-                                                                     VariablePrecision.real_id[dummy_a.type])
-                    # The value of the argument can be modified by the call, if its an rpe pass the val
-                    else:
-                        if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
-                            line = Inserter.add_val_to_argument(arg.name, line)
+    def _fix_arguments(self, subprogram_call):
+        original_line = subprogram_call.line_info.unconditional_line
+        line = original_line
+        if not subprogram_call.subprogram.is_external:
+            for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
+                # This argument is coherent
+                if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type):
+                    continue
+                # Inconsistency between used argument and what the call expects
+                if dummy_a.intent == "in":
+                    if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
+                        line = Inserter.add_rpe_to_argument(arg.name, line)
+                    elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
+                        # For sure there is a dp version of this subprogram, otherwise the code would not work in dp
+                        if dummy_a.type == VariablePrecision.real_id['sp']:
+                            line = Inserter.add_real_to_argument(arg.name, line,
+                                                                 VariablePrecision.real_id['wp'])
                         else:
-                            raise Error.ExceptionNotManaged("Here we should use temporal variables")
-            else:
-                line = self._fix_external_call(s_call, line)
+                            # If dp: if a sp version of the subprogram existed we would have catch it with previous if
+                            #        -> mantain dp
+                            # If wp: mantain wp
+                            line = Inserter.add_real_to_argument(arg.name, line,
+                                                                 VariablePrecision.real_id[dummy_a.type])
+                # The value of the argument can be modified by the call, if its an rpe pass the val
+                else:
+                    if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
+                        line = Inserter.add_val_to_argument(arg.name, line)
+                    else:
+                        raise Error.ExceptionNotManaged("Here we should use temporal variables")
+        else:
+            line = self._fix_external_call(subprogram_call, original_line)
 
         # Nothing needed to be fixed
         if original_line == line:
-            return None
-        return line
+            return
+        module = subprogram_call.block.module
+        index = subprogram_call.line_info.line_number
+        module.lines[index] = line.replace(subprogram_call.line_info.unconditional_line, line)
+
+    def fix_subprogram_calls_new(self):
+        # Check if call and arguments are coherent, fix where not
+        for subprogram_name in self.vault.dictionary_of_calls:
+            for call in self.vault.dictionary_of_calls[subprogram_name]:
+                self._fix_arguments(call)
 
     def fix_subprogram_calls(self, module):
         # Returns arguments of subprograms call and corresponding type and dummy

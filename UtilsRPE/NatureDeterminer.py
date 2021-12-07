@@ -1,6 +1,7 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 
 import re
@@ -30,22 +31,6 @@ def is_end_function_statement(line):
     return False
 
 
-def is_subprogram(subprogram_name, procedure, vault):
-    # Match the ret val of a function and fortran intrinsics (they can be subroutines)
-    if subprogram_name == procedure.name or subprogram_name.lower() in \
-            Fortran_builtins + list(BasicFunctions.list_of_intrinsics):
-        return False
-    try:
-        var = vault.variables_dictionary[subprogram_name]
-        # Match variables ensuring that it is not the ret_val of a function with the same name
-        if var[0].procedure.name != var[0].name:
-            return False
-    except KeyError:
-        return True
-    # It is a subprogram
-    return True
-
-
 def is_a_number(string):
     """Check if a string is a number and returns the type"""
 
@@ -62,7 +47,7 @@ def is_a_number(string):
         return False
 
     # Checks for number in exponential notation
-    exp = re.match("^" + RegexPattern.number_exp_DPE_notation + "$", string)
+    exp = re.match(RegexPattern.number_exp_DPE_notation, string)
     # Checks for number with precision specified
     real_with_precision = re.match("^" + RegexPattern.real_number_with_precision + "$", string)
     if real_with_precision:
@@ -88,9 +73,9 @@ def is_a_number(string):
         return False
 
 
-def is_an_array(string, vault=None):
+def is_an_array(string):
     """ Check if the string is an array with indexing"""
-    starts_with_array = re.search(r'^\s*(\w+)\(', string, re.I)
+    starts_with_array = re.match(RegexPattern.call_to_function, string.strip(), re.I)
     if starts_with_array:
         # Check if the entire expression is just an array
         array = BasicFunctions.close_brackets(string[starts_with_array.start():])
@@ -100,19 +85,23 @@ def is_an_array(string, vault=None):
     return None
 
 
+def is_sliced_array(string):
+    from AutoRPE.UtilsRPE.CallManager import find_call_arguments
+    # Check if one of the argument is a slice: then is an array (matches function call syntax)
+    if is_vector(string):
+        arguments = find_call_arguments(string)
+        # No arguments: it is a function or a single variable
+        for arg in arguments:
+            if re.match(r"\w*:\w*", arg) or arg == ":":
+                return True
+    return False
+
+
 def is_an_hardcoded_array(string):
     match = re.match(RegexPattern.hardcoded_array, string)
     if match:
         return True
     return False
-
-
-# def is_an_hardcoded_array_with_loop(string):
-#     match = re.match(RegexPattern.hardcoded_array, string)
-#     if match:
-#         if re.search(RegexPattern.loop, string):
-#             return True
-#     return False
 
 
 def is_pointer_assignment(string):
@@ -139,14 +128,32 @@ def is_keyword_argument(argument):
         return False
 
 
-def has_operations(string):
+def is_vector(contents):
     import AutoRPE.UtilsRPE.CallManager as CallManager
+    """
+        This function first does a first filter checking that the syntax is similar to a function call and afterwards
+        uses one of the two possible approaches, depending on having a vault available or not.
+    """
+    # The syntax is be the same for vector and function (unless vector is sliced)
+    m = re.match(RegexPattern.call_to_function, contents.strip(), re.I)
+    if not m:
+        return False
+
+    if contents == BasicFunctions.close_brackets(contents):
+        arguments = CallManager.find_call_arguments(contents)
+        # No arguments: it is a function or a single variable
+        if arguments:
+            return True
+    return False
+
+
+def has_operations(string):
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
     # TODO: Deal with "list comprehension" i.e. : ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
     # TODO: This approach does not work
-    keyword_pattern = "^ *\w+ *=.*"
-    if re.match(keyword_pattern, string, re.I):
+
+    if is_keyword_argument(string):
         return False
     # Check if string is just white spaces
     if not string.strip():
@@ -156,7 +163,8 @@ def has_operations(string):
 
     if string.count("'") or string.count('"'):
         return False
-    if CallManager.is_call_to_function(string):
+
+    if is_vector(string):
         return False
 
     # Remove the unary operators
@@ -170,10 +178,10 @@ def has_operations(string):
     # Substitutes arrays and structures, then deletes useless brackets
     string = remove_arrays_and_structures(string)
 
-    # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
+    # Check for exponential, regex is needed to ensure is not just one of the variables that ends with 'e'
     exp_DPE = re.search(RegexPattern.number_exp_DPE_notation, string)
     if exp_DPE:
-        string = string.replace(exp_DPE.group(), 'EXPONENTIAL_DPE')
+        string = string.replace(exp_DPE.group(2), 'EXPONENTIAL_DPE')
     # The number to some power are not considered to have operation
     # exp_var = re.search(RegexPattern.number_exponentiation, string)
     # if exp_var:
@@ -201,7 +209,7 @@ def has_intrinsics(string):
         # Remove last parenthesis and leading spaces
         name = name[:-1].strip()
         try:
-            BasicFunctions.list_of_intrinsics[name.lower()]
+            SourceManager.list_of_intrinsics[name.lower()]
             return name
         except KeyError:
             continue

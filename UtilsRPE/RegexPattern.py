@@ -3,8 +3,9 @@
 # Captures a real number with precision specification: 0.5_dp / 0_sp
 real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
 integer_number_with_precision = r"^[0-9\.]*_\d+$"
-# Pattern for numbers in exponential form, or numbers with double precision exponent
+# Pattern for numbers in exponential form: a - 1.e-20_wp + b group 2 will be 1.e-20_wp
 number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
+number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*[e|d][+|-]*\d+(_\w+)?)(\W|$)'
 # Pattern for numbers with exponentiation, var**2
 number_exponentiation = r'\w+(\*\*\d+(\.\d*|_\w+)*)'
 

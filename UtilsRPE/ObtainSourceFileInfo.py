@@ -134,13 +134,10 @@ def get_dummy_arguments(module, index):
     elif line.lower().count("result") or line.lower().count("bind("):
         name = line[:line.find("(")].split()[-1]
         dummy_arguments = []
-        dummy_arguments += CallManager.strip_call_arguments(BasicFunctions.close_brackets(line))
-        # I don't know if we should record the result variable with the other variables
-        # result_start = line.lower().find("result")
-        # dummy_arguments += strip_call_arguments(line[result_start:])
+        dummy_arguments += CallManager.find_call_arguments(BasicFunctions.close_brackets(line))
     else:
         name = line[:line.find("(")].split()[-1]
-        dummy_arguments = CallManager.strip_call_arguments(line)
+        dummy_arguments = CallManager.find_call_arguments(line)
     dummy_arguments = [x for x in dummy_arguments if x.strip()]
     return name, dummy_arguments
 
@@ -315,7 +312,7 @@ def find_external_subroutines(module, vault):
     for index, line in enumerate(module.lines):
         # Check if there is a call to subroutine in line
         line = BasicFunctions.remove_if_condition(line)
-        sbr_call = CallManager.call_to_subroutine(line)
+        sbr_call = re.search(RegexPattern.call_to_subroutine, line, re.I)
 
         if sbr_call:
             # Returns a list, but if the code is preprocessed the list will always have length 1

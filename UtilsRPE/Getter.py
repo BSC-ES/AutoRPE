@@ -4,6 +4,7 @@ import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
@@ -218,7 +219,7 @@ def get_type_of_contents(contents, procedure, vault):
 
     if NatureDeterminer.has_operations(contents):
         try:
-            split_elements = Splitter.split_elements_in_operations(contents, procedure=procedure, vault=vault)
+            split_elements = Splitter.split_elements_in_operations(contents, procedure, vault)
             types = []
             for element in split_elements:
                 try:
@@ -293,7 +294,7 @@ def get_type_of_contents(contents, procedure, vault):
 def get_intrinsic_type(function_call, procedure, vault):
     function_name = CallManager.find_called_function(function_call)
     try:
-        intrinsic_type = BasicFunctions.list_of_intrinsics[function_name.lower()]
+        intrinsic_type = SourceManager.list_of_intrinsics[function_name.lower()]
     except KeyError:
         return None
     if intrinsic_type == 'content_type':
@@ -344,7 +345,7 @@ def get_function_type(function_call, procedure, vault):
         return function.type
 
 
-def get_dimension_of_contents(contents, procedure=None, vault=None):
+def get_dimension_of_contents(contents, procedure, vault):
     # TODO: Improve this function to work properly in all cases.
     contents = BasicFunctions.remove_literals(contents)
 
@@ -382,8 +383,8 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
             pass
 
     if NatureDeterminer.has_operations(contents):
-        elements = Splitter.split_elements_in_operations(contents)
-        dimensions = [get_dimension_of_contents(e, procedure=procedure, vault=vault) for e in elements]
+        elements = Splitter.split_elements_in_operations(contents, procedure, vault)
+        dimensions = [get_dimension_of_contents(e, procedure, vault) for e in elements]
         dimensions = [d for d in dimensions if d is not None]
         if not dimensions:
             dimensions = [0]
@@ -403,26 +404,6 @@ def get_dimension_of_contents(contents, procedure=None, vault=None):
             return 0
         return var.dimension
     except AssertionError:
-        return None
-
-
-def get_variable_id(vault, variable_name, procedure_name=None, module_name=None, ):
-    # Small function created to easily find the id of variables that appear in the code
-    vs = [v for v in vault.variables if v.name == variable_name]
-
-    if module_name is not None:
-        vs = [v for v in vs if v.procedure.module.name == module_name]
-    if procedure_name is not None:
-        vs = [v for v in vs if v.procedure.name == procedure_name]
-
-    if len(vs) == 1:
-        print("Variable found! ID: %i" % vs[0].id)
-        return vs[0].id
-    elif len(vs) > 1:
-        print("More than one variable!")
-        return None
-    else:
-        print("Not a single variable found!")
         return None
 
 

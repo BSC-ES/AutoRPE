@@ -14,7 +14,7 @@ def split_hardcoded_array(string):
         string = match.group(2)
     else:
         return None
-    return CallManager.strip_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
+    return CallManager.find_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
 def split_elements_in_operations(string, procedure=None, vault=None):
@@ -33,14 +33,14 @@ def split_elements_in_operations(string, procedure=None, vault=None):
     string = string.replace("(/", "BEGIN_VECTOR")
     string = string.replace("/)", "END_VECTOR")
 
-    # Substitute exponential with string
+    # Substitute match with string, group 1, which correspond to the actual exponential
     for index, exponential_DPE in enumerate(exponentials_DPE):
-        string = string.replace(exponential_DPE, "EXPONENTIAL_DPE" + str(index))
+        string = string.replace(exponential_DPE[1], "EXPONENTIAL_DPE" + str(index))
 
     # Remove brackets used prioritize operation : (a + b) * c => a + b * c
     string = BasicFunction.remove_brackets(string)
 
-    split_elements = split_elements_by_symbols(string, operations, procedure, vault)
+    split_elements = split_elements_by_symbols(string, operations)
 
     for index, element in enumerate(split_elements):
         split_elements[index] = element.replace("BEGIN_VECTOR", "(/")
@@ -51,7 +51,7 @@ def split_elements_in_operations(string, procedure=None, vault=None):
         sub = "EXPONENTIAL_DPE" + str(index)
         for element in split_elements:
             if element.count(sub):
-                split_elements[split_elements.index(element)] = element.replace(sub, exponential_DPE)
+                split_elements[split_elements.index(element)] = element.replace(sub, exponential_DPE[1])
     if len(split_elements) == 1:
         raise Error.SplitElementError("Not able to split element " + split_elements[0])
     return split_elements
@@ -74,8 +74,29 @@ def split_elements_in_comparison(string):
         return None
 
 
-def split_elements_by_symbols(string, symbols, procedure, vault):
-    functions = CallManager.calls_to_functions(string, procedure, vault)
+def split_elements_by_symbols(string, symbols, procedure=None, vault=None):
+    import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+    """Return the list strings corresponding to the list of functions called in line"""
+    if not vault:
+        # line without literals to avoid parenthesis inside strings and other ugly stuff
+        no_literal_line = BasicFunctions.remove_literals(string)
+        functions = []
+
+        if not (re.search(RegexPattern.function_declaration, string, re.I) or
+                re.search(RegexPattern.subprogram_declaration, string, re.IGNORECASE)):
+
+            # Avoid structures to be identified as subprogram
+            no_literal_line = BasicFunctions.replace_structures(no_literal_line)
+            matches = [m for m in re.finditer(RegexPattern.call_to_function, no_literal_line, flags=re.I)]
+
+            for m in matches:
+                function_call = BasicFunctions.close_brackets(string[m.start(1):])
+                functions.append(function_call)
+    else:
+        functions = CallManager.get_procedure_inline(string, vault, procedure, only_function=True)
+        if functions:
+            functions = [f.call for f in functions]
+    # functions_new = CallManager.get_procedure_inline(string, procedure, vault, only_function=True)
     dictionary_of_replacements = {}
     if functions:
         for index, function in enumerate(functions):
@@ -85,6 +106,7 @@ def split_elements_by_symbols(string, symbols, procedure, vault):
             string_for_regex = string_for_regex.replace('*', "\*")
             string_for_regex = string_for_regex.replace('+', "\+")
             string = re.sub(r'\b%s' % string_for_regex, "REPLACEMENT%i" % index, string)
+            # string = re.sub(r'\b%s' % RegexPattern.escape_string(function), "REPLACEMENT%i" % index, string)
 
     listed_text = [c for c in string]
     parenthesis_counter = 0
@@ -201,7 +223,7 @@ def split_write_arguments(string):
 
 def split_array_in_write_arguments(string):
     if BasicFunction.is_all_inside_parenthesis(string):
-        return CallManager.strip_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
+        return CallManager.find_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
 def split_semicolon(string):

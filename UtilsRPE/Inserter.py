@@ -113,7 +113,7 @@ def add_sbits_to_rpe_variables(vault):
     not_main_rpe_member, not_main, in_main = Splitter.split_vars_by_main(na_not_in_namelist, vault)
 
     # Insert a function for each module, where module variables will be assigned and id and a precision
-    insert_variable_precision_to_main_variable(in_main, var_counter, vault)
+    # insert_variable_precision_to_main_variable(in_main, var_counter, vault)
 
     # # Variables with rpe member
     # for variable in not_main_rpe_member:
@@ -167,9 +167,11 @@ def _add_argument_truncation(line, subprogram_call):
 
                             variables_to_truncate.append([arg.variable, arg.variable.is_pointer])
                     else:
-                        raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used "
-                                                   "like %s "
-                                                   % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
+                        # Char type are not variable, still they can be used as intent out
+                        if not arg.type == "char":
+                            raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used"
+                                                       "like %s "
+                                                       % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
         else:
             # If the routine is external
             for arg in s_call.arguments:

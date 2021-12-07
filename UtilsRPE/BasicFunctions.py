@@ -73,10 +73,6 @@ def load_intrinsics():
     return intrinsics
 
 
-# List of all the intrinsic
-list_of_intrinsics = load_intrinsics()
-
-
 def literal_mask(string):
     splitted_string = [c for c in string]
     length = len(splitted_string)
@@ -141,7 +137,10 @@ def replace_structures(string):
         array_store = []
         for index, a in enumerate(array):
             array_store.append(a)
-            purged_string = purged_string.replace(a, "ARRAY" + str(index))
+            # Substitute the array one at a time (same substitution in different places correspond to different index)
+            purged_string = purged_string[:purged_string.index(a)] + \
+                            "ARRAY" + str(index) + \
+                            purged_string[purged_string.index(a)+len(a):]
     structure = re.findall(RegexPattern.structure, purged_string, re.I)
     if structure:
         for s in structure:
@@ -159,7 +158,8 @@ def replace_structures(string):
             # Don't replace with a word to avoid regex is_call_to_function to match
             purged_string = purged_string.replace(s, substitution)
         for index, a in enumerate(array):
-            purged_string = purged_string.replace("ARRAY" + str(index), array_store[index])
+            # Simple replace will substitute array1 in array10, with a trailing 0
+            purged_string = re.sub(r"\bARRAY" + str(index) + r'\b', array_store[index], purged_string)
         return purged_string
     return string
 
@@ -429,11 +429,9 @@ def remove_indexing(content):
         content = content.replace("XXX", "%")
         return content
     # If is a simple array with indexing
-    array = NatureDeterminer.is_an_array(content)
-    if array:
+    if NatureDeterminer.is_vector(content):
         # Case of a recursive call
-        array = array.replace("XXX", "%")
-        return array
+        return content[:content.index("(")].replace("XXX", "%")
     # Avoid problem with structure used as index
     content = content.replace("%", "XXX")
     # Used to avoid recursion error

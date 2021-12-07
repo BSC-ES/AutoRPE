@@ -16,7 +16,7 @@ def load_vault(path):
         return None
 
 
-def create_database(path_to_sources, extension=".f90"):
+def create_database(path_to_sources, extension=".f90", tracking=True):
     # Initialize an empty database
     vault = Vault()
     # Load all the files in the provided path with extension
@@ -26,7 +26,8 @@ def create_database(path_to_sources, extension=".f90"):
     # Fill database with info from input files
     ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
     # Fill "same_as" properties of variables, i.e. the list of variables that are not independent
-    TrackDependency.propagate_dependencies(vault)
+    if tracking:
+        TrackDependency.propagate_dependencies(vault)
     return vault
 
 
