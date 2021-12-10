@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -15,13 +16,13 @@ import warnings
 def get_variable(contents, procedure=None, vault=None, clean=False):
     contents = contents.replace(" ", "").strip()
 
-    contents = BasicFunctions.remove_literals(contents)
+    contents = MaskCreator.remove_literals(contents)
 
     if clean:
         contents = BasicFunctions.remove_unary_operator(contents)
     if NatureDeterminer.has_intrinsics(contents):
         if clean:
-            contents_no_intrinsic = NatureDeterminer.strip_from_intrinsic(contents)
+            contents_no_intrinsic = NatureDeterminer.mask_intrinsics(contents)
             ret_val = []
             for c_no_i in contents_no_intrinsic:
                 if not NatureDeterminer.is_a_number(c_no_i):
@@ -42,7 +43,7 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
 
     if NatureDeterminer.has_operations(contents):
         if clean:
-            operand = Splitter.split_elements_in_operations(contents, procedure, vault)
+            operand = Splitter.split_elements_in_operations(contents)
             ret_val = []
             for op in operand:
                 if not NatureDeterminer.is_a_number(op):
@@ -114,7 +115,7 @@ def get_pointer_target(line, procedure, vault):
 
     # Sometimes indexing uses SIZE intrinsic than makes it impossible to find the variable pt4d(1:SIZE(ptab, dim=1))
     if NatureDeterminer.has_intrinsics(pointer):
-        pointer = NatureDeterminer.strip_from_intrinsic(pointer)[0]
+        pointer = NatureDeterminer.mask_intrinsics(pointer)[0]
     ptr = get_variable(pointer, procedure, vault)
 
     if target.lower().replace(" ", "") == "null()":
@@ -219,7 +220,7 @@ def get_type_of_contents(contents, procedure, vault):
 
     if NatureDeterminer.has_operations(contents):
         try:
-            split_elements = Splitter.split_elements_in_operations(contents, procedure, vault)
+            split_elements = Splitter.split_elements_in_operations(contents)
             types = []
             for element in split_elements:
                 try:
@@ -347,7 +348,7 @@ def get_function_type(function_call, procedure, vault):
 
 def get_dimension_of_contents(contents, procedure, vault):
     # TODO: Improve this function to work properly in all cases.
-    contents = BasicFunctions.remove_literals(contents)
+    contents = MaskCreator.remove_literals(contents)
 
     # Remove possible +/- before variables
     contents = BasicFunctions.remove_unary_operator(contents)
@@ -383,7 +384,7 @@ def get_dimension_of_contents(contents, procedure, vault):
             pass
 
     if NatureDeterminer.has_operations(contents):
-        elements = Splitter.split_elements_in_operations(contents, procedure, vault)
+        elements = Splitter.split_elements_in_operations(contents)
         dimensions = [get_dimension_of_contents(e, procedure, vault) for e in elements]
         dimensions = [d for d in dimensions if d is not None]
         if not dimensions:

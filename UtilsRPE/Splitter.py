@@ -1,8 +1,7 @@
 import re
-
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunction
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
-import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
@@ -17,10 +16,7 @@ def split_hardcoded_array(string):
     return CallManager.find_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
-def split_elements_in_operations(string, procedure=None, vault=None):
-    if not NatureDeterminer.has_operations(string):
-        return None
-    operations = ["+", "-", "*", "/"]
+def _mask_exponential(string):
     exponentials_DPE = re.findall(RegexPattern.number_exp_DPE_notation, string, re.I)
     exp_var = re.finditer(RegexPattern.number_exponentiation, string, re.I)
     # When the var is elevate to some power, remove the power
@@ -36,25 +32,64 @@ def split_elements_in_operations(string, procedure=None, vault=None):
     # Substitute match with string, group 1, which correspond to the actual exponential
     for index, exponential_DPE in enumerate(exponentials_DPE):
         string = string.replace(exponential_DPE[1], "EXPONENTIAL_DPE" + str(index))
+    return exponentials_DPE, string
 
-    # Remove brackets used prioritize operation : (a + b) * c => a + b * c
-    string = BasicFunction.remove_brackets(string)
 
-    split_elements = split_elements_by_symbols(string, operations)
-
+def _unmask_exponential(split_elements, exponential_DPE):
     for index, element in enumerate(split_elements):
         split_elements[index] = element.replace("BEGIN_VECTOR", "(/")
         split_elements[index] = split_elements[index].replace("END_VECTOR", "/)")
 
     # Substitute back exponential
-    for index, exponential_DPE in enumerate(exponentials_DPE):
+    for index, e_DPE in enumerate(exponential_DPE):
         sub = "EXPONENTIAL_DPE" + str(index)
         for element in split_elements:
             if element.count(sub):
-                split_elements[split_elements.index(element)] = element.replace(sub, exponential_DPE[1])
-    if len(split_elements) == 1:
-        raise Error.SplitElementError("Not able to split element " + split_elements[0])
+                split_elements[split_elements.index(element)] = element.replace(sub, e_DPE[1])
     return split_elements
+
+
+def _unmask_array_and_func(arguments, dictionary_of_replacements):
+    replacement = True
+    while replacement:
+        replacement = [a for a in arguments if a.count("REPLACEMENT")]
+        for key, val in dictionary_of_replacements.items():
+            for arg_index, arg in enumerate(arguments):
+                if arg.count(key):
+                    arguments[arg_index] = arguments[arg_index].replace(key, val)
+
+    return arguments
+
+
+def split_elements_in_operations(string):
+
+    if not NatureDeterminer.has_operations(string):
+        return None
+    operations = ["+", "-", "*", "/"]
+
+    exponential_DPE, string = _mask_exponential(string)
+
+    string = BasicFunction.remove_brackets(string)
+
+    dictionary_of_replacements, string = MaskCreator.mask_arrays_and_structures(string)
+
+    # Now that all offenders have been masked, split the elements
+    listed_text = [c for c in string]
+    parenthesis_counter = 0
+    for index, c in enumerate(listed_text):
+        if c == "(":
+            parenthesis_counter += 1
+        elif c == ")":
+            parenthesis_counter -= 1
+        elif c in operations and parenthesis_counter == 0:
+            listed_text[index] = "#"
+    string = "".join(listed_text)
+    arguments = [x.strip() for x in string.split("#") if x.strip()]
+
+    # Substitute back all arrays and function
+    arguments = MaskCreator.unmask_from_dict(arguments, dictionary_of_replacements)
+    # Substitute back all exponential
+    return _unmask_exponential(arguments, exponential_DPE)
 
 
 def split_elements_in_comparison(string):
@@ -72,59 +107,6 @@ def split_elements_in_comparison(string):
         return elements_in_comparison
     else:
         return None
-
-
-def split_elements_by_symbols(string, symbols, procedure=None, vault=None):
-    import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-    """Return the list strings corresponding to the list of functions called in line"""
-    if not vault:
-        # line without literals to avoid parenthesis inside strings and other ugly stuff
-        no_literal_line = BasicFunctions.remove_literals(string)
-        functions = []
-
-        if not (re.search(RegexPattern.function_declaration, string, re.I) or
-                re.search(RegexPattern.subprogram_declaration, string, re.IGNORECASE)):
-
-            # Avoid structures to be identified as subprogram
-            no_literal_line = BasicFunctions.replace_structures(no_literal_line)
-            matches = [m for m in re.finditer(RegexPattern.call_to_function, no_literal_line, flags=re.I)]
-
-            for m in matches:
-                function_call = BasicFunctions.close_brackets(string[m.start(1):])
-                functions.append(function_call)
-    else:
-        functions = CallManager.get_procedure_inline(string, vault, procedure, only_function=True)
-        if functions:
-            functions = [f.call for f in functions]
-    # functions_new = CallManager.get_procedure_inline(string, procedure, vault, only_function=True)
-    dictionary_of_replacements = {}
-    if functions:
-        for index, function in enumerate(functions):
-            dictionary_of_replacements["REPLACEMENT%i" % index] = function
-            string_for_regex = function.replace('(', "\(")
-            string_for_regex = string_for_regex.replace(')', "\)")
-            string_for_regex = string_for_regex.replace('*', "\*")
-            string_for_regex = string_for_regex.replace('+', "\+")
-            string = re.sub(r'\b%s' % string_for_regex, "REPLACEMENT%i" % index, string)
-            # string = re.sub(r'\b%s' % RegexPattern.escape_string(function), "REPLACEMENT%i" % index, string)
-
-    listed_text = [c for c in string]
-    parenthesis_counter = 0
-    for index, c in enumerate(listed_text):
-        if c == "(":
-            parenthesis_counter += 1
-        elif c == ")":
-            parenthesis_counter -= 1
-        elif c in symbols and parenthesis_counter == 0:
-            listed_text[index] = "#"
-    string = "".join(listed_text)
-    arguments = [x.strip() for x in string.split("#") if x.strip()]
-
-    for key, function in dictionary_of_replacements.items():
-        while key in arguments:
-            arguments[arguments.index(key)] = arguments[arguments.index(key)].replace(key, function)
-
-    return arguments
 
 
 def split_vars_by_allocatable(variables):

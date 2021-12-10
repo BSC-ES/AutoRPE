@@ -58,6 +58,9 @@ Fortran_builtins = ["dimension", "intent", "type",
                     "where", "case", "character", "format", "flush", "rewind"]
 
 
+list_of_key = ["dim", "mask", "kind", "back"]
+
+comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]
 # List of all the intrinsic
 list_of_intrinsics = load_intrinsics()
 

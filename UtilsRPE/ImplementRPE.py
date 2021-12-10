@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -8,7 +9,6 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Vault as Vault
-import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import re
 
 # Hardcoded list, this should be solved
@@ -282,7 +282,7 @@ class ImplementRPE:
                     line_container, arguments = Splitter.split_line_container_and_arguments(module.lines[l_index])
                     if not arguments:
                         continue
-                    mask = BasicFunctions.literal_mask(line)
+                    mask = MaskCreator.literal_mask(line)
                     for argument_index, argument in enumerate(arguments):
                         if mask[line.index(argument) + 1]:
                             continue
@@ -333,7 +333,7 @@ class ImplementRPE:
             replacements = []
             pieces_to_replace = []
             matches_start_list = []
-            mask = BasicFunctions.literal_mask(_line)
+            mask = MaskCreator.literal_mask(_line)
             for intrinsic in list_of_intrinsics_2fix:
 
                 # Search for the intrinsics
@@ -527,7 +527,7 @@ class ImplementRPE:
 
     def get_intrinsic_real_part(self, element, procedure):
         # We need to fix ALL intrinsic, because their overload is not available at declaration time
-        intrinsic_argument = NatureDeterminer.strip_from_intrinsic(element)
+        intrinsic_argument = MaskCreator.mask_intrinsics(element)
         rpe_element = []
         for el in intrinsic_argument:
             if Getter.get_type_of_contents(el, procedure, self.vault) == 'rpe_var':
@@ -544,7 +544,7 @@ class ImplementRPE:
         return element
 
     def _call_to_derived_type_constructor(self, line, module_name):
-        line = BasicFunctions.remove_literals(line)
+        line = MaskCreator.remove_literals(line)
         matches = re.finditer(RegexPattern.assignation_to_DT, line, flags=re.I)
         if matches:
             for m in matches:

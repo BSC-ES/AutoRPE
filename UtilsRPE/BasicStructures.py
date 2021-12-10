@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import itertools
 
 
@@ -294,7 +295,7 @@ class Module(SourceFile):
         self.blocks = []
         for _index, _line in enumerate(self.lines):
             _line = _line.strip()
-            _line = BasicFunctions.remove_literals(_line)
+            _line = MaskCreator.remove_literals(_line)
             _pattern = None
             if _line.lower().count("subroutine"):
                 _pattern = RegexPattern.subroutine_declaration

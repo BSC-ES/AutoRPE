@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Splitter as Splitter
@@ -496,7 +497,7 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
         piece_to_replace = piece_to_replace + r"(?!%val)"
         piece_to_replace = piece_to_replace + r"(?! *\()"
     # Before performing the substitution remove strings to avoid substitution inside them
-    mask = BasicFunctions.literal_mask(string)
+    mask = MaskCreator.literal_mask(string)
     literal_part = []
     n_of_literal = -1
 
@@ -767,7 +768,7 @@ def _check_if_condition(line, var_name):
 
 def _in_which_type_definition(_line, type_def):
     _line = _line.strip().lower()
-    _line = BasicFunctions.remove_literals(_line)
+    _line = MaskCreator.remove_literals(_line)
     _pattern_type = "^ *type[^(].*::(.*)"
     _pattern_type_alt = "^ *type[^(](.*)"
     _pattern_type_end = "^ *end *type"

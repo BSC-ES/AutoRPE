@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
@@ -16,7 +17,7 @@ Fortran_builtins = ["dimension", "intent", "type",
 
 def is_function_declaration_statement(line):
     # Remove matches inside write(*,*) statements
-    line = BasicFunctions.remove_literals(line)
+    line = MaskCreator.remove_literals(line)
     # Check for function declaration syntax
     is_start = re.search(RegexPattern.function_declaration, line, re.MULTILINE | re.IGNORECASE)
     if is_start:
@@ -73,30 +74,6 @@ def is_a_number(string):
         return False
 
 
-def is_an_array(string):
-    """ Check if the string is an array with indexing"""
-    starts_with_array = re.match(RegexPattern.call_to_function, string.strip(), re.I)
-    if starts_with_array:
-        # Check if the entire expression is just an array
-        array = BasicFunctions.close_brackets(string[starts_with_array.start():])
-        if array == string:
-            # Returns the name of the array or the function
-            return starts_with_array.group(1)
-    return None
-
-
-def is_sliced_array(string):
-    from AutoRPE.UtilsRPE.CallManager import find_call_arguments
-    # Check if one of the argument is a slice: then is an array (matches function call syntax)
-    if is_vector(string):
-        arguments = find_call_arguments(string)
-        # No arguments: it is a function or a single variable
-        for arg in arguments:
-            if re.match(r"\w*:\w*", arg) or arg == ":":
-                return True
-    return False
-
-
 def is_an_hardcoded_array(string):
     match = re.match(RegexPattern.hardcoded_array, string)
     if match:
@@ -106,7 +83,7 @@ def is_an_hardcoded_array(string):
 
 def is_pointer_assignment(string):
     pattern = ".* => .*"
-    mask = BasicFunctions.literal_mask(string)
+    mask = MaskCreator.literal_mask(string)
     match = re.search(pattern, string, flags=re.I)
     if match and not mask[string.index("=>")]:
         return True
@@ -114,7 +91,7 @@ def is_pointer_assignment(string):
 
 
 def is_logical_comparison(string):
-    for element in comparison_operators:
+    for element in SourceManager.comparison_operators:
         if string.lower().count(element):
             return True
     return False
@@ -128,7 +105,7 @@ def is_keyword_argument(argument):
         return False
 
 
-def is_vector(contents):
+def is_array(contents, check_sliced=False):
     import AutoRPE.UtilsRPE.CallManager as CallManager
     """
         This function first does a first filter checking that the syntax is similar to a function call and afterwards
@@ -143,11 +120,19 @@ def is_vector(contents):
         arguments = CallManager.find_call_arguments(contents)
         # No arguments: it is a function or a single variable
         if arguments:
-            return True
+            if not check_sliced:
+                return True
+            else:
+                # check if an argument is a slice
+                for arg in arguments:
+                    if re.match(r"\w*:\w*", arg) or arg == ":":
+                        return True
+                return False
     return False
 
 
 def has_operations(string):
+    import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
     # TODO: Deal with "list comprehension" i.e. : ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
@@ -164,7 +149,7 @@ def has_operations(string):
     if string.count("'") or string.count('"'):
         return False
 
-    if is_vector(string):
+    if is_array(string):
         return False
 
     # Remove the unary operators
@@ -176,7 +161,7 @@ def has_operations(string):
     string = string.replace("/)", ")")
 
     # Substitutes arrays and structures, then deletes useless brackets
-    string = remove_arrays_and_structures(string)
+    string = MaskCreator.mask_arrays_and_structures(string)[1]
 
     # Check for exponential, regex is needed to ensure is not just one of the variables that ends with 'e'
     exp_DPE = re.search(RegexPattern.number_exp_DPE_notation, string)
@@ -194,7 +179,7 @@ def has_operations(string):
 
 
 def has_intrinsics(string):
-    for key in list_of_key:
+    for key in SourceManager.list_of_key:
         if string.lower().count(key):
             key_match = r"\s*[ ,(+-]%s *= *\w" % key
             string = re.sub(key_match, "", string, re.I)
@@ -216,77 +201,10 @@ def has_intrinsics(string):
     return None
 
 
-def strip_from_intrinsic(string):
-    import AutoRPE.UtilsRPE.CallManager as CallManager
-    intrinsic = has_intrinsics(string)
 
-    while intrinsic:
-        # Get the intrinsic call
-        intrinsic_call = BasicFunctions.close_brackets(
-            string[re.search(RegexPattern.name_occurrence % intrinsic, string, re.I).start():])
-        called_arg = CallManager.find_call_arguments(intrinsic_call)
-        arguments_to_remove = []
-        if intrinsic.lower() == 'reshape':
-            # Remove loop index if present
-            called_arg = called_arg[:1]
-        for arg in called_arg:
-            if arg.split("=")[0] in list_of_key:
-                arguments_to_remove.append(arg)
-        # Removed key specification
-        for arg in arguments_to_remove:
-            called_arg.remove(arg)
-        # Rejoin pure arguments
-        if len(called_arg) > 1:
-            string = string.replace(intrinsic_call, "("+",".join(called_arg)+")", re.I)
-        else:
-            string = string.replace(intrinsic_call, called_arg[0], re.I)
-        if BasicFunctions.is_all_inside_parenthesis(string):
-
-            string = BasicFunctions.remove_outer_brackets(string)
-        # Check for further intrinsics
-        intrinsic = has_intrinsics(string)
-    # Check if is a cast with precision and the precision was not specified via key
-    called_arg = CallManager.find_call_arguments("(" + string + ")")
-    if len(called_arg) == 2:
-        if called_arg[1] in VariablePrecision.lookup_table:
-            return [called_arg[0]]
-        # It is the dimension ?
-        if is_a_number(called_arg[1]):
-            return [called_arg[0]]
-    if len(called_arg) > 1:
-        raise Error.VariableNotFound("The string %s is not a variable" % string)
-    return called_arg
 
 
 # PRIVATE
 
-# Substitutes arrays and structures, then deletes useless brackets
-# Used in has_operations
-def remove_arrays_and_structures(string):
-    replacement_index = 0
-    arrays = True
-    replacement_list = []
-    # Check if the entire string is an array
-    array = is_an_array(string)
-    if array:
-        return "REPLACEMENT"
-    # Checks for all array pattern, and substitute with string
-    while arrays:
-        arrays = re.findall(RegexPattern.array, string)
-        for array in arrays:
-            string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
-            replacement_list.append(array)
-            replacement_index += 1
-
-        # Substitute structures with string
-        structures = re.findall(r"\w+%\w+", string)
-        for struct in structures:
-            string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
-            replacement_list.append(struct)
-            replacement_index += 1
-            arrays = True
-    return string
 
 
-list_of_key = ["dim", "mask", "kind", "back"]
-comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]

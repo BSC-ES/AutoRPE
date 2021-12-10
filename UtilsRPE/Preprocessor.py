@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 from AutoRPE.UtilsRPE.Splitter import split_semicolon
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import re
@@ -16,9 +17,9 @@ def clean(file):
     # Remove all comments from all the lines
     remove_all_comments(file)
     # Deletes all the empty lines
-    file.lines = BasicFunctions.remove_empty_lines(file.lines)
+    file.lines = remove_empty_lines(file.lines)
     # Merges commands split on multiples lines
-    file.lines = BasicFunctions.merge_lines(file.lines)
+    file.lines = merge_lines(file.lines)
     # Split multiple command lines
     split_lines(file)
     # Split lines with more than one declaration
@@ -59,7 +60,7 @@ def remove_multiple_space(file):
     for index, line in enumerate(file.lines):
         match_index = [[i.start(), i.end()] for i in re.finditer('\\s\\s+', line)][::-1]
         if match_index:
-            literal_masks = BasicFunctions.literal_mask(line)
+            literal_masks = MaskCreator.literal_mask(line)
             line = list(itertools.chain.from_iterable([list(piece) for piece in list(line)]))
             for mi in match_index:
                 if not literal_masks[mi[0]]:
@@ -74,7 +75,7 @@ def split_declarations(file):
     length = len(file.lines)
     while _index < length:
         line = file.lines[_index]
-        line = BasicFunctions.remove_literals(line)
+        line = MaskCreator.remove_literals(line)
         if line.count("::") and not re.search(RegexPattern.string_array_initialization, line):
             attributes, arguments = line.split("::")
             arguments = CallManager.find_call_arguments("c(%s)" % arguments)
@@ -142,3 +143,40 @@ def _remove_F77_parameter_declaration(file):
 
             # Delete parameter declaration
             file.lines[line_index] = ""
+
+
+def merge_lines(_lines):
+    """
+    Given a file, puts back on the same line commands split with a &
+    """
+    for _index, _line in enumerate(_lines):
+
+        line = _lines[_index]
+        if not line:
+            continue
+        if line[0] == "#":
+            continue
+        if line.count("&"):
+            i = 1
+            while line and line.strip()[-1] == "&":
+                line1 = line
+                line2 = _lines[_index + i]
+                line = line1.replace("&", "").rstrip() + line2
+                i += 1
+            line = line.replace("&", "")
+            _lines[_index] = line
+            # # A commands to delete unnecessary spaces (gives some problems right now)
+            # line = re.sub(", +", ", ", line)
+            # line = re.sub(":  +", ":  ", line)
+            # _lines[_index] = line
+            for j in range(1, i):
+                _lines[_index + j] = ""
+    _lines = remove_empty_lines(_lines)
+    return _lines
+
+
+def remove_empty_lines(_lines):
+    """
+      Remove empty strings from list of strings
+    """
+    return [_l for _l in _lines if _l.strip()]

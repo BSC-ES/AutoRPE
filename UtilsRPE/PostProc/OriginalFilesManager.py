@@ -2,6 +2,7 @@ import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -60,10 +61,10 @@ def merge_line_in_file(line_index, module):
     """
     Given a line index corresponding to a split line, copies all the  pieces up to the line index and remove empty lines
     """
-    line = BasicFunctions.merge_line_range(module.lines, line_index)
+    line = merge_line_range(module.lines, line_index)
     module.lines[line_index] = line
     # Remove lines that will be empty now
-    for j in range(1, BasicFunctions.merge_line_range.number):
+    for j in range(1, merge_line_range.number):
         module.lines[line_index + j] = ""
     # Rebuilt text and lines
     module.rebuild_text()
@@ -177,7 +178,7 @@ def substitute_preprocessor_var(arguments, original_module):
     for ind, argument in enumerate(new_argument):
         # Remove indexing  to facilitate the regex match
         if NatureDeterminer.has_intrinsics(argument):
-            argument = NatureDeterminer.strip_from_intrinsic(argument)
+            argument = NatureDeterminer.mask_intrinsics(argument)
             if len(argument) == 1:
                 argument = argument[0]
             else:
@@ -269,11 +270,11 @@ def find_subprogram_call(subprogram_call, original_modules, substitute_preproc=T
     # Search for all the calls with this program name and argument inside the subprogram body
     for index, line in enumerate(original_module.lines[indices[0]:indices[1] + 1]):
         # Return merged line if the line is split
-        line = BasicFunctions.merge_line_range(original_module.lines, indices[0] + index)
+        line = merge_line_range(original_module.lines, indices[0] + index)
         # Remove comments, char and if condition to avoid false positive
         line = BasicFunctions.remove_comments(line)
         line = BasicFunctions.clean_if_else_condition(line, subprogram_name)
-        line = BasicFunctions.remove_literals(line)
+        line = MaskCreator.remove_literals(line)
         # Remove spaces to avoid differences with match name
         line = BasicFunctions.remove_spaces(line)
 
@@ -296,12 +297,12 @@ def find_subprogram_call(subprogram_call, original_modules, substitute_preproc=T
                 line = _process_cast(c)
                 # Check if the call corresponds
                 if BasicFunctions.remove_spaces(subprogram_call.call) == c.strip():
-                    line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
+                    line_obj = Lines(indices[0] + index, merge_line_range.number)
                     found_lines.lines.append(line_obj)
                     continue
 
         # if line was split, jump the merged indices
-        for i in range(BasicFunctions.merge_line_range.number - 1):
+        for i in range(merge_line_range.number - 1):
             continue
 
     if not found_lines.lines and substitute_preproc:
@@ -314,7 +315,8 @@ def find_subprogram_call(subprogram_call, original_modules, substitute_preproc=T
                 subprogram_call.arguments[arg_ind].name = an_new
             found_lines = find_subprogram_call(subprogram_call, original_modules, substitute_preproc=False)
         if not found_lines.lines:
-            raise Error.LineNotFound("Call %s not found in module %s", subprogram_call.call, original_module.module_name)
+            raise Error.LineNotFound("Call %s not found in module %s", subprogram_call.call,
+                                     original_module.module_name)
     return found_lines
 
 
@@ -360,7 +362,7 @@ def cast_variable(var_name, precision, original_module, original_line):
     for index, line in enumerate(check_line):
         # Avoid casting more than once but check if on another split line the variable is present
         if line.count(cast % var_name):
-            purged_line = BasicFunctions.remove_literals(line)
+            purged_line = MaskCreator.remove_literals(line)
             name_occurrence = [i for i in re.findall(RegexPattern.escape_string(var_name), purged_line)]
             cast_occurrence = [i for i in re.findall(RegexPattern.escape_string(cast % var_name), purged_line)]
             if len(cast_occurrence) != len(name_occurrence):
@@ -378,3 +380,25 @@ def cast_variable(var_name, precision, original_module, original_line):
                     raise Error.ExceptionNotManaged
             return index + original_line.idx, new_line
     return index + original_line.idx, line
+
+
+# Merge calls split on multiple lines and remove comments
+def merge_line_range(lines, line_index):
+    line = BasicFunctions.remove_comments(lines[line_index]).strip()
+
+    merge_line_range.number = 1
+    if line.count("&"):
+        while line and line.strip()[-1] == "&":
+            line1 = line
+            while BasicFunctions.remove_comments(lines[line_index + merge_line_range.number]).strip() == "":
+                merge_line_range.number = merge_line_range.number + 1
+            line2 = BasicFunctions.remove_comments(lines[line_index + merge_line_range.number])
+            line = line1.replace("&", "").rstrip() + line2
+            merge_line_range.number += 1
+        line = line.replace("&", "")
+        line = re.sub(", +", ", ", line)
+        line = re.sub(":  +", ":  ", line)
+        line = line.strip() + "\n"
+
+    return line
+

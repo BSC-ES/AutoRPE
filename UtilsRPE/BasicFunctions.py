@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
@@ -48,7 +49,7 @@ def load_sources(input_path, extension=[".f90"]):
         for file in file_list:
             header_files = [l.lower().split("include")[1] for l in file.lines if
                             # remove comments and literals and search for the # include path
-                            re.search(RegexPattern.name_occurrence % "include", remove_comments(remove_literals(l)), re.I)]
+                            re.search(RegexPattern.name_occurrence % "include", remove_comments(MaskCreator.remove_literals(l)), re.I)]
             for h_90 in header_files:
                 h_90 = h_90.replace("\"", "").strip()
                 h_90 = h_90.replace("\'", "").strip()
@@ -73,101 +74,16 @@ def load_intrinsics():
     return intrinsics
 
 
-def literal_mask(string):
-    splitted_string = [c for c in string]
-    length = len(splitted_string)
-    mask = []
-    inside_literal = False
-    marker = None
-    for i in range(length):
-        if splitted_string[i] == "\"":
-            if not inside_literal:
-                inside_literal = True
-                marker = "\""
-                mask.append(False)
-            else:
-                if marker == "\"":
-                    inside_literal = False
-                    marker = None
-                    mask.append(False)
-                elif marker == "'":
-                    mask.append(True)
-                else:
-                    raise AssertionError("Should not happen!")
-        elif splitted_string[i] == "'":
-            if not inside_literal:
-                inside_literal = True
-                marker = "'"
-                mask.append(False)
-            else:
-                if marker == "'":
-                    inside_literal = False
-                    marker = None
-                    mask.append(False)
-                elif marker == "\"":
-                    mask.append(True)
-                else:
-                    raise AssertionError("Should not happen!")
-        else:
-            if not inside_literal:
-                mask.append(False)
-            else:
-                mask.append(True)
-
-    return mask
-
-
-def remove_literals(string):
-    mask = literal_mask(string)
-    modified_string = "".join(
-        [c if not mask[i] else " " for i, c in enumerate(string)])
-    return modified_string
-
-
 def remove_unary_operator(string):
     """Remove unary operator if present"""
     import re
     return re.sub(RegexPattern.unary_operator, "", string)
 
 
-def replace_structures(string):
-    array = re.findall(RegexPattern.array, string, re.I)
-    purged_string = string
-    if array:
-        array_store = []
-        for index, a in enumerate(array):
-            array_store.append(a)
-            # Substitute the array one at a time (same substitution in different places correspond to different index)
-            purged_string = purged_string[:purged_string.index(a)] + \
-                            "ARRAY" + str(index) + \
-                            purged_string[purged_string.index(a)+len(a):]
-    structure = re.findall(RegexPattern.structure, purged_string, re.I)
-    if structure:
-        for s in structure:
-            # Keep the length of the string constant, so that regex doesn't fail
-            substitution = ""
-            if s.count("ARRAY"):
-                array_number = re.findall(r"\barray(\d+)", s, re.I)
-                len_s = len(s)
-                for number in array_number:
-                    len_s -= len("ARRAY"+number)
-                    substitution += "#"*len(array_store[int(number)])
-                substitution += "#"*len_s
-            else:
-                substitution = "#"*len(s)
-            # Don't replace with a word to avoid regex is_call_to_function to match
-            purged_string = purged_string.replace(s, substitution)
-        for index, a in enumerate(array):
-            # Simple replace will substitute array1 in array10, with a trailing 0
-            purged_string = re.sub(r"\bARRAY" + str(index) + r'\b', array_store[index], purged_string)
-        return purged_string
-    return string
-
-
 def close_brackets(string):
     started = False
     bracket_counter = 0
-    mask = literal_mask(string)
+    mask = MaskCreator.literal_mask(string)
 
     for _i, _c in enumerate(string):
         if _c == "(" and not mask[_i]:
@@ -290,7 +206,7 @@ def remove_comments(string):
         if not string.count("'") and not string.count('"'):
             string = string[:string.find("!")]
         else:
-            mask = literal_mask(string)
+            mask = MaskCreator.literal_mask(string)
             # Looking for
             splitted_string = [c for c in string]
             splitted_string = ["{" if c == "!" and mask[i] else c for i, c in enumerate(splitted_string)]
@@ -358,13 +274,6 @@ def remove_outer_brackets(string):
         return string
 
 
-def remove_empty_lines(_lines):
-    """
-      Remove empty strings from list of strings
-    """
-    return [_l for _l in _lines if _l.strip()]
-
-
 def remove_spaces(string):
     return re.sub('\\s\\s+', r' ', string)
 
@@ -389,7 +298,7 @@ def remove_brackets(string):
             replacement_index += 1
 
         # Substitute structures with string
-        structures = re.findall(r"\w+%\w+", string)
+        structures = re.findall(RegexPattern.structure, string)
         for struct in structures:
             string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
             replacement_list.append(struct)
@@ -429,7 +338,7 @@ def remove_indexing(content):
         content = content.replace("XXX", "%")
         return content
     # If is a simple array with indexing
-    if NatureDeterminer.is_vector(content):
+    if NatureDeterminer.is_array(content):
         # Case of a recursive call
         return content[:content.index("(")].replace("XXX", "%")
     # Avoid problem with structure used as index
@@ -456,53 +365,8 @@ def remove_indexing(content):
     return clean_content
 
 
-def merge_lines(_lines):
-    """
-    Given a file, puts back on the same line commands split with a &
-    """
-    for _index, _line in enumerate(_lines):
-
-        line = _lines[_index]
-        if not line:
-            continue
-        if line[0] == "#":
-            continue
-        if line.count("&"):
-            i = 1
-            while line and line.strip()[-1] == "&":
-                line1 = line
-                line2 = _lines[_index + i]
-                line = line1.replace("&", "").rstrip() + line2
-                i += 1
-            line = line.replace("&", "")
-            _lines[_index] = line
-            # # A commands to delete unnecessary spaces (gives some problems right now)
-            # line = re.sub(", +", ", ", line)
-            # line = re.sub(":  +", ":  ", line)
-            # _lines[_index] = line
-            for j in range(1, i):
-                _lines[_index + j] = ""
-    _lines = remove_empty_lines(_lines)
-    return _lines
 
 
-# Merge calls split on multiple lines and remove comments
-def merge_line_range(lines, line_index):
-    line = remove_comments(lines[line_index]).strip()
 
-    merge_line_range.number = 1
-    if line.count("&"):
-        while line and line.strip()[-1] == "&":
-            line1 = line
-            while remove_comments(lines[line_index + merge_line_range.number]).strip() == "":
-                merge_line_range.number = merge_line_range.number + 1
-            line2 = remove_comments(lines[line_index + merge_line_range.number])
-            line = line1.replace("&", "").rstrip() + line2
-            merge_line_range.number += 1
-        line = line.replace("&", "")
-        line = re.sub(", +", ", ", line)
-        line = re.sub(":  +", ":  ", line)
-        line = line.strip() + "\n"
 
-    return line
 

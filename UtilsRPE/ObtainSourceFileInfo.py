@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
@@ -161,7 +162,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end,
 
     # Lines that are variable declarations
     _all_declaration = [_l.strip() for _l in _subprogram_lines if
-                        re.search(obj_to_find, BasicFunctions.remove_literals(_l), re.I) and not
+                        re.search(obj_to_find, MaskCreator.remove_literals(_l), re.I) and not
                         (re.search(RegexPattern.general_allocation, _l, re.I) or
                          re.search(RegexPattern.string_array_initialization, _l, re.I))]
 

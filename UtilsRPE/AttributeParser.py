@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
@@ -186,7 +187,7 @@ def parse_attributes(attributes, variables):
 # TODO: If the string of arguments contains parenthesis, we should keep information about the dimensions.
 # TODO: If the argument has a value declaration, we should get rid of this.
 def get_variable_name(attributes):
-    attributes = BasicFunctions.remove_literals(attributes)
+    attributes = MaskCreator.remove_literals(attributes)
     attributes = replace_comma_outside_parenthesis_by_hashtag(attributes)
     attributes = [l.strip().replace("#", ",") for l in attributes.split(",")]
     attributes = [el[:el.find("(")] if el.count("(") else el for el in attributes]

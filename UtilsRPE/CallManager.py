@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
@@ -25,7 +26,7 @@ def find_argument_intervals(string):
     # Given a line with a call to a function, give the index intervals of the different arguments.
 
     # Mask to avoid scanning inside strings
-    mask = BasicFunctions.literal_mask(string)
+    mask = MaskCreator.literal_mask(string)
 
     # Find all opening parenthesis
     op = [i for i, x in enumerate(string) if x == "(" and not mask[i]]
@@ -49,7 +50,7 @@ def find_argument_intervals(string):
     split_line = [c for c in arguments_text]
 
     commas = []
-    mask = BasicFunctions.literal_mask(arguments_text)
+    mask = MaskCreator.literal_mask(arguments_text)
     for i, c in enumerate(split_line):
         # Had to add this to avoid problems with commas inside strings"
         if c == ",":
@@ -78,7 +79,7 @@ def find_argument_intervals(string):
 
 
 def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False):
-    from AutoRPE.UtilsRPE.NatureDeterminer import is_sliced_array
+    from AutoRPE.UtilsRPE.NatureDeterminer import is_array
     """
     Identify if a certain string is a call to a function or it's an array.
     """
@@ -92,7 +93,7 @@ def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False):
         return False
 
     # Check if one of the argument is a slice: then is an array (matches function call syntax)
-    if is_sliced_array(contents):
+    if is_array(contents, check_sliced=True):
         return False
 
     function_name = find_called_function(contents)
@@ -158,7 +159,7 @@ def _get_subroutine(string, procedure, vault):
 def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     import AutoRPE.UtilsRPE.Getter as Getter
     string = string.strip()
-    string = BasicFunctions.remove_literals(string)
+    string = MaskCreator.remove_literals(string)
     to_return = []
     external_subprogram = []
     is_unknown_external = False
@@ -167,7 +168,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
         return to_return
 
     # Avoid structures to be identified as subprogram
-    purged_string = BasicFunctions.replace_structures(string)
+    purged_string = MaskCreator.mask_arrays_and_structures(string, only_structures=True)[1]
     matches = [m for m in re.finditer(regex_pattern, purged_string, flags=re.I)]
     if matches:
         for m in matches:
@@ -183,7 +184,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                     if not function:
                         continue
                 except Error.ProcedureNotFound:
-                    # An external function was hit, Create an external subprogram to be returned as the error
+                    # An external function was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
                     subprogram = [procedure_type(subprogram_name, module=None, is_external=True)]
 

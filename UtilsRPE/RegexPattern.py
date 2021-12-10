@@ -24,7 +24,7 @@ array_with_member = array + r"%\w+"
 array_with_array_member = array + "%" + array
 
 ###### STRUCTURE
-# Simple multulayer strucure a%b%c%...
+# Simple multilayer strucure a%b%c%...
 structure = r"\w+(?:%\w+)+"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
@@ -144,7 +144,7 @@ assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 CAST = r'CAST(WP|DP)'
 
 
-def escape_string(string):
+def escape_string(string, strict=True):
     import re
     escaped_string = string
     # In case string does start with a char we'll add the \b to indicate a word border
@@ -160,7 +160,7 @@ def escape_string(string):
     if escaped_string.count("("):
         escaped_string = escaped_string.replace("(", r"\s*\(")
         # Avoid matching structures
-        if not escaped_string.count("%"):
+        if not escaped_string.count("%") and strict:
             escaped_string = escaped_string.replace(")", r"\)(?!%)")
         else:
             escaped_string = escaped_string.replace(")", r"\)")
