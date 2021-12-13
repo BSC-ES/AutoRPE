@@ -278,53 +278,6 @@ def remove_spaces(string):
     return re.sub('\\s\\s+', r' ', string)
 
 
-def remove_brackets(string):
-    """
-    Remove those brackets that do not belong to arrays, but are used to prioritize operations
-    ((a(1)*b(3)) + c(2)) => a(1) * b(3) + c(2)
-    """
-    replacement_index = 0
-    arrays = True
-    replacement_list = []
-
-    if string.strip()[0] == "[" and string.strip()[-1] == "]":
-        string = string.strip()[1:-1]
-    # Checks for all array pattern, and substitute with string
-    while arrays:
-        arrays = re.findall(RegexPattern.array, string)
-        for array in arrays:
-            string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
-            replacement_list.append(array)
-            replacement_index += 1
-
-        # Substitute structures with string
-        structures = re.findall(RegexPattern.structure, string)
-        for struct in structures:
-            string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
-            replacement_list.append(struct)
-            replacement_index += 1
-            arrays = True
-    functions = re.search(r"\w+\s*\(", string)
-    if functions:
-        matches = re.finditer(r"\w+\s*\(", string, flags=re.I)
-        matches_start = [m.start(0) for m in matches][::-1]
-        for start in matches_start:
-            func = close_brackets(string[start:])
-            string = string.replace(func, "REPLACEMENT" + str(replacement_index))
-            replacement_list.append(func)
-            replacement_index += 1
-
-    # Now is safe to discard brackets
-    string = string.replace("(", " ")
-    string = string.replace(")", " ")
-
-    # Substitute back the original structures
-    for index, replacement in reversed(list(enumerate(replacement_list))):
-        string = string.replace("REPLACEMENT" + str(index), replacement)
-
-    return string
-
-
 def remove_indexing(content):
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
     # If there are not brackets, there is no indexing
