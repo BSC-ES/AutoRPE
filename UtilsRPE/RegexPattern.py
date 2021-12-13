@@ -1,13 +1,12 @@
-# Stores pattern reused along the code
+# Store pattern reused along the code
 
 # Captures a real number with precision specification: 0.5_dp / 0_sp
 real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
 integer_number_with_precision = r"^[0-9\.]*_\d+$"
 # Pattern for numbers in exponential form: a - 1.e-20_wp + b group 2 will be 1.e-20_wp
-number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
 number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*[e|d][+|-]*\d+(_\w+)?)(\W|$)'
 # Pattern for numbers with exponentiation, var**2
-number_exponentiation = r'\w+(\*\*\d+(\.\d*|_\w+)*)'
+number_exponentiation = r'\*\*\s*\w+(\.\d*|_\w+)*'
 
 # Unary operator, i.e. +/- when preceding a variable
 unary_operator = r'^\s*[\+\-]'
@@ -16,7 +15,7 @@ variable = r"^\w+$"
 name_occurrence = r'\b%s\b'
 #### ARRAY
 # Matches simple array, and sliced array
-array = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
+array = r"\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
 match_array_brackets = r"\w*\s*(\(\s*[\w,:\d\s+\-\*=]+\s*\))"
 # array(:)%b
 array_with_member = array + r"%\w+"
@@ -110,7 +109,7 @@ subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 
 # CALL
 # (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
-call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?![0-9])[a-z0-9_]+)\s*\("
+call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)\w+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
 call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
 call_to_subroutine_name = r'^\s*call\s+%s\b'
