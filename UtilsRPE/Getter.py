@@ -366,7 +366,7 @@ def get_dimension_of_contents(contents, procedure, vault):
     # Adding a workaround for casts
     if CallManager.is_call_to_function(contents, procedure, vault):
         fun = CallManager.find_called_function(contents)
-        if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs"]:
+        if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs", "log"]:
             return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
         elif fun.lower() == "sum" or fun.lower() == "maxval":
             if contents.lower().count("dim="):
@@ -381,7 +381,7 @@ def get_dimension_of_contents(contents, procedure, vault):
             return 0
         else:
             # it was not a cast?
-            pass
+            raise Error.ExceptionNotManaged("Something went wrong finding the dimension of %s" % contents)
 
     if NatureDeterminer.has_operations(contents):
         elements = Splitter.split_elements_in_operations(contents)
