@@ -16,97 +16,47 @@ def split_hardcoded_array(string):
     return CallManager.find_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
 
 
-def _mask_exponential(string):
-    exponentials_DPE = re.findall(RegexPattern.number_exp_DPE_notation, string, re.I)
-    exp_var = re.finditer(RegexPattern.number_exponentiation, string, re.I)
-    # When the var is elevate to some power, remove the power
-    for e_var in exp_var:
-        string = string.replace(e_var.group(1), "")
-        # If is just a single variable, return it
-        if re.match(RegexPattern.variable, string, re.I):
-            return [string]
-
-    string = string.replace("(/", "BEGIN_VECTOR")
-    string = string.replace("/)", "END_VECTOR")
-
-    # Substitute match with string, group 1, which correspond to the actual exponential
-    for index, exponential_DPE in enumerate(exponentials_DPE):
-        string = string.replace(exponential_DPE[1], "EXPONENTIAL_DPE" + str(index))
-    return exponentials_DPE, string
-
-
-def _unmask_exponential(split_elements, exponential_DPE):
-    for index, element in enumerate(split_elements):
-        split_elements[index] = element.replace("BEGIN_VECTOR", "(/")
-        split_elements[index] = split_elements[index].replace("END_VECTOR", "/)")
-
-    # Substitute back exponential
-    for index, e_DPE in enumerate(exponential_DPE):
-        sub = "EXPONENTIAL_DPE" + str(index)
-        for element in split_elements:
-            if element.count(sub):
-                split_elements[split_elements.index(element)] = element.replace(sub, e_DPE[1])
-    return split_elements
-
-
-def _unmask_array_and_func(arguments, dictionary_of_replacements):
-    replacement = True
-    while replacement:
-        replacement = [a for a in arguments if a.count("REPLACEMENT")]
-        for key, val in dictionary_of_replacements.items():
-            for arg_index, arg in enumerate(arguments):
-                if arg.count(key):
-                    arguments[arg_index] = arguments[arg_index].replace(key, val)
-
-    return arguments
-
-
 def split_elements_in_operations(string):
 
     if not NatureDeterminer.has_operations(string):
         return None
+    # Operator that will be split
     operations = ["+", "-", "*", "/"]
 
-    exponential_DPE, string = _mask_exponential(string)
+    # Remove exponent in the form of d**N: it will mess up with normal operators. It will not be substituted back
+    string = MaskCreator.remove_pow(string)
+    string = BasicFunction.remove_unary_operator(string)
+    # Dict to store all entities that will need a mask
+    dictionary_of_replacements = {}
+    # Mask the exponential form of numbers/variables (may contain operations in the exponent)
+    string = MaskCreator.mask_exponential(string, dictionary_of_replacements)
 
-    string = BasicFunction.remove_brackets(string)
+    # Mask all arrays and structures (may contain operation in indexing)
+    string = MaskCreator.mask_arrays_and_structures(string, dictionary_of_replacements=dictionary_of_replacements)
 
-    dictionary_of_replacements, string = MaskCreator.mask_arrays_and_structures(string)
+    # Mask all functions call (may contain operation in arguments)
+    string = MaskCreator.mask_functions(string, dictionary_of_replacements)
+
+    # Now is safe to remove brackets
+    string = string.replace("(", "")
+    string = string.replace(")", "")
 
     # Now that all offenders have been masked, split the elements
-    listed_text = [c for c in string]
-    parenthesis_counter = 0
-    for index, c in enumerate(listed_text):
-        if c == "(":
-            parenthesis_counter += 1
-        elif c == ")":
-            parenthesis_counter -= 1
-        elif c in operations and parenthesis_counter == 0:
-            listed_text[index] = "#"
-    string = "".join(listed_text)
-    arguments = [x.strip() for x in string.split("#") if x.strip()]
+    for op in operations:
+        # Substitute all operators with a placeholder
+        string = string.replace(op, "#")
+    # A  void unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
+    string = re.sub(r"#\s*#", r"#", string)
+    # Remove unary operators at the beginning of the string
+    string = re.sub(r"^\s*#", "", string)
 
-    # Substitute back all arrays and function
-    arguments = MaskCreator.unmask_from_dict(arguments, dictionary_of_replacements)
-    # Substitute back all exponential
-    return _unmask_exponential(arguments, exponential_DPE)
+    # Split by placeholder
+    arguments = string.split("#")
+    # Strip from spaces due to substitutions
+    arguments = [a.strip() for a in arguments]
 
-
-def split_elements_in_comparison(string):
-    string = BasicFunction.remove_brackets(string.lower())
-
-    elements_in_comparison = [string]
-    for operators in NatureDeterminer.comparison_operators:
-        # Loop through all operators, because there can be more than one: a == b  .OR. c == 0
-        for element in elements_in_comparison:
-            if element.count(operators):
-                elements_in_comparison.remove(element)
-                elements_in_comparison.extend([e for e in element.split(operators)])
-    # Something has been split
-    if len(elements_in_comparison) > 1:
-        return elements_in_comparison
-    else:
-        return None
+    # Substitute back all entities that were masked
+    return MaskCreator.unmask_from_dict(arguments, dictionary_of_replacements)
 
 
 def split_vars_by_allocatable(variables):

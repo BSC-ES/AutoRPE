@@ -168,7 +168,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
         return to_return
 
     # Avoid structures to be identified as subprogram
-    purged_string = MaskCreator.mask_arrays_and_structures(string, only_structures=True)[1]
+    purged_string = MaskCreator.mask_arrays_and_structures(string, only_structures=True)
     matches = [m for m in re.finditer(regex_pattern, purged_string, flags=re.I)]
     if matches:
         for m in matches:

@@ -161,7 +161,7 @@ def has_operations(string):
     string = string.replace("/)", ")")
 
     # Substitutes arrays and structures, then deletes useless brackets
-    string = MaskCreator.mask_arrays_and_structures(string)[1]
+    string = MaskCreator.mask_arrays_and_structures(string)
 
     # Check for exponential, regex is needed to ensure is not just one of the variables that ends with 'e'
     exp_DPE = re.search(RegexPattern.number_exp_DPE_notation, string)
