@@ -64,18 +64,20 @@ def remove_literals(string):
     return modified_string
 
 
-def mask_arrays_and_structures(string, only_array=False, only_structures=False):
+def mask_arrays_and_structures(string, only_array=False, only_structures=False, dictionary_of_replacements=None):
     """ Replace all array and structures-like patter, creating a dictionary with the substitutions"""
     import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
     # Check if the entire string is an array
     if NatureDeterminer.is_array(string):
-        return {"REPLACEMENT": string}, "REPLACEMENT"
+        return "REPLACEMENT"
     # Start masking
     start = True
-    dictionary_of_replacements = {}
     array_replacement = {}
-    # Checks for all array pattern, and substitute with random string of the same length
+    if dictionary_of_replacements is None:
+        # In case we do not want to store the replacement: create a tmp dict
+        dictionary_of_replacements = {}
+    # Checks for all array pattern, and substitute with randomly generated string of the same length
     while start:
         array_match = re.finditer(RegexPattern.array, string)
         start = [a.start() for a in array_match]
@@ -101,42 +103,54 @@ def mask_arrays_and_structures(string, only_array=False, only_structures=False):
                 start = True
     if only_structures:
         string = unmask_from_dict(string, array_replacement)
-    return dictionary_of_replacements, string
+    return string
 
 
-# def mask_structures(string):
-#     string = mask_arrays_and_structures(string, only_structures=True)
-#     array = re.findall(RegexPattern.array, string, re.I)
-#     purged_string = string
-#     if array:
-#         array_store = []
-#         for index, a in enumerate(array):
-#             array_store.append(a)
-#             # Substitute the array one at a time (same substitution in different places correspond to different index)
-#             purged_string = purged_string[:purged_string.index(a)] + \
-#                             "ARRAY" + str(index) + \
-#                             purged_string[purged_string.index(a) + len(a):]
-#     structure = re.findall(RegexPattern.structure, purged_string, re.I)
-#     if structure:
-#         for s in structure:
-#             # Keep the length of the string constant, so that regex doesn't fail
-#             substitution = ""
-#             if s.count("ARRAY"):
-#                 array_number = re.findall(r"\barray(\d+)", s, re.I)
-#                 len_s = len(s)
-#                 for number in array_number:
-#                     len_s -= len("ARRAY" + number)
-#                     substitution += "#" * len(array_store[int(number)])
-#                 substitution += "#" * len_s
-#             else:
-#                 substitution = "#" * len(s)
-#             # Don't replace with a word to avoid regex is_call_to_function to match
-#             purged_string = purged_string.replace(s, substitution)
-#         for index, a in enumerate(array):
-#             # Simple replace will substitute array1 in array10, with a trailing 0
-#             purged_string = re.sub(r"\bARRAY" + str(index) + r'\b', array_store[index], purged_string)
-#         return purged_string
-#     return string
+def remove_pow(string):
+    exponentials_var = re.finditer(RegexPattern.number_exponentiation, string, re.I)
+    # When the var is elevate to some power, remove power
+    start_end = [[a.start(), a.end()] for a in exponentials_var]
+    for match_start, match_end in start_end[::-1]:
+        exp_var = string[match_start:match_end]
+        string = string[:match_start] + string[match_start + len(exp_var):]
+    return string
+
+
+def mask_functions(string, dictionary_of_replacements):
+    """ Once array and structures are masked, this will mask only function"""
+    import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+
+    functions = re.finditer(RegexPattern.call_to_function, string)
+    start = [a.start(1) for a in functions]
+    for match_start in start[::-1]:
+        function_call = BasicFunctions.close_brackets(string[match_start:])
+        # Generate a placeholder with specified length
+        dict_key = randStr(len(function_call))
+        dictionary_of_replacements[dict_key] = function_call
+        string = string[:match_start] + dict_key + string[match_start + len(function_call):]
+    return string
+
+
+def mask_exponential(string, dictionary_of_replacements):
+    """ Replace all exponential creating a dictionary with the substitutions"""
+    exponentials_DPE = re.finditer(RegexPattern.number_exp_DPE_notation, string, re.I)
+    # Start removing parenthesis for array like
+    if string.count("(/"):
+        open_brackets = randStr(len("(/"))
+        string = string.replace("(/", open_brackets)
+        dictionary_of_replacements[open_brackets] = "(/"
+        close_brackets = randStr(len("/)"))
+        string = string.replace("/)", close_brackets)
+        dictionary_of_replacements[close_brackets] = "/)"
+
+    # Substitute match with string, group 1, which correspond to the actual exponential
+    start_end = [[a.start(2), a.end(2)] for a in exponentials_DPE]
+    for match_start, match_end in start_end[::-1]:
+        exp_DPE = string[match_start:match_end]
+        dict_key = randStr(len(exp_DPE))
+        dictionary_of_replacements[dict_key] = exp_DPE
+        string = string[:match_start] + dict_key + string[match_start + len(exp_DPE):]
+    return string
 
 
 def mask_intrinsics(string):
@@ -196,7 +210,7 @@ def unmask_from_dict(string, dictionary_of_replacements):
                     replacement.append(a)
         for key, val in dictionary_of_replacements.items():
             for arg_index, arg in enumerate(arguments):
-                if re.search(RegexPattern.name_occurrence % key, arg):
+                if re.search(RegexPattern.name_occurrence % key.strip(), arg):
                     arguments[arg_index] = re.sub(RegexPattern.escape_string(key), val, arguments[arg_index])
     if not (isinstance(string, list)):
         return arguments[0]
