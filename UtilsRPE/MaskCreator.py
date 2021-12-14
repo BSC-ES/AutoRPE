@@ -167,18 +167,11 @@ def mask_functions(string, dictionary_of_replacements=None):
 
 def mask_exponential(string, dictionary_of_replacements=None):
     """ Replace all exponential creating a dictionary with the substitutions"""
-    exponentials_DPE = re.finditer(RegexPattern.number_exp_DPE_notation, string, re.I)
-    # Start removing parenthesis for array like
+    # If no dictionary is passed, create one
     if dictionary_of_replacements is None:
         dictionary_of_replacements = {}
-    if string.count("(/"):
-        open_brackets = randStr(len("(/"))
-        string = string.replace("(/", open_brackets)
-        dictionary_of_replacements[open_brackets] = "(/"
-        close_brackets = randStr(len("/)"))
-        string = string.replace("/)", close_brackets)
-        dictionary_of_replacements[close_brackets] = "/)"
 
+    exponentials_DPE = re.finditer(RegexPattern.number_exp_DPE_notation, string, re.I)
     # Substitute match with string, group 1, which correspond to the actual exponential
     start_end = [[a.start(2), a.end(2)] for a in exponentials_DPE]
     for match_start, match_end in start_end[::-1]:
