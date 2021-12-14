@@ -12,70 +12,49 @@ def find_called_function(string):
 
 
 def find_call_arguments(string):
-    n_arg, ints = find_argument_intervals(string)
-    if n_arg == 0:
+    """Given a line with a call to a function, return different arguments, splitting by commas"""
+
+    # Mask to avoid matching commas inside characters arguments
+    dictionary_of_substitution = {}
+    string = MaskCreator.mask_literal(string, dictionary_of_substitution)
+
+    # Check contains a call
+    first_parenthesis = re.search(r'\(', string)
+    if not first_parenthesis:
         return []
-    if ints:
-        arguments = [string[interval[0]:interval[1]].strip() for interval in ints]
-        return [x for x in arguments if x]
     else:
+        # Remove function name
+        string = string[first_parenthesis.start():]
+    # Remove first, last brackets
+    string = BasicFunctions.remove_outer_brackets(string)
+
+    # Call without arguments
+    if not string.strip():
         return []
 
-
-def find_argument_intervals(string):
-    # Given a line with a call to a function, give the index intervals of the different arguments.
-
-    # Mask to avoid scanning inside strings
-    mask = MaskCreator.literal_mask(string)
-
-    # Find all opening parenthesis
-    op = [i for i, x in enumerate(string) if x == "(" and not mask[i]]
-    # Find all closing parenthesis
-    cp = [i for i, x in enumerate(string) if x == ")" and not mask[i]]
-
-    if not op and not cp:
-        return 0, None
-
-    # Keep only arguments part
-    arguments_text = string[op[0] + 1:cp[-1]]
-    # Find remaining parenthesis
-    start = op[0] + 1
-    end = cp[-1]
-    op = [i for i, x in enumerate(arguments_text) if x == "("]
-    cp = [i for i, x in enumerate(arguments_text) if x == ")"]
-    osp = [i for i, x in enumerate(arguments_text) if x == "[" and not mask[i]]
-    csp = [i for i, x in enumerate(arguments_text) if x == "]" and not mask[i]]
-
-    # Find commas
-    split_line = [c for c in arguments_text]
-
-    commas = []
-    mask = MaskCreator.literal_mask(arguments_text)
-    for i, c in enumerate(split_line):
-        # Had to add this to avoid problems with commas inside strings"
-        if c == ",":
-            if not mask[i]:
-                commas.append(i)
-
-    # For existing commas:
-    argument_separating_commas = []
-    for n in commas:
-        # If comma index n is outside parenthesis (number of openings equal number of closings) substitute
-        if len([x for x in op if x < n]) == len([x for x in cp if x < n]):
-            if len([x for x in osp if x < n]) == len([x for x in csp if x < n]):
-                split_line[n] = "#"
-                argument_separating_commas.append(n)
-
-    # Displacing the argument_separating_commas to match the original line
-    argument_separating_commas = [_x + start + 1 for _x in argument_separating_commas]
-    # Adding first and last elements
-    argument_separating_commas = [start] + argument_separating_commas + [end + 1]
-
-    # Constructing intervals
-    intervals = [(argument_separating_commas[i], argument_separating_commas[i + 1] - 1) for i in
-                 range(len(argument_separating_commas) - 1)]
-
-    return len(intervals), intervals
+    # Index that mark if we are inside an array
+    bracket_balance = 0
+    for char_index, c in enumerate(string):
+        if c == "(":
+            bracket_balance -= 1
+        elif c == ")":
+            bracket_balance += 1
+        elif c == "[":
+            bracket_balance -= 1
+        elif c == "]":
+            bracket_balance += 1
+        elif c == "," and bracket_balance == 0:
+            # Mark commas outside arrays, or function calls
+            string = string[:char_index] + "#" + string[char_index+1:]
+        else:
+            continue
+    # Unmask character arguments
+    if dictionary_of_substitution:
+        string = MaskCreator.unmask_from_dict(string, dictionary_of_substitution)
+    if string.count("#"):
+        return [a.strip() for a in string.split("#")]
+    else:
+        return [string.strip()]
 
 
 def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False):
