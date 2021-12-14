@@ -22,6 +22,9 @@ array_with_member = array + r"%\w+"
 #  array(:)%b(:)
 array_with_array_member = array + "%" + array
 
+# Match with key word argument
+key_word_argument = r"^[^()'\"=]*=[^=]"
+
 ###### STRUCTURE
 # Simple multilayer strucure a%b%c%...
 structure = r"\w+(?:%\w+)+"
@@ -43,10 +46,6 @@ do_loop = r'^ *do *[\w]* *='
 end_do_loop = r"^ *end\s*do"
 
 #### DECLARATION
-# simple contains keyword
-contains_declaration = r'\s*\bcontains\b\s*'
-# simple interface keyword
-interface_declaration = r'\s*\binterface\b\s*'
 # Variables declaration
 variable_declaration = r'\s*::\s*'
 

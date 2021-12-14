@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
-from AutoRPE.UtilsRPE.Splitter import split_semicolon
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import re
 
@@ -38,20 +37,18 @@ def clean(file):
 
 
 def split_lines(file):
-    # Split lines which contains more than one command
-    # TODO: We should be sure that we are not splitting by characters in literals
-    _index = 0
-    length = len(file.lines)
-    while _index < length:
-        line = file.lines[_index]
+    """Split into multiple lines multiple-command lines"""
+    for index, line in enumerate(file.lines):
         if line.count(";"):
-            parts = split_semicolon(line)
-            file.lines[_index] = parts[0]
-            for i in range(1, len(parts)):
-                file.lines.insert(_index + 1, parts[i])
-                length += 1
-                _index += 1
-        _index += 1
+            # Create a mask to avoid considering semicolons in strings
+            mask = MaskCreator.literal_mask(line)
+            # Substitutes semicolons with \n command
+            match = re.finditer(r";", line)
+            semicolons = [m.start() for m in match if not mask[m.start()]]
+            for i_sem in semicolons:
+                line = line[:i_sem].strip() + "\n" + line[i_sem + 1:].strip()
+            file.lines[index] = line
+    # This will take care of translating \n command into different lines
     file.rebuild_text()
 
 

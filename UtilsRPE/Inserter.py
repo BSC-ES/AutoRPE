@@ -517,7 +517,7 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
     # Reconvert the list to string and substitute the fix
     string = "".join(string)
     # Check the argument is passed with the same name as the keyword
-    keyword = re.search(r'(%s\s*=\s*)%s' % (piece_to_replace, piece_to_replace), string, re.I)
+    keyword = RegexPattern.check_keyword(string, piece_to_replace)
     if keyword:
         string = list(itertools.chain.from_iterable([list(piece) for piece in list(string)]))
         # avoid casting the keyword

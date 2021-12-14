@@ -41,13 +41,13 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
     #   todelay%z1d <-- todelay(ji)%z1d(:)
     contents = BasicFunctions.remove_indexing(contents)
 
-    if NatureDeterminer.has_operations(contents):
+    split_elements = []
+    if NatureDeterminer.has_operations(contents, split_elements):
         if clean:
-            operand = Splitter.split_elements_in_operations(contents)
             ret_val = []
-            for op in operand:
-                if not NatureDeterminer.is_a_number(op):
-                    ret_val.append(get_variable(op, procedure, vault=vault))
+            for el in split_elements:
+                if not NatureDeterminer.is_a_number(el):
+                    ret_val.append(get_variable(el, procedure, vault=vault))
             return ret_val
         else:
             raise Error.VariableNotFound("The string %s is not a variable" % contents)
@@ -218,9 +218,9 @@ def get_type_of_contents(contents, procedure, vault):
     if CallManager.is_call_to_function(contents, procedure, vault):
         return get_function_type(contents, procedure, vault)
 
-    if NatureDeterminer.has_operations(contents):
+    split_elements = []
+    if NatureDeterminer.has_operations(contents, split_elements):
         try:
-            split_elements = Splitter.split_elements_in_operations(contents)
             types = []
             for element in split_elements:
                 try:
@@ -382,10 +382,9 @@ def get_dimension_of_contents(contents, procedure, vault):
         else:
             # it was not a cast?
             raise Error.ExceptionNotManaged("Something went wrong finding the dimension of %s" % contents)
-
-    if NatureDeterminer.has_operations(contents):
-        elements = Splitter.split_elements_in_operations(contents)
-        dimensions = [get_dimension_of_contents(e, procedure, vault) for e in elements]
+    split_elements = []
+    if NatureDeterminer.has_operations(contents, split_elements):
+        dimensions = [get_dimension_of_contents(el, procedure, vault) for el in split_elements]
         dimensions = [d for d in dimensions if d is not None]
         if not dimensions:
             dimensions = [0]

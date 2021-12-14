@@ -183,11 +183,11 @@ def substitute_preprocessor_var(arguments, original_module):
                 argument = argument[0]
             else:
                 Error.ExceptionNotManaged("Intrinsic not managed %s " % NatureDeterminer.has_intrinsics(argument))
-        if NatureDeterminer.has_operations(argument):
-            argument = Splitter.split_elements_in_operations(argument)
-            for i, a in enumerate(argument):
-                if a.count("("):
-                    argument[i] = BasicFunctions.remove_indexing(a)
+        split_elements = []
+        if NatureDeterminer.has_operations(argument, split_elements):
+            for i, el in enumerate(split_elements):
+                if el.count("("):
+                    argument[i] = BasicFunctions.remove_indexing(el)
         else:
             if argument.count("("):
                 argument = BasicFunctions.remove_indexing(argument)
@@ -200,9 +200,10 @@ def substitute_preprocessor_var(arguments, original_module):
             # Multiple entries: preprocessor directives depend on compilation key, and we are storing all definitions
             for definition in original_module.dictionary_of_definition[function]:
                 # Remove index from the value to facilitate the match
-                if NatureDeterminer.has_operations(definition):
+                split_elements = []
+                if NatureDeterminer.has_operations(definition, split_elements):
                     # Stop check if the len of the argument does not correspond: avoid checking DO loops definition,etc
-                    if len(argument) != len(Splitter.split_elements_in_operations(definition)):
+                    if len(argument) != len(split_elements):
                         continue
                 # Check if the arg is present in the value of dictionary
                 found_arg = [arg for arg in argument if re.search(r'\b%s\(*' % arg, definition)]

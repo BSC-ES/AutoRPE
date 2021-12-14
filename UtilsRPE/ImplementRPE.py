@@ -347,8 +347,12 @@ class ImplementRPE:
                         if not mask[start]:
                             matches_start_list.append(start)
 
+            array_p = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, _line, re.I)
+                       if i.group(1).lower() in list_of_intrinsics_2fix and not mask[i.start(1)]]
             if matches_start_list:
                 matches_start_list.sort(reverse=True)
+                if array_p[::-1] != matches_start_list:
+                    print("HERE")
                 for start in matches_start_list:
                     # Save the piece that need change
                     pieces_to_replace.append(_line[start:].strip())
@@ -370,10 +374,10 @@ class ImplementRPE:
                         if arg.count("ALREADY_FIXED_"):
                             if re.match("ALREADY_FIXED_\d+", arg):
                                 continue
-                            if NatureDeterminer.has_operations(arg):
+                            split_elements = []
+                            if NatureDeterminer.has_operations(arg, split_elements):
                                 # Split elements, removing the arguments already fixed, adding the others to the loop
-                                arguments.extend([el for el in Splitter.split_elements_in_operations(arg) if
-                                                  not el.count("ALREADY_FIXED_")])
+                                arguments.extend([el for el in split_elements if not el.count("ALREADY_FIXED_")])
                                 continue
                             if NatureDeterminer.is_logical_comparison(arg):
                                 # For example: mask = iszij1 == ALREADY_FIXED_0
@@ -525,23 +529,24 @@ class ImplementRPE:
                                                                        argument_real_part)
         return argument_real_part
 
-    def get_intrinsic_real_part(self, element, procedure):
+    def get_intrinsic_real_part(self, string, procedure):
         # We need to fix ALL intrinsic, because their overload is not available at declaration time
-        intrinsic_argument = MaskCreator.mask_intrinsics(element)
+        intrinsic_argument = MaskCreator.mask_intrinsics(string)
         rpe_element = []
-        for el in intrinsic_argument:
-            if Getter.get_type_of_contents(el, procedure, self.vault) == 'rpe_var':
+        for arg in intrinsic_argument:
+            if Getter.get_type_of_contents(arg, procedure, self.vault) == 'rpe_var':
                 # Get the real part of the RPE variable
-                if NatureDeterminer.has_operations(el):
+                split_elements = []
+                if NatureDeterminer.has_operations(arg, split_elements):
                     # List rpe element involved in the operation
-                    rpe_element.extend([op for op in Splitter.split_elements_in_operations(el)
-                                        if Getter.get_type_of_contents(op, procedure, self.vault) == "rpe_var"])
+                    rpe_element.extend([el for el in split_elements if
+                                        Getter.get_type_of_contents(el, procedure, self.vault) == "rpe_var"])
 
                 else:
-                    rpe_element.append(el)
+                    rpe_element.append(arg)
         for el in rpe_element:
-            element = Inserter.replace_variable_exact_match(el, el + "%val", element)
-        return element
+            string = Inserter.replace_variable_exact_match(el, el + "%val", string)
+        return string
 
     def _call_to_derived_type_constructor(self, line, module_name):
         line = MaskCreator.remove_literals(line)

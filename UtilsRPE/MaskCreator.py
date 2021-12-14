@@ -64,13 +64,38 @@ def remove_literals(string):
     return modified_string
 
 
+def mask_string_for_check_operation(string, dictionary_of_replacements=None):
+    import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+    # Remove exponent in the form of d**N: it will mess up with normal operators. It will not be substituted back
+    string = remove_pow(string)
+    string = BasicFunctions.remove_unary_operator(string)
+    # Dict to store all entities that will need a mask
+    if dictionary_of_replacements is None:
+        dictionary_of_replacements = {}
+    # Mask the exponential form of numbers/variables (may contain operations in the exponent)
+    string = mask_exponential(string, dictionary_of_replacements)
+
+    # Mask all arrays and structures (may contain operation in indexing)
+    string = mask_arrays_and_structures(string, dictionary_of_replacements=dictionary_of_replacements)
+
+    # Mask all functions call (may contain operation in arguments)
+    string = mask_functions(string, dictionary_of_replacements)
+
+    # Now is safe to remove brackets
+    string = string.replace("(", "")
+    string = string.replace(")", "")
+    return string
+
+
 def mask_arrays_and_structures(string, only_array=False, only_structures=False, dictionary_of_replacements=None):
     """ Replace all array and structures-like patter, creating a dictionary with the substitutions"""
     import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
     # Check if the entire string is an array
-    if NatureDeterminer.is_array(string):
-        return "REPLACEMENT"
+    if NatureDeterminer.is_array(string) and not only_structures:
+        dict_key = randStr(len(string))
+        dictionary_of_replacements[dict_key] = string
+        return dict_key
     # Start masking
     start = True
     array_replacement = {}
@@ -107,18 +132,27 @@ def mask_arrays_and_structures(string, only_array=False, only_structures=False, 
 
 
 def remove_pow(string):
-    exponentials_var = re.finditer(RegexPattern.number_exponentiation, string, re.I)
-    # When the var is elevate to some power, remove power
+    import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+    exponentials_var = re.finditer(RegexPattern.number_exponentiation, string)
+    # When the var is elevate to simple power, remove power
     start_end = [[a.start(), a.end()] for a in exponentials_var]
     for match_start, match_end in start_end[::-1]:
-        exp_var = string[match_start:match_end]
-        string = string[:match_start] + string[match_start + len(exp_var):]
+        string = string[:match_start] + string[match_end:]
+    # Exp elevated to some operation in brackets, remove all in brackets
+    exponentials_var = re.finditer(r"\*\*\s*\(", string)
+    start = [a.start() for a in exponentials_var]
+    for match_start in start[::-1]:
+        match_end = match_start + len(BasicFunctions.close_brackets(string[match_start:]))
+        string = string[:match_start] + string[match_end:]
     return string
 
 
-def mask_functions(string, dictionary_of_replacements):
+def mask_functions(string, dictionary_of_replacements=None):
     """ Once array and structures are masked, this will mask only function"""
     import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+
+    if dictionary_of_replacements is None:
+        dictionary_of_replacements = {}
 
     functions = re.finditer(RegexPattern.call_to_function, string)
     start = [a.start(1) for a in functions]
@@ -131,10 +165,12 @@ def mask_functions(string, dictionary_of_replacements):
     return string
 
 
-def mask_exponential(string, dictionary_of_replacements):
+def mask_exponential(string, dictionary_of_replacements=None):
     """ Replace all exponential creating a dictionary with the substitutions"""
     exponentials_DPE = re.finditer(RegexPattern.number_exp_DPE_notation, string, re.I)
     # Start removing parenthesis for array like
+    if dictionary_of_replacements is None:
+        dictionary_of_replacements = {}
     if string.count("(/"):
         open_brackets = randStr(len("(/"))
         string = string.replace("(/", open_brackets)

@@ -1,8 +1,6 @@
 import re
-import AutoRPE.UtilsRPE.BasicFunctions as BasicFunction
-import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.CallManager as CallManager
-import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 
@@ -13,50 +11,7 @@ def split_hardcoded_array(string):
         string = match.group(2)
     else:
         return None
-    return CallManager.find_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
-
-
-def split_elements_in_operations(string):
-
-    if not NatureDeterminer.has_operations(string):
-        return None
-    # Operator that will be split
-    operations = ["+", "-", "*", "/"]
-
-    # Remove exponent in the form of d**N: it will mess up with normal operators. It will not be substituted back
-    string = MaskCreator.remove_pow(string)
-    string = BasicFunction.remove_unary_operator(string)
-    # Dict to store all entities that will need a mask
-    dictionary_of_replacements = {}
-    # Mask the exponential form of numbers/variables (may contain operations in the exponent)
-    string = MaskCreator.mask_exponential(string, dictionary_of_replacements)
-
-    # Mask all arrays and structures (may contain operation in indexing)
-    string = MaskCreator.mask_arrays_and_structures(string, dictionary_of_replacements=dictionary_of_replacements)
-
-    # Mask all functions call (may contain operation in arguments)
-    string = MaskCreator.mask_functions(string, dictionary_of_replacements)
-
-    # Now is safe to remove brackets
-    string = string.replace("(", "")
-    string = string.replace(")", "")
-
-    # Now that all offenders have been masked, split the elements
-    for op in operations:
-        # Substitute all operators with a placeholder
-        string = string.replace(op, "#")
-    # A  void unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
-    string = re.sub(r"#\s*#", r"#", string)
-    # Remove unary operators at the beginning of the string
-    string = re.sub(r"^\s*#", "", string)
-
-    # Split by placeholder
-    arguments = string.split("#")
-    # Strip from spaces due to substitutions
-    arguments = [a.strip() for a in arguments]
-
-    # Substitute back all entities that were masked
-    return MaskCreator.unmask_from_dict(arguments, dictionary_of_replacements)
+    return CallManager.find_call_arguments("(" + BasicFunctions.remove_outer_brackets(string) + ")")
 
 
 def split_vars_by_allocatable(variables):
@@ -98,7 +53,7 @@ def split_line_container_and_arguments(string):
     # Keep the rest of the string
     post_text = string[loc:]
     # Temporarily replace write statement with all the parameters
-    write_statement = BasicFunction.close_brackets(post_text)
+    write_statement = BasicFunctions.close_brackets(post_text)
     line = post_text.replace(write_statement, "write()")
 
     # Find match (?)
@@ -123,8 +78,8 @@ def split_line_container_and_arguments(string):
         arguments = arguments[2:-2].strip()
         line_container = line_container.replace("###TOREPLACE###", "(/ ###TOREPLACE### /)")
 
-    if BasicFunction.is_all_inside_parenthesis(arguments):
-        arguments = BasicFunction.remove_outer_brackets(arguments)
+    if BasicFunctions.is_all_inside_parenthesis(arguments):
+        arguments = BasicFunctions.remove_outer_brackets(arguments)
         line_container = line_container.replace("###TOREPLACE###", "( ###TOREPLACE### )")
 
     arguments = split_write_arguments(arguments)
@@ -154,28 +109,8 @@ def split_write_arguments(string):
 
 
 def split_array_in_write_arguments(string):
-    if BasicFunction.is_all_inside_parenthesis(string):
-        return CallManager.find_call_arguments("(" + BasicFunction.remove_outer_brackets(string) + ")")
-
-
-def split_semicolon(string):
-    # Trying to use a rarely used character ({) for the temporal replacement
-    if string.count(";"):
-        # In the case where there's quotes in the text, we should ignore the exclamations inside
-        if not string.count("'") and not string.count("\""):
-            return string.split(";")
-        else:
-            # Looking for
-            scan_quotation = [string[:i].count("'") for i, c in enumerate(string)]
-            scan_quotation2 = [string[:i].count("\"") for i, c in enumerate(string)]
-            splitted_text = [c for c in string]
-            splitted_text = ["{" if c == ";" and (scan_quotation[i] % 2 == 1 or scan_quotation2[i] % 2 == 1) else c for
-                             i, c in
-                             enumerate(splitted_text)]
-            string = "".join(splitted_text)
-            return string.split(";")
-
-    raise AssertionError("string must contain semi-colon")
+    if BasicFunctions.is_all_inside_parenthesis(string):
+        return CallManager.find_call_arguments("(" + BasicFunctions.remove_outer_brackets(string) + ")")
 
 
 ## PRIVATE FUNCTION

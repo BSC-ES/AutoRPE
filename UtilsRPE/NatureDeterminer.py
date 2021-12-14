@@ -3,16 +3,8 @@ import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
-import AutoRPE.UtilsRPE.Error as Error
 
 import re
-
-
-Fortran_builtins = ["dimension", "intent", "type",
-                    "if", "elseif", "while",
-                    "allocate", "deallocate",
-                    "write", "read", "open", "inquire", "close",
-                    "where", "case", "character", "format", "flush", "rewind"]
 
 
 def is_function_declaration_statement(line):
@@ -98,11 +90,9 @@ def is_logical_comparison(string):
 
 
 def is_keyword_argument(argument):
-    pattern = "^[^()'\"=]*=[^=]"
-    if re.search(pattern, argument):
+    if re.search(RegexPattern.key_word_argument, argument):
         return True
-    else:
-        return False
+    return False
 
 
 def is_array(contents, check_sliced=False):
@@ -131,13 +121,9 @@ def is_array(contents, check_sliced=False):
     return False
 
 
-def has_operations(string):
-    import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
+def has_operations(string, operand=None):
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
-    # TODO: Deal with "list comprehension" i.e. : ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
-    # TODO: This approach does not work
-
     if is_keyword_argument(string):
         return False
     # Check if string is just white spaces
@@ -152,30 +138,35 @@ def has_operations(string):
     if is_array(string):
         return False
 
-    # Remove the unary operators
-    string = BasicFunctions.remove_unary_operator(string)
+    if operand is not None:
+        # If we want to split the argument by operand, store the masked element in a dictionary
+        dictionary_of_replacements = {}
+        string = MaskCreator.mask_string_for_check_operation(string, dictionary_of_replacements)
+    else:
+        string = MaskCreator.mask_string_for_check_operation(string)
 
-    # Replace char that can cause false positive
-    string = string.replace("=-", 'EQUAL_MIN')
-    string = string.replace("(/", "BEGIN_VEC(")
-    string = string.replace("/)", ")")
-
-    # Substitutes arrays and structures, then deletes useless brackets
-    string = MaskCreator.mask_arrays_and_structures(string)
-
-    # Check for exponential, regex is needed to ensure is not just one of the variables that ends with 'e'
-    exp_DPE = re.search(RegexPattern.number_exp_DPE_notation, string)
-    if exp_DPE:
-        string = string.replace(exp_DPE.group(2), 'EXPONENTIAL_DPE')
-    # The number to some power are not considered to have operation
-    # exp_var = re.search(RegexPattern.number_exponentiation, string)
-    # if exp_var:
-    #     string = string.replace(exp_var.group(), 'EXPONENTIAL_VAR')
-
+    # Now that all offenders have been masked, split the elements
     for op in operations:
-        if op in string:
-            return True
-    return False
+        # Substitute all operators with a placeholder
+        string = string.replace(op, "#")
+    # The string does not contains operations
+    if not string.count("#"):
+        return False
+    else:
+        # Fill the passed vector
+        if operand is not None:
+            # A  void unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
+            string = re.sub(r"#\s*#", r"#", string)
+            # Remove unary operators at the beginning of the string
+            string = re.sub(r"^\s*#", "", string)
+
+            # Split by placeholder
+            arguments = string.split("#")
+            # Strip from spaces due to substitutions
+            arguments = [a.strip() for a in arguments]
+            operand.extend(MaskCreator.unmask_from_dict(arguments, dictionary_of_replacements))
+            # Substitute back all entities that were masked
+        return True
 
 
 def has_intrinsics(string):
@@ -199,12 +190,3 @@ def has_intrinsics(string):
         except KeyError:
             continue
     return None
-
-
-
-
-
-# PRIVATE
-
-
-

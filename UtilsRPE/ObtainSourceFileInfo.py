@@ -328,10 +328,13 @@ def find_external_functions(module, vault):
     # Store all the external called subroutines
     for index, line in enumerate(module.lines):
         # Check if there is a call to function in line
-        # the replace spaces is a workaround for the regex to work: it contains a lookahead
         if_condition, conditional_piece = BasicFunctions.split_if_condition(line)
+        if if_condition:
+            # Extract if condition
+            if_condition = CallManager.find_call_arguments(if_condition)[0]
         for piece in if_condition, conditional_piece:
-            func_call = re.search(RegexPattern.call_to_function, re.sub('\\s\\s+', r' ', piece.strip()), re.I)
+            # Replace multiple spaces so the regex can work (it contains a lookahead)
+            func_call = re.search(RegexPattern.call_to_function, re.sub(r'\s\s+', r' ', piece.strip()), re.I)
 
             if func_call and not (piece.count("::") or NatureDeterminer.is_function_declaration_statement(piece)):
                 # Check if the function called is external
