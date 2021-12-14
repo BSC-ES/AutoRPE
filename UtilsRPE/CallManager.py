@@ -267,9 +267,9 @@ def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
             if not var_type == "char":
                 try:
                     var = Getter.get_variable(argument, procedure=procedure, vault=vault)
-                    var_type = var_type if var_type is not None else var.type
                 except Error.VariableNotFound:
                     var = None
+                var_type = var_type if var_type is not None else var.type
             else:
                 var = None
             arg = BasicStructures.Argument(argument, key, var_type, var)
