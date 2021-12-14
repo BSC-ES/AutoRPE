@@ -69,24 +69,15 @@ def remove_multiple_space(file):
 def split_declarations(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
     # Split declarations of variables putting a single variable in each line
-    _index = 0
-    length = len(file.lines)
-    while _index < length:
-        line = file.lines[_index]
-        line = MaskCreator.remove_literals(line)
-        if line.count("::") and not re.search(RegexPattern.string_array_initialization, line):
-            attributes, arguments = line.split("::")
+    for _index, _line in enumerate(file.lines):
+        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line) and not \
+                re.search(RegexPattern.general_allocation, _line, re.I):
+            attributes, arguments = _line.split("::")
             arguments = CallManager.find_call_arguments("c(%s)" % arguments)
             if len(arguments) > 1:
-                new_line = "%s :: %s" % (attributes, arguments[0])
-                file.lines[_index] = new_line
-                for argument in arguments[1:]:
-                    new_line = "%s :: %s" % (attributes, argument)
-                    file.lines.insert(_index + 1, new_line)
-                    length += 1
-                    _index += 1
+                # Put a declaration for each line
+                file.lines[_index] = "".join(["%s :: %s\n" % (attributes, arg) for arg in arguments])
 
-        _index += 1
     file.rebuild_text()
 
 
