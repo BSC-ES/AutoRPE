@@ -36,11 +36,6 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
     if NatureDeterminer.is_logical_comparison(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
-    # Remove the indexing from array and DT:
-    #   ght_abl <-- ght_abl(2:jpka)
-    #   todelay%z1d <-- todelay(ji)%z1d(:)
-    contents = BasicFunctions.remove_indexing(contents)
-
     split_elements = []
     if NatureDeterminer.has_operations(contents, split_elements):
         if clean:
@@ -51,6 +46,11 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
             return ret_val
         else:
             raise Error.VariableNotFound("The string %s is not a variable" % contents)
+
+    # Remove the indexing from array and DT:
+    #   ght_abl <-- ght_abl(2:jpka)
+    #   todelay%z1d <-- todelay(ji)%z1d(:)
+    contents = BasicFunctions.remove_indexing(contents)
 
     if re.search(RegexPattern.variable, contents):
         try:
@@ -220,32 +220,24 @@ def get_type_of_contents(contents, procedure, vault):
 
     split_elements = []
     if NatureDeterminer.has_operations(contents, split_elements):
-        try:
-            types = []
-            for element in split_elements:
-                try:
-                    types.append(get_type_of_contents(element, procedure, vault))
-                except Error.VariableNotFound as e:
-                    continue
-            # Remove any possible None
-            types = set([t for t in types if (t is not None and t != "external")])
-            if len(types) > 1:
-                # Different types were used in the operation
-                return BasicFunctions.combine_types(types)
-            else:
-                # Operands were all of the same type
-                return types.pop()
-        except Error.SplitElementError:
-            pass
+        types = []
+        for element in split_elements:
+            types.append(get_type_of_contents(element, procedure, vault))
+
+        # Remove any possible None
+        types = set([t for t in types if (t is not None and t != "external")])
+        if len(types) > 1:
+            # Different types were used in the operation
+            return BasicFunctions.combine_types(types)
+        else:
+            # Operands were all of the same type
+            return types.pop()
+
 
     if NatureDeterminer.is_keyword_argument(contents):
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
-        try:
-            return get_type_of_contents(contents, procedure, vault)
-        except Error.VariableNotFound:
-            warnings.warn('External variable %s used' % contents)
-            return None
+        return get_type_of_contents(contents, procedure, vault)
 
     # Checks if it is a number
     num_type = NatureDeterminer.is_a_number(contents)
@@ -261,6 +253,9 @@ def get_type_of_contents(contents, procedure, vault):
     #   ght_abl(2:jpka+b) --> ght_abl
     #   todelay(ji)%z1d(:) --> todelay%z1d
     clean_contents = BasicFunctions.remove_indexing(contents)
+
+    # Remove exponentiation, so to identify variables :sla**(8.0_wp/3.0_wp) => sla
+    clean_contents = MaskCreator.remove_pow(clean_contents)
 
     # Search if is a simple variable
     if re.search(RegexPattern.variable, clean_contents):
