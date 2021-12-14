@@ -130,7 +130,7 @@ def has_operations(string, operand=None):
     if not string.strip():
         return False
     else:
-        string = string.lower().replace(" ", "")
+        string = string.replace(" ", "")
 
     if string.count("'") or string.count('"'):
         return False
