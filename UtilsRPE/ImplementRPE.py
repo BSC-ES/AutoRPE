@@ -334,70 +334,55 @@ class ImplementRPE:
             pieces_to_replace = []
             matches_start_list = []
             mask = MaskCreator.literal_mask(_line)
-            for intrinsic in list_of_intrinsics_2fix:
 
-                # Search for the intrinsics
-                fun = r"[ ,(+-=*](%s *)\(" % intrinsic
+            matches_start_list = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, _line, re.I)
+                                  if i.group(1).lower() in list_of_intrinsics_2fix and not mask[i.start(1)]]
 
-                matches = re.finditer(fun, _line, flags=re.I)
-                matches_start = [m.start(1) for m in matches]
+            for start in matches_start_list[::-1]:
+                # Save the piece that need change
+                pieces_to_replace.append(_line[start:].strip())
 
-                if matches_start:
-                    for start in matches_start:
-                        if not mask[start]:
-                            matches_start_list.append(start)
+                # Current index
+                i_match = len(pieces_to_replace) - 1
+                # Remove initial minus sign (-)
+                if pieces_to_replace[i_match][0] in ["-", "("]:
+                    pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
+                # Remove brackets if they surrounds the argument
+                pieces_to_replace[i_match] = BasicFunctions.close_brackets(pieces_to_replace[i_match])
+                replacements.append(pieces_to_replace[i_match])
 
-            array_p = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, _line, re.I)
-                       if i.group(1).lower() in list_of_intrinsics_2fix and not mask[i.start(1)]]
-            if matches_start_list:
-                matches_start_list.sort(reverse=True)
-                if array_p[::-1] != matches_start_list:
-                    print("HERE")
-                for start in matches_start_list:
-                    # Save the piece that need change
-                    pieces_to_replace.append(_line[start:].strip())
-
-                    # Current index
-                    i_match = len(pieces_to_replace) - 1
-                    # Remove initial minus sign (-)
-                    if pieces_to_replace[i_match][0] in ["-", "("]:
-                        pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
-                    # Remove brackets if they surrounds the argument
-                    pieces_to_replace[i_match] = BasicFunctions.close_brackets(pieces_to_replace[i_match])
-                    replacements.append(pieces_to_replace[i_match])
-
-                    _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match],
-                                                                  "ALREADY_FIXED_" + str(i_match))
-                    # Split the calls argument
-                    arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
-                    for arg in arguments:
-                        if arg.count("ALREADY_FIXED_"):
-                            if re.match("ALREADY_FIXED_\d+", arg):
-                                continue
-                            split_elements = []
-                            if NatureDeterminer.has_operations(arg, split_elements):
-                                # Split elements, removing the arguments already fixed, adding the others to the loop
-                                arguments.extend([el for el in split_elements if not el.count("ALREADY_FIXED_")])
-                                continue
-                            if NatureDeterminer.is_logical_comparison(arg):
-                                # For example: mask = iszij1 == ALREADY_FIXED_0
-                                continue
-                            try:
-                                # Case in which an intrinsic is used as indexing of an array
-                                Getter.get_variable(arg, module.blocks[_index], self.vault)
-                            except Error.VariableNotFound:
-                                continue
-                                # raise Error.ExceptionNotManaged("Check this intrinsic please")
-
-                        argument_type = Getter.get_type_of_contents(arg, module.blocks[_index], self.vault)
-                        if argument_type != 'rpe_var':
+                _line = _line[:start] + _line[start:].replace(pieces_to_replace[i_match],
+                                                              "ALREADY_FIXED_" + str(i_match))
+                # Split the calls argument
+                arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
+                for arg in arguments:
+                    if arg.count("ALREADY_FIXED_"):
+                        if re.match("ALREADY_FIXED_\d+", arg):
                             continue
+                        split_elements = []
+                        if NatureDeterminer.has_operations(arg, split_elements):
+                            # Split elements, removing the arguments already fixed, adding the others to the loop
+                            arguments.extend([el for el in split_elements if not el.count("ALREADY_FIXED_")])
+                            continue
+                        if NatureDeterminer.is_logical_comparison(arg):
+                            # For example: mask = iszij1 == ALREADY_FIXED_0
+                            continue
+                        try:
+                            # Case in which an intrinsic is used as indexing of an array
+                            Getter.get_variable(arg, module.blocks[_index], self.vault)
+                        except Error.VariableNotFound:
+                            continue
+                            # raise Error.ExceptionNotManaged("Check this intrinsic please")
 
-                        if re.match(RegexPattern.variable, arg):
-                            replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
-                        else:
-                            replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match],
-                                                                                  VariablePrecision.real_id["wp"])
+                    argument_type = Getter.get_type_of_contents(arg, module.blocks[_index], self.vault)
+                    if argument_type != 'rpe_var':
+                        continue
+
+                    if re.match(RegexPattern.variable, arg):
+                        replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
+                    else:
+                        replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match],
+                                                                              VariablePrecision.real_id["wp"])
             for i_match, (piece_to_replace, replacement) in reversed(
                     list(enumerate(zip(pieces_to_replace, replacements)))):
                 # Starting from the end, and substituting just first match we avoid re-substituting matches
@@ -512,7 +497,8 @@ class ImplementRPE:
 
     def get_operation_real_part(self, argument, procedure):
         # Get the elements in operation
-        split_elements = Splitter.split_elements_in_operations(argument)
+        split_elements = []
+        NatureDeterminer.has_operations(argument, split_elements)
         argument_real_part = argument
         for element in split_elements:
             # If is an RPE get the real part
