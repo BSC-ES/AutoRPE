@@ -104,7 +104,7 @@ class ImplementRPE:
         # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
         self.fix_interfaces()
 
-        self.fix_subprogram_calls_new()
+        self.fix_subprogram_calls()
 
         for index, module in enumerate(self.vault.modules):
             print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
@@ -445,26 +445,11 @@ class ImplementRPE:
         index = subprogram_call.line_info.line_number
         module.lines[index] = line.replace(subprogram_call.line_info.unconditional_line, line)
 
-    def fix_subprogram_calls_new(self):
+    def fix_subprogram_calls(self):
         # Check if call and arguments are coherent, fix where not
         for subprogram_name in self.vault.dictionary_of_calls:
             for call in self.vault.dictionary_of_calls[subprogram_name]:
                 self._fix_arguments(call)
-
-    def fix_subprogram_calls(self, module):
-        # Returns arguments of subprograms call and corresponding type and dummy
-        for _index, line in enumerate(module.lines):
-            if_condition, conditional_piece = BasicFunctions.split_if_condition(line)
-            for piece in if_condition, conditional_piece:
-                subprogram_call = \
-                    CallManager.get_procedure_inline(piece, self.vault, module.blocks[_index])
-                # If something was found check if it has to be fixed
-                if subprogram_call:
-                    fix = self._fix_arguments(piece, subprogram_call)
-                    # Something needed fix: substitute in line
-                    if fix:
-                        line = line.replace(piece, fix)
-            module.lines[_index] = line
 
     def _find_kind_of_parameter_declaration(self, argument, procedure):
         """Return the nature of the parameter declaration. Depending on the type, the fix will be different"""
