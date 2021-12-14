@@ -10,7 +10,6 @@ import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 import re
-import warnings
 
 
 def get_variable(contents, procedure=None, vault=None, clean=False):

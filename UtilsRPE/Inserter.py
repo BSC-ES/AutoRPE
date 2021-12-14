@@ -10,7 +10,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Getter as Getter
 import warnings
 import re
-import itertools
+
 from os.path import join, isfile
 
 
