@@ -490,22 +490,16 @@ def add_rpe_to_array_arguments(argument):
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, string):
-
+    """Add a series of check to ensure just the substitution is performed in the right place"""
     # Before performing the substitution mask strings to avoid substitution inside them
     dict_of_substitutions = {}
     string = MaskCreator.mask_literal(string, dict_of_substitutions)
 
-    # Check the argument is passed with the same name as the keyword
+    # Mask the keyword if the argument is passed with the same name as the keyword
     string = MaskCreator.mask_keyword(string, piece_to_replace, dict_of_substitutions)
-    # # Prepare the string for a regex, i.e escaping brackets or wildcards
-    # piece_to_replace = RegexPattern.escape_string(piece_to_replace)
-    #
-    # if not piece_to_replace.strip()[-1] == ".":
-    #
-    #     piece_to_replace = piece_to_replace + r"(?! *\()"
-
+    # Perform substitution, escaping the string
     string = re.sub(RegexPattern.escape_string(piece_to_replace), replacement, string)
-
+    # Substitute back masked objects
     string = MaskCreator.unmask_from_dict(string, dict_of_substitutions)
 
     if not string.count(replacement):
