@@ -378,10 +378,10 @@ def fill_line_info_call(module, vault):
             if subprogram_call:
                 module.line_info[line_index].subprogram_call.extend(subprogram_call)
 
-    # Once the module has been parse, add the calls to the vault dictionary
+    # Once the module has been parsed, add the calls to the vault dictionary
     for line_index, line_info in enumerate(module.line_info):
         for s_call in line_info.subprogram_call:
-            # Name will be subprogram name + module name, to avoid confusion among subprogram with same name
+            # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
             if not s_call.subprogram.is_external:
                 name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
             else:
