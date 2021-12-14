@@ -45,8 +45,9 @@ def split_lines(file):
             # Substitutes semicolons with \n command
             match = re.finditer(r";", line)
             semicolons = [m.start() for m in match if not mask[m.start()]]
-            for i_sem in semicolons:
-                line = line[:i_sem].strip() + "\n" + line[i_sem + 1:].strip()
+            # Always substitute from the last match, to avoid changes in indexing
+            for i_sem in semicolons[::-1]:
+                line = line[:i_sem] + "\n" + line[i_sem + 1:]
             file.lines[index] = line
     # This will take care of translating \n command into different lines
     file.rebuild_text()
