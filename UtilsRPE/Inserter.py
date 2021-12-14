@@ -490,51 +490,23 @@ def add_rpe_to_array_arguments(argument):
 
 
 def replace_variable_exact_match(piece_to_replace, replacement, string):
-    # Prepare the string for a regex, i.e escaping brackets or wildcards
-    piece_to_replace = RegexPattern.escape_string(piece_to_replace)
 
-    if not piece_to_replace.strip()[-1] == ".":
-        piece_to_replace = piece_to_replace + r"(?!%val)"
-        piece_to_replace = piece_to_replace + r"(?! *\()"
-    # Before performing the substitution remove strings to avoid substitution inside them
-    mask = MaskCreator.literal_mask(string)
-    literal_part = []
-    n_of_literal = -1
+    # Before performing the substitution mask strings to avoid substitution inside them
+    dict_of_substitutions = {}
+    string = MaskCreator.mask_literal(string, dict_of_substitutions)
 
-    # Transforms the string in a list of char (strings are immutable and cannot be modified)
-    string = list(itertools.chain.from_iterable([list(piece) for piece in list(string)]))
-    for index, i in enumerate(mask):
-        if i:
-            # A new literal is beginning, add a list to store its value
-            if index == 0 or not mask[index - 1]:
-                n_of_literal += 1
-                literal_part.append([])
-            # The char is stored for late substitution
-            literal_part[n_of_literal].append(string[index])
-            # The char is overwrite with a placeholder
-            string[index] = "#"
-
-    # Reconvert the list to string and substitute the fix
-    string = "".join(string)
     # Check the argument is passed with the same name as the keyword
-    keyword = RegexPattern.check_keyword(string, piece_to_replace)
-    if keyword:
-        string = list(itertools.chain.from_iterable([list(piece) for piece in list(string)]))
-        # avoid casting the keyword
-        len_keyword = len(keyword.group(1))
-        n_of_literal += 1
-        literal_part.append([])
-        for i in range(keyword.start(), keyword.start() + len_keyword):
-            literal_part[n_of_literal].append(string[i])
-            string[i] = "#"
+    string = MaskCreator.mask_keyword(string, piece_to_replace, dict_of_substitutions)
+    # # Prepare the string for a regex, i.e escaping brackets or wildcards
+    # piece_to_replace = RegexPattern.escape_string(piece_to_replace)
+    #
+    # if not piece_to_replace.strip()[-1] == ".":
+    #
+    #     piece_to_replace = piece_to_replace + r"(?! *\()"
 
-        string = "".join(string)
+    string = re.sub(RegexPattern.escape_string(piece_to_replace), replacement, string)
 
-    string = re.sub(piece_to_replace, replacement, string)
-
-    # Substitutes one at a time the placeholder for the char
-    for index, substitution in enumerate(literal_part):
-        string = re.sub("#+", "".join(literal_part[index]), string, 1)
+    string = MaskCreator.unmask_from_dict(string, dict_of_substitutions)
 
     if not string.count(replacement):
         pass
