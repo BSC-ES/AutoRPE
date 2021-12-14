@@ -40,11 +40,11 @@ def split_lines(file):
     """Split into multiple lines multiple-command lines"""
     for index, line in enumerate(file.lines):
         if line.count(";"):
-            # Create a mask to avoid considering semicolons in strings
-            mask = MaskCreator.literal_mask(line)
+            # Create a string where literals have been substituted with #
+            mask = MaskCreator.mask_literal(line)
             # Substitutes semicolons with \n command
-            match = re.finditer(r";", line)
-            semicolons = [m.start() for m in match if not mask[m.start()]]
+            match = re.finditer(r";", mask)
+            semicolons = [m.start() for m in match]
             # Always substitute from the last match, to avoid changes in indexing
             for i_sem in semicolons[::-1]:
                 line = line[:i_sem] + "\n" + line[i_sem + 1:]

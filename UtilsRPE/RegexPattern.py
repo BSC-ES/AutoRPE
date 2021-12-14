@@ -173,10 +173,3 @@ def escape_deindexed_structures(string):
     arguments[-1] = "%" + arguments[-1] + r"\b"
     arguments[0] = arguments[0] + r"[\w\( \),\d]*"
     return "".join(arguments)
-
-
-def check_keyword(line, key):
-    import re
-    """Check if a variables is called following a keyword with the same name"""
-    key = escape_string(key)
-    return re.search(r'(%s\s*=\s*)%s' % (key, key), line, re.I)

@@ -13,6 +13,33 @@ def randStr(N):
     return ''.join(random.choice(chars) for _ in range(N))
 
 
+def mask_literal(string, dict_of_substitutions=None):
+    """ Search for open and close of different apex and mask what's in between"""
+    if dict_of_substitutions is None:
+        dict_of_substitutions = {}
+    for i in [r"\"", r"\\'", r"\'"]:
+        apex = re.finditer(i, string)
+        apex = [a.start() for a in apex]
+        for i_open, i_close in zip(apex[0::2], apex[1::2]):
+            dict_key = randStr((i_close - i_open + 1))
+            dict_of_substitutions[dict_key] = string[i_open:i_close + 1]
+            string = string[:i_open] + dict_key + string[i_close + 1:]
+    return string
+
+
+def mask_keyword(line, key, dictionary_of_substitutions):
+    """Check if a variables is called following a keyword with the same name"""
+    import re
+    key = RegexPattern.escape_string(key)
+    match = re.finditer(r'(%s)\s*=\s*%s' % (key, key), line, re.I)
+    match = [[m.start(1), m.end(1)] for m in match]
+    for start, end in match:
+        dict_key = randStr((end - start + 1))
+        dictionary_of_substitutions[dict_key] = line[start:end]
+        line = line[:start] + dict_key + line[end:]
+    return line
+
+
 def literal_mask(string):
     split_string = [c for c in string]
     length = len(split_string)
