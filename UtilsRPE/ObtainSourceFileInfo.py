@@ -162,7 +162,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end,
 
     # Lines that are variable declarations
     _all_declaration = [_l.strip() for _l in _subprogram_lines if
-                        re.search(obj_to_find, MaskCreator.remove_literals(_l), re.I) and not
+                        re.search(obj_to_find, MaskCreator.mask_literal(_l), re.I) and not
                         (re.search(RegexPattern.general_allocation, _l, re.I) or
                          re.search(RegexPattern.string_array_initialization, _l, re.I))]
 
@@ -209,8 +209,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
     dummy_arguments = [x for x in dummy_arguments]
 
     for declaration in var_declarations:
-        pattern = "(.*)::(.*)"
-        m = re.search(pattern, declaration)
+        m = re.search(RegexPattern.variable_declaration, declaration)
         # In this case is not a variable declaration
         if declaration.count("contiguous"):
             continue
@@ -222,9 +221,6 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
 
         variable_name = AttributeParser.get_variable_name(variable)
 
-        if len(variable_name) != 1:
-            raise AssertionError("Problem identifying variable declaration.")
-        variable_name = variable_name[0]
         _v = BasicStructures.Variable(subprogram, variable_name, _var_type, _dimension, module)
         _v.is_allocatable = _allocatable
         _v.is_parameter = is_parameter
@@ -427,25 +423,24 @@ def find_types(module, vault):
             if m:
                 in_type_declaration = False
             else:
-                pattern = "(.*)::(.*)"
-                m = re.search(pattern, line)
+                m = re.search(RegexPattern.variable_declaration, line)
                 if m:
                     attributes, variables = m.groups()
                     var_type, dimension, intent, optional, \
                     allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
 
-                    variables = AttributeParser.get_variable_name(variables)
-                    for var in variables:
-                        v = BasicStructures.Variable(derived_type, var, var_type, dimension, module)
-                        v.position = variable_counter
-                        v.is_dummy_argument = True
-                        v.is_allocatable = allocatable
-                        v.is_parameter = is_parameter
-                        v.is_pointer = is_pointer
-                        v.is_member_of = type_name
-                        derived_type.add_variable(v)
-                        derived_type.dummy_arguments.append(v)
-                        variable_counter += 1
+                    variable_name = AttributeParser.get_variable_name(variables)
+
+                    v = BasicStructures.Variable(derived_type, variable_name, var_type, dimension, module)
+                    v.position = variable_counter
+                    v.is_dummy_argument = True
+                    v.is_allocatable = allocatable
+                    v.is_parameter = is_parameter
+                    v.is_pointer = is_pointer
+                    v.is_member_of = type_name
+                    derived_type.add_variable(v)
+                    derived_type.dummy_arguments.append(v)
+                    variable_counter += 1
     # Now that also the variables have been added to data structure we can fill the dictionary
     for dt in derived_types:
         vault.derived_types.append(dt)
@@ -455,7 +450,6 @@ def find_types(module, vault):
 def find_module_variables(module):
     line_to_check = True
 
-    pattern = "(.*)::(.*)"
     for line in module.lines:
         if line_to_check:
             # Check if we are entering a type declaration zone
@@ -475,21 +469,21 @@ def find_module_variables(module):
             break
         if line.lower().count("end program"):
             break
-        match = re.search(pattern, line)
+        match = re.search(RegexPattern.variable_declaration, line)
         if match:
             attributes, variables = match.groups()
             var_type, dimension, intent, optional, \
             allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
-            variables = AttributeParser.get_variable_name(variables)
+            variable_name = AttributeParser.get_variable_name(variables)
+            # It means is a variable and not a public subprogram
             if var_type:
-                for variable in variables:
-                    v = BasicStructures.Variable(module.main, variable, var_type, dimension, module)
-                    v.is_allocatable = allocatable
-                    v.is_pointer = is_pointer
-                    v.is_parameter = is_parameter
-                    module.main.add_variable(v)
-                    module.main.add_accessible_var(v)
-                    module.variables.append(v)
+                v = BasicStructures.Variable(module.main, variable_name, var_type, dimension, module)
+                v.is_allocatable = allocatable
+                v.is_pointer = is_pointer
+                v.is_parameter = is_parameter
+                module.main.add_variable(v)
+                module.main.add_accessible_var(v)
+                module.variables.append(v)
 
 
 def find_namelist_variable(module, vault):

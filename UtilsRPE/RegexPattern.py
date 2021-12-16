@@ -47,7 +47,7 @@ end_do_loop = r"^ *end\s*do"
 
 #### DECLARATION
 # Variables declaration
-variable_declaration = r'\s*::\s*'
+variable_declaration = r"(.*)::(.*)"
 
 # TYPE
 

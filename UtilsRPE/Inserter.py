@@ -409,8 +409,9 @@ def add_val_to_argument(argument, string):
 
 
 def add_rpe_real_member_to_argument(argument, string):
-    if NatureDeterminer.is_an_hardcoded_array(argument):
-        for arg in Splitter.split_hardcoded_array(argument):
+    hardcoded_array = []
+    if NatureDeterminer.is_hardcoded_array(argument, hardcoded_array):
+        for arg in hardcoded_array:
             string = replace_variable_exact_match(arg, arg + "%val", string)
         return string
     return replace_variable_exact_match(argument, argument + "%val", string)
@@ -419,7 +420,7 @@ def add_rpe_real_member_to_argument(argument, string):
 def add_rpe_to_argument(argument, string):
     # Check we are not casting more than once
     if not string.count("rpe(" + argument + ")") == string.count(argument):
-        if NatureDeterminer.is_an_hardcoded_array(argument):
+        if NatureDeterminer.is_hardcoded_array(argument):
             string = string.replace(argument, add_rpe_to_array_arguments(argument))
         else:
             string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)

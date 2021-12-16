@@ -9,7 +9,7 @@ import re
 
 def is_function_declaration_statement(line):
     # Remove matches inside write(*,*) statements
-    line = MaskCreator.remove_literals(line)
+    line = MaskCreator.mask_literal(line)
     # Check for function declaration syntax
     is_start = re.search(RegexPattern.function_declaration, line, re.MULTILINE | re.IGNORECASE)
     if is_start:
@@ -66,18 +66,23 @@ def is_a_number(string):
         return False
 
 
-def is_an_hardcoded_array(string):
+def is_hardcoded_array(string, array=None):
+    """Check if passed string is in form (/a, b/). If the array parameter is passed, fill it with [a,b]"""
+    import AutoRPE.UtilsRPE.CallManager as CallManager
     match = re.match(RegexPattern.hardcoded_array, string)
     if match:
+        if array is not None:
+            # remove_outer_brackets will remove parenthesis just if present
+            content = "(" + BasicFunctions.remove_outer_brackets(match.group(2)) + ")"
+            array.extend(CallManager.find_call_arguments(content))
         return True
     return False
 
 
 def is_pointer_assignment(string):
     pattern = ".* => .*"
-    mask = MaskCreator.literal_mask(string)
-    match = re.search(pattern, string, flags=re.I)
-    if match and not mask[string.index("=>")]:
+    mask = MaskCreator.mask_literal(string)
+    if re.search(pattern, mask, flags=re.I):
         return True
     return False
 
