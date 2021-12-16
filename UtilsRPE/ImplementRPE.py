@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
-import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -269,37 +268,53 @@ class ImplementRPE:
                 module.lines[line_index] = line.replace(read_arguments, replacement)
 
     def _fix_write_calls(self, module):
-        pattern = "^[^\!]*\s*write\([^()]*\) (.*)."
-
         for l_index, line in enumerate(module.lines):
-            if re.search("(?<!\w)(WRITE) *\(", line, re.IGNORECASE):
-                wc = BasicFunctions.close_brackets(line[re.search(RegexPattern.name_occurrence % "write",
-                                                                  line, re.I).start():])
+            write_statement = re.search(RegexPattern.call_to_function_name % "write", line, re.I)
+            if write_statement:
+                wc = BasicFunctions.close_brackets(line[write_statement.start():])
+                # Separate write statement from arguments
+                split_index = line.index(wc)+len(wc)
+                write_statement, arguments = line[:split_index], line[split_index:]
+                if not arguments.strip():
+                    # There is no argument to fix
+                    continue
+                # Transform the string in a list of arguments, masking literals beforehand
+                dict_of_literals = {}
+                arguments = MaskCreator.mask_literal(arguments, dict_of_literals)
+                arguments = CallManager.find_call_arguments("(" + arguments + ")")
 
-                line = line.replace(wc, "WRITE()")
-                matches = re.search(pattern, line.strip(), re.IGNORECASE)
-                if matches:
-                    line_container, arguments = Splitter.split_line_container_and_arguments(module.lines[l_index])
-                    if not arguments:
+                for argument_index, argument in enumerate(arguments):
+                    # Prepare array for possible match
+                    hardcoded_array = []
+                    # If it is a masked argument, substitute back the literal value and go to next
+                    if argument in list(dict_of_literals.keys()):
+                        arguments[argument_index] = dict_of_literals[argument]
                         continue
-                    mask = MaskCreator.literal_mask(line)
-                    for argument_index, argument in enumerate(arguments):
-                        if mask[line.index(argument) + 1]:
-                            continue
-                        if re.match(RegexPattern.array_in_write_statement, argument):
-                            # For calls like  WRITE(numout,9402) (ilci(ji,jj),ilcj(ji,jj),ji=il1,il2)
-                            firs_el = Splitter.split_array_in_write_arguments(argument)[0]
-                            argument_type = Getter.get_type_of_contents(firs_el, procedure=module.blocks[l_index],
-                                                                        vault=self.vault)
+                    elif NatureDeterminer.is_hardcoded_array(argument, hardcoded_array):
+                        for el_index, el in enumerate(hardcoded_array):
+                            if el in list(dict_of_literals.keys()):
+                                hardcoded_array[el_index] = dict_of_literals[el]
+                                continue
+                            argument_type = Getter.get_type_of_contents(el, module.blocks[l_index], self.vault)
                             if argument_type == "rpe_var":
-                                raise Error.ExceptionNotManaged("This part of the code does not yet exist")
-                            continue
-                        argument_type = Getter.get_type_of_contents(argument, procedure=module.blocks[l_index],
-                                                                    vault=self.vault)
+                                hardcoded_array[el_index] = "real( %s )" % el
+                        arguments[argument_index] = "(/ " + ", ".join(hardcoded_array) + " /)"
+                    elif re.match(r"\(", argument):
+                        # For calls like  WRITE(numout,9402) (ilci(ji,jj),ilcj(ji,jj),ji=il1,il2)
+                        array_elements = CallManager.find_call_arguments(argument)
+                        for el_index, el in enumerate(array_elements):
+                            if el in list(dict_of_literals.keys()):
+                                array_elements[el_index] = dict_of_literals[el]
+                                continue
+                            argument_type = Getter.get_type_of_contents(el, module.blocks[l_index], self.vault)
+                            if argument_type == "rpe_var":
+                                array_elements[el_index] = "real( %s )" % el
+                        arguments[argument_index] = "( " + ", ".join(array_elements) + " )"
+                    else:
+                        argument_type = Getter.get_type_of_contents(argument, module.blocks[l_index], self.vault)
                         if argument_type == "rpe_var":
                             arguments[argument_index] = "real( %s )" % argument
-                    replacement = ",".join(arguments)
-                    module.lines[l_index] = line_container.replace("###TOREPLACE###", replacement)
+                module.lines[l_index] = write_statement + " " + ", ".join(arguments)
 
     def fix_read_and_write_calls(self, module):
         self._fix_read_calls(module)
@@ -332,11 +347,11 @@ class ImplementRPE:
             # Cycle through the matches, that can be more than one in a line
             replacements = []
             pieces_to_replace = []
-            matches_start_list = []
-            mask = MaskCreator.literal_mask(_line)
+            # Mask literals to avoid false positive
+            mask_line = MaskCreator.mask_literal(_line)
 
-            matches_start_list = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, _line, re.I)
-                                  if i.group(1).lower() in list_of_intrinsics_2fix and not mask[i.start(1)]]
+            matches_start_list = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, mask_line, re.I)
+                                  if i.group(1).lower() in list_of_intrinsics_2fix]
 
             for start in matches_start_list[::-1]:
                 # Save the piece that need change
