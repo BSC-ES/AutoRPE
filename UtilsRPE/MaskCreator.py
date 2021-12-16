@@ -85,10 +85,12 @@ def literal_mask(string):
 
 
 def remove_literals(string):
-    mask = literal_mask(string)
-    modified_string = "".join(
-        [c if not mask[i] else " " for i, c in enumerate(string)])
-    return modified_string
+    dict_of_literal_sub = {}
+    string = mask_literal(string, dict_of_literal_sub)
+    # Substitute literals with space, maintaining length
+    for key, val in zip(dict_of_literal_sub.keys(), dict_of_literal_sub.values()):
+        string = re.sub(RegexPattern.escape_string(key), "\'" + " "*(len(val)-2) + "\'", string)
+    return string
 
 
 def mask_string_for_check_operation(string, dictionary_of_replacements=None):
@@ -235,7 +237,6 @@ def mask_intrinsics(string):
             string = string.replace(intrinsic_call, "(" + ",".join(called_arg) + ")", re.I)
         else:
             string = string.replace(intrinsic_call, called_arg[0], re.I)
-        if BasicFunctions.is_all_inside_parenthesis(string):
             string = BasicFunctions.remove_outer_brackets(string)
         # Check for further intrinsics
         intrinsic = NatureDeterminer.has_intrinsics(string)
