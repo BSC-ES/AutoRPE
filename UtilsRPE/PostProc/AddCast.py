@@ -1,4 +1,3 @@
-import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -280,7 +279,9 @@ def get_reshape_fixes(vault):
                 if reshape_call.group(1).count("="):
                     continue
                 else:
-                    called_arguments = Splitter.split_hardcoded_array(reshape_call.group(1))
+                    # Split hardcoded_array has been removed: check that reshape_call.group(1) is correct
+                    raise Error.ExceptionNotManaged("CHECK THIS")
+                    called_arguments = CallManager.find_call_arguments(reshape_call.group(1))
                 call = reshape_call.group(0)
                 subprogram_call = CallManager.create_SubprogramCall(call,
                                                                     called_arguments,
