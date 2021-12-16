@@ -127,7 +127,7 @@ def _get_function(string, procedure, vault):
     if string.count("::") or is_function_declaration_statement(string):
         return []
     # This will avoid error with regex for functions that has a look ahead with exactly one space
-    return _get_subprogram(re.sub('\\s\\s+', r' ', string), procedure, vault, RegexPattern.call_to_function,
+    return _get_subprogram(re.sub(r'\s\s+', ' ', string), procedure, vault, RegexPattern.call_to_function,
                            BasicStructures.Function)
 
 
