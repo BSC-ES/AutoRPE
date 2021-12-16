@@ -29,7 +29,7 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
             return ret_val
         else:
             raise Error.VariableNotFound("The string %s is not a variable" % contents)
-    if NatureDeterminer.is_an_hardcoded_array(contents):
+    if NatureDeterminer.is_hardcoded_array(contents):
         raise Error.VariableNotFound("The string %s is not a variable" % contents)
 
     if NatureDeterminer.is_logical_comparison(contents):
@@ -205,13 +205,13 @@ def get_type_of_contents(contents, procedure, vault):
         return "logical"
 
     # Check if is an hardcoded array, and return the content type
-    if NatureDeterminer.is_an_hardcoded_array(contents):
-        contents = Splitter.split_hardcoded_array(contents)[0]
+    hardcoded_array = []
+    if NatureDeterminer.is_hardcoded_array(contents, hardcoded_array):
+        contents = hardcoded_array[0]
         return get_type_of_contents(contents, procedure, vault)
 
     # After checking it is not an array we remove parenthesis
-    if BasicFunctions.is_all_inside_parenthesis(contents):
-        contents = BasicFunctions.remove_outer_brackets(contents)
+    contents = BasicFunctions.remove_outer_brackets(contents)
 
     # Check if is a call to function including intrinsic
     if CallManager.is_call_to_function(contents, procedure, vault):
@@ -231,7 +231,6 @@ def get_type_of_contents(contents, procedure, vault):
         else:
             # Operands were all of the same type
             return types.pop()
-
 
     if NatureDeterminer.is_keyword_argument(contents):
         # Removing before first =
@@ -282,7 +281,6 @@ def get_type_of_contents(contents, procedure, vault):
         else:
             # Case of an external data type
             return None
-
     raise Error.TypeOfContent("Type of content for the argument %s: not found", contents)
 
 
@@ -318,7 +316,8 @@ def check_interface(subprogram_call, uniform_intent=None):
     except Error.InterfaceNotFound:
         keyword_arguments = [a.keyword for a in subprogram_call.arguments]
         try:
-            return Getter.get_interface_from_arguments_and_info(argument_types, interface, argument_dim, keyword_arguments)
+            return Getter.get_interface_from_arguments_and_info(argument_types, interface, argument_dim,
+                                                                keyword_arguments)
         except Error.InterfaceNotFound:
             pass
         return False
@@ -355,7 +354,7 @@ def get_dimension_of_contents(contents, procedure, vault):
     if NatureDeterminer.is_keyword_argument(contents):
         return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    if NatureDeterminer.is_an_hardcoded_array(contents):
+    if NatureDeterminer.is_hardcoded_array(contents):
         return 1
     # Adding a workaround for casts
     if CallManager.is_call_to_function(contents, procedure, vault):
@@ -422,7 +421,8 @@ def get_interface_from_arguments(arguments, interface, procedure=None, vault=Non
     else:
         argument_types = argument_types[0]
 
-    keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in arguments]
+    keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in
+                         arguments]
     try:
         return get_interface_from_key(interface, argument_types, argument_dimension)
     except Error.InterfaceNotFound:
@@ -503,6 +503,3 @@ def get_type_of_real_cast(string):
         # In case the type is specified along with keyword
         arg_type = re.sub(r'kind=', '', arg_type, flags=re.I)
         return VariablePrecision.lookup_table[arg_type.lower()]
-
-
-
