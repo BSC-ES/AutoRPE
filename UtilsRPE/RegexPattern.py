@@ -58,11 +58,12 @@ rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
 type_name_begin = r'\btype\b.*\b%s\b'
 
 # Captures simple types declaration
-simple_type_declaration = r"^ *type[^()]*[ \t](\w+) *$"
-# Captures just types declaration with extended the attribute
-extended_type_declaration = r"^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
-# Captures type with possible public and extended attributes
-general_type_declaration = r'^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
+type_declaration = r'\btype(,|\s)(?!\().*::\s+(\w+)'
+# simple_type_declaration = r"^ *type[^()]*[ \t](\w+) *$"
+# # Captures just types declaration with extended the attribute
+# extended_type_declaration = r"^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
+# # Captures type with possible public and extended attributes
+# general_type_declaration = r'^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
 # Captures end of groups
 end_type_statement = r"^\s*END TYPE"
 # Captures the variable and value of an assignation

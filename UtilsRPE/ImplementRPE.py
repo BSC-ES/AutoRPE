@@ -88,9 +88,9 @@ class ImplementRPE:
                                 line = line.replace(real_type, "type(rpe_var)")
                                 source_file.lines[_index] = line
                     else:
-                        _match = re.search(RegexPattern.general_type_declaration, line, re.IGNORECASE)
+                        _match = re.search(RegexPattern.type_declaration, line, re.IGNORECASE)
                         if _match:
-                            dt_name = _match.groups()[-1].strip()
+                            dt_name = _match.group(1)
                         elif re.search(RegexPattern.end_type_statement, line, re.IGNORECASE):
                             dt_name = ''
                 source_file.rebuild_text()

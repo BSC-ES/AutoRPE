@@ -43,6 +43,11 @@ def parse_sources(file_list, vault, extension):
                 for var in proc.variables:
                     vault.variables.append(var)
 
+    print("Parsing derived types\n")
+    # Parsing the derived types
+    for module in vault.modules:
+        find_types(module, vault)
+
     # Fill blocks, and store used modules info
     for index, module in enumerate(vault.modules):
         module.update_blocks(vault)
@@ -52,11 +57,6 @@ def parse_sources(file_list, vault, extension):
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
     print("Expanding use statements\n")
     vault.expand_use_statement()
-
-    print("Parsing derived types\n")
-    # Parsing the derived types
-    for module in vault.modules:
-        find_types(module, vault)
 
     # Store info of derived types in vault procedures
     for dt in vault.derived_types:
@@ -391,7 +391,6 @@ def fill_line_info_call(module, vault):
 
 def find_types(module, vault):
     # Looks into the module lines for type declaration
-    # Look into each line
     in_type_declaration = False
     derived_types = []
     type_name = None
@@ -399,22 +398,19 @@ def find_types(module, vault):
     for _index, line in enumerate(module.lines):
         # Look if routine starts with subroutine
         if not in_type_declaration:
-            # check if a type has been declared
-            m = re.search(RegexPattern.simple_type_declaration, line, re.IGNORECASE)
+            # Check if a type has been declared
+            m = re.search(RegexPattern.type_declaration, line, re.I)
             if m:
                 in_type_declaration = True
                 variable_counter = 0
-                type_name = m.groups()[0]
-                derived_type = BasicStructures.DerivedType(type_name, module)
-                derived_types.append(derived_type)
-
-            # Case in which a type is extending another type
-            match_extend = re.search(RegexPattern.extended_type_declaration, line, re.IGNORECASE)
-            if match_extend:
-                in_type_declaration = True
-                variable_counter = 0
-                type_name = match_extend.groups()[2]
-                extended_type = match_extend.groups()[1]
+                type_name = m.group(2)
+                extended_type = None
+                # Case in which a type is extending another type, search the extended type name
+                extend_statement = re.search(RegexPattern.name_occurrence % "extends", line, re.I)
+                if extend_statement:
+                    extend_statement = BasicFunctions.close_brackets(line[extend_statement.start():])
+                    extended_type = CallManager.find_call_arguments(extend_statement)[0]
+                # Create the structure
                 derived_type = BasicStructures.DerivedType(type_name, module, extended_type)
                 derived_types.append(derived_type)
         else:
@@ -453,7 +449,7 @@ def find_module_variables(module):
     for line in module.lines:
         if line_to_check:
             # Check if we are entering a type declaration zone
-            is_type_declaration = re.search(RegexPattern.general_type_declaration, line, re.IGNORECASE)
+            is_type_declaration = re.search(RegexPattern.type_declaration, line, re.IGNORECASE)
             if is_type_declaration or NatureDeterminer.is_function_declaration_statement(line):
                 line_to_check = False
                 continue

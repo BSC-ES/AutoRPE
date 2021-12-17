@@ -265,77 +265,55 @@ class Module(SourceFile):
         _variable.procedure = self
         self.variables.append(_variable)
 
-    def update_blocks(self, vault, remove_comments=False):
+    def update_blocks(self, vault):
         """For each line of the module store the the "block",
         i.e. the object corresponding to the procedure the line belongs to.
         If the line corresponds to the start of a block, returns the name of this procedure
         If the line corresponds to the end of a block, returns main/father structure
         If is neither of these cases, returns the same block.
         A block can be: a subprogram or a data type"""
-        import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+        from AutoRPE.UtilsRPE.BasicFunctions import contain_literals
         import re
-        block = self.main
-        parent_block = block
+        block_stack = [self.main]
         # Rebuild the text
-        if not remove_comments:
-            text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
-        else:
-            text = ""
-            for line in self.lines:
-                # Remove comments, but not remove the line: we need line numbers to stay the same as in the original
-                line = BasicFunctions.remove_comments(line)
-                # Remove preprocessor directives, not sure this is needed
-                if line.count("#"):
-                    line = ""
-                text += line + "\n"
+        text = "".join([l.strip() + "\n" for l in self.lines[:] if l.strip()])
 
         self.lines = text.split("\n")
         # Reset the list
         self.blocks = []
         for _index, _line in enumerate(self.lines):
-            _line = _line.strip()
-            _line = MaskCreator.remove_literals(_line)
             _pattern = None
-            if _line.lower().count("subroutine"):
-                _pattern = RegexPattern.subroutine_declaration
-                _group_idx = 0
-            elif _line.lower().count("function"):
-                _pattern = RegexPattern.function_declaration
-                _group_idx = 0
-            elif _line.lower().count("type"):
-                _group_idx = -1
-                _pattern = RegexPattern.general_type_declaration
+            # Declaration lines, do not contain literals (this way avoid masking literals)
+            if not contain_literals(_line):
+                if _line.lower().count("subroutine"):
+                    _pattern = RegexPattern.subroutine_declaration
+                    _group_idx = 1
+                elif _line.lower().count("function"):
+                    _pattern = RegexPattern.function_declaration
+                    _group_idx = 1
+                # Regex is needed here to avoid match like "END MODULE obs_types", and pop on an empty stack
+                elif re.search(RegexPattern.name_occurrence % "type", _line, re.I):
+                    _pattern = RegexPattern.type_declaration
+                    _group_idx = 2
             # We are changing block
             if _pattern is not None:
-                # We are exiting a block
+                # We are exiting a block, get up one level in stack
                 if _line.lower().find("end") == 0:
-                    # Check we are not exiting a nested function
-                    if parent_block is not None:
-                        if parent_block == block:
-                            parent_block = None
-                            block = None
-                        else:
-                            block = parent_block
-                    else:
-                        block = None
-
-                # We are entering a new block
+                    block_stack.pop()
+                # Entering a new block
                 else:
-                    match = re.search(_pattern, _line, flags=re.IGNORECASE)
-                    # cases like variables names that contains "function" in it will not match
-                    if match is not None:
-                        block_name = match.groups()[_group_idx].strip()
+                    match = re.search(_pattern, _line, re.I)
+                    # Cases like variables names that contains "function" in it will not match
+                    if match:
+                        block_name = match.group(_group_idx).strip()
+                        current_block = vault.get_procedure_by_name(block_name, self.module_name)
+                        if current_block is None:
+                            raise Error.ProcedureNotFound
+                        block_stack.append(current_block)
 
-                        try:
-                            block = vault.get_procedure_by_name(block_name, self.module_name)
-                        except Error.ProcedureNotFound:
-                            block = None
-
-                        if parent_block is None:
-                            parent_block = block
             # For every line, stores the block which the line belongs to
-            self.blocks.append(block)
+            self.blocks.append(block_stack[-1])
         self.fill_line_info()
 
     def fill_line_info(self):

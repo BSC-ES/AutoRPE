@@ -1,5 +1,4 @@
 import AutoRPE.UtilsRPE.Inserter as Inserter
-import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
