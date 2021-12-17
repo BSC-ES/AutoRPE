@@ -185,19 +185,17 @@ def get_structure_member(contents, procedure, vault):
 def get_type_of_contents(contents, procedure, vault):
     contents = contents.replace(" ", "").strip()
 
-    # Basic check
+    # Try to facilitate checks
     contents = BasicFunctions.remove_unary_operator(contents)
 
     if contents.find("rpe_var(") == 0:
         return "rpe_var"
 
-    if contents.lower()[0] in ["'", '"'] or contents.lower()[:4].strip() == 'trim':
-        return "char"
+    # Check if is a call to function, including intrinsic
+    if CallManager.is_call_to_function(contents, procedure, vault):
+        return get_function_type(contents, procedure, vault)
 
-    # For contents like 'ctmp1//\'\'//cltype//\'\'' or'(\'-\', ji=1,13)'
-    # but just if is the actual argument, and not argument of a function (in this case return actual function type!)
-    if contents.count("//") or contents.count("\'") \
-            and not CallManager.is_call_to_function(contents, procedure, vault):
+    if BasicFunctions.contain_literals(contents):
         return "char"
 
     if NatureDeterminer.is_logical_comparison(contents):
@@ -211,10 +209,6 @@ def get_type_of_contents(contents, procedure, vault):
 
     # After checking it is not an array we remove parenthesis
     contents = BasicFunctions.remove_outer_brackets(contents)
-
-    # Check if is a call to function including intrinsic
-    if CallManager.is_call_to_function(contents, procedure, vault):
-        return get_function_type(contents, procedure, vault)
 
     split_elements = []
     if NatureDeterminer.has_operations(contents, split_elements):
