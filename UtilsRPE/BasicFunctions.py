@@ -213,24 +213,21 @@ def is_all_inside_parenthesis(string):
 
 
 def remove_comments(string):
-    # Trying to use a rarely used character ({) for the temporal replacement
+    """Remove comments from string"""
     if string.count("!"):
+        # Preserve OMP directives
         if string.count('$OMP'):
             return string
-        # In the case where there's quotes in the text, we should ignore the exclamations inside
+        # If not literal are present, it is safe to split by exclamation marks
         if not contain_literals(string):
             string = string[:string.find("!")]
+        # If literals are present, mask them  to avoid matching exclamation marks
         else:
-            mask = MaskCreator.literal_mask(string)
-            # Looking for
-            splitted_string = [c for c in string]
-            splitted_string = ["{" if c == "!" and mask[i] else c for i, c in enumerate(splitted_string)]
-            string = "".join(splitted_string)
-
-            if string.find("!") >= 0:
-                string = string[:string.find("!")]
-            string = string.replace("{", "!")
-
+            dict_of_substitution = {}
+            string = MaskCreator.mask_literal(string, dict_of_substitution)
+            if string.count("!"):
+                string = string[:string.index('!')]
+            string = MaskCreator.unmask_from_dict(string, dict_of_substitution)
     return string
 
 
