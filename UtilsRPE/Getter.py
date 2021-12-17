@@ -1,7 +1,6 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
-import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -340,27 +339,31 @@ def get_function_type(function_call, procedure, vault):
 
 
 def get_dimension_of_contents(contents, procedure, vault):
-    # TODO: Improve this function to work properly in all cases.
-    contents = MaskCreator.remove_literals(contents)
+    """Given an argument, return the dimension, taking into account type, intrinsics applied, or presence of slices"""
+    # Its a Char
+    if BasicFunctions.contain_literals(contents):
+        return 0
+    # Its a Bool
+    if contents.lower().count(".false.") or contents.lower().count(".true."):
+        return 0
+
+    if NatureDeterminer.is_keyword_argument(contents):
+        return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
+
+    # Matches arrays in the form of (/a,b,c/) or [a,b,c]
+    if NatureDeterminer.is_hardcoded_array(contents):
+        return 1
 
     # Remove possible +/- before variables
     contents = BasicFunctions.remove_unary_operator(contents)
 
-    # Its a Char
-    if BasicFunctions.contain_literals(contents):
-        return 0
-    if contents.lower().count(".false.") or contents.lower().count(".true."):
-        return 0
-    if NatureDeterminer.is_keyword_argument(contents):
-        return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
-    # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    if NatureDeterminer.is_hardcoded_array(contents):
-        return 1
-    # Adding a workaround for casts
+    # If a function is passed, check is an intrinsic
     if CallManager.is_call_to_function(contents, procedure, vault):
         fun = CallManager.find_called_function(contents)
+        # These intrinsic ret val dimension, depends on the argument
         if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs", "log"]:
             return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
+        # For these check if the dim keyword is passed
         elif fun.lower() == "sum" or fun.lower() == "maxval":
             if contents.lower().count("dim="):
                 dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
@@ -370,11 +373,12 @@ def get_dimension_of_contents(contents, procedure, vault):
                     return dim
             else:
                 contents = CallManager.find_call_arguments(contents)[0]
+        # COUNT returns a number
         elif fun.lower() == "count":
             return 0
         else:
-            # it was not a cast?
             raise Error.ExceptionNotManaged("Something went wrong finding the dimension of %s" % contents)
+    # Check if has operations
     split_elements = []
     if NatureDeterminer.has_operations(contents, split_elements):
         dimensions = [get_dimension_of_contents(el, procedure, vault) for el in split_elements]
@@ -382,22 +386,19 @@ def get_dimension_of_contents(contents, procedure, vault):
         if not dimensions:
             dimensions = [0]
         return max(dimensions)
+    # Simple number
     if NatureDeterminer.is_a_number(contents):
         return 0
 
-    # Count how many slice are considered
+    # If is a sliced array, count how many slice are considered
     if contents.count(":"):
         return contents.count(":")
-
-    try:
-        var = get_variable(contents, procedure=procedure, vault=vault)
-        # Checking if we have the var + slice specification, like sdjf%fdta(2,2,1,2) or psgn(jf)
-        # then it must be an scalar
-        if re.search(r"%s *\(.*\)" % var.name, contents):
-            return 0
-        return var.dimension
-    except AssertionError:
-        return None
+    # Must be a single variable
+    var = get_variable(contents, procedure=procedure, vault=vault)
+    # If we have the var + index specification, like sdjf%fdta(2,2,1,2) or psgn(jf) then is a scalar
+    if re.search(r"%s *\(.*\)" % var.name, contents):
+        return 0
+    return var.dimension
 
 
 def get_interface_from_arguments(arguments, interface, procedure=None, vault=None):

@@ -35,13 +35,9 @@ def find_call_arguments(string):
     # Index that mark if we are inside an array
     bracket_balance = 0
     for char_index, c in enumerate(string):
-        if c == "(":
+        if c in ["(", "["]:
             bracket_balance -= 1
-        elif c == ")":
-            bracket_balance += 1
-        elif c == "[":
-            bracket_balance -= 1
-        elif c == "]":
+        elif c in [")", "]"]:
             bracket_balance += 1
         elif c == "," and bracket_balance == 0:
             # Mark commas outside arrays, or function calls
@@ -57,7 +53,7 @@ def find_call_arguments(string):
         return [string.strip()]
 
 
-def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False):
+def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False, called_function=[]):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_array
     """
     Identify if a certain string is a call to a function or it's an array.
@@ -86,10 +82,10 @@ def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False):
         if exclude_intrinsics:
             return False
         else:
+            called_function.append(function_name.lower())
             return True
-
     try:
-        vault.procedures_dictionary[function_name]
+        called_function.append(vault.procedures_dictionary[function_name])
     except KeyError:
         # Must be a variable
         try:
@@ -143,7 +139,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     external_subprogram = []
     is_unknown_external = False
     # Check is not a function or subroutine declaration, to avoid matching with functions syntax
-    if re.search(RegexPattern.subprogram_declaration, string, re.MULTILINE | re.IGNORECASE):
+    if re.search(RegexPattern.subprogram_declaration, string, re.I):
         return to_return
 
     # Avoid structures to be identified as subprogram
@@ -159,8 +155,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             # Check is not a variable, a builtin function or an intrinsic
             if procedure_type == BasicStructures.Function:
                 try:
-                    function = is_call_to_function(call, procedure, vault, exclude_intrinsics=True)
-                    if not function:
+                    if not is_call_to_function(call, procedure, vault, exclude_intrinsics=True):
                         continue
                 except Error.ProcedureNotFound:
                     # An external function was hit, create an external subprogram to be returned as the error

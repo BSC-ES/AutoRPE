@@ -40,50 +40,6 @@ def mask_keyword(line, key, dictionary_of_substitutions):
     return line
 
 
-def literal_mask(string):
-    split_string = [c for c in string]
-    length = len(split_string)
-    mask = []
-    inside_literal = False
-    marker = None
-    for i in range(length):
-        if split_string[i] == "\"":
-            if not inside_literal:
-                inside_literal = True
-                marker = "\""
-                mask.append(False)
-            else:
-                if marker == "\"":
-                    inside_literal = False
-                    marker = None
-                    mask.append(False)
-                elif marker == "'":
-                    mask.append(True)
-                else:
-                    raise Error.ExceptionNotManaged("This should not happen!")
-        elif split_string[i] == "'":
-            if not inside_literal:
-                inside_literal = True
-                marker = "'"
-                mask.append(False)
-            else:
-                if marker == "'":
-                    inside_literal = False
-                    marker = None
-                    mask.append(False)
-                elif marker == "\"":
-                    mask.append(True)
-                else:
-                    raise Error.ExceptionNotManaged("This should not happen!")
-        else:
-            if not inside_literal:
-                mask.append(False)
-            else:
-                mask.append(True)
-
-    return mask
-
-
 def remove_literals(string):
     dict_of_literal_sub = {}
     string = mask_literal(string, dict_of_literal_sub)
