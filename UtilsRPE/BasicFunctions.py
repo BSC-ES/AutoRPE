@@ -81,27 +81,36 @@ def remove_unary_operator(string):
 
 
 def close_brackets(string):
-    started = False
-    bracket_counter = 0
-    mask = MaskCreator.literal_mask(string)
+    # Mask to avoid matching commas inside characters arguments
+    dictionary_of_substitution = {}
+    string = MaskCreator.mask_literal(string, dictionary_of_substitution)
 
-    for _i, _c in enumerate(string):
-        if _c == "(" and not mask[_i]:
-            bracket_counter += 1
-            if not started:
-                started = True
-        elif _c == ")" and not mask[_i]:
-            bracket_counter -= 1
-            if not started:
-                raise ValueError("This should not happen, check arguments %s" % string)
-        if bracket_counter < 0:
-            raise ValueError("This should not happen, check arguments %s" % string)
-        if started and bracket_counter == 0:
-            return string[:_i + 1]
-
-    if string.count("(") + string.count(")") == 0:
+    # Check is a call with arguments
+    first_parenthesis = re.search(r'\(', string)
+    if not first_parenthesis:
         return string
-    raise ValueError("This should not happen, check arguments %s" % string)
+
+    first_parenthesis = first_parenthesis.start()
+
+    # Index that mark if we are inside an array
+    bracket_balance = -1
+    # Start counting just after first bracket
+    for char_index, c in enumerate(string[first_parenthesis + 1:]):
+        if bracket_balance == 0:
+            string = string[:char_index + first_parenthesis+1]
+            break
+        elif c in ["(", "["]:
+            bracket_balance -= 1
+        elif c in [")", "]"]:
+            bracket_balance += 1
+        else:
+            continue
+    if bracket_balance != 0:
+        raise Error.ExceptionNotManaged("This should not happen, check arguments %s" % string)
+    # Unmask character arguments
+    if dictionary_of_substitution:
+        string = MaskCreator.unmask_from_dict(string, dictionary_of_substitution)
+    return string
 
 
 def combine_types(list_of_types):
@@ -184,6 +193,12 @@ def find_next_end(lines, _index, end_statement):
     return len(lines)
 
 
+def contain_literals(string):
+    if string.count("'") or string.count('"') or string.lower().count("trim"):
+        return True
+    return False
+
+
 def is_all_inside_parenthesis(string):
     if string.strip()[0] == "(":
         try:
@@ -203,7 +218,7 @@ def remove_comments(string):
         if string.count('$OMP'):
             return string
         # In the case where there's quotes in the text, we should ignore the exclamations inside
-        if not string.count("'") and not string.count('"'):
+        if not contain_literals(string):
             string = string[:string.find("!")]
         else:
             mask = MaskCreator.literal_mask(string)
