@@ -137,7 +137,7 @@ def has_operations(string, operand=None):
     else:
         string = string.replace(" ", "")
 
-    if string.count("'") or string.count('"'):
+    if BasicFunctions.contain_literals(string):
         return False
 
     if is_array(string):
