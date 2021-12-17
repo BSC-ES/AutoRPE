@@ -347,7 +347,7 @@ def get_dimension_of_contents(contents, procedure, vault):
     contents = BasicFunctions.remove_unary_operator(contents)
 
     # Its a Char
-    if contents.count("'") or contents.count('"') or contents.lower().count("trim"):
+    if BasicFunctions.contain_literals(contents):
         return 0
     if contents.lower().count(".false.") or contents.lower().count(".true."):
         return 0
