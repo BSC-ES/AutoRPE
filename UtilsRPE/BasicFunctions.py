@@ -194,8 +194,9 @@ def find_next_end(lines, _index, end_statement):
 
 
 def contain_literals(string):
-    if string.count("'") or string.count('"') or string.lower().count("trim"):
-        return True
+    for i in ["'", "//", '"', "trim"]:
+        if string.lower().count(i):
+            return True
     return False
 
 

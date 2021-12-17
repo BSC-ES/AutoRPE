@@ -147,7 +147,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     matches = [m for m in re.finditer(regex_pattern, purged_string, flags=re.I)]
     if matches:
         for m in matches:
-            subprogram_name = m.groups()[0]
+            subprogram_name = m.group(1)
 
             # Get the actual call
             call = re.sub(r'\bcall\b', '', BasicFunctions.close_brackets(string[m.start():]), flags=re.I)
