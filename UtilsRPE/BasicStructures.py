@@ -1,9 +1,8 @@
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import itertools
 
 
-def generate_dict_key(el_types, el_dimensions, el_intent=None,  uniform=None):
+def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform=None):
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
     import hashlib
     # Create a key agnostic on the real type
@@ -273,7 +272,7 @@ class Module(SourceFile):
         If is neither of these cases, returns the same block.
         A block can be: a subprogram or a data type"""
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-        from AutoRPE.UtilsRPE.BasicFunctions import contain_literals
+        from AutoRPE.UtilsRPE.BasicFunctions import contain_literals, remove_if_condition
         import re
         block_stack = [self.main]
         # Rebuild the text
@@ -282,6 +281,8 @@ class Module(SourceFile):
         self.lines = text.split("\n")
         # Reset the list
         self.blocks = []
+        loop_depth = 0
+        line_info_lenght = len(self.line_info)
         for _index, _line in enumerate(self.lines):
             _pattern = None
             # Declaration lines, do not contain literals (this way avoid masking literals)
@@ -314,10 +315,30 @@ class Module(SourceFile):
 
             # For every line, stores the block which the line belongs to
             self.blocks.append(block_stack[-1])
-        self.fill_line_info()
+
+            if re.search(RegexPattern.do_loop, _line, re.I):
+                loop_depth += 1
+            # Whenever a 'do loop' ends decrement nesting index
+            # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
+            elif re.search(RegexPattern.end_do_loop, _line, re.I):
+                loop_depth -= 1
+            # Overwrite the info in the object in the array
+            if _index < line_info_lenght and self.line_info[_index].line.strip() != _line.strip():
+                self.line_info[_index].line = _line
+                self.line_info[_index].ine_number = _index
+                self.line_info[_index].if_condition, self.line_info[_index].unconditional_line = \
+                    remove_if_condition(_line, True)
+                self.line_info[_index].loop_depth = loop_depth
+                self.line_info[_index].subprogram_call = []
+            elif _index >= line_info_lenght:
+                self.line_info.append(LineInfo(_line, _index, loop_depth))
+
+            # raise Error.ExceptionNotManaged("STARTFROM HERE")
+            # self.line_info[]
+            # self.line_info.append(LineInfo(_line, _index, loop_depth))
+        # self.fill_line_info()
 
     def fill_line_info(self):
-        import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
         import re
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         loop_depth = 0
@@ -341,6 +362,7 @@ class Interface:
         self.key = {}
         self.agnostic_key = {}
         self.is_abstract = is_abstract
+
     #
     def __getitem__(self, item):
         for subprogram in self.subprogram:
