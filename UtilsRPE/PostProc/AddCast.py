@@ -285,7 +285,7 @@ def get_reshape_fixes(vault):
                 call = reshape_call.group(0)
                 subprogram_call = CallManager.create_SubprogramCall(call,
                                                                     called_arguments,
-                                                                    subprogram, module.blocks[line_index], vault)
+                                                                    subprogram, module.line_info[line_index].block, vault)
                 # If something was found check if can be fixed
                 different_type = list(set([a.type for a in subprogram_call.arguments]))
                 if len(different_type) != 1:

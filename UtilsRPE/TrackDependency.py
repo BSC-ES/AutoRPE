@@ -39,7 +39,7 @@ def track_dependencies(vault, graph, var_type):
             line = BasicFunctions.remove_if_condition(line)
             # Returns all var_type variables find in line and corresponding dummy argument
             try:
-                dummy_var, arg = Getter.get_type_in_line(line, vault, module.blocks[index], var_type=var_type)
+                dummy_var, arg = Getter.get_type_in_line(line, vault, module.line_info[index].block, var_type=var_type)
             except Error.ProcedureNotFound:
                 continue
             if [dummy_var, arg] != [None, None]:

@@ -152,6 +152,7 @@ class LineInfo:
         self.if_condition, self.unconditional_line = BasicFunctions.remove_if_condition(line, True)
         self.loop_depth = loop_index
         self.subprogram_call = []
+        self.block = None
 
     def basic_info(self):
         """Return all the info except the subprogram call, i.e. the info to be stored in subprogram call obj"""
@@ -249,7 +250,6 @@ class Module(SourceFile):
         super(Module, self).__init__(source_file.path, extension, source_file.lines, source_file.text)
         self.name = self.module_name
         self.main = Procedure("main", self)
-        self.blocks = []
         self.line_info = []
         self.variables = []
         self.precision = None
@@ -257,7 +257,6 @@ class Module(SourceFile):
         self.used_by = []
         self.accessible_var = []
         self.indirect_accessible_var = []
-        self.fill_line_info()
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable)
@@ -265,67 +264,30 @@ class Module(SourceFile):
         self.variables.append(_variable)
 
     def update_blocks(self, vault):
-        """For each line of the module store the the "block",
-        i.e. the object corresponding to the procedure the line belongs to.
-        If the line corresponds to the start of a block, returns the name of this procedure
-        If the line corresponds to the end of a block, returns main/father structure
-        If is neither of these cases, returns the same block.
-        A block can be: a subprogram or a data type"""
+        """For each line of the module store the "block", i.e. the object the procedure the line belongs to.
+        A block can be: a subprogram definition or a data type declaration"""
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-        from AutoRPE.UtilsRPE.BasicFunctions import contain_literals, remove_if_condition
+        from AutoRPE.UtilsRPE.BasicFunctions import remove_if_condition
         import re
         block_stack = [self.main]
         # Rebuild the text
         text = "".join([l.strip() + "\n" for l in self.lines[:] if l.strip()])
-
+        # Now split the lines by marker
         self.lines = text.split("\n")
-        # Reset the list
-        self.blocks = []
         loop_depth = 0
         line_info_lenght = len(self.line_info)
         for _index, _line in enumerate(self.lines):
-            _pattern = None
-            # Declaration lines, do not contain literals (this way avoid masking literals)
-            if not contain_literals(_line):
-                if _line.lower().count("subroutine"):
-                    _pattern = RegexPattern.subroutine_declaration
-                    _group_idx = 1
-                elif _line.lower().count("function"):
-                    _pattern = RegexPattern.function_declaration
-                    _group_idx = 1
-                # Regex is needed here to avoid match like "END MODULE obs_types", and pop on an empty stack
-                elif re.search(RegexPattern.name_occurrence % "type", _line, re.I):
-                    _pattern = RegexPattern.type_declaration
-                    _group_idx = 2
-            # We are changing block
-            if _pattern is not None:
-                # We are exiting a block, get up one level in stack
-                if _line.lower().find("end") == 0:
-                    block_stack.pop()
-                # Entering a new block
-                else:
-                    match = re.search(_pattern, _line, re.I)
-                    # Cases like variables names that contains "function" in it will not match
-                    if match:
-                        block_name = match.group(_group_idx).strip()
-                        current_block = vault.get_procedure_by_name(block_name, self.module_name)
-                        if current_block is None:
-                            raise Error.ProcedureNotFound
-                        block_stack.append(current_block)
-
-            # For every line, stores the block which the line belongs to
-            self.blocks.append(block_stack[-1])
-
             if re.search(RegexPattern.do_loop, _line, re.I):
                 loop_depth += 1
             # Whenever a 'do loop' ends decrement nesting index
             # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
             elif re.search(RegexPattern.end_do_loop, _line, re.I):
                 loop_depth -= 1
-            # Overwrite the info in the object in the array
-            if _index < line_info_lenght and self.line_info[_index].line.strip() != _line.strip():
+            # Start checking the info is up to date
+            if _index < line_info_lenght:
+                # The line could have change: overwrite the info in the array
                 self.line_info[_index].line = _line
-                self.line_info[_index].ine_number = _index
+                self.line_info[_index].line_number = _index
                 self.line_info[_index].if_condition, self.line_info[_index].unconditional_line = \
                     remove_if_condition(_line, True)
                 self.line_info[_index].loop_depth = loop_depth
@@ -333,25 +295,46 @@ class Module(SourceFile):
             elif _index >= line_info_lenght:
                 self.line_info.append(LineInfo(_line, _index, loop_depth))
 
-            # raise Error.ExceptionNotManaged("STARTFROM HERE")
-            # self.line_info[]
-            # self.line_info.append(LineInfo(_line, _index, loop_depth))
-        # self.fill_line_info()
+            # Update the level stack in the array block_stack
+            self.update_block_stack(block_stack, _line, vault)
 
-    def fill_line_info(self):
-        import re
+            # Store the block which the line belongs to
+            self.line_info[_index].block = block_stack[-1]
+
+    def update_block_stack(self, block_stack, _line, vault):
+        """block_stack contains the block we are in wrt main: main, inside a function, inside a nested function, etc"""
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-        loop_depth = 0
-        self.line_info = []
-        for index, line in enumerate(self.lines):
-            if re.search(RegexPattern.do_loop, line, re.I):
-                loop_depth += 1
-            # Whenever a 'do loop' ends decrement nesting index
-            # This way match bot the expression 'end do' and 'enddo' but excludes matches like 'enddo loop_name'
-            elif re.search(RegexPattern.end_do_loop, line, re.I):
-                loop_depth -= 1
-            # Store the object in the array
-            self.line_info.append(LineInfo(line, index, loop_depth))
+        from AutoRPE.UtilsRPE.BasicFunctions import contain_literals
+        import re
+
+        _pattern = None
+        # Declaration lines, do not contain literals (this way avoid masking literals)
+        if not contain_literals(_line):
+            if _line.lower().count("subroutine"):
+                _pattern = RegexPattern.subroutine_declaration
+                _group_idx = 1
+            elif _line.lower().count("function"):
+                _pattern = RegexPattern.function_declaration
+                _group_idx = 1
+            # Regex is needed here to avoid match like "END MODULE obs_types", and pop on an empty stack
+            elif re.search(RegexPattern.name_occurrence % "type", _line, re.I):
+                _pattern = RegexPattern.type_declaration
+                _group_idx = 2
+        # We are changing block
+        if _pattern is not None:
+            # We are exiting a block, get up one level in stack
+            if _line.lower().find("end") == 0:
+                block_stack.pop()
+            # Entering a new block
+            else:
+                match = re.search(_pattern, _line, re.I)
+                # Cases like variables names that contains "function" in it will not match
+                if match:
+                    block_name = match.group(_group_idx).strip()
+                    current_block = vault.get_procedure_by_name(block_name, self.module_name)
+                    if current_block is None:
+                        raise Error.ProcedureNotFound
+                    block_stack.append(current_block)
 
 
 class Interface:

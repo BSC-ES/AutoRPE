@@ -138,12 +138,13 @@ class ImplementRPE:
                 arguments = line.split("::")[1]
 
                 assignation = arguments.split("=")[1].strip()
-                content_of_declaration = self._find_kind_of_parameter_declaration(assignation, module.blocks[_index])
+                content_of_declaration = self._find_kind_of_parameter_declaration(assignation,
+                                                                                  module.line_info[_index].block)
 
                 # The argument need to be converted to real
                 if not content_of_declaration == "is_a_number":
                     # Take the real part of the rpe expression, to be passed to the RPE constructor
-                    assignation_real_part = self.get_assignation_real_part(module.blocks[_index], assignation, line,
+                    assignation_real_part = self.get_assignation_real_part(module.line_info[_index].block, assignation, line,
                                                                            content_of_declaration)
                     # Substituting the assignation with its real part in line
                     line = line.replace(assignation, assignation_real_part)
@@ -214,7 +215,7 @@ class ImplementRPE:
 
                 fixed_constructor_call = constructor_call
                 for argument_index, argument in enumerate(called_arguments):
-                    argument_type = Getter.get_type_of_contents(argument, module.blocks[line_index], self.vault)
+                    argument_type = Getter.get_type_of_contents(argument, module.line_info[line_index].block, self.vault)
                     dummy_argument = called_derived_type.get_variable_by_position(argument_index)
                     if not dummy_argument:
                         raise AssertionError("Variable not found in position: %i" % argument_index)
@@ -258,7 +259,7 @@ class ImplementRPE:
 
                 # Check the argument type and replace just if is an rpe
                 for argument_index, argument in enumerate(arguments):
-                    argument_type = Getter.get_type_of_contents(argument, procedure=module.blocks[line_index],
+                    argument_type = Getter.get_type_of_contents(argument, procedure=module.line_info[line_index].block,
                                                                 vault=self.vault)
                     if argument_type == "rpe_var":
                         replacement = Inserter.replace_variable_exact_match(argument, argument + "%val", replacement)
@@ -295,7 +296,7 @@ class ImplementRPE:
                             if el in list(dict_of_literals.keys()):
                                 hardcoded_array[el_index] = dict_of_literals[el]
                                 continue
-                            argument_type = Getter.get_type_of_contents(el, module.blocks[l_index], self.vault)
+                            argument_type = Getter.get_type_of_contents(el, module.line_info[l_index].block, self.vault)
                             if argument_type == "rpe_var":
                                 hardcoded_array[el_index] = "real( %s )" % el
                         arguments[argument_index] = "(/ " + ", ".join(hardcoded_array) + " /)"
@@ -306,12 +307,12 @@ class ImplementRPE:
                             if el in list(dict_of_literals.keys()):
                                 array_elements[el_index] = dict_of_literals[el]
                                 continue
-                            argument_type = Getter.get_type_of_contents(el, module.blocks[l_index], self.vault)
+                            argument_type = Getter.get_type_of_contents(el, module.line_info[l_index].block, self.vault)
                             if argument_type == "rpe_var":
                                 array_elements[el_index] = "real( %s )" % el
                         arguments[argument_index] = "( " + ", ".join(array_elements) + " )"
                     else:
-                        argument_type = Getter.get_type_of_contents(argument, module.blocks[l_index], self.vault)
+                        argument_type = Getter.get_type_of_contents(argument, module.line_info[l_index].block, self.vault)
                         if argument_type == "rpe_var":
                             arguments[argument_index] = "real( %s )" % argument
                 module.lines[l_index] = write_statement + " " + ", ".join(arguments)
@@ -331,9 +332,9 @@ class ImplementRPE:
                     # Group 1 contains possible pointer attributes
                     pointer = pointer_assignation.group(2).strip()
                     target = pointer_assignation.group(3).strip()
-                    pointer_type = Getter.get_type_of_contents(pointer, module.blocks[line_index], self.vault)
+                    pointer_type = Getter.get_type_of_contents(pointer, module.line_info[line_index].block, self.vault)
                     if pointer_type in VariablePrecision.real_id:
-                        target_type = Getter.get_type_of_contents(target, module.blocks[line_index], self.vault)
+                        target_type = Getter.get_type_of_contents(target, module.line_info[line_index].block, self.vault)
                         if target_type == "rpe_var":
                             module.lines[line_index] = line.replace(target, "%s%%val" % target)
 
@@ -384,12 +385,12 @@ class ImplementRPE:
                             continue
                         try:
                             # Case in which an intrinsic is used as indexing of an array
-                            Getter.get_variable(arg, module.blocks[_index], self.vault)
+                            Getter.get_variable(arg, module.line_info[_index].block, self.vault)
                         except Error.VariableNotFound:
                             continue
                             # raise Error.ExceptionNotManaged("Check this intrinsic please")
 
-                    argument_type = Getter.get_type_of_contents(arg, module.blocks[_index], self.vault)
+                    argument_type = Getter.get_type_of_contents(arg, module.line_info[_index].block, self.vault)
                     if argument_type != 'rpe_var':
                         continue
 

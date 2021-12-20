@@ -237,13 +237,13 @@ def _get_member_name(arg, module, line_index, vault, variable):
 
     # Get variable name without indexing (foo(n)%var --> foo%var)
     clean_contents = BasicFunctions.remove_indexing(arg)
-    member_type = Getter.get_type_of_contents(clean_contents, module.blocks[line_index], vault)
+    member_type = Getter.get_type_of_contents(clean_contents, module.line_info[line_index].block, vault)
 
     # Get the variable
     if clean_contents.count("%"):
-        var = Getter.get_structure_member(clean_contents, module.blocks[line_index], vault)
+        var = Getter.get_structure_member(clean_contents, module.line_info[line_index].block, vault)
     else:
-        var = vault.get_variable_by_name(clean_contents, module.blocks[line_index])
+        var = vault.get_variable_by_name(clean_contents, module.line_info[line_index].block)
 
     # Fix only if it's an rpe_var and it's the "same" variable
     if member_type != 'rpe_var' or not variable.is_equal_to(var):
@@ -387,7 +387,7 @@ def insert_variable_precision_after_subroutine_call(vault):
                 continue
             try:
                 subroutine_calls = \
-                    CallManager.get_procedure_inline(temporal_call[1], vault, module.blocks[_index],
+                    CallManager.get_procedure_inline(temporal_call[1], vault, module.line_info[_index].block,
                                                      only_subroutine=True)
             except Error.ProcedureNotFound as procedure:
                 raise Error.ProcedureNotFound(procedure.args)

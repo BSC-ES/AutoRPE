@@ -314,7 +314,7 @@ def find_external_subroutines(module, vault):
         if sbr_call:
             # Returns a list, but if the code is preprocessed the list will always have length 1
             try:
-                CallManager.get_procedure_inline(line, vault, module.blocks[index], only_subroutine=True)
+                CallManager.get_procedure_inline(line, vault, module.line_info[index].block, only_subroutine=True)
 
             except Error.ProcedureNotFound as unknown_subroutines_calls:
                 add_external_subprogram(unknown_subroutines_calls, vault)
@@ -335,7 +335,7 @@ def find_external_functions(module, vault):
             if func_call and not (piece.count("::") or NatureDeterminer.is_function_declaration_statement(piece)):
                 # Check if the function called is external
                 try:
-                    CallManager.get_procedure_inline(piece, vault, module.blocks[index], only_function=True)
+                    CallManager.get_procedure_inline(piece, vault, module.line_info[index].block, only_function=True)
 
                 except Error.ProcedureNotFound as unknown_function_calls:
                     add_external_subprogram(unknown_function_calls, vault)
@@ -363,12 +363,12 @@ def fill_line_info_call(module, vault):
             try:
                 # Returns arguments of subprograms call and corresponding type and dummy
                 subprogram_call = \
-                    CallManager.get_procedure_inline(line_part, vault, module.blocks[line_index])
+                    CallManager.get_procedure_inline(line_part, vault, module.line_info[line_index].block)
             except Error.InterfaceNotFound:
                 # The interface does not yet exist for dp/sp variables
                 VariablePrecision.set_working_precision('dp')
                 subprogram_call = \
-                    CallManager.get_procedure_inline(line_part, vault, module.blocks[line_index])
+                    CallManager.get_procedure_inline(line_part, vault, module.line_info[line_index].block)
                 VariablePrecision.set_working_precision('sp')
             #  Add found call
             if subprogram_call:
@@ -490,7 +490,7 @@ def find_namelist_variable(module, vault):
                 namelist_variables = [var.strip() for var in line.split("/")[2].split(",")]
                 namelist_name = re.search(r'namelist\s*/(.*)/', line, re.I).group(1)
                 for nv in namelist_variables:
-                    var = vault.get_variable_by_name(nv, module.blocks[index])
+                    var = vault.get_variable_by_name(nv, module.line_info[index].block)
                     var.appears_in_namelist = [module.module_name, namelist_name]
 
 
@@ -592,9 +592,9 @@ def find_used_modules(module, vault):
             for match in matches:
                 pointer, target = match
                 target_var = vault.module.uses[-1].main().get_variable_by_name(target)
-                new_var = BasicStructures.Variable(module.blocks[index], pointer, target_var.type,
+                new_var = BasicStructures.Variable(module.line_info[index].block, pointer, target_var.type,
                                                    target_var.dimension)
-                module.blocks[index].add_variable(new_var)
+                module.line_info[index].block.add_variable(new_var)
 
 
 def find_function_type_from_header(header, var_declaration):
