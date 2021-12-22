@@ -252,7 +252,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
 
                 module.lines[line_index] = insert_variable_precision_specification(variable, module.lines[line_index],
                                                                                    apply_truncation=True)
-                module.update_blocks()
+                module.update_lineinfo()
 
                 return
 
@@ -292,7 +292,7 @@ def insert_variable_precision_specification_to_allocatable_member(variable, coun
                 module.lines[line_index] = insert_variable_precision_specification(member, module.lines[line_index],
                                                                                    member_name=member_allocation,
                                                                                    apply_truncation=True)
-                module.update_blocks()
+                module.update_lineinfo()
                 # Search for next member allocation
                 break
 
@@ -309,7 +309,7 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, coun
     variable.mutable = True
     counter_object.up()
     module.lines[index] = insert_variable_precision_specification(variable, module.lines[index], apply_truncation=True)
-    module.update_blocks()
+    module.update_lineinfo()
 
 
 def _find_name_to_cut(line, variable, member):
@@ -351,7 +351,7 @@ def insert_variable_precision_to_output_dummy_with_rpe_member(variable, counter_
                                                                                 condition,
                                                                                 member_name=member_name,
                                                                                 apply_truncation=True)
-            module.update_blocks()
+            module.update_lineinfo()
         else:
             warnings.warn("Variable %s not found %s in routine %s" % (
                 variable.name, variable.procedure.module.name, variable.procedure.name))
@@ -626,7 +626,7 @@ def insert_variable_precision_to_output_dummy(variable, counter_object, vault):
     module.lines[first_use_line] = insert_variable_precision_specification(variable, module.lines[first_use_line],
                                                                            condition,
                                                                            apply_truncation=True)
-    module.update_blocks()
+    module.update_lineinfo()
 
 
 def find_first_use_of_variable(variable):

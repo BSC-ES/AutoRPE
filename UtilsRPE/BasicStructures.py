@@ -257,7 +257,7 @@ class Module(SourceFile):
         _variable.procedure = self
         self.variables.append(_variable)
 
-    def update_blocks(self):
+    def update_lineinfo(self):
         """Add lines that have been inserted for truncation, update line index accordingly"""
         self.lines = [l for l in self.lines if l.strip()]
         new_index = 0
