@@ -108,17 +108,17 @@ def get_procedure_inline(line, vault, procedure, only_subroutine=False, only_fun
     called_subroutines = []
     called_functions = []
 
+    if not only_subroutine:
+        called_functions = get_function(line, procedure, vault)
+
     # Search for calls to subprograms
     if not only_function:
-        called_subroutines = _get_subroutine(line, procedure, vault)
-
-    if not only_subroutine:
-        called_functions = _get_function(line, procedure, vault)
+        called_subroutines = get_subroutine(line, procedure, vault)
 
     return called_subroutines + called_functions
 
 
-def _get_function(string, procedure, vault):
+def get_function(string, procedure, vault):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_function_declaration_statement
     if string.count("::") or is_function_declaration_statement(string):
         return []
@@ -127,7 +127,7 @@ def _get_function(string, procedure, vault):
                            BasicStructures.Function)
 
 
-def _get_subroutine(string, procedure, vault):
+def get_subroutine(string, procedure, vault):
     return _get_subprogram(string, procedure, vault, RegexPattern.call_to_subroutine, BasicStructures.SubRoutine)
 
 

@@ -80,14 +80,7 @@ def parse_sources(file_list, vault, extension):
     # Store the external used data types
     vault.store_external_data_structures()
 
-    # Stores the external function before subroutines, because this can be used as arguments of the second
-    for module in vault.modules:
-        find_external_functions(module, vault)
-
-    # Stores the external call found in the code
-    for module in vault.modules:
-        find_external_subroutines(module, vault)
-
+    # Stores list of function/subroutines called on each lines, stores external procedures
     for module in vault.modules:
         fill_line_info_call(module, vault)
 
@@ -303,44 +296,6 @@ def find_subroutines(module, vault):
 
             vault.add_procedure(subroutine)
 
-
-def find_external_subroutines(module, vault):
-    # Store all the external called subroutines
-    for index, line in enumerate(module.lines):
-        # Check if there is a call to subroutine in line
-        line = BasicFunctions.remove_if_condition(line)
-        sbr_call = re.search(RegexPattern.call_to_subroutine, line, re.I)
-
-        if sbr_call:
-            # Returns a list, but if the code is preprocessed the list will always have length 1
-            try:
-                CallManager.get_procedure_inline(line, vault, module.line_info[index].block, only_subroutine=True)
-
-            except Error.ProcedureNotFound as unknown_subroutines_calls:
-                add_external_subprogram(unknown_subroutines_calls, vault)
-
-
-def find_external_functions(module, vault):
-    # Store all the external called subroutines
-    for index, line in enumerate(module.lines):
-        # Check if there is a call to function in line
-        if_condition, conditional_piece = BasicFunctions.split_if_condition(line)
-        if if_condition:
-            # Extract if condition
-            if_condition = CallManager.find_call_arguments(if_condition)[0]
-        for piece in if_condition, conditional_piece:
-            # Replace multiple spaces so the regex can work (it contains a lookahead)
-            func_call = re.search(RegexPattern.call_to_function, re.sub(r'\s\s+', r' ', piece.strip()), re.I)
-
-            if func_call and not (piece.count("::") or NatureDeterminer.is_function_declaration_statement(piece)):
-                # Check if the function called is external
-                try:
-                    CallManager.get_procedure_inline(piece, vault, module.line_info[index].block, only_function=True)
-
-                except Error.ProcedureNotFound as unknown_function_calls:
-                    add_external_subprogram(unknown_function_calls, vault)
-
-
 def add_external_subprogram(unknown_calls, vault):
     for subprogram_call in unknown_calls.args[0]:
         try:
@@ -360,8 +315,23 @@ def fill_line_info_call(module, vault):
         line = module.line_info[line_index].unconditional_line
         if_condition = module.line_info[line_index].if_condition
         for line_part in line, if_condition:
-            subprogram_call = \
-                CallManager.get_procedure_inline(line_part, vault, module.line_info[line_index].block)
+            # Search for functions
+            try:
+                called_functions = CallManager.get_function(line, module.line_info[line_index].block, vault)
+            except Error.ProcedureNotFound as unknown_subroutines_calls:
+                # If unknown function was found add it to vault
+                add_external_subprogram(unknown_subroutines_calls, vault)
+                # Store this function in the array
+                called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
+            # Search for subroutines call ( after function, unknown function could be used as sbr argument)
+            try:
+                called_subroutines = CallManager.get_subroutine(line, module.line_info[line_index].block, vault)
+            except Error.ProcedureNotFound as unknown_subroutines_calls:
+                # If unknown subroutine was found add it to vault
+                add_external_subprogram(unknown_subroutines_calls, vault)
+                called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
+            # Add the information to line info and fill vault dictionary of calls
+            subprogram_call = called_functions + called_subroutines
             if subprogram_call:
                 for s_call in subprogram_call:
                     # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
