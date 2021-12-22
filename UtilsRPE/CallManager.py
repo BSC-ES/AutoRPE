@@ -213,7 +213,7 @@ def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
     if subprogram.interface:
         if re.search(RegexPattern.name_occurrence % subprogram.interface.name, call):
             subprogram_name = subprogram.interface.name
-    subprogram_call = BasicStructures.SubprogramCall(call.strip(), subprogram_name, subprogram, procedure)
+    subprogram_call = BasicStructures.SubprogramCall(subprogram_name, subprogram, procedure)
 
     for index, argument in enumerate(called_arguments):
 

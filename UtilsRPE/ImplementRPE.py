@@ -153,8 +153,6 @@ class ImplementRPE:
                 # Add the rpe constructor to assignation in line
                 module.lines[_index] = Inserter.add_rpe_type_constructor(assignation, line)
 
-        module.rebuild_text()
-
     def get_assignation_real_part(self, procedure, argument, line, type_of_exception):
         """Return the real part of the rpe expression passed"""
         # The assignation is made with a simple RPE variable
@@ -227,7 +225,6 @@ class ImplementRPE:
                         raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
                             argument_type, dummy_argument.type))
                 module.lines[line_index] = line.replace(constructor_call, fixed_constructor_call)
-        module.rebuild_text()
 
     def _fix_read_calls(self, module):
         for line_index, line in enumerate(module.lines):

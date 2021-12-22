@@ -150,55 +150,42 @@ def _insert_check(if_condition, module_line, id_num, check=True):
     return module_line
 
 
-def _add_argument_truncation(line, subprogram_call):
+def _add_argument_truncation(subprogram_call):
     # Check the intent and type of the arguments
-    if_condition = line[0]
-    call_to_subroutine = line[1]
-    for s_call in subprogram_call:
-        variables_to_truncate = []
-        if not s_call.subprogram.is_external:
-            for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
-                if dummy_a.intent in ["out", "inout"]:
-                    # The var can not be None: since the intent is out, must be a single var
-                    if arg.variable is not None:
-                        if arg.variable.type == "rpe_var":
-                            # If id is not yet assigned at this point, it means it does not enter the analysis, skip
-                            if arg.variable.id is None:
-                                continue
-
-                            variables_to_truncate.append([arg.variable, arg.variable.is_pointer])
-                    else:
-                        # Char type are not variable, still they can be used as intent out
-                        if not arg.type == "char":
-                            raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used"
-                                                       "like %s "
-                                                       % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
-        else:
-            # If the routine is external
-            for arg in s_call.arguments:
-                # If the argument is not a single var, it can not be intent out/inout, so %sbits will stay constant
-                if arg.name.count("%val") and not NatureDeterminer.has_operations(arg.name):
-                    # If id is not yet assigned at this point, it means it does not enter the analysis, skip truncation
-                    if arg.variable.id is None:
-                        continue
-                    # Add it to the array of variable to truncate
+    variables_to_truncate = []
+    for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
+        if dummy_a.intent in ["out", "inout"]:
+            # The var can not be None: since the intent is out, must be a single var
+            if arg.variable is None:
+                # Char type are not variable, still they can be used as intent out
+                if arg.type == "char":
+                    continue
+                else:
+                    raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used"
+                                               "like %s "
+                                               % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
+            if arg.variable.type == "rpe_var":
+                # If id is not yet assigned at this point, it means it does not enter the analysis, skip
+                if arg.variable.id is not None:
                     variables_to_truncate.append([arg.variable, arg.variable.is_pointer])
-
-        for var, is_pointer in variables_to_truncate:
-            # if is_pointer:
-            #     # Remove indexing to avoid
-            #     # error #7835: Record fields or array elements or sections of pointers are not themselves pointers.
-            #     if var.count("%"):
-            #         indexed_member = var.split("%")[-1]
-            #         member_name = BasicFunctions.remove_indexing(indexed_member)
-            #         deindexed_var = var.replace(indexed_member, member_name)
-            #     else:
-            #         deindexed_var = BasicFunctions.remove_indexing(var)
-                # call_to_subroutine += "if(associated(%s)) then\n" % deindexed_var
-            call_to_subroutine = insert_variable_precision_specification(var, call_to_subroutine, if_condition,
-                                                                         apply_truncation=True)
-            # if is_pointer:
-            #     call_to_subroutine += "\nend if"
+    call_to_subroutine = None
+    for var, is_pointer in variables_to_truncate:
+        # if is_pointer:
+        #     # Remove indexing to avoid
+        #     # error #7835: Record fields or array elements or sections of pointers are not themselves pointers.
+        #     if var.count("%"):
+        #         indexed_member = var.split("%")[-1]
+        #         member_name = BasicFunctions.remove_indexing(indexed_member)
+        #         deindexed_var = var.replace(indexed_member, member_name)
+        #     else:
+        #         deindexed_var = BasicFunctions.remove_indexing(var)
+            # call_to_subroutine += "if(associated(%s)) then\n" % deindexed_var
+        call_to_subroutine = insert_variable_precision_specification(var,
+                                                                     subprogram_call.line_info.line,
+                                                                     subprogram_call.line_info.if_condition,
+                                                                     apply_truncation=True)
+        # if is_pointer:
+        #     call_to_subroutine += "\nend if"
 
     return call_to_subroutine
 
@@ -217,8 +204,7 @@ def insert_variable_precision_specification(variable, module_line,
     module_line += "\n" + if_condition + "    variable_is_used(%i) = .true." % id_num
 
     # Add sbits
-    module_line += "\n" + if_condition + "    %s%%sbits = emulator_variable_precisions(%i)" % \
-                                    (var_name, id_num)
+    module_line += "\n" + if_condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, id_num)
     # Insert a check, that ensures that all the truncated variables have been assigned a precision
     module_line = _insert_check(if_condition, module_line, id_num)
 
@@ -266,8 +252,7 @@ def insert_variable_precision_specification_to_allocatable(variable, counter_obj
 
                 module.lines[line_index] = insert_variable_precision_specification(variable, module.lines[line_index],
                                                                                    apply_truncation=True)
-                module.rebuild_text()
-                module.update_blocks(vault)
+                module.update_blocks()
 
                 return
 
@@ -307,8 +292,7 @@ def insert_variable_precision_specification_to_allocatable_member(variable, coun
                 module.lines[line_index] = insert_variable_precision_specification(member, module.lines[line_index],
                                                                                    member_name=member_allocation,
                                                                                    apply_truncation=True)
-                module.rebuild_text()
-                module.update_blocks(vault)
+                module.update_blocks()
                 # Search for next member allocation
                 break
 
@@ -325,8 +309,7 @@ def insert_variable_precision_specification_to_namelist_parameter(variable, coun
     variable.mutable = True
     counter_object.up()
     module.lines[index] = insert_variable_precision_specification(variable, module.lines[index], apply_truncation=True)
-    module.rebuild_text()
-    module.update_blocks(vault)
+    module.update_blocks()
 
 
 def _find_name_to_cut(line, variable, member):
@@ -368,36 +351,49 @@ def insert_variable_precision_to_output_dummy_with_rpe_member(variable, counter_
                                                                                 condition,
                                                                                 member_name=member_name,
                                                                                 apply_truncation=True)
-            module.rebuild_text()
-            module.update_blocks(vault)
+            module.update_blocks()
         else:
             warnings.warn("Variable %s not found %s in routine %s" % (
                 variable.name, variable.procedure.module.name, variable.procedure.name))
 
 
 def insert_variable_precision_after_subroutine_call(vault):
-    for module in vault.modules:
-        module.update_blocks(vault)
-        for _index, line in enumerate(module.lines):
-            # Returns arguments of subprograms call and corresponding type and dummy
-            temporal_call = BasicFunctions.split_if_condition(line)
-            # These are function introduced by rpe, thus not preset in the database
-            if re.search(RegexPattern.name_occurrence % "CALL apply_truncation", temporal_call[1]) or \
-               re.search(r'CALL assign_sbits_\w+', temporal_call[1]):
-                continue
-            try:
-                subroutine_calls = \
-                    CallManager.get_procedure_inline(temporal_call[1], vault, module.line_info[_index].block,
-                                                     only_subroutine=True)
-            except Error.ProcedureNotFound as procedure:
-                raise Error.ProcedureNotFound(procedure.args)
+    """Insert truncate statement after each subroutine call, for intent out variables"""
+    for subprogram in vault.dictionary_of_calls:
+        subprograms = vault.dictionary_of_calls[subprogram]
+        # No need to check function, inputs are ~copied, and sbits member will stay constant
+        if isinstance(subprograms[0].subprogram, BasicStructures.Function):
+            continue
+        for call in subprograms:
+            module = call.block.module
+            line_number = call.line_info.line_number
+            # Update calls
+            line_plus_truncation = _add_argument_truncation(call)
+            if line_plus_truncation is not None:
+                module.lines[line_number] = line_plus_truncation
 
-            # If something was found check is using a rpe variable
-            if subroutine_calls:
-                module.lines[_index] = line.replace(temporal_call[1],
-                                                    _add_argument_truncation(temporal_call, subroutine_calls))
-        module.rebuild_text()
-        module.update_blocks(vault)
+# def insert_variable_precision_after_subroutine_call(vault):
+#     for module in vault.modules:
+#         for _index, line in enumerate(module.lines):
+#             # Returns arguments of subprograms call and corresponding type and dummy
+#             temporal_call = BasicFunctions.split_if_condition(line)
+#             # These are function introduced by rpe, thus not preset in the database
+#             if re.search(RegexPattern.name_occurrence % "CALL apply_truncation", temporal_call[1]) or \
+#                re.search(r'CALL assign_sbits_\w+', temporal_call[1]):
+#                 continue
+#             try:
+#                 subroutine_calls = \
+#                     CallManager.get_procedure_inline(temporal_call[1], vault, module.line_info[_index].block,
+#                                                      only_subroutine=True)
+#             except Error.ProcedureNotFound as procedure:
+#                 raise Error.ProcedureNotFound(procedure.args)
+#
+#             # If something was found check is using a rpe variable
+#             if subroutine_calls:
+#                 module.lines[_index] = line.replace(temporal_call[1],
+#                                                     _add_argument_truncation(temporal_call, subroutine_calls))
+#         module.rebuild_text()
+#         module.update_blocks(vault)
 
 
 # End fo rpe insertion
@@ -630,8 +626,7 @@ def insert_variable_precision_to_output_dummy(variable, counter_object, vault):
     module.lines[first_use_line] = insert_variable_precision_specification(variable, module.lines[first_use_line],
                                                                            condition,
                                                                            apply_truncation=True)
-    module.rebuild_text()
-    module.update_blocks(vault)
+    module.update_blocks()
 
 
 def find_first_use_of_variable(variable):

@@ -50,7 +50,7 @@ def parse_sources(file_list, vault, extension):
 
     # Fill blocks, and store used modules info
     for index, module in enumerate(vault.modules):
-        module.update_blocks(vault)
+        module.create_block(vault)
         # Find used module and store
         find_used_modules(module, vault)
 
@@ -63,9 +63,9 @@ def parse_sources(file_list, vault, extension):
         for var in dt.variables:
             vault.variables.append(var)
 
-    # Now that the dictionary if full, fill the blocks info
-    for module in vault.modules:
-        module.update_blocks(vault)
+    # # Now that the dictionary if full, fill the blocks info
+    # for module in vault.modules:
+    #     module.update_blocks(vault)
 
     # Create an has table where variables identified by name + procedure + module
     vault.fill_hash_table()
@@ -360,33 +360,20 @@ def fill_line_info_call(module, vault):
         line = module.line_info[line_index].unconditional_line
         if_condition = module.line_info[line_index].if_condition
         for line_part in line, if_condition:
-            try:
-                # Returns arguments of subprograms call and corresponding type and dummy
-                subprogram_call = \
-                    CallManager.get_procedure_inline(line_part, vault, module.line_info[line_index].block)
-            except Error.InterfaceNotFound:
-                # The interface does not yet exist for dp/sp variables
-                VariablePrecision.set_working_precision('dp')
-                subprogram_call = \
-                    CallManager.get_procedure_inline(line_part, vault, module.line_info[line_index].block)
-                VariablePrecision.set_working_precision('sp')
-            #  Add found call
+            subprogram_call = \
+                CallManager.get_procedure_inline(line_part, vault, module.line_info[line_index].block)
             if subprogram_call:
-                module.line_info[line_index].subprogram_call.extend(subprogram_call)
-
-    # Once the module has been parsed, add the calls to the vault dictionary
-    for line_index, line_info in enumerate(module.line_info):
-        for s_call in line_info.subprogram_call:
-            # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
-            if not s_call.subprogram.is_external:
-                name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
-            else:
-                name = s_call.subprogram.name
-            s_call.line_info = line_info.basic_info()
-            try:
-                vault.dictionary_of_calls[name] += [s_call]
-            except KeyError:
-                vault.dictionary_of_calls[name] = [s_call]
+                for s_call in subprogram_call:
+                    # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
+                    if not s_call.subprogram.is_external:
+                        name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
+                    else:
+                        name = s_call.subprogram.name
+                    s_call.line_info = module.line_info[line_index]
+                    try:
+                        vault.dictionary_of_calls[name] += [s_call]
+                    except KeyError:
+                        vault.dictionary_of_calls[name] = [s_call]
 
 
 def find_types(module, vault):
