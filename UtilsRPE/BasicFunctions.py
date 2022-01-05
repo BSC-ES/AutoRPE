@@ -354,6 +354,8 @@ def merge_line_range(lines, line_index):
             line = line1.replace("&", "").rstrip() + line2
             merge_line_range.number += 1
         line = line.replace("&", "")
+        # To split a print statement extra char are needed: remove them and join it into a single string
+        line = re.sub(r'\"\s*//\s*\"', " ", line)
         line = re.sub(", +", ", ", line)
         line = re.sub(":  +", ":  ", line)
         line = line.strip() + "\n"
