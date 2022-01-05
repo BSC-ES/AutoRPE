@@ -54,7 +54,6 @@ class SourceFile:
                                             " Please clean, and retry." % self.path)
 
     def rebuild_text(self, strip=False):
-        # self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
         old_lines = self.lines[:]
         self.lines = []
         for line in old_lines:
@@ -66,7 +65,7 @@ class SourceFile:
             self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
         else:
             self.text = "".join([l + "\n" for l in self.lines[:]])
-        # Remove las line that is an artificial empty line
+        # Remove last line that is an artificial empty line
         self.text = self.text[:-1]
 
     def save_file(self, file_path=None):
@@ -152,6 +151,7 @@ class LineInfo:
         self.if_condition, self.unconditional_line = BasicFunctions.remove_if_condition(self.line, True)
         self.loop_depth = loop_index
         self.block = block
+
 
 class Procedure:
     def __init__(self, _name, module):
