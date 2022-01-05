@@ -63,10 +63,6 @@ def parse_sources(file_list, vault, extension):
         for var in dt.variables:
             vault.variables.append(var)
 
-    # # Now that the dictionary if full, fill the blocks info
-    # for module in vault.modules:
-    #     module.update_blocks(vault)
-
     # Create an has table where variables identified by name + procedure + module
     vault.fill_hash_table()
 
@@ -315,9 +311,12 @@ def fill_line_info_call(module, vault):
         line = module.line_info[line_index].unconditional_line
         if_condition = module.line_info[line_index].if_condition
         for line_part in line, if_condition:
+            # Otherwise all function call ends up duplicated
+            if not line_part.strip():
+                continue
             # Search for functions
             try:
-                called_functions = CallManager.get_function(line, module.line_info[line_index].block, vault)
+                called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
             except Error.ProcedureNotFound as unknown_subroutines_calls:
                 # If unknown function was found add it to vault
                 add_external_subprogram(unknown_subroutines_calls, vault)
@@ -325,7 +324,7 @@ def fill_line_info_call(module, vault):
                 called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
             # Search for subroutines call ( after function, unknown function could be used as sbr argument)
             try:
-                called_subroutines = CallManager.get_subroutine(line, module.line_info[line_index].block, vault)
+                called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
             except Error.ProcedureNotFound as unknown_subroutines_calls:
                 # If unknown subroutine was found add it to vault
                 add_external_subprogram(unknown_subroutines_calls, vault)
