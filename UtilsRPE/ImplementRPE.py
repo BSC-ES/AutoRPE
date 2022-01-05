@@ -432,16 +432,12 @@ class ImplementRPE:
                     if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
                         line = Inserter.add_rpe_to_argument(arg.name, line)
                     elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
-                        # For sure there is a dp version of this subprogram, otherwise the code would not work in dp
-                        if dummy_a.type == VariablePrecision.real_id['sp']:
-                            line = Inserter.add_real_to_argument(arg.name, line,
-                                                                 VariablePrecision.real_id['wp'])
+                        # %val member is dp by def, so we can use the val member only if the dummy is dp
+                        if arg.variable is not None and not dummy_a.type == VariablePrecision.real_id['sp']:
+                            line = Inserter.add_val_to_argument(arg.name, line)
+                        # In all other cases, a cast is the only solution
                         else:
-                            # If dp: if a sp version of the subprogram existed we would have catch it with previous if
-                            #        -> mantain dp
-                            # If wp: mantain wp
-                            line = Inserter.add_real_to_argument(arg.name, line,
-                                                                 VariablePrecision.real_id[dummy_a.type])
+                            line = Inserter.add_real_to_argument(arg.name, line, VariablePrecision.real_id['dp'])
                 # The value of the argument can be modified by the call, if its an rpe pass the val
                 else:
                     if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
