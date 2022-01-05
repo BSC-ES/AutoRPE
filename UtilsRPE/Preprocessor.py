@@ -13,25 +13,30 @@ def clean_sources(input_file_list):
 
 
 def clean(file):
-    # Remove all comments from all the lines
+    """Format file, so it can be parsed to generate a vault"""
+    # Remove all comments
     remove_all_comments(file)
-    # Deletes all the empty lines
-    file.lines = remove_empty_lines(file.lines)
+
+    # Remove \n char (can be found inside strings) to avoid problem with split lines function
+    remove_newline_character(file)
     # Merges commands split on multiples lines
-    file.lines = merge_lines(file.lines)
-    # Split multiple command lines
+    merge_lines(file)
+
+    # Multi command lines are split into multiple lines
     split_lines(file)
+
     # Split lines with more than one declaration
     split_declarations(file)
 
-    # # Just needed for old Nemo version
-    # if replace_wrk_alloc:
-    #     replace_workalloc_in_file(file)
-
     # Remove parameter assignation F77 style
     _remove_F77_parameter_declaration(file)
-    # Substitutes all multiple spaces with single spaces
+
+    # Substitutes all multiple spaces with single spaces ( for some regex to work)
     remove_multiple_space(file)
+
+    # Deletes all the empty lines
+    remove_empty_lines(file)
+
     # Put text back together
     file.rebuild_text()
 
@@ -40,6 +45,7 @@ def split_lines(file):
     """Split into multiple lines multiple-command lines"""
     for index, line in enumerate(file.lines):
         if line.count(";"):
+            n_of_spaces = BasicFunctions.count_initial_spaces(line)
             # Create a string where literals have been substituted with #
             mask = MaskCreator.mask_literal(line)
             # Substitutes semicolons with \n command
@@ -47,21 +53,24 @@ def split_lines(file):
             semicolons = [m.start() for m in match]
             # Always substitute from the last match, to avoid changes in indexing
             for i_sem in semicolons[::-1]:
-                line = line[:i_sem] + "\n" + line[i_sem + 1:]
+                line = line[:i_sem] + "\n" + " " * n_of_spaces + line[i_sem + 1:].strip()
             file.lines[index] = line
     # This will take care of translating \n command into different lines
     file.rebuild_text()
 
 
 def remove_multiple_space(file):
+    """Remove multiple spaces inside string, keeping indentation"""
     for index, line in enumerate(file.lines):
         dict_literal_sub = {}
         mask_line = MaskCreator.mask_literal(line, dict_literal_sub)
+        n_of_spaces = BasicFunctions.count_initial_spaces(mask_line)
         mask_line = re.sub(r'\s\s+', ' ', mask_line)
         if dict_literal_sub:
             file.lines[index] = MaskCreator.unmask_from_dict(mask_line, dict_literal_sub)
         else:
             file.lines[index] = mask_line
+        file.lines[index] = " " * n_of_spaces + file.lines[index]
 
 
 def split_declarations(file):
@@ -132,38 +141,28 @@ def _remove_F77_parameter_declaration(file):
             file.lines[line_index] = ""
 
 
-def merge_lines(_lines):
-    """
-    Given a file, puts back on the same line commands split with a &
-    """
-    for _index, _line in enumerate(_lines):
-
-        line = _lines[_index]
-        if not line:
+def merge_lines(file):
+    """Given a file, puts back on the same line commands split with a &"""
+    # List split lines index
+    split_index = [i for i, l in enumerate(file.lines) if l.count("&")]
+    for index in split_index:
+        # If is an openmp directive, skip
+        omp_dir = re.search(r"^\s*#", file.lines[index])
+        if omp_dir:
             continue
-        if line[0] == "#":
-            continue
-        if line.count("&"):
-            i = 1
-            while line and line.strip()[-1] == "&":
-                line1 = line
-                line2 = _lines[_index + i]
-                line = line1.replace("&", "").rstrip() + line2
-                i += 1
-            line = line.replace("&", "")
-            _lines[_index] = line
-            # # A commands to delete unnecessary spaces (gives some problems right now)
-            # line = re.sub(", +", ", ", line)
-            # line = re.sub(":  +", ":  ", line)
-            # _lines[_index] = line
-            for j in range(1, i):
-                _lines[_index + j] = ""
-    _lines = remove_empty_lines(_lines)
-    return _lines
+        # Merge the split line on first line, nullify lines that have been merged in the first one
+        BasicFunctions.merge_line_in_file(index, file)
 
 
-def remove_empty_lines(_lines):
+def remove_newline_character(file):
+    """Remove \n character. Output will be on single line, but avoid mess up with rebuild of modules"""
+    newline_index = [i for i, l in enumerate(file.lines) if l.count("\\n")]
+    for index in newline_index:
+        file.lines[index] = file.lines[index].replace("\\n", "")
+
+
+def remove_empty_lines(file):
     """
       Remove empty strings from list of strings
     """
-    return [_l for _l in _lines if _l.strip()]
+    file.lines = [_l for _l in file.lines if _l.strip()]

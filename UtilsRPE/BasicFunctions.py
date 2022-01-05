@@ -291,6 +291,14 @@ def remove_spaces(string):
     return re.sub('\\s\\s+', r' ', string)
 
 
+def count_initial_spaces(string):
+    """Return the number of spacing indenting the line, if any"""
+    m = re.search(r'\w', string, re.I)
+    if m:
+        return m.start()
+    return 0
+
+
 def remove_indexing(content):
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
     # If there are not brackets, there is no indexing
@@ -331,8 +339,37 @@ def remove_indexing(content):
     return clean_content
 
 
+def merge_line_range(lines, line_index):
+    """Merge calls split on multiple lines and remove comments"""
+    n_of_spaces = count_initial_spaces(lines[line_index])
+    line = remove_comments(lines[line_index]).strip()
+
+    merge_line_range.number = 1
+    if line.count("&"):
+        while line and line.strip()[-1] == "&":
+            line1 = line
+            while remove_comments(lines[line_index + merge_line_range.number]).strip() == "":
+                merge_line_range.number = merge_line_range.number + 1
+            line2 = remove_comments(lines[line_index + merge_line_range.number])
+            line = line1.replace("&", "").rstrip() + line2
+            merge_line_range.number += 1
+        line = line.replace("&", "")
+        line = re.sub(", +", ", ", line)
+        line = re.sub(":  +", ":  ", line)
+        line = line.strip() + "\n"
+
+    return " " * n_of_spaces + line
 
 
+def merge_line_in_file(line_index, module):
+    """
+    Given a line index corresponding to a split line, copies all the  pieces up to the line index and remove empty lines
+    """
+    line = merge_line_range(module.lines, line_index)
+    module.lines[line_index] = line
+    # Nullify lines that have been merged
+    for j in range(1, merge_line_range.number):
+        module.lines[line_index + j] = ""
 
 
 
