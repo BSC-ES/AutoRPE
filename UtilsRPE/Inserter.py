@@ -26,7 +26,7 @@ def insert_use_statement(vault):
     # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules:
         module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
-        module.rebuild_text()
+        module.update_module_lines()
 
     # Add USE rp_emulator to the abstract interfaces with rpe_var
     for interface in vault.interfaces_dictionary.values():
@@ -37,7 +37,7 @@ def insert_use_statement(vault):
                     if v.type == 'rpe_var':
                         # Add the statement
                         insert_use_rp_emulator_in_function(subprogram.name, interface.module)
-                        interface.module.rebuild_text()
+                        interface.module.update_module_lines()
                         break
 
 
@@ -585,7 +585,7 @@ def insert_variable_precision_to_main_variable(in_main, counter, vault):
         # Add the function as public to the module
         contains_statement = [i for i, l in enumerate(module.lines) if l.lower().count("public")][0]
         module.lines[contains_statement] = "PUBLIC " + subroutine_name + "\n" + module.lines[contains_statement]
-        module.rebuild_text()
+        module.update_module_lines()
         # Store all subroutine names that will be call in nemogcm
         subroutine_calls += "CALL " + subroutine_name + "\n"
         # Store modules names, they will be added to the use statement of nemogcm
@@ -596,7 +596,7 @@ def insert_variable_precision_to_main_variable(in_main, counter, vault):
     # Find first use statement (no need to rebuild text, this is before all the calls)
     line_index = [i for i, l in enumerate(insert_module.lines) if l.count("USE ")][0]
     insert_module.lines[line_index] += "\n" + used_module
-    insert_module.rebuild_text()
+    insert_module.update_module_lines()
 
 
 def insert_variable_precision_to_output_dummy(variable, counter_object, vault):

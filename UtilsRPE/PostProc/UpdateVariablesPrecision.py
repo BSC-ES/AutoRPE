@@ -156,7 +156,7 @@ def update_precision_declaration(variable, modules, target_precision="dp"):
 
     original_module.lines[index_to_modify] = replace_real_precision(variable, line_to_modify,
                                                                     target_precision=target_precision)
-    original_module.rebuild_text()
+    original_module.update_module_lines()
 
 
 def replace_real_precision(variable, declaration_line, target_precision="dp"):

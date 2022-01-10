@@ -439,7 +439,7 @@ def find_module_variables(module):
 
 
 def find_namelist_variable(module, vault):
-    if module.text.lower().count('namelist'):
+    if module.get_text().lower().count('namelist'):
         for index, line in enumerate(module.lines):
             if line.lower().strip().find("namelist") == 0:
                 # Retrieve all variables in the namelist and set the module and name of the namelist

@@ -31,12 +31,11 @@ def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform=None):
 
 
 class SourceFile:
-    def __init__(self, _filename, extension, lines=[], text=""):
+    def __init__(self, _filename, extension, lines=[]):
         self.path = _filename
         self.filename = self.path.split("/")[-1]
         self.module_name = self.filename.replace(extension, "")
         self.lines = lines
-        self.text = text
         # h90 files included through #include clause
         self.header_files = []
         self.dictionary_of_definition = {}
@@ -44,16 +43,16 @@ class SourceFile:
     def read_file(self, _filename, no_strip):
         try:
             with open(_filename) as f:
-                self.text = f.read()
+                text = f.read()
                 if not no_strip:
-                    self.lines = [l.strip() for l in self.text.split("\n")]
+                    self.lines = [l.strip() for l in text.split("\n")]
                 else:
-                    self.lines = [l for l in self.text.split("\n")]
+                    self.lines = [l for l in text.split("\n")]
         except UnicodeDecodeError:
             raise Error.ExceptionNotManaged("The file %s contains non UTF-8 character.\n"
                                             " Please clean, and retry." % self.path)
 
-    def rebuild_text(self, strip=False):
+    def update_module_lines(self):
         old_lines = self.lines[:]
         self.lines = []
         for line in old_lines:
@@ -61,12 +60,10 @@ class SourceFile:
                 self.lines.extend(line.split("\n"))
             else:
                 self.lines.append(line)
-        if strip:
-            self.text = "".join([l + "\n" for l in self.lines[:] if l.strip()])
-        else:
-            self.text = "".join([l + "\n" for l in self.lines[:]])
-        # Remove last line that is an artificial empty line
-        self.text = self.text[:-1]
+
+    def get_text(self):
+        """Create a single string to be dumped to file"""
+        return "\n".join(l for l in self.lines).strip()
 
     def save_file(self, file_path=None):
         if file_path:
@@ -74,9 +71,9 @@ class SourceFile:
         else:
             path = self.path
         # Update text so as to save to disk the most updated version
-        self.rebuild_text()
+        self.update_module_lines()
         with open(path, "w") as output_file:
-            output_file.write(self.text)
+            output_file.write(self.get_text())
 
     def preprocess_header_file(self):
         import re
@@ -241,7 +238,7 @@ class DerivedType(Procedure):
 
 class Module(SourceFile):
     def __init__(self, source_file, extension):
-        super(Module, self).__init__(source_file.path, extension, source_file.lines, source_file.text)
+        super(Module, self).__init__(source_file.path, extension, source_file.lines)
         self.name = self.module_name
         self.main = Procedure("main", self)
         self.line_info = []
@@ -345,7 +342,6 @@ class Module(SourceFile):
                     if current_block is None:
                         raise Error.ProcedureNotFound
                     block_stack.append(current_block)
-
 
 class Interface:
     def __init__(self, _name, module, is_abstract=False):
@@ -451,4 +447,6 @@ class SubprogramCall:
         line_number = self.line_info.line_number
         call = module.lines[line_number]
         match = re.search(RegexPattern.name_occurrence % self.name, call, re.I)
-        return BasicFunctions.close_brackets(call[match.start():])
+        call = BasicFunctions.close_brackets(call[match.start():])
+        # self.line_info.line = call
+        return call

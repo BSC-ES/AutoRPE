@@ -93,7 +93,7 @@ class ImplementRPE:
                             dt_name = _match.group(1)
                         elif re.search(RegexPattern.end_type_statement, line, re.IGNORECASE):
                             dt_name = ''
-                source_file.rebuild_text()
+                source_file.update_module_lines()
 
             source_file.save_file(self.output_path)
 
@@ -453,6 +453,7 @@ class ImplementRPE:
         module = subprogram_call.block.module
         index = subprogram_call.line_info.line_number
         module.lines[index] = line.replace(subprogram_call.line_info.unconditional_line, line)
+        subprogram_call.line_info.line = module.lines[index]
 
     def fix_subprogram_calls(self):
         # Check if call and arguments are coherent, fix where not

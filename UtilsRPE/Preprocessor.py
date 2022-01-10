@@ -38,7 +38,7 @@ def clean(file):
     remove_empty_lines(file)
 
     # Put text back together
-    file.rebuild_text()
+    file.update_module_lines()
 
 
 def split_lines(file):
@@ -56,7 +56,7 @@ def split_lines(file):
                 line = line[:i_sem] + "\n" + " " * n_of_spaces + line[i_sem + 1:].strip()
             file.lines[index] = line
     # This will take care of translating \n command into different lines
-    file.rebuild_text()
+    file.update_module_lines()
 
 
 def remove_multiple_space(file):
@@ -85,7 +85,7 @@ def split_declarations(file):
                 # Put a declaration for each line
                 file.lines[_index] = "".join(["%s :: %s\n" % (attributes, arg) for arg in arguments])
 
-    file.rebuild_text()
+    file.update_module_lines()
 
 
 def remove_all_comments(file):
