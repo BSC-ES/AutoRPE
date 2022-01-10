@@ -158,14 +158,13 @@ def escape_string(string, strict=True):
     escaped_string = escaped_string.replace(".", r"\.")
     if escaped_string.count("("):
         escaped_string = escaped_string.replace("(", r"\s*\(")
-        # Avoid matching structures
-        if not escaped_string.count("%") and strict:
-            escaped_string = escaped_string.replace(")", r"\)(?!%)")
-        else:
-            escaped_string = escaped_string.replace(")", r"\)")
+        escaped_string = escaped_string.replace(")", r"\)")
     # If the string is not ending with a symbol
     if re.match(r'\w', escaped_string.strip()[-1]):
         escaped_string += r"\b"
+    # Avoid matching structures
+    if strict:
+        escaped_string = escaped_string + "(?!%)"
     return escaped_string
 
 

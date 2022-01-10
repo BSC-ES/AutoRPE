@@ -224,7 +224,7 @@ def unmask_from_dict(string, dictionary_of_replacements):
         for key, val in dictionary_of_replacements.items():
             for arg_index, arg in enumerate(arguments):
                 if re.search(RegexPattern.name_occurrence % key.strip(), arg):
-                    arguments[arg_index] = re.sub(RegexPattern.escape_string(key), val, arguments[arg_index])
+                    arguments[arg_index] = re.sub(RegexPattern.escape_string(key, strict=False), val, arguments[arg_index])
     if not (isinstance(string, list)):
         return arguments[0]
     else:
