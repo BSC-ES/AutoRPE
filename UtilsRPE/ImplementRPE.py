@@ -284,9 +284,9 @@ class ImplementRPE:
                 for argument_index, argument in enumerate(arguments):
                     # Prepare array for possible match
                     hardcoded_array = []
-                    # If it is a masked argument, substitute back the literal value and go to next
-                    if argument in list(dict_of_literals.keys()):
-                        arguments[argument_index] = dict_of_literals[argument]
+                    # If argument contains literals, substitute back the literal value and go to next
+                    if [k for k in list(dict_of_literals.keys()) if argument.count(k)]:
+                        arguments[argument_index] = MaskCreator.unmask_from_dict(argument, dict_of_literals)
                         continue
                     elif NatureDeterminer.is_hardcoded_array(argument, hardcoded_array):
                         for el_index, el in enumerate(hardcoded_array):
