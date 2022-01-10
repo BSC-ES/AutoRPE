@@ -420,8 +420,8 @@ class ImplementRPE:
         return temporal_call.strip()
 
     def _fix_arguments(self, subprogram_call):
-        original_line = subprogram_call.line_info.unconditional_line
-        line = original_line
+        original_line = subprogram_call.line_info.line
+        fixed_call = subprogram_call.call
         if not subprogram_call.subprogram.is_external:
             for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
                 # This argument is coherent
@@ -430,29 +430,29 @@ class ImplementRPE:
                 # Inconsistency between used argument and what the call expects
                 if dummy_a.intent == "in":
                     if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
-                        line = Inserter.add_rpe_to_argument(arg.name, line)
+                        fixed_call = Inserter.add_rpe_to_argument(arg.name, fixed_call)
                     elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
                         # %val member is dp by def, so we can use the val member only if the dummy is dp
                         if arg.variable is not None and not dummy_a.type == VariablePrecision.real_id['sp']:
-                            line = Inserter.add_val_to_argument(arg.name, line)
+                            fixed_call = Inserter.add_val_to_argument(arg.name, fixed_call)
                         # In all other cases, a cast is the only solution
                         else:
-                            line = Inserter.add_real_to_argument(arg.name, line, VariablePrecision.real_id['dp'])
+                            fixed_call = Inserter.add_real_to_argument(arg.name, fixed_call, VariablePrecision.real_id['dp'])
                 # The value of the argument can be modified by the call, if its an rpe pass the val
                 else:
                     if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
-                        line = Inserter.add_val_to_argument(arg.name, line)
+                        fixed_call = Inserter.add_val_to_argument(arg.name, fixed_call)
                     else:
                         raise Error.ExceptionNotManaged("Here we should use temporal variables")
         else:
-            line = self._fix_external_call(subprogram_call, original_line)
+            fixed_call = self._fix_external_call(subprogram_call, fixed_call)
 
         # Nothing needed to be fixed
-        if original_line == line:
+        if subprogram_call.call == fixed_call:
             return
         module = subprogram_call.block.module
         index = subprogram_call.line_info.line_number
-        module.lines[index] = line.replace(subprogram_call.line_info.unconditional_line, line)
+        module.lines[index] = original_line.replace(subprogram_call.call, fixed_call)
         subprogram_call.line_info.line = module.lines[index]
 
     def fix_subprogram_calls(self):
