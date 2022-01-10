@@ -420,40 +420,41 @@ class ImplementRPE:
         return temporal_call.strip()
 
     def _fix_arguments(self, subprogram_call):
-        original_line = subprogram_call.line_info.line
-        fixed_call = subprogram_call.call
-        if not subprogram_call.subprogram.is_external:
-            for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
-                # This argument is coherent
-                if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type):
-                    continue
-                # Inconsistency between used argument and what the call expects
-                if dummy_a.intent == "in":
-                    if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
-                        fixed_call = Inserter.add_rpe_to_argument(arg.name, fixed_call)
-                    elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
-                        # %val member is dp by def, so we can use the val member only if the dummy is dp
-                        if arg.variable is not None and not dummy_a.type == VariablePrecision.real_id['sp']:
-                            fixed_call = Inserter.add_val_to_argument(arg.name, fixed_call)
-                        # In all other cases, a cast is the only solution
-                        else:
-                            fixed_call = Inserter.add_real_to_argument(arg.name, fixed_call, VariablePrecision.real_id['dp'])
-                # The value of the argument can be modified by the call, if its an rpe pass the val
-                else:
-                    if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
-                        fixed_call = Inserter.add_val_to_argument(arg.name, fixed_call)
+        list_call_to_fix = subprogram_call.call
+        for call_to_fix in list_call_to_fix:
+            fixed_call = call_to_fix
+            if not subprogram_call.subprogram.is_external:
+                for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
+                    # This argument is coherent
+                    if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type):
+                        continue
+                    # Inconsistency between used argument and what the call expects
+                    if dummy_a.intent == "in":
+                        if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
+                            fixed_call = Inserter.add_rpe_to_argument(arg.name, call_to_fix)
+                        elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
+                            # %val member is dp by def, so we can use the val member only if the dummy is dp
+                            if arg.variable is not None and not dummy_a.type == VariablePrecision.real_id['sp']:
+                                fixed_call = Inserter.add_val_to_argument(arg.name, call_to_fix)
+                            # In all other cases, a cast is the only solution
+                            else:
+                                fixed_call = Inserter.add_real_to_argument(arg.name, call_to_fix, VariablePrecision.real_id['dp'])
+                    # The value of the argument can be modified by the call, if its an rpe pass the val
                     else:
-                        raise Error.ExceptionNotManaged("Here we should use temporal variables")
-        else:
-            fixed_call = self._fix_external_call(subprogram_call, fixed_call)
+                        if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
+                            fixed_call = Inserter.add_val_to_argument(arg.name, call_to_fix)
+                        else:
+                            raise Error.ExceptionNotManaged("Here we should use temporal variables")
+            else:
+                fixed_call = self._fix_external_call(subprogram_call, call_to_fix)
 
-        # Nothing needed to be fixed
-        if subprogram_call.call == fixed_call:
-            return
-        module = subprogram_call.block.module
-        index = subprogram_call.line_info.line_number
-        module.lines[index] = original_line.replace(subprogram_call.call, fixed_call)
-        subprogram_call.line_info.line = module.lines[index]
+            # Nothing needed to be fixed
+            if fixed_call == call_to_fix:
+                continue
+            module = subprogram_call.block.module
+            index = subprogram_call.line_info.line_number
+            module.lines[index] = module.lines[index].replace(call_to_fix, fixed_call)
+            subprogram_call.line_info.line = module.lines[index]
 
     def fix_subprogram_calls(self):
         # Check if call and arguments are coherent, fix where not

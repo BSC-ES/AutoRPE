@@ -445,8 +445,10 @@ class SubprogramCall:
         if self.line_info is None:
             raise Error.ExceptionNotManaged("Line info has not been filled yet")
         line_number = self.line_info.line_number
-        call = module.lines[line_number]
-        match = re.search(RegexPattern.name_occurrence % self.name, call, re.I)
-        call = BasicFunctions.close_brackets(call[match.start():])
-        # self.line_info.line = call
+        line = module.lines[line_number]
+        match = re.finditer(RegexPattern.name_occurrence % self.name, line, re.I)
+        call = []
+        for i_match in match:
+            call.append(BasicFunctions.close_brackets(line[i_match.start():]))
         return call
+
