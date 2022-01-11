@@ -363,10 +363,7 @@ class ImplementRPE:
 
                 # Current index
                 i_match = len(pieces_to_replace) - 1
-                # Remove initial minus sign (-)
-                if pieces_to_replace[i_match][0] in ["-", "("]:
-                    pieces_to_replace[i_match] = pieces_to_replace[i_match][1:]
-                # Remove brackets if they surrounds the argument
+                # Get intrinsic call
                 pieces_to_replace[i_match] = BasicFunctions.close_brackets(pieces_to_replace[i_match])
                 replacements.append(pieces_to_replace[i_match])
 
