@@ -94,8 +94,13 @@ def is_logical_comparison(string):
     return False
 
 
-def is_keyword_argument(argument):
+def is_keyword_argument(argument, key_arg=None):
     if re.search(RegexPattern.key_word_argument, argument):
+        if key_arg is not None:
+            [key, argument] = argument.split("=", 1)
+            key = key.strip()
+            argument = argument.strip()
+            key_arg.extend([key, argument])
         return True
     return False
 

@@ -104,8 +104,6 @@ class ImplementRPE:
         # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
         self.fix_interfaces()
 
-        self.fix_subprogram_calls()
-
         for index, module in enumerate(self.vault.modules):
             print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
 
@@ -126,6 +124,8 @@ class ImplementRPE:
 
             # Fix pointer assignations
             self.fix_pointer_assignations(module)
+
+        self.fix_subprogram_calls()
 
     def fix_pure_functions(self, module):
         for _index, line in enumerate(module.lines):
@@ -460,12 +460,13 @@ class ImplementRPE:
         module = subprogram_call.block.module
         index = subprogram_call.line_info.line_number
         module.lines[index] = original_line.replace(subprogram_call.call, fixed_call)
-        subprogram_call.line_info.line = module.lines[index]
 
     def fix_subprogram_calls(self):
         # Check if call and arguments are coherent, fix where not
         for subprogram_name in self.vault.dictionary_of_calls:
             for call in self.vault.dictionary_of_calls[subprogram_name]:
+                # Refresh arguments, that may have changed type due to previous fixes
+                call.update_actual_arguments(self.vault)
                 self._fix_arguments(call)
 
     def _find_kind_of_parameter_declaration(self, argument, procedure):

@@ -141,13 +141,16 @@ class Variable:
 
 
 class LineInfo:
-    def __init__(self, line, index, loop_index, block):
+    def __init__(self, index, loop_index, block):
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-        self.line = line
         self.line_number = index
+        self.block = block
         self.if_condition, self.unconditional_line = BasicFunctions.remove_if_condition(self.line, True)
         self.loop_depth = loop_index
-        self.block = block
+
+    @property
+    def line(self):
+        return self.block.module.lines[self.line_number]
 
 
 class Procedure:
@@ -256,15 +259,21 @@ class Module(SourceFile):
 
     def update_lineinfo(self):
         """Add lines that have been inserted for truncation, update line index accordingly"""
-        self.lines = [l for l in self.lines if l.strip()]
+        # Use old lines to update lineinfo
+        old_lines = self.lines[:]
         new_index = 0
         new_line_info = []
-        for original_index, _line in enumerate(self.lines):
+        # Rebuild the text
+        text = "".join([l + "\n" for l in self.lines[:]]).strip()
+        # Update module lines so that line_info constructor can access the correct line
+        self.lines = text.split("\n")
+        # Update line info array: create new entry for all the lines that have been added
+        for original_index, _line in enumerate(old_lines):
             split_count = _line.count("\n")
             if split_count:
                 # All line's part belong to same block and have same loop depth, just a different line number
                 for _i_line in _line.split("\n"):
-                    new_line_info.append(LineInfo(_i_line, new_index,
+                    new_line_info.append(LineInfo(new_index,
                                                   self.line_info[original_index].loop_depth,
                                                   self.line_info[original_index].block))
                     new_index += 1
@@ -275,11 +284,6 @@ class Module(SourceFile):
                 new_index += 1
         # Overwrite with new line info array
         self.line_info = new_line_info
-
-        # Rebuild the text
-        text = "".join([l + "\n" for l in self.lines[:]]).strip()
-        # Now split the lines by marker
-        self.lines = text.split("\n")
 
     def create_block(self, vault):
         """For each line of the module store the "block", i.e. the object the procedure the line belongs to.
@@ -306,7 +310,7 @@ class Module(SourceFile):
                 loop_depth -= 1
 
             # Store the line, line_index, loop_depth and block stack into an obj
-            self.line_info.append(LineInfo(_line, _index, loop_depth, block_stack[-1]))
+            self.line_info.append(LineInfo(_index, loop_depth, block_stack[-1]))
 
     def update_block_stack(self, block_stack, _line, vault):
         """block_stack contains the block we are in wrt main: main, inside a function, inside a nested function, etc"""
@@ -424,31 +428,4 @@ class Argument:
         self.type = type
         self.variable = var
 
-
-class SubprogramCall:
-    def __init__(self, name, subprogram, block):
-        self.name = name
-        self.subprogram = subprogram
-        self.block = block
-        self.arguments = []
-        self.dummy_arguments = []
-        self.cast = None
-        self.line_info = None
-        self.index = 0
-
-    @property
-    def call(self):
-        """Search for subprogram self.name on given line number, and return the call"""
-        import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-        import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-        import re
-        module = self.block.module
-        if self.line_info is None:
-            raise Error.ExceptionNotManaged("Line info has not been filled yet")
-        line_number = self.line_info.line_number
-        line = module.lines[line_number]
-        # Get the correct call based on the index (in case there is more than one occurrence)
-        match = re.finditer(RegexPattern.name_occurrence % self.name, line, re.I)
-        start = [m.start() for m in match][self.index]
-        return BasicFunctions.close_brackets(line[start:])
 

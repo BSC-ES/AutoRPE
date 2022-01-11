@@ -194,7 +194,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                 else:
                     raise Error.ProcedureNotFound("The subprogram %s could not be found", subprogram_name)
 
-            subprogram_call = create_SubprogramCall(call, called_arguments, subprogram, procedure, vault)
+            subprogram_call = create_SubprogramCall(call, subprogram, procedure, vault)
             if is_unknown_external:
                 external_subprogram.append(subprogram_call)
             else:
@@ -205,50 +205,93 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     return to_return
 
 
-def create_SubprogramCall(call, called_arguments, subprogram, procedure, vault):
-    import AutoRPE.UtilsRPE.Getter as Getter
-    import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+def create_SubprogramCall(call, subprogram, procedure, vault):
     # Interfaces can be called both with function name or the interface name
     subprogram_name = subprogram.name
     if subprogram.interface:
         if re.search(RegexPattern.name_occurrence % subprogram.interface.name, call):
             subprogram_name = subprogram.interface.name
-    subprogram_call = BasicStructures.SubprogramCall(subprogram_name, subprogram, procedure)
-
-    for index, argument in enumerate(called_arguments):
-
-        key = False
-        try:
-            if NatureDeterminer.is_keyword_argument(argument):
-                [key, argument] = argument.split("=", 1)
-                key = key.strip()
-                argument = argument.strip()
-                var_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=vault)
-            else:
-                var_type = Getter.get_type_of_contents(argument, procedure=procedure, vault=vault)
-        except Error.VariableNotFound:
-            # An external variable has been used
-            var_type = "external"
-
-        if not subprogram_call.subprogram.is_external:
-            if key:
-                dummy_var = subprogram_call.subprogram.get_variable_by_name(key)
-            else:
-                dummy_var = subprogram_call.subprogram.get_variable_by_position(index)
-            subprogram_call.dummy_arguments.append(dummy_var)
-
-        if not var_type == "external":
-            if not var_type == "char":
-                try:
-                    var = Getter.get_variable(argument, procedure=procedure, vault=vault)
-                except Error.VariableNotFound:
-                    var = None
-                var_type = var_type if var_type is not None else var.type
-            else:
-                var = None
-            arg = BasicStructures.Argument(argument, key, var_type, var)
-        else:
-            arg = BasicStructures.Argument(argument, type="external", var=None)
-
-        subprogram_call.arguments.append(arg)
+    # Create the obj
+    subprogram_call = SubprogramCall(subprogram_name, subprogram, procedure)
+    # Line_info may not be filled yet, pass the call and fill dummy and dummy arguments
+    subprogram_call.fill_dummy_arg(call)
+    subprogram_call.update_actual_arguments(call=call, vault=vault)
     return subprogram_call
+
+
+class SubprogramCall:
+    def __init__(self, name, subprogram, block):
+        self.name = name
+        self.subprogram = subprogram
+        self.block = block
+        self.arguments = []
+        self.dummy_arguments = []
+        self.cast = None
+        self.line_info = None
+        self.index = 0
+
+    @property
+    def call(self):
+        """Search for subprogram self.name on given line number, and return the call"""
+        import re
+        if self.line_info is None:
+            raise Error.ExceptionNotManaged("Line info has not been filled yet")
+        line = self.line_info.line
+        # Get the correct call based on the index (in case there is more than one occurrence)
+        match = re.finditer(RegexPattern.name_occurrence % self.name, line, re.I)
+        start = [m.start() for m in match][self.index]
+        return BasicFunctions.close_brackets(line[start:])
+
+    def fill_dummy_arg(self, call=None):
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+        if call is None:
+            call = self.call
+        called_arguments = find_call_arguments(call)
+        if self.subprogram.is_external:
+            return
+        self.dummy_arguments = []
+        for index, argument in enumerate(called_arguments):
+            key_arg = []
+            if not self.subprogram.is_external:
+                if NatureDeterminer.is_keyword_argument(argument, key_arg):
+                    dummy_var = self.subprogram.get_variable_by_name(key_arg[0])
+                else:
+                    dummy_var = self.subprogram.get_variable_by_position(index)
+                self.dummy_arguments.append(dummy_var)
+
+    def update_actual_arguments(self, vault, call=None):
+        import AutoRPE.UtilsRPE.Getter as Getter
+        import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+
+        if call is None:
+            call = self.call
+        called_arguments = find_call_arguments(call)
+        self.arguments = []
+        for index, argument in enumerate(called_arguments):
+            key = False
+            try:
+                key_arg = []
+                if NatureDeterminer.is_keyword_argument(argument, key_arg):
+                    argument = key_arg[1]
+                    var_type = Getter.get_type_of_contents(argument, procedure=self.block, vault=vault)
+                else:
+                    var_type = Getter.get_type_of_contents(argument, procedure=self.block, vault=vault)
+            except Error.VariableNotFound:
+                # An external variable has been used
+                var_type = "external"
+
+            if not var_type == "external":
+                if not var_type == "char":
+                    try:
+                        var = Getter.get_variable(argument, procedure=self.block, vault=vault)
+                    except Error.VariableNotFound:
+                        var = None
+                    var_type = var_type if var_type is not None else var.type
+                else:
+                    var = None
+                arg = BasicStructures.Argument(argument, key, var_type, var)
+            else:
+                arg = BasicStructures.Argument(argument, type="external", var=None)
+
+            self.arguments.append(arg)
+
