@@ -434,6 +434,7 @@ class SubprogramCall:
         self.dummy_arguments = []
         self.cast = None
         self.line_info = None
+        self.index = 0
 
     @property
     def call(self):
@@ -446,9 +447,8 @@ class SubprogramCall:
             raise Error.ExceptionNotManaged("Line info has not been filled yet")
         line_number = self.line_info.line_number
         line = module.lines[line_number]
+        # Get the correct call based on the index (in case there is more than one occurrence)
         match = re.finditer(RegexPattern.name_occurrence % self.name, line, re.I)
-        call = []
-        for i_match in match:
-            call.append(BasicFunctions.close_brackets(line[i_match.start():]))
-        return call
+        start = [m.start() for m in match][self.index]
+        return BasicFunctions.close_brackets(line[start:])
 

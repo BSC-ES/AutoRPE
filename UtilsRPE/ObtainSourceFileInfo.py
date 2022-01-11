@@ -331,18 +331,19 @@ def fill_line_info_call(module, vault):
                 called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
             # Add the information to line info and fill vault dictionary of calls
             subprogram_call = called_functions + called_subroutines
-            if subprogram_call:
-                for s_call in subprogram_call:
-                    # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
-                    if not s_call.subprogram.is_external:
-                        name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
-                    else:
-                        name = s_call.subprogram.name
-                    s_call.line_info = module.line_info[line_index]
-                    try:
-                        vault.dictionary_of_calls[name] += [s_call]
-                    except KeyError:
-                        vault.dictionary_of_calls[name] = [s_call]
+            for i_s_call, s_call in enumerate(subprogram_call):
+                # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
+                if not s_call.subprogram.is_external:
+                    name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
+                else:
+                    name = s_call.subprogram.name
+                s_call.line_info = module.line_info[line_index]
+                # Store the index of the call wrt the total number of this function's call on the line
+                s_call.index = len([c for c in subprogram_call[:i_s_call] if c.name == s_call.name])
+                try:
+                    vault.dictionary_of_calls[name] += [s_call]
+                except KeyError:
+                    vault.dictionary_of_calls[name] = [s_call]
 
 
 def find_types(module, vault):

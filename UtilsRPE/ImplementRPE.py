@@ -22,7 +22,6 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
 
 
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], reals_blacklist=[]):
-
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90",
                                reals_blacklist=reals_blacklist)
@@ -46,7 +45,8 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], r
 
 
 class ImplementRPE:
-    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90", reals_blacklist=[]):
+    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90",
+                 reals_blacklist=[]):
         self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension)
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
@@ -72,7 +72,8 @@ class ImplementRPE:
                 for _index, line in enumerate(source_file.lines):
                     _match = re.search(RegexPattern.general_real_declaration, line, flags=re.I)
                     if _match:
-                        if not BasicFunctions.is_in_reals_blacklist(self.reals_blacklist, line, source_file.module_name, dt_name):
+                        if not BasicFunctions.is_in_reals_blacklist(self.reals_blacklist, line, source_file.module_name,
+                                                                    dt_name):
                             _match_real_with_prec = re.search(RegexPattern.real_with_precision_declaration, line,
                                                               flags=re.I)
                             if _match_real_with_prec:
@@ -129,7 +130,8 @@ class ImplementRPE:
     def fix_pure_functions(self, module):
         for _index, line in enumerate(module.lines):
             if re.search(RegexPattern.pure_function_declaration, line, flags=re.IGNORECASE):
-                module.lines[_index] = re.sub(RegexPattern.pure_function_declaration, "function ", line, flags=re.IGNORECASE)
+                module.lines[_index] = re.sub(RegexPattern.pure_function_declaration, "function ", line,
+                                              flags=re.IGNORECASE)
 
     def fix_parameter_declaration(self, module):
         # If there's an assignation whe have to convert everything to an rpe constructor call
@@ -144,7 +146,8 @@ class ImplementRPE:
                 # The argument need to be converted to real
                 if not content_of_declaration == "is_a_number":
                     # Take the real part of the rpe expression, to be passed to the RPE constructor
-                    assignation_real_part = self.get_assignation_real_part(module.line_info[_index].block, assignation, line,
+                    assignation_real_part = self.get_assignation_real_part(module.line_info[_index].block, assignation,
+                                                                           line,
                                                                            content_of_declaration)
                     # Substituting the assignation with its real part in line
                     line = line.replace(assignation, assignation_real_part)
@@ -213,7 +216,8 @@ class ImplementRPE:
 
                 fixed_constructor_call = constructor_call
                 for argument_index, argument in enumerate(called_arguments):
-                    argument_type = Getter.get_type_of_contents(argument, module.line_info[line_index].block, self.vault)
+                    argument_type = Getter.get_type_of_contents(argument, module.line_info[line_index].block,
+                                                                self.vault)
                     dummy_argument = called_derived_type.get_variable_by_position(argument_index)
                     if not dummy_argument:
                         raise AssertionError("Variable not found in position: %i" % argument_index)
@@ -271,7 +275,7 @@ class ImplementRPE:
             if write_statement:
                 wc = BasicFunctions.close_brackets(line[write_statement.start():])
                 # Separate write statement from arguments
-                split_index = line.index(wc)+len(wc)
+                split_index = line.index(wc) + len(wc)
                 write_statement, arguments = line[:split_index], line[split_index:]
                 if not arguments.strip():
                     # There is no argument to fix
@@ -309,7 +313,8 @@ class ImplementRPE:
                                 array_elements[el_index] = "real( %s )" % el
                         arguments[argument_index] = "( " + ", ".join(array_elements) + " )"
                     else:
-                        argument_type = Getter.get_type_of_contents(argument, module.line_info[l_index].block, self.vault)
+                        argument_type = Getter.get_type_of_contents(argument, module.line_info[l_index].block,
+                                                                    self.vault)
                         if argument_type == "rpe_var":
                             arguments[argument_index] = "real( %s )" % argument
                 module.lines[l_index] = write_statement + " " + ", ".join(arguments)
@@ -331,7 +336,8 @@ class ImplementRPE:
                     target = pointer_assignation.group(3).strip()
                     pointer_type = Getter.get_type_of_contents(pointer, module.line_info[line_index].block, self.vault)
                     if pointer_type in VariablePrecision.real_id:
-                        target_type = Getter.get_type_of_contents(target, module.line_info[line_index].block, self.vault)
+                        target_type = Getter.get_type_of_contents(target, module.line_info[line_index].block,
+                                                                  self.vault)
                         if target_type == "rpe_var":
                             module.lines[line_index] = line.replace(target, "%s%%val" % target)
 
@@ -420,41 +426,41 @@ class ImplementRPE:
         return temporal_call.strip()
 
     def _fix_arguments(self, subprogram_call):
-        list_call_to_fix = subprogram_call.call
-        for call_to_fix in list_call_to_fix:
-            fixed_call = call_to_fix
-            if not subprogram_call.subprogram.is_external:
-                for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
-                    # This argument is coherent
-                    if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type):
-                        continue
-                    # Inconsistency between used argument and what the call expects
-                    if dummy_a.intent == "in":
-                        if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
-                            fixed_call = Inserter.add_rpe_to_argument(arg.name, call_to_fix)
-                        elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
-                            # %val member is dp by def, so we can use the val member only if the dummy is dp
-                            if arg.variable is not None and not dummy_a.type == VariablePrecision.real_id['sp']:
-                                fixed_call = Inserter.add_val_to_argument(arg.name, call_to_fix)
-                            # In all other cases, a cast is the only solution
-                            else:
-                                fixed_call = Inserter.add_real_to_argument(arg.name, call_to_fix, VariablePrecision.real_id['dp'])
-                    # The value of the argument can be modified by the call, if its an rpe pass the val
-                    else:
-                        if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
-                            fixed_call = Inserter.add_val_to_argument(arg.name, call_to_fix)
+        original_line = subprogram_call.line_info.line
+        fixed_call = subprogram_call.call
+        if not subprogram_call.subprogram.is_external:
+            for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
+                # This argument is coherent
+                if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type):
+                    continue
+                # Inconsistency between used argument and what the call expects
+                if dummy_a.intent == "in":
+                    if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
+                        fixed_call = Inserter.add_rpe_to_argument(arg.name, fixed_call)
+                    elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
+                        # %val member is dp by def, so we can use the val member only if the dummy is dp
+                        if arg.variable is not None and not dummy_a.type == VariablePrecision.real_id['sp']:
+                            fixed_call = Inserter.add_val_to_argument(arg.name, fixed_call)
+                        # In all other cases, a cast is the only solution
                         else:
-                            raise Error.ExceptionNotManaged("Here we should use temporal variables")
-            else:
-                fixed_call = self._fix_external_call(subprogram_call, call_to_fix)
+                            fixed_call = Inserter.add_real_to_argument(arg.name, fixed_call,
+                                                                       VariablePrecision.real_id['dp'])
+                # The value of the argument can be modified by the call, if its an rpe pass the val
+                else:
+                    if arg.type == "rpe_var" and dummy_a.type in VariablePrecision.real_id:
+                        fixed_call = Inserter.add_val_to_argument(arg.name, fixed_call)
+                    else:
+                        raise Error.ExceptionNotManaged("Here we should use temporal variables")
+        else:
+            fixed_call = self._fix_external_call(subprogram_call, fixed_call)
 
-            # Nothing needed to be fixed
-            if fixed_call == call_to_fix:
-                continue
-            module = subprogram_call.block.module
-            index = subprogram_call.line_info.line_number
-            module.lines[index] = module.lines[index].replace(call_to_fix, fixed_call)
-            subprogram_call.line_info.line = module.lines[index]
+        # Nothing needed to be fixed
+        if subprogram_call.call == fixed_call:
+            return
+        module = subprogram_call.block.module
+        index = subprogram_call.line_info.line_number
+        module.lines[index] = original_line.replace(subprogram_call.call, fixed_call)
+        subprogram_call.line_info.line = module.lines[index]
 
     def fix_subprogram_calls(self):
         # Check if call and arguments are coherent, fix where not
