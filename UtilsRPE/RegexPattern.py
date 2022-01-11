@@ -162,9 +162,13 @@ def escape_string(string, strict=True):
     # If the string is not ending with a symbol
     if re.match(r'\w', escaped_string.strip()[-1]):
         escaped_string += r"\b"
-    # Avoid matching structures
     if strict:
-        escaped_string = escaped_string + "(?!%)"
+        # Avoid matching structures
+        escaped_string = escaped_string + r"(?!%)"
+        # Avoid substituting if name is followed by a bracket
+        escaped_string = escaped_string + r"(?!\()"
+        # Avoid bracket with space
+        escaped_string = escaped_string + r"(?! \()"
     return escaped_string
 
 
