@@ -17,6 +17,13 @@ def mask_literal(string, dict_of_substitutions=None):
     """ Search for open and close of different apex and mask what's in between"""
     if dict_of_substitutions is None:
         dict_of_substitutions = {}
+    # Before checking for apex, check for apex with escapes
+    escaped_string = re.finditer(r'\bb\'.*\'', string)
+    for e_s in escaped_string:
+        dict_key = randStr(len(e_s.group()))
+        dict_of_substitutions[dict_key] = string[e_s.start():e_s.start() + len(dict_key)]
+        string = string[:e_s.start()] + dict_key + string[e_s.start() + len(dict_key):]
+
     for i in [r"\"", r"\\'", r"\'"]:
         apex = re.finditer(i, string)
         apex = [a.start() for a in apex]
