@@ -77,16 +77,3 @@ def load_list_of_files_to_keep_unmodified(filename=None):
     else:
         return None
 
-
-def store_variable_list(list_of_variables, filename, vault):
-    # Save list of variables into a txt file
-    # Sort and keep only uniq values
-    list_of_variables = list(sorted(set(list_of_variables)))
-    line_format = "%5i    # %20s %25s %20s\n"
-    with open(filename, "w") as output_file:
-        # Add header
-        output_file.write("#%5s     %20s %25s %20s\n%s\n" % ("ID", "variable", "routine", "module", 100 * "#"))
-        # Add variables
-        for var_id in list_of_variables:
-            v = vault.get_variable_by_id(var_id)
-            output_file.write(line_format % (v.id, v.name, v.procedure.name, v.procedure.module.name))
