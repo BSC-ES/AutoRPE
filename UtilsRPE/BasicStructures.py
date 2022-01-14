@@ -128,7 +128,6 @@ class Variable:
         self.precision = None
         self.is_parameter = None
         self.is_member_of = None
-        self.mutable = None
         self.same_as = []
         self.hash_id = BasicFunctions.hash_from_list([self.name, self.procedure.name, self.module.name])
 

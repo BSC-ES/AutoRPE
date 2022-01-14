@@ -152,7 +152,7 @@ class RemoteManager:
         """
         from os.path import abspath
         # Get the complete list of variables contained in the vault whose precision can be modified
-        variables = [v for v in self.vault.variables if v.mutable]
+        variables = [v for v in self.vault.variables if v.id is not None]
 
         # Loop over all the variables:
         # If he id is in the list of variables, set the precision to the provided one.
@@ -163,7 +163,7 @@ class RemoteManager:
             else:
                 v.precision = 52
 
-        # Get the mutable variables (they can only be of rpe type) and sort in ascending ID order
+        # Sort rpe variables in ascending ID order
         variables.sort(key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
         with open(self.local_namelist, "w") as namelist:

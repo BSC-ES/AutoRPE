@@ -88,9 +88,6 @@ if __name__ == "__main__":
     # Format text + replace real declarations with type(rpe_var)
     vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist, preprocess_reals_blacklist)
 
-    # Set the precision of all variables to 52 (double precision real)
-    vault.set_precision_to(52)
-
     # Generate the namelist
     vault.generate_namelist_precisions(namelist_path)
 

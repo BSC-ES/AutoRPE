@@ -42,7 +42,7 @@ class Vault:
         self.derived_types = []
         self.variables_hash_table = {}
 
-        self.indexed_variables = None
+        self.indexed_variables = {}
 
     def __getitem__(self, item):
         for module in self.modules:
@@ -63,9 +63,9 @@ class Vault:
                     self.variables_dictionary[variable.name] = [variable]
 
     def index_variables(self):
-        self.indexed_variables = {}
         for variable in self.variables:
-            self.indexed_variables[variable.id] = variable
+            if variable.id is not None:
+                self.indexed_variables[variable.id] = variable
 
     def fill_hash_table(self):
         if not self.variables_hash_table:
@@ -73,7 +73,8 @@ class Vault:
                 self.variables_hash_table[variable.hash_id] = variable
 
     def get_variable_from_namelist_by_name(self, var_name, namelist):
-        var = [var for var in self.variables if var.name == var_name and var.appears_in_namelist and namelist in var.appears_in_namelist]
+        var = [var for var in self.variables if
+               var.name == var_name and var.appears_in_namelist and namelist in var.appears_in_namelist]
         if len(var) > 0:
             return var[0]
         else:
@@ -122,15 +123,6 @@ class Vault:
 
     def get_variable_by_id(self, var_id):
         # Purpose: Retrieve a variable by id
-
-        # Few workarounds in case the vault does not have the indexed_variables
-        try:
-            self.indexed_variables
-        except AttributeError:
-            self.indexed_variables = None
-        if not self.indexed_variables:
-            self.index_variables()
-
         return self.indexed_variables[var_id]
 
     def get_variable_by_hash(self, var_name, var_procedure, var_module):
@@ -235,7 +227,9 @@ class Vault:
 
     def store_external_data_structures(self):
         # Derived data types to avoid
-        avoid_types = [dt.name.lower() for dt in self.derived_types] + ['char', 'character', 'integer', 'logical', 'complex'] + [*VariablePrecision.real_id] + ['rpe']
+        avoid_types = [dt.name.lower() for dt in self.derived_types] + ['char', 'character', 'integer', 'logical',
+                                                                        'complex'] + [*VariablePrecision.real_id] + [
+                          'rpe']
 
         # Stores names of external data type used in declarations
         # Use set() to avoid duplicates
@@ -245,29 +239,20 @@ class Vault:
         for external_t in external_types:
             self.derived_types.append(BasicStructures.DerivedType(external_t, None, is_external=True))
 
-    def set_precision_to(self, value):
-        """
-        Function to loop over all variables where we can change the precision to set the precision value.
-        """
-        for variable in self.variables:
-            if variable.mutable:
-                variable.precision = value
-
     def generate_namelist_precisions(self, filename="namelist_precisions"):
         from os.path import abspath
-        # Get the mutable variables (they can only be of rpe type) and sort in ascending ID order
-        assigned_rpe_vars = [var for var in self.variables if var.mutable]
+
+        # Get the list of rpe variables that had an id assigned
+        assigned_rpe_vars = [var for var in self.variables if var.id is not None]
+        # The id sorts them alphabetically
         assigned_rpe_vars.sort(key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
+        # Create a namelist with all variables set to double precision
         with open(filename, "w") as namelist:
             namelist.write("! namelist variable precisions\n&precisions\n")
             for var in assigned_rpe_vars:
-                # if var.precision == 52 and exclude_double_precision:
-                #     continue
-                if var.precision is None:
-                    continue
                 namelist.write(
-                    line_text % (var.id, var.precision, var.name, var.procedure.name, var.procedure.module.name))
+                    line_text % (var.id, 52, var.name, var.procedure.name, var.procedure.module.name))
             namelist.write("/\n")
         print("\nNamelist written to " + abspath(filename))
 
