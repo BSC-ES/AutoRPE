@@ -199,9 +199,10 @@ def insert_variable_precision_specification(variable, module_line,
 
     # Add variable usage specification
     module_line += "\n" + if_condition + "    variable_is_used(%i) = .true." % var_id
-    module_line += "\n" + if_condition + "    variable_info(%i) = \"! %s %s %s\"" % (variable.name,
-                                                                                     variable.procedure.name,
-                                                                                     variable.module.name)
+    module_line += "\n" + if_condition + "    variable_info(%i) = \"! %s %s %s\"" % ( var_id,
+                                                                                      variable.name,
+                                                                                      variable.procedure.name,
+                                                                                      variable.module.name)
 
     # Add sbits
     module_line += "\n" + if_condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, var_id)

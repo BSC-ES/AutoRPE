@@ -6,8 +6,6 @@
 # Routine to measure time spent in different routines. Useless and
 timing.f90
 
-# Useless routine that was used to manage array allocation, should be removed of NEMO
-wrk_nemo.f90
 
 # Inuput/Output routines
 iom.f90
