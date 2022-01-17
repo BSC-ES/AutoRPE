@@ -3,6 +3,7 @@ module read_precisions
     integer, parameter                         :: number_of_rpe_variables = %NUMBER_OF_RPE_VARS%
     integer, dimension(0:number_of_rpe_variables), public :: emulator_variable_precisions = 52
     logical , dimension(0:number_of_rpe_variables), public :: variable_is_used = .false.
+    CHARACTER(len=256),  dimension(0:number_of_rpe_variables), public :: variable_info
     public read_variable_precisions, print_used_variables
 
     contains
@@ -20,7 +21,7 @@ module read_precisions
 
             open(10,iostat=ierr,file="used_variables.txt")
             do ii = 0, number_of_rpe_variables
-               write(10,*), ii, variable_is_used(ii)
+               write(10,*), ii, variable_is_used(ii) , variable_info(ii)
             end do
         end subroutine print_used_variables
 
