@@ -41,19 +41,26 @@ def insert_use_statement(vault):
                         break
 
 
-def create_read_precisions_module(path_to_sources, vault=None):
+def create_read_precisions_module(path_to_sources, vault):
     from os.path import dirname, abspath
     print("\n\nCreating module to read precision namelist...")
 
     # Get the number of rpe variables
-    rpe_vars_number = len([var for var in vault.variables if var.id is not None])
+    rpe_vars = [var for var in vault.variables if var.id is not None]
+    rpe_vars.sort(key=lambda x: x.id)
+    rpe_vars_number = len(rpe_vars)
+    # Store information to be printed in used variables
+    variables_info = ["\tvariable_info( % i) = \"!\t%s\t%s\t%s\"" %
+                      (v.id, v.name, v.procedure.name, v.module.name) for v in rpe_vars]
+
     # Path to template is hardcoded
     package_directory = dirname(abspath(__file__))
     filename = package_directory + "/../AdditionalFiles/read_precisions_template"
 
     with open(filename, "r") as input_file:
         template = input_file.read()
-    module = template.replace("%NUMBER_OF_RPE_VARS%", "%i" % rpe_vars_number)
+    module = template.replace("%NUMBER_OF_RPE_VARS%", str(rpe_vars_number))
+    module = module.replace("%VARIABLES_INFO%", "\n".join(variables_info))
     with open(join(path_to_sources, "read_precisions.f90"), "w") as output_file:
         output_file.write(module)
 
@@ -199,10 +206,6 @@ def insert_variable_precision_specification(variable, module_line,
 
     # Add variable usage specification
     module_line += "\n" + if_condition + "    variable_is_used(%i) = .true." % var_id
-    module_line += "\n" + if_condition + "    variable_info(%i) = \"! %s %s %s\"" % ( var_id,
-                                                                                      variable.name,
-                                                                                      variable.procedure.name,
-                                                                                      variable.module.name)
 
     # Add sbits
     module_line += "\n" + if_condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, var_id)
