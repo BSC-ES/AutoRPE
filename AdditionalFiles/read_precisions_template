@@ -7,6 +7,10 @@ module read_precisions
     public read_variable_precisions, print_used_variables
 
     contains
+        subroutine fill_variable_info
+            %VARIABLES_INFO%
+        end subroutine fill_variable_info
+
         subroutine read_variable_precisions
             integer :: ierr
             namelist /precisions/ emulator_variable_precisions
