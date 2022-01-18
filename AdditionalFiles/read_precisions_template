@@ -22,10 +22,10 @@ module read_precisions
         subroutine print_used_variables
             integer :: ii
             integer :: ierr
-
+            call fill_variable_info
             open(10,iostat=ierr,file="used_variables.txt")
             do ii = 0, number_of_rpe_variables
-               write(10,*), ii, variable_is_used(ii) , variable_info(ii)
+               write(10,"(I5, A, L1, A, A)"), ii, "    ", variable_is_used(ii) ,"    ", variable_info(ii)
             end do
         end subroutine print_used_variables
 
