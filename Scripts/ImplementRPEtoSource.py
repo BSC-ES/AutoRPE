@@ -54,7 +54,7 @@ def get_command_line_arguments():
                         help="Path to a folder that contains the preprocessed code source")
     parser.add_argument("-o", "--output-sources", default="SourcesWithRPE",
                         help="Path to the folder that will contain the AutoRPE implementation ")
-    parser.add_argument("--output-vault", default="vault.pkl",
+    parser.add_argument("--database-name", default="vault.pkl",
                         help="Filename of the output database")
     parser.add_argument("--namelist-path", default="namelist_precisions",
                         help="Path to the Namelist that will specify all variable's precision")
@@ -68,7 +68,7 @@ if __name__ == "__main__":
 
     path_to_input_sources = args.input_sources
     path_to_output_sources = args.output_sources
-    output_vault = args.output_vault
+    output_vault = args.database_name
     namelist_path = args.namelist_path
     # Set working precision
     VariablePrecision.set_working_precision('dp')
