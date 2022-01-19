@@ -54,7 +54,7 @@ def get_command_line_arguments():
     """
     parser = ArgumentParser(usage=help_text)
 
-    parser.add_argument('--vault', required=True, type=Error.PathType(exists=True, type='file'),
+    parser.add_argument('--database', required=True, type=Error.PathType(exists=True, type='file'),
                         help="Path to a vault generated with MakeVault")
 
     parser.add_argument('--namelist', required=True, type=Error.PathType(exists=True, type="file"), nargs='+',
@@ -68,7 +68,7 @@ def get_command_line_arguments():
 if __name__ == "__main__":
 
     args = get_command_line_arguments()
-    vault_path = args.vault
+    vault_path = args.database
     namelists = args.namelist
 
     # Load vault
