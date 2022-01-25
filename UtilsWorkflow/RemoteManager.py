@@ -15,25 +15,18 @@ class RemoteManager:
         self.forced_variables = [] if not forced_variables else forced_variables[:]
         self.incremental_id = counter.up() if counter else 0
         self.communicator = communicator
-        self.job_name = "%i-Test%i" % (self.incremental_id, self.hash)
+        self.job_name = "%i-%s" % (self.incremental_id, self.hash)
+        self.num_proc = 48
         self.remote_scratch = self.communicator.remote_scratch
-        self.remote_logdir = "%s/LOGS" % self.remote_scratch
+        self.remote_logdir = "%s/analysis/LOGS" % self.remote_scratch
         self.remote_namelist_dir = "%s/Namelists" % self.remote_logdir
-        self.remote_rundir = "%s/Test%i" % (self.remote_scratch, self.hash)
+        self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
 
-        self.remote_jobscript_path = "%s/test_%i.cmd" % (self.remote_logdir, self.hash)
-        self.remote_namelist = "%s/test_namelist_%i" % (self.remote_namelist_dir, self.hash)
-        self.local_namelist = "NewWorlds/namelist_precisions"
+        self.remote_jobscript_path = "%s/%s.cmd" % (self.remote_logdir, self.hash)
+        self.remote_namelist = "%s/%s" % (self.remote_namelist_dir, self.hash)
 
         self.template = template
         self.result_filename = result_filename
-        # parameters to replace:
-        self.parameters = {"JOBNAME": self.job_name,
-                           "RUNDIR": self.remote_rundir,
-                           "LOGDIR": self.remote_logdir,
-                           "NAMELIST_PATH": self.remote_namelist,
-                           "NUMPROC": "48"
-                           }
 
         self.jobscript = self.generate_jobscript()
 
@@ -58,10 +51,14 @@ class RemoteManager:
         """
             Given a list of integers corresponding to variable ids, it generates a unique hash that identifies it
         """
-        import sys
-        _list = list(sorted(self.variable_set))
-        val = (sys.maxsize + 1) * 2
-        return hash(tuple(_list)) + val
+        import hashlib
+        # Sort in order of raising id
+        self.variable_set.sort()
+        # Convert to string the list of idf
+        string_to_hash = "".join([str(i_id) for i_id in self.variable_set])
+        # Create the hash
+        hash_object = hashlib.md5(string_to_hash.encode())
+        return hash_object.hexdigest()
 
     def variables(self):
         return [self.vault.get_variable_by_id(_x) for _x in set(self.variable_set)]
@@ -108,8 +105,11 @@ class RemoteManager:
         """
         with open(self.template) as f:
             job = f.read()
-            for parameter, value in self.parameters.items():
-                job = job.replace("%%%s%%" % parameter, value)
+            job = job.replace("%REMOTE_PATH%", self.remote_scratch)
+            job = job.replace("%RUNHASH%", self.hash)
+            job = job.replace("%JOBNAME%", self.job_name)
+            job = job.replace("%LOGDIR%", self.remote_logdir)
+            job = job.replace("%NAMELIST%", self.remote_namelist)
         return job
 
     def check_if_result_already_exists(self):
@@ -150,7 +150,6 @@ class RemoteManager:
         the reduced precision level provided as argument.
 
         """
-        from os.path import abspath
         # Get the complete list of variables contained in the vault whose precision can be modified
         variables = [v for v in self.vault.variables if v.id is not None]
 
@@ -166,36 +165,35 @@ class RemoteManager:
         # Sort rpe variables in ascending ID order
         variables.sort(key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
-        with open(self.local_namelist, "w") as namelist:
-            namelist.write("! namelist variable precisions\n&precisions\n")
-            for var in variables:
-                # if var.precision == 52 and exclude_double_precision:
-                #     continue
-                # if var.precision is None:
-                #     continue
-                namelist.write(
-                    line_text % (var.id, var.precision, var.name, var.procedure.name, var.procedure.module.name))
-            namelist.write("/\n")
-        print("\nNamelist written to " + abspath(self.local_namelist))
+        namelist = ["! namelist variable precisions\n&precisions\n"]
+        for var in variables:
+            # if var.precision == 52 and exclude_double_precision:
+            #     continue
+            # if var.precision is None:
+            #     continue
+            namelist.append(
+                line_text % (var.id, var.precision, var.name, var.procedure.name, var.procedure.module.name))
+        namelist.append("/\n")
+        return "".join(namelist)
 
     def run_job(self, force=False):
         # Submit the job if force is true or the results are not present yet
         if force or not self.check_if_result_already_exists():
-            self.update_parameters()
             # Generate namelist
-            self.generate_namelist()
-            # Put it in the remote system
-            self.communicator.put(self.local_namelist, self.remote_namelist)
+
+            # Write the namelist to remote file
+            self.communicator.write_file(self.generate_namelist(), self.remote_namelist)
+
             # Check if the job is already in the queue
             job_id = self.check_if_already_submitted()
             if job_id:
                 # Set the got from the remote
                 self.job_id = job_id
-                print("Job %i was already in queue with job_id %s" % (self.hash, self.job_id))
+                print("Job %s was already in queue with job_id %s" % (self.incremental_id, self.job_id))
             else:
                 # The job has not been submitted yet
                 self.job_id = self.submit_job()
-                print("Job %i successfully submitted to the remote machine with job_id %s" % (self.hash, self.job_id))
+                print("Job %s successfully submitted with job_id %s" % (self.incremental_id, self.job_id))
 
         else:
             return
@@ -256,22 +254,10 @@ class RemoteManager:
     def update_parameters(self):
         from os.path import isdir
         from os import mkdir
-        self.remote_rundir = "%s/Test%i" % (self.remote_scratch, self.hash)
-        self.job_name = "%i-Test%i" % (self.incremental_id, self.hash)
+        self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
+        self.job_name = "%i-%s" % (self.incremental_id, self.hash)
 
-        self.remote_jobscript_path = "%s/Test%i.cmd" % (self.remote_logdir, self.hash)
-        self.remote_namelist = "%s/namelist_%i" % (self.remote_namelist_dir, self.hash)
-        namelist_folder = "PrecisionNamelists"
-        # TODO: Put it in a better place
-        if not isdir(namelist_folder):
-            mkdir(namelist_folder)
-        self.local_namelist = "%s/namelist_precisions_%i" % (namelist_folder, self.hash)
+        self.remote_jobscript_path = "%s/%s.cmd" % (self.remote_logdir, self.hash)
+        self.remote_namelist = "%s/%s" % (self.remote_namelist_dir, self.hash)
 
-        # Set of parameters that will be replaced in the job script:
-        self.parameters = {"JOBNAME": self.job_name,
-                           "RUNDIR": self.remote_rundir,
-                           "LOGDIR": self.remote_logdir,
-                           "NAMELIST_PATH": self.remote_namelist,
-                           "NUMPROC": "48"
-                           }
         self.jobscript = self.generate_jobscript()
