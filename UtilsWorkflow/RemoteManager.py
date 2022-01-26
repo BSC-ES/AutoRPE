@@ -101,7 +101,7 @@ class RemoteManager:
              - template (str): A text job with has some parameters between %% (i.e. %USERNAME%) which will be replaced.
              - parameters (dictionary): A dictionary including keys and values.
         Returns:
-             - job (str): text corresponding to a job that can be submited to the compute nodes.
+             - job (str): text corresponding to a job that can be submitted to the compute nodes.
         """
         with open(self.template) as f:
             job = f.read()
@@ -114,15 +114,13 @@ class RemoteManager:
 
     def check_if_result_already_exists(self):
         self.update_parameters()
-        result_path = "%s/%s" % (self.remote_rundir, self.result_filename)
         job_id_filename = "%s/job_id.txt" % self.remote_rundir
         try:
-            self.communicator.sftp.open(result_path)
             # Recovering job_id to later check its status
             self.job_id = self.communicator.sftp.open(job_id_filename).read().decode().strip()
-            return True
         except IOError:
             return False
+        return True
 
     def check_if_already_submitted(self):
         self.update_parameters()
@@ -181,9 +179,6 @@ class RemoteManager:
         if force or not self.check_if_result_already_exists():
             # Generate namelist
 
-            # Write the namelist to remote file
-            self.communicator.write_file(self.generate_namelist(), self.remote_namelist)
-
             # Check if the job is already in the queue
             job_id = self.check_if_already_submitted()
             if job_id:
@@ -203,9 +198,12 @@ class RemoteManager:
         Saves a job (text) to a file in the remote machine and submits it to the scheduler.
         """
         import re
-        # Creates a new text file in the remote machine and saves the job into it.
-        with self.communicator.sftp.file(self.remote_jobscript_path, "w") as jobscript:
-            jobscript.write(self.jobscript)
+        # Write the namelist to remote file
+        self.communicator.write_file(self.generate_namelist(), self.remote_namelist)
+        # Write job to remote file
+        self.communicator.write_file(self.jobscript, self.remote_jobscript_path)
+        # with self.communicator.sftp.file(self.remote_jobscript_path, "w") as jobscript:
+        #     jobscript.write(self.jobscript)
 
         # Defining the scheduler submit command
         # TODO: To use this tool with other schedulers, it might be convenient to define it somewhere else.
@@ -221,7 +219,6 @@ class RemoteManager:
         # Read the job id of the submitted job
         job_id_pattern = "Submitted batch job +([0-9]+)"
         job_id = re.search(job_id_pattern, output).group(1)
-
         # Return job id
         return job_id
 

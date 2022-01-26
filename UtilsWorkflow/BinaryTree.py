@@ -39,7 +39,7 @@ class BinaryTree:
 
         # Set checkpoint name and put seed job to pending
         self.pending.append(self.root)
-        self.checkpoint_name = "checkpoint_%i.pkl" % self.__hash__()
+        self.checkpoint_name = "checkpoint_%s.pkl" % self.root.hash
 
     def sort(self, lower_first=True):
         """
@@ -119,11 +119,13 @@ class BinaryTree:
                 # )
 
         elif remote_status == "FAILED":
-            if job.retrials < job.max_retrials:
-                job.run_job(force=True)
-                job.retrials += 1
+            # Fail for numerical reasons its ok
+            if self.accuracy_test.fail_for_numerical_reason(remote_rundir=job.remote_rundir):
+                self.fail(job)
             else:
-                raise AssertionError("SLURM job in remote rundir %s failed!" % self.remote_rundir)
+                self.fail(job)
+                print("job %s failed for unknown reasons, please check" % job.remote_rundir)
+                # raise AssertionError("SLURM job in remote rundir %s failed!" % job.remote_rundir)
         elif remote_status == 'CANCELLED+':
             job.run_job(force=True)
             job.retrials = 0
@@ -176,7 +178,7 @@ class BinaryTree:
 
         if not job.child and len(job.analysis_set) >= 2:
 
-            job.spawn_children(),
+            job.spawn_children()
             # print("Job %s %s suspended" % (job.incremental_id, job.hash))
             self.move_to_suspended(job)
             for ch in job.child:
