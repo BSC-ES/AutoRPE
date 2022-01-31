@@ -170,7 +170,8 @@ def _add_argument_truncation(subprogram_call):
                 # If id is not yet assigned at this point, it means it does not enter the analysis, skip
                 if arg.variable.id is not None:
                     variables_to_truncate.append([arg.variable, arg.variable.is_pointer])
-    call_to_subroutine = None
+
+    call_to_subroutine = subprogram_call.line_info.line
     for var, is_pointer in variables_to_truncate:
         # if is_pointer:
         #     # Remove indexing to avoid
@@ -183,7 +184,7 @@ def _add_argument_truncation(subprogram_call):
         #         deindexed_var = BasicFunctions.remove_indexing(var)
             # call_to_subroutine += "if(associated(%s)) then\n" % deindexed_var
         call_to_subroutine = insert_variable_precision_specification(var,
-                                                                     subprogram_call.line_info.line,
+                                                                     call_to_subroutine,
                                                                      subprogram_call.line_info.if_condition,
                                                                      apply_truncation=True)
         # if is_pointer:
