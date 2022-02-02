@@ -20,7 +20,7 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
         contents = BasicFunctions.remove_unary_operator(contents)
     if NatureDeterminer.has_intrinsics(contents):
         if clean:
-            contents_no_intrinsic = NatureDeterminer.mask_intrinsics(contents)
+            contents_no_intrinsic = MaskCreator.mask_intrinsics(contents)
             ret_val = []
             for c_no_i in contents_no_intrinsic:
                 if not NatureDeterminer.is_a_number(c_no_i):
@@ -74,32 +74,15 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_type_in_line(line, vault, procedure, intent=["out", "inout"], var_type=VariablePrecision.real_id):
+def get_pointer_assignment(line, vault, procedure, var_type=VariablePrecision.real_id):
     """
-    Find all variables of type var_type in calls or pointer assignation, and return them + their corresponding dummies
+    Find all pointer assignation, and return ptr variable + its target if is not assigned to None
     """
-    subprogram_call = CallManager.get_procedure_inline(line, vault, procedure)
-    ret_dummy = []
-    ret_var = []
-    if not subprogram_call:
-        if NatureDeterminer.is_pointer_assignment(line):
-            ptr, target = get_pointer_target(line, procedure, vault)
-            if [ptr, target] != [None, None] and ptr.type in var_type:
-                # This is needed because we do not have an argument/dummy but we need to copy the 'else' structure
-                arg_trg = BasicStructures.Argument(line.split("=>")[1], type=target.type, var=target)
-                return [[ptr], [arg_trg]]
-    else:
-        for s_call in subprogram_call:
-            if not s_call.subprogram.is_external:
-                for dummy_a, arg in zip(s_call.dummy_arguments, s_call.arguments):
-                    if dummy_a.intent in intent:
-                        if dummy_a.type in var_type:
-                            ret_dummy.append(dummy_a)
-                            ret_var.append(arg)
-    # Check something was found
-    if len(ret_dummy):
-        return [ret_dummy, ret_var]
-    return [None, None]
+
+    if NatureDeterminer.is_pointer_assignment(line):
+        ptr, target = get_pointer_target(line, procedure, vault)
+        if [ptr, target] != [None, None] and ptr.type in var_type:
+            return [[ptr, target]]
 
 
 def get_pointer_target(line, procedure, vault):
@@ -113,7 +96,7 @@ def get_pointer_target(line, procedure, vault):
 
     # Sometimes indexing uses SIZE intrinsic than makes it impossible to find the variable pt4d(1:SIZE(ptab, dim=1))
     if NatureDeterminer.has_intrinsics(pointer):
-        pointer = NatureDeterminer.mask_intrinsics(pointer)[0]
+        pointer = MaskCreator.mask_intrinsics(pointer)[0]
     ptr = get_variable(pointer, procedure, vault)
 
     if target.lower().replace(" ", "") == "null()":
@@ -304,13 +287,13 @@ def check_interface(subprogram_call, uniform_intent=None):
     argument_dim = [a.dimension for a in subprogram_call.dummy_arguments]
     argument_intent = [a.intent for a in subprogram_call.dummy_arguments]
     try:
-        return Getter.get_interface_from_key(interface, argument_types, argument_dim, argument_intent,
-                                             uniform=uniform_intent)
+        return Getter.get_interface_from_positional_args(interface, argument_types, argument_dim, argument_intent,
+                                                         uniform=uniform_intent)
     except Error.InterfaceNotFound:
         keyword_arguments = [a.keyword for a in subprogram_call.arguments]
         try:
-            return Getter.get_interface_from_arguments_and_info(argument_types, interface, argument_dim,
-                                                                keyword_arguments)
+            return Getter.get_interface_from_keyword_args(interface, argument_types, argument_dim,
+                                                          keyword_arguments)
         except Error.InterfaceNotFound:
             pass
         return False
@@ -328,7 +311,7 @@ def get_function_type(function_call, procedure, vault):
         function = vault.get_procedure_by_name(function_name)
         if isinstance(function, BasicStructures.Interface):
             called_arguments = CallManager.find_call_arguments(function_call)
-            function = get_interface_from_arguments(called_arguments, function, procedure, vault)
+            function = get_interface(called_arguments, function, procedure, vault)
         return function.type
 
 
@@ -395,7 +378,7 @@ def get_dimension_of_contents(contents, procedure, vault):
     return var.dimension
 
 
-def get_interface_from_arguments(arguments, interface, procedure=None, vault=None):
+def get_interface(arguments, interface, procedure=None, vault=None):
     argument_types = []
     argument_dimension = []
     for subprogram in interface.subprogram:
@@ -419,29 +402,34 @@ def get_interface_from_arguments(arguments, interface, procedure=None, vault=Non
     keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in
                          arguments]
     try:
-        return get_interface_from_key(interface, argument_types, argument_dimension)
+        return get_interface_from_positional_args(interface, argument_types, argument_dimension)
     except Error.InterfaceNotFound:
-        return get_interface_from_arguments_and_info(argument_types, interface, argument_dimension, keyword_arguments)
+        return get_interface_from_keyword_args(interface, argument_types, argument_dimension, keyword_arguments)
 
 
-def get_interface_from_key(interface, argument_types, argument_dimensions, argument_intent=None, uniform=None):
+def get_interface_from_positional_args(interface, argument_types, argument_dimensions, argument_intent=None,
+                                       uniform=None):
+    """Faster than get_interface_from_keyword_args but does not work with optional arguments"""
     key = BasicStructures.generate_dict_key(argument_types, argument_dimensions, argument_intent, uniform)
-    if uniform and key in interface.agnostic_key[uniform]:
-        # Return the list of names
-        key_list = interface.agnostic_key[uniform][key]
-        if len(key_list) == 1:
-            return interface[key_list[0]]
-        else:
-            raise Error.InterfaceNotFound("More than a matching routine found for interface : %s" % interface.name)
-    if not uniform and key in interface.key:
+    if uniform is not None:
+        if key in interface.agnostic_key[uniform]:
+            # Return the list of names
+            key_list = interface.agnostic_key[uniform][key]
+            if len(key_list) == 1:
+                return interface[key_list[0]]
+            else:
+                raise Error.InterfaceNotFound("More than a matching routine found for interface : %s" % interface.name)
+    else:
+        try:
+            subprogram_name = interface.key[key]
+        except KeyError:
+            raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
         # Return corresponding subprogram
-        return interface[interface.key[key]]
-    raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
+        return interface[subprogram_name]
 
 
-def get_interface_from_arguments_and_info(argument_types, interface, argument_dimensions, keyword_arguments):
-    # This function is intended to take the argument info (types and dimensions) and return the subroutine
-    # inside the interface that matches it.
+def get_interface_from_keyword_args(interface, argument_types, argument_dimensions, keyword_arguments):
+    """Using argument type and dimension returns the module procedure defined in the interface that matches it."""
     number_of_arguments = len(argument_types)
 
     for procedure in interface.subprogram:

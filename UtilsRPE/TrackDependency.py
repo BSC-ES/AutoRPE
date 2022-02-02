@@ -29,38 +29,32 @@ def create_edges(argument, dummy, graph):
 
 
 def track_dependencies(vault, graph, var_type):
-    import AutoRPE.UtilsRPE.Error as Error
     total = len(vault.modules)
 
     for subprogram_name in vault.dictionary_of_calls:
         for call in vault.dictionary_of_calls[subprogram_name]:
-            # Refresh arguments, that may have changed type due to previous fixes
-            dummy_var, arg = [[d, a.variable] for d, a in zip(call.arguments, call.dummy) if d.intent in ['out', 'inout'] and
-                              d.type in var_type]
-            if [dummy_var, arg] != [None, None]:
-                # From the argument, get the variable that is bound
-                for dv, v in zip(dummy_var, arg):
-                    # Create nodes
-                    create_nodes([v.variable, dv], graph)
-                    # Add edges
-                    create_edges(v.variable, dv, graph)
+            # Get arguments, that have intent out/inout and are real
+            node = [[a.variable, d] for d, a in zip(call.dummy_arguments, call.arguments)
+                    if d.intent in ['out', 'inout'] and d.type in var_type]
+            # From the argument, get the variable that is bound
+            for arg, dummy_var in node:
+                # Create nodes
+                create_nodes([arg, dummy_var], graph)
+                # Add edges
+                create_edges(arg, dummy_var, graph)
 
     for module_index, module in enumerate(vault.modules):
         print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
-
         for line_info in module.line_info:
             # Returns all var_type variables find in line and corresponding dummy argument
-            try:
-                dummy_var, arg = Getter.get_type_in_line(line_info.unconditional_line, vault, line_info.block, var_type)
-            except Error.ProcedureNotFound:
-                continue
-            if [dummy_var, arg] != [None, None]:
+            node = Getter.get_pointer_assignment(line_info.unconditional_line, vault, line_info.block, var_type)
+            if node:
                 # From the argument, get the variable that is bound
-                for dv, v in zip(dummy_var, arg):
+                for ptr, target in node:
                     # Create nodes
-                    create_nodes([v.variable, dv], graph)
+                    create_nodes([ptr, target], graph)
                     # Add edges
-                    create_edges(v.variable, dv, graph)
+                    create_edges(ptr, target, graph)
 
 
 def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.real_id):
