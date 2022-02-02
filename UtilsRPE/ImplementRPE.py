@@ -99,11 +99,11 @@ class ImplementRPE:
             source_file.save_file(self.output_path)
 
     def replace_real_with_RPE_declaration_new(self):
-        import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
+        """Replace real variables with RPE var, checking this is allowed"""
         var_found = 0
         # Stores the variables that can't be changed
         unchanged_variables_hash = []
-        TrackDependency.propagate_dependencies(self.vault, var_type=VariablePrecision.real_id)
+
         for v in self.vault.variables:
             if v.type in VariablePrecision.real_id:
                 if v.is_parameter or v.is_used_in_external or v.module.filename in self.blacklist:
@@ -371,11 +371,10 @@ class ImplementRPE:
     def fix_pointer_assignations(self, module):
 
         for line_index, line in enumerate(module.lines):
-            if NatureDeterminer.is_pointer_assignment(line):
-                ptr, target = Getter.get_pointer_target(module.line_info[line_index].unconditional_line,
-                                                        module.line_info[line_index].block, self.vault)
-
-                if ptr.type in VariablePrecision.real_id and target.type == 'rpe_var':
+            assignation = Getter.get_pointer_assignment(line, self.vault, module.line_info[line_index].block)
+            if assignation:
+                ptr, target = assignation[0]
+                if ptr.type != target.type:
                     module.lines[line_index] = line.replace(target, "%s%%val" % target)
 
     def fix_intrinsic_functions(self, module):
