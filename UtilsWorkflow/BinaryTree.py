@@ -199,7 +199,7 @@ class BinaryTree:
         all_finished = all([c.status == "FAILED" or c.status == "SUCCESS" for c in job.child])
         if all_finished:
             # The initial reshuffled job is being analyzed
-            if job.reshuffle and not job.parent.reshuffle:
+            if job.reshuffle and (job.incremental_id == 0 or not job.parent.reshuffle):
                 # The failed child must be discarded, since it contains the combination of prole that fails
                 child = [c for c in job.child if not c.status == "FAILED"]
                 max_len = max([len(c.analysis_set) for c in child])
