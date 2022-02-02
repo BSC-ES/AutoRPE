@@ -37,7 +37,7 @@ def load_variable_list(filename, vault, is_used=False):
 
     list_of_variables = []
     for v_name, v_procedure, v_module in zip(var_name, var_procedure, var_module):
-        variable = vault.get_variable_by_hash(v_name, v_procedure, v_module)
+        variable = vault.get_variable_by_info(v_name, v_procedure, v_module)
         list_of_variables.append(variable)
 
     if is_used:
