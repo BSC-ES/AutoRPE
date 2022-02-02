@@ -125,8 +125,11 @@ class Vault:
         # Purpose: Retrieve a variable by id
         return self.indexed_variables[var_id]
 
-    def get_variable_by_hash(self, var_name, var_procedure, var_module):
+    def get_variable_by_info(self, var_name, var_procedure, var_module):
         var_hash = BasicFunctions.hash_from_list([var_name, var_procedure, var_module])
+        return self.variables_hash_table[var_hash]
+
+    def get_variable_by_hash(self, var_hash):
         return self.variables_hash_table[var_hash]
 
     def get_procedure_by_name(self, item, module_name=None):
