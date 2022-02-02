@@ -115,6 +115,7 @@ class Variable:
         self.procedure = procedure
         self.name = _name
         self.type = _type
+        self.original_type = _type
         self.dimension = _dimension
         self.is_dummy_argument = False
         self.intent = None
@@ -346,12 +347,12 @@ class Module(SourceFile):
                         raise Error.ProcedureNotFound
                     block_stack.append(current_block)
 
+
 class Interface:
     def __init__(self, _name, module, is_abstract=False):
         self.name = _name
         self.module = module
         self.subprogram = []
-        self.key = {}
         self.agnostic_key = {}
         self.is_abstract = is_abstract
 
@@ -361,9 +362,19 @@ class Interface:
             if subprogram.name == item:
                 return subprogram
 
+    @property
+    def key(self):
+        ret_val = {}
+        for module_procedure in self.subprogram:
+            mandatory_da = [dummy for dummy in module_procedure.dummy_arguments if not dummy.is_optional]
+            mandatory_da_type = [da.type for da in mandatory_da]
+            mandatory_da_dim = [da.dimension for da in mandatory_da]
+            key = generate_dict_key(mandatory_da_type, mandatory_da_dim)
+            ret_val[key] = module_procedure.name
+        return ret_val
+
     def generate_key(self):
         # Just in case that we have to regenerate the key, empty the dict
-        self.key = {}
         self.agnostic_key['all'] = {}
         self.agnostic_key['in'] = {}
         for module_procedure in self.subprogram:
@@ -378,7 +389,6 @@ class Interface:
             agnostic_key_in = generate_dict_key(mandatory_da_type, mandatory_da_dim,
                                                 el_intent=mandatory_da_intent, uniform='in')
             # Create a unique key from interface argument starting from attribute
-            self.key[key] = module_procedure.name
             try:
                 # This key will store sp/dp version of interface
                 self.agnostic_key['all'][agnostic_key_all] += [module_procedure.name]
