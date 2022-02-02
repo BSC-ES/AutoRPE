@@ -77,15 +77,14 @@ string_array_initialization = r'\s*\[character.*::.*\]'
 # REAL (Can be a variable declaration, or a function ret_val specification)
 
 # All the lines that declare a real
-general_real_declaration = r'^\s*(real).*(::|(function))'
 # real(wp/sp/dp/[...]) :: var
-real_with_precision_declaration = r'[^\!]*(real *\([\w= ]*\)).*(::|(function))'
+real_with_precision_declaration = r'(real\s*\((KIND=|)\w+\)).*(::|function)'
+# [...] :: var_name => group 1 = "::/FUNCTION"; group 2 = "var_name"
+real_with_precision_declaration_name = r'(::|FUNCTION)\s*\b(\w+)\b'
 # real :: var
-pure_real_declaration = r'^\s*\w?(real).*(::|(function))'
 # REAL((kind=)dp/sp/wp) => group(3) == dp/sp/wp
 precision_of_real_declaration = r'real\s*\(\s*((kind\s*=|)\s*(\w+))\s*\)'
-# if we want to find var_to_find --> real(wp) :: var1, var_to_find
-real_variable_declaration_name = r'^\s*(real).*(::|(function))\s*(\s*(\w+)\s*,\s*)*(%s)'
+
 
 # POINTER
 

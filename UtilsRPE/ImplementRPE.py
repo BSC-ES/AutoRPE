@@ -21,10 +21,10 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "matmul", "dot_product"]
 
 
-def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], reals_blacklist=[]):
+def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], real_blacklist=[]):
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90",
-                               reals_blacklist=reals_blacklist)
+                               real_blacklist=real_blacklist)
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -46,15 +46,15 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], r
 
 class ImplementRPE:
     def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90",
-                 reals_blacklist=[]):
+                 real_blacklist=[]):
         self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension)
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
-        self.reals_blacklist = reals_blacklist
-        # Replaces real declaration with RPE declaration and save files to output sources
-        self.replace_real_with_RPE_declaration()
+        self.real_blacklist = real_blacklist
         # Parse the sources and obtain all info in the output sources
-        self.vault = Vault.create_database(path_to_output_sources, extension, tracking=False)
+        self.vault = Vault.create_database(path_to_input_sources, extension)
+        # Replaces real declaration with RPE declaration and save files to output sources
+        self.replace_real_with_RPE_declaration_new()
 
     def save_files(self):
         for module in self.vault.modules:
@@ -72,7 +72,7 @@ class ImplementRPE:
                 for _index, line in enumerate(source_file.lines):
                     _match = re.search(RegexPattern.general_real_declaration, line, flags=re.I)
                     if _match:
-                        if not BasicFunctions.is_in_reals_blacklist(self.reals_blacklist, line, source_file.module_name,
+                        if not BasicFunctions.is_in_reals_blacklist(self.real_blacklist, line, source_file.module_name,
                                                                     dt_name):
                             _match_real_with_prec = re.search(RegexPattern.real_with_precision_declaration, line,
                                                               flags=re.I)
@@ -97,6 +97,51 @@ class ImplementRPE:
                 source_file.update_module_lines()
 
             source_file.save_file(self.output_path)
+
+    def replace_real_with_RPE_declaration_new(self):
+        import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
+        var_found = 0
+        # Stores the variables that can't be changed
+        unchanged_variables_hash = []
+        TrackDependency.propagate_dependencies(self.vault, var_type=VariablePrecision.real_id)
+        for v in self.vault.variables:
+            if v.type in VariablePrecision.real_id:
+                if v.is_parameter or v.is_used_in_external or v.module.filename in self.blacklist:
+                    unchanged_variables_hash.append(v.hash_id)
+        # Now propagate their dependency
+        for hash_id in unchanged_variables_hash:
+            var = self.vault.get_variable_by_hash(hash_id)
+            for additional_var_hash in var.same_as:
+                # This loop could be simplified, but would cause a mem error
+                if additional_var_hash not in unchanged_variables_hash:
+                    unchanged_variables_hash.append(additional_var_hash)
+
+        for index, module in enumerate(self.vault.modules):
+            if module.filename in self.blacklist:
+                continue
+            # print("\rReplacing real variables %i/%i  %20s" % (index + 1, n_of_file, source_file.filename), end="")
+            # Replace real declarations with type(rpe_var)
+            # Look at each line for REAL variable declarations and replace it with type(rpe_var
+            for _index, line in enumerate(module.lines):
+                _real_with_precision = re.search(RegexPattern.real_with_precision_declaration, line, re.I)
+                if not _real_with_precision:
+                    # No real declared in line
+                    continue
+                # Get the variable name
+                var_name = re.search(r'(::|FUNCTION)\s*\b(\w+)\b', line).group(2)
+                procedure_name = module.line_info[_index].block.name
+                # Retrieve the var object
+                var_obj = self.vault.get_variable_by_info(var_name, procedure_name, module.name)
+                # Update this function using module.line_info[_index].block.name
+                # if not BasicFunctions.is_in_reals_blacklist(self.real_blacklist, line, source_file.module_name,
+                #                                             dt_name):
+
+                # Replace original precision if allowed
+                if var_obj.hash_id not in unchanged_variables_hash:
+                    var_obj.type = 'rpe_var'
+                    var_found += 1
+                    module.lines[_index] = line.replace(_real_with_precision.group(1), "type(rpe_var)")
+        print(var_found)
 
     def fix_sources(self):
         n_of_modules = len(self.vault.modules)
@@ -327,19 +372,11 @@ class ImplementRPE:
 
         for line_index, line in enumerate(module.lines):
             if NatureDeterminer.is_pointer_assignment(line):
-                # Remove if condition to better search for the pointer target
-                clean_line = BasicFunctions.remove_if_condition(line)
-                pointer_assignation = re.search(RegexPattern.pointers_assignation, clean_line)
-                if pointer_assignation:
-                    # Group 1 contains possible pointer attributes
-                    pointer = pointer_assignation.group(2).strip()
-                    target = pointer_assignation.group(3).strip()
-                    pointer_type = Getter.get_type_of_contents(pointer, module.line_info[line_index].block, self.vault)
-                    if pointer_type in VariablePrecision.real_id:
-                        target_type = Getter.get_type_of_contents(target, module.line_info[line_index].block,
-                                                                  self.vault)
-                        if target_type == "rpe_var":
-                            module.lines[line_index] = line.replace(target, "%s%%val" % target)
+                ptr, target = Getter.get_pointer_target(module.line_info[line_index].unconditional_line,
+                                                        module.line_info[line_index].block, self.vault)
+
+                if ptr.type in VariablePrecision.real_id and target.type == 'rpe_var':
+                    module.lines[line_index] = line.replace(target, "%s%%val" % target)
 
     def fix_intrinsic_functions(self, module):
         # Fix all the intrinsics function that are not overloaded in the RPE library
