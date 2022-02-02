@@ -164,7 +164,7 @@ def substitute_preprocessor_var(arguments, original_module):
     for ind, argument in enumerate(new_argument):
         # Remove indexing  to facilitate the regex match
         if NatureDeterminer.has_intrinsics(argument):
-            argument = NatureDeterminer.mask_intrinsics(argument)
+            argument = MaskCreator.mask_intrinsics(argument)
             if len(argument) == 1:
                 argument = argument[0]
             else:

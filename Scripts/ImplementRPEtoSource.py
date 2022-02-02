@@ -24,7 +24,8 @@ def load_list_of_files_to_keep_unmodified(filename=None):
     else:
         return None
 
-def load_list_of_reals_to_keep_unmodified(filename=None):
+
+def load_list_of_real_to_keep_unmodified(filename=None):
     from os.path import isfile, abspath, dirname
     list_to_return = []
     if filename is None:
@@ -45,6 +46,7 @@ def load_list_of_reals_to_keep_unmodified(filename=None):
         return list_to_return
     else:
         return None
+
 
 def get_command_line_arguments():
     import argparse
@@ -82,11 +84,12 @@ if __name__ == "__main__":
     # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
     preprocess_files_blacklist = load_list_of_files_to_keep_unmodified()
 
-    # List of reals that should not be processed, as red from "list_of_reals_to_keep_unmodified.txt"
-    preprocess_reals_blacklist = load_list_of_reals_to_keep_unmodified()
+    # List of real that should not be processed, as red from "list_of_real_to_keep_unmodified.txt"
+    preprocess_real_blacklist = load_list_of_real_to_keep_unmodified()
 
     # Format text + replace real declarations with type(rpe_var)
-    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist, preprocess_reals_blacklist)
+    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist,
+                          preprocess_real_blacklist)
 
     # Generate the namelist
     vault.generate_namelist_precisions(namelist_path)

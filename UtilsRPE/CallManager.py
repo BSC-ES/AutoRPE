@@ -182,10 +182,10 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             if not isinstance(subprogram, procedure_type):
                 # Search for the correct subprogram
                 if isinstance(subprogram, BasicStructures.Interface):
-                    subprogram = Getter.get_interface_from_arguments(called_arguments,
-                                                                     interface=subprogram,
-                                                                     procedure=procedure,
-                                                                     vault=vault)
+                    subprogram = Getter.get_interface(called_arguments,
+                                                      interface=subprogram,
+                                                      procedure=procedure,
+                                                      vault=vault)
                     # If the subprogram is not of the correct type, skip the occurrence
                     if not isinstance(subprogram, procedure_type):
                         continue
