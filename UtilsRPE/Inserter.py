@@ -244,17 +244,32 @@ def _get_member_name(arg, module, line_index, vault, variable):
 
 
 def insert_variable_precision_specification_to_allocatable(variable):
-    for module in [variable.module] + variable.procedure.module.used_by:
-        for line_index, line in enumerate(module.lines):
-            if re.search(RegexPattern.allocation_variable_name % variable.name, line, re.I):
-                # Check that we did not match a member with the same name: a_i will also match %a_i
-                if re.search(RegexPattern.allocation_member_name % variable.name, line.replace(" ", ""), re.I):
-                    continue
+    """Search for variable allocation and truncate afterward"""
+    def find_variable(var, li, l, m):
+        if re.search(RegexPattern.allocation_variable_name % var.name, l, re.I):
+            # Check that we did not match a member with the same name: a_i will also match %a_i
+            if re.search(RegexPattern.allocation_member_name % var.name, l.replace(" ", ""), re.I):
+                return False
 
-                module.lines[line_index] = insert_variable_precision_specification(variable, module.lines[line_index],
-                                                                                   apply_truncation=True)
-                module.update_lineinfo()
+            m.lines[li] = insert_variable_precision_specification(var, m.lines[line_index], apply_truncation=True)
+            m.update_lineinfo()
+            return True
 
+    if variable.procedure.name == 'main':
+        # Search in all modules
+        for module in [variable.module] + variable.procedure.module.used_by:
+            for line_index, line in enumerate(module.lines):
+                # Variables can be allocated just inside subprograms
+                if not module.line_info[line_index].block.name == 'main':
+                    if find_variable(variable, line_index, line, module):
+                        return
+    else:
+        # Just search where the variable is defined
+        module = variable.module
+        lines = [[i, l.unconditional_line] for i, l in enumerate(module.line_info)
+                 if l.block.name == variable.procedure.name]
+        for line_index, line in lines:
+            if find_variable(variable, line_index, line, module):
                 return
 
 
@@ -567,52 +582,19 @@ def insert_variable_precision_to_main_variable(in_main, counter, vault):
 
 
 def insert_variable_precision_to_output_dummy(variable):
-    import AutoRPE.UtilsRPE.PostProc.OriginalFilesManager as OriginalFilesManager
-    subprogram = variable.procedure
-    module = subprogram.module
-
-    # Find start and end of subprogram declaration
-    module, indices = OriginalFilesManager.find_subprogram_declarations_index(subprogram, module)
-    first_use_line = indices[1]
-    # The variable is not used in the subroutine
-    if not find_first_use_of_variable(variable):
-        return
+    """Insert truncation to dummy arguments, searching first line of code where no var are declared"""
+    module = variable.procedure.module
+    lines = [[i, l.unconditional_line] for i, l in enumerate(module.line_info)
+             if l.block.name == variable.procedure.name]
+    # Insert the use statement just after variables declaration
+    line_number, insertion_line = [[i, l] for i, l in lines if l.count("::")][-1]
     if variable.is_optional:
         condition = "IF ( PRESENT(%s) )" % variable.name
     else:
         condition = ""
-
-    _line = module.lines[first_use_line]
-
-    # member_name = None
-    # if variable.is_member_of:
-    #     member_name = BasicFunctions.remove_if_condition(_line).split(variable.name)[0] + variable.name
-    module.lines[first_use_line] = insert_variable_precision_specification(variable, module.lines[first_use_line],
-                                                                           condition,
-                                                                           apply_truncation=True)
+    module.lines[line_number] = insert_variable_precision_specification(variable, module.lines[line_number], condition,
+                                                                        apply_truncation=True)
     module.update_lineinfo()
-
-
-def find_first_use_of_variable(variable):
-
-    # Is it possible that var.module != subprogram.module?!
-    subprogram = variable.procedure
-    module = subprogram.module
-
-    # Find start and end of subprogram declaration
-    module, indices = find_subprogram_lines(subprogram, module)
-
-    # Search for first use, avoiding subprogram declaration and end lines
-    # We will need to add indices[0] - 1 to the line_index return value since that's our starting index
-    for line_index, line in enumerate(module.lines[indices[0] + 1:indices[1]]):
-        # Skip all declarations to avoids false positive that will block compilation.
-        if line.count("::") or line.lower().count("implicit none") or line.find("use ") == 0:
-            continue
-        # Scroll subprogram's lines searching for the first use
-        if re.search(RegexPattern.name_occurrence % variable.name, line, re.I):
-            return True
-    # The variable was not found in the subroutine
-    return False
 
 
 def find_first_use_of_member(variable, member):
