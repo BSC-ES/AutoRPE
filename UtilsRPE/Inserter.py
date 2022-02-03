@@ -396,13 +396,17 @@ def add_rpe_real_member_to_argument(argument, string):
     return replace_variable_exact_match(argument, argument + "%val", string)
 
 
-def add_rpe_to_argument(argument, string):
+def add_rpe_to_argument(argument, string, is_pointer=False):
+    if is_pointer:
+        cast_rpe = 'rpe_ptr(%s)'
+    else:
+        cast_rpe = 'rpe(%s)'
     # Check we are not casting more than once
-    if not string.count("rpe(" + argument + ")") == string.count(argument):
+    if not string.count(cast_rpe % argument) == string.count(argument):
         if NatureDeterminer.is_hardcoded_array(argument):
             string = string.replace(argument, add_rpe_to_array_arguments(argument))
         else:
-            string = replace_variable_exact_match(argument, "rpe(" + argument + ")", string)
+            string = replace_variable_exact_match(argument, cast_rpe % argument, string)
     return string
 
 
