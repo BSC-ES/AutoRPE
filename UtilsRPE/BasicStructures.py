@@ -163,7 +163,7 @@ class Procedure:
         self.scope = None
         self.declares = None
         self.dummy_arguments = []
-        self.uses = []
+        self.use = []
         self.accessible_var = {}
         self.variables_dictionary = {}
 
@@ -247,7 +247,8 @@ class Module(SourceFile):
         self.line_info = []
         self.variables = []
         self.precision = None
-        self.uses = []
+        self.use = []
+        self.use_only = []
         self.used_by = []
         self.accessible_var = []
         self.indirect_accessible_var = []
@@ -346,6 +347,14 @@ class Module(SourceFile):
                     if current_block is None:
                         raise Error.ProcedureNotFound
                     block_stack.append(current_block)
+
+    def get_variable(self, var_name, procedure_name):
+        try:
+            var = [var for var in self.variables if var_name == var.name and procedure_name == var.procedure.name][0]
+        except IndexError:
+            raise Error.VariableNotFound("Variable %s from procedure %s in module %s not found" %
+                                         (var_name, procedure_name, self.name))
+        return var
 
 
 class Interface:

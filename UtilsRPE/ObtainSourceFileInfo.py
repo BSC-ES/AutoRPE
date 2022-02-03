@@ -77,8 +77,7 @@ def parse_sources(file_list, vault, extension):
     vault.store_external_data_structures()
 
     # Stores list of function/subroutines called on each lines, stores external procedures
-    for module in vault.modules:
-        fill_line_info_call(module, vault)
+    fill_line_info_call(vault)
 
     # Fill var info on used in external
     for procedure in vault.dictionary_of_calls:
@@ -305,45 +304,48 @@ def add_external_subprogram(unknown_calls, vault):
                     arg.variable.is_used_in_external = True
 
 
-def fill_line_info_call(module, vault):
-    for line_index, line in enumerate(module.lines):
-        # Remove if condition
-        line = module.line_info[line_index].unconditional_line
-        if_condition = module.line_info[line_index].if_condition
-        for line_part in line, if_condition:
-            # Otherwise all function call ends up duplicated
-            if not line_part.strip():
-                continue
-            # Search for functions
-            try:
-                called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
-            except Error.ProcedureNotFound as unknown_subroutines_calls:
-                # If unknown function was found add it to vault
-                add_external_subprogram(unknown_subroutines_calls, vault)
-                # Store this function in the array
-                called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
-            # Search for subroutines call ( after function, unknown function could be used as sbr argument)
-            try:
-                called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
-            except Error.ProcedureNotFound as unknown_subroutines_calls:
-                # If unknown subroutine was found add it to vault
-                add_external_subprogram(unknown_subroutines_calls, vault)
-                called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
-            # Add the information to line info and fill vault dictionary of calls
-            subprogram_call = called_functions + called_subroutines
-            for i_s_call, s_call in enumerate(subprogram_call):
-                # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
-                if not s_call.subprogram.is_external:
-                    name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
-                else:
-                    name = s_call.subprogram.name
-                s_call.line_info = module.line_info[line_index]
-                # Store the index of the call wrt the total number of this function's call on the line
-                s_call.index = len([c for c in subprogram_call[:i_s_call] if c.name == s_call.name])
+def fill_line_info_call(vault):
+    n_mod = len(vault.modules)
+    for index, module in enumerate(vault.modules):
+        print("\rFill info line call %i/%i " % (index + 1, n_mod), end="")
+        for line_index, line in enumerate(module.lines):
+            # Remove if condition
+            line = module.line_info[line_index].unconditional_line
+            if_condition = module.line_info[line_index].if_condition
+            for line_part in line, if_condition:
+                # Otherwise all function call ends up duplicated
+                if not line_part.strip():
+                    continue
+                # Search for functions
                 try:
-                    vault.dictionary_of_calls[name] += [s_call]
-                except KeyError:
-                    vault.dictionary_of_calls[name] = [s_call]
+                    called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
+                except Error.ProcedureNotFound as unknown_subroutines_calls:
+                    # If unknown function was found add it to vault
+                    add_external_subprogram(unknown_subroutines_calls, vault)
+                    # Store this function in the array
+                    called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
+                # Search for subroutines call ( after function, unknown function could be used as sbr argument)
+                try:
+                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
+                except Error.ProcedureNotFound as unknown_subroutines_calls:
+                    # If unknown subroutine was found add it to vault
+                    add_external_subprogram(unknown_subroutines_calls, vault)
+                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
+                # Add the information to line info and fill vault dictionary of calls
+                subprogram_call = called_functions + called_subroutines
+                for i_s_call, s_call in enumerate(subprogram_call):
+                    # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
+                    if not s_call.subprogram.is_external:
+                        name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
+                    else:
+                        name = s_call.subprogram.name
+                    s_call.line_info = module.line_info[line_index]
+                    # Store the index of the call wrt the total number of this function's call on the line
+                    s_call.index = len([c for c in subprogram_call[:i_s_call] if c.name == s_call.name])
+                    try:
+                        vault.dictionary_of_calls[name] += [s_call]
+                    except KeyError:
+                        vault.dictionary_of_calls[name] = [s_call]
 
 
 def find_types(module, vault):
@@ -525,11 +527,11 @@ def find_used_modules(module, vault):
 
         module_name = line.split()[1]
 
-        use_only_procedure = []
+        use_only = []
         if line.count(","):
-            use_only_procedure = line.split(":")[1].lower().replace("only", "")
-            use_only_procedure = use_only_procedure.lower().replace(":", "").strip()
-            use_only_procedure = use_only_procedure.split(",")
+            use_only = line.split(":")[1].lower().replace("only", "")
+            use_only = use_only.lower().replace(":", "").strip()
+            use_only = [u.strip() for u in use_only.split(",")]
         if module_name.count(","):
             # Remove the only information
             module_name = module_name.split(",")[0].strip()
@@ -537,18 +539,25 @@ def find_used_modules(module, vault):
         # Sometimes use statement are repeated
         # Add to the module the used modules
         used_module = vault[module_name]
-        if used_module not in module.uses:
-            # If the module is None it means it is an external import
-            if used_module is not None:
-                module.uses.append(used_module)
-
+        # If the module is None it means it is an external import
+        if used_module is not None and used_module not in module.use:
+            if use_only:
+                for var in use_only:
+                    try:
+                        var = vault[module_name].get_variable(var, 'main')
+                    except Error.VariableNotFound:
+                        # It means a subprogram has been imported
+                        continue
+                    module.use_only.append(var)
+            else:
+                module.use.append(used_module)
         # Look for ?
         pattern = "(\w+) *=> *(\w+)"
         matches = re.findall(pattern, line)
         if matches:
             for match in matches:
                 pointer, target = match
-                target_var = vault.module.uses[-1].main().get_variable_by_name(target)
+                target_var = vault.module.use[-1].main().get_variable_by_name(target)
                 new_var = BasicStructures.Variable(module.line_info[index].block, pointer, target_var.type,
                                                    target_var.dimension)
                 module.line_info[index].block.add_variable(new_var)

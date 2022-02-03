@@ -80,12 +80,12 @@ def get_pointer_assignment(line, vault, procedure, var_type=VariablePrecision.re
     """
 
     if NatureDeterminer.is_pointer_assignment(line):
-        ptr, target = get_pointer_target(line, procedure, vault)
+        ptr, target = _get_pointer_target(line, procedure, vault)
         if [ptr, target] != [None, None] and ptr.type in var_type:
             return [[ptr, target]]
 
 
-def get_pointer_target(line, procedure, vault):
+def _get_pointer_target(line, procedure, vault):
     # Ignore the if condition. This is not an ideal solution, but the easier for the moment
     line = BasicFunctions.remove_if_condition(line)
     if line.count("::"):

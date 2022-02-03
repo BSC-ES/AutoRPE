@@ -91,21 +91,17 @@ class Vault:
             elif len(private_variables) > 1:
                 # We check hierarchically
                 try:
-                    shadow_var = [v for v in private_variables if v in procedure.variables]
-                    warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
-                    return shadow_var[0]
+                    shadow_var = [v for v in private_variables if v in procedure.variables][0]
                 except IndexError:
                     try:
-                        shadow_var = [v for v in private_variables if v in procedure.module.variables]
-                        warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
-                        return shadow_var[0]
+                        shadow_var = [v for v in private_variables if v in procedure.module.variables][0]
                     except IndexError:
                         try:
-                            shadow_var = [v for v in private_variables if v in procedure.module.accessible_var]
-                            warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
-                            return shadow_var[0]
+                            shadow_var = [v for v in private_variables if v in procedure.module.accessible_var][0]
                         except IndexError:
                             raise Error.VariableNotFound
+                warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
+                return shadow_var
         except KeyError:
             try:
                 # Search among all the variables stored in vault
@@ -155,35 +151,37 @@ class Vault:
         for module in self.modules:
             # Store use statement of my used modules
             additional_used_modules = []
-            for um in module.uses:
+            for um in module.use:
                 for var in um.variables:
                     module.accessible_var.append(var)
-                if um.uses:
+                if um.use:
                     # Add module used by my use statement
-                    for umu in um.uses:
+                    for umu in um.use:
                         # Exclude modules already present
-                        if umu not in additional_used_modules + module.uses:
+                        if umu not in additional_used_modules + module.use:
                             additional_used_modules.append(umu)
-
+            # Add variable imported with use only statement
+            for uo in module.use_only:
+                module.accessible_var.append(uo)
             # On the first loop, used_modules will be: the use statement made by my used modules
             # On the second loop used_modules will be: the use statement made by their used modules
             # Until I recursively visit all the used modules
-            while not set(additional_used_modules) == set(module.uses):
+            while not set(additional_used_modules) == set(module.use):
                 used_modules = []
                 for aum in additional_used_modules:
-                    module.uses.append(aum)
-                    if aum.uses:
-                        used_modules.extend(um.uses)
-                additional_used_modules = set(used_modules + module.uses)
+                    module.use.append(aum)
+                    if aum.use:
+                        used_modules.extend(um.use)
+                additional_used_modules = set(used_modules + module.use)
 
         # Add public var of used modules to available var
         for module in self.modules:
-            for used_module in module.uses:
+            for used_module in module.use:
                 module.indirect_accessible_var.extend(list(set(used_module.variables) - set(module.accessible_var)))
 
         # Loop through the list to see which modules use mine
         for module in self.modules:
-            for mu in module.uses:
+            for mu in module.use:
                 if module not in mu.used_by:
                     mu.used_by.append(module)
 
