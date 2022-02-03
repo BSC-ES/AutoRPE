@@ -97,8 +97,7 @@ def parse_sources(file_list, vault, extension):
     print("number of functions " + str(n_func) + "\n" +
           "number or subroutines " + str(n_sbr) + "\n" +
           "number or interfaces " + str(n_interfaces) + "\n" +
-          "number or main " + str(len(vault.modules)) + "\n" +
-          "number or procedures " + str(len(vault.procedures_dictionary)) + "\n" +
+          "number or modules " + str(len(vault.modules)) + "\n" +
           "number of variables " + str(len(vault.variables)) + "\n" +
           "number or derived_types " + str(len(vault.derived_types)) + "\n")
 
@@ -291,6 +290,7 @@ def find_subroutines(module, vault):
 
             vault.add_procedure(subroutine)
 
+
 def add_external_subprogram(unknown_calls, vault):
     for subprogram_call in unknown_calls.args[0]:
         try:
@@ -326,11 +326,13 @@ def fill_line_info_call(vault):
                     called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
                 # Search for subroutines call ( after function, unknown function could be used as sbr argument)
                 try:
-                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
+                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block,
+                                                                    vault)
                 except Error.ProcedureNotFound as unknown_subroutines_calls:
                     # If unknown subroutine was found add it to vault
                     add_external_subprogram(unknown_subroutines_calls, vault)
-                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block, vault)
+                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block,
+                                                                    vault)
                 # Add the information to line info and fill vault dictionary of calls
                 subprogram_call = called_functions + called_subroutines
                 for i_s_call, s_call in enumerate(subprogram_call):
@@ -346,6 +348,7 @@ def fill_line_info_call(vault):
                         vault.dictionary_of_calls[name] += [s_call]
                     except KeyError:
                         vault.dictionary_of_calls[name] = [s_call]
+    print("\n")
 
 
 def find_types(module, vault):
