@@ -25,7 +25,7 @@ module read_precisions
             call fill_variable_info
             open(10,iostat=ierr,file="used_variables.txt")
             do ii = 0, number_of_rpe_variables
-               write(10,"(I5, A, L1, A, A)"), ii, "    ", variable_is_used(ii) ,"    ", variable_info(ii)
+               write(10,"(I5, A, A, A, L1)"), ii, "    ", variable_info(ii) ,"    ", variable_is_used(ii)
             end do
         end subroutine print_used_variables
 

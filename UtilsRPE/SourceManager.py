@@ -23,15 +23,6 @@ def match_module_and_filename(module, filenames):
     return matches
 
 
-def load_variable_list(filename):
-    # Load list of variables
-    from numpy import loadtxt
-    variables = loadtxt(filename, dtype=int).tolist()
-    if not isinstance(variables, list):
-        variables = [variables]
-    return variables
-
-
 def load_intrinsics():
     package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
@@ -40,6 +31,39 @@ def load_intrinsics():
 
     return intrinsics
 
+
+def load_variable_list(filename, vault, is_used=False):
+    """Recreate the list of banned variables from the info in comments of banned variable list, because
+    if the AutoRPE version changed during the workflow the ids would no longer correspond to the right variables!"""
+    from numpy import genfromtxt
+    if filename is None:
+        return []
+    file_of_banned_var = genfromtxt(filename, dtype='str')
+
+    # Firs column will be ids of variables, second a separator
+    id_of_banned_var = [line[0] for line in file_of_banned_var]
+    # Third column: variable name
+    var_name = [line[2] for line in file_of_banned_var]
+    # Fourth column the variable subprogram
+    var_procedure = [line[3] for line in file_of_banned_var]
+    # Fifth column: variable module
+    var_module = [line[4] for line in file_of_banned_var]
+    # On the last column there can be if the variables was used or not
+    if is_used:
+        usage = [line[5] for line in file_of_banned_var]
+
+    list_of_variables = []
+    for v_name, v_procedure, v_module in zip(var_name, var_procedure, var_module):
+        variable = vault.get_variable_by_info(v_name, v_procedure, v_module)
+        list_of_variables.append(variable)
+
+    if is_used:
+        # Separate the list between used or not
+        return [[v for index, v in enumerate(list_of_variables) if usage[index] == 'T'],
+                [v for index, v in enumerate(list_of_variables) if usage[index] == 'F']]
+    else:
+        # Simply return the list
+        return list_of_variables
 
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
