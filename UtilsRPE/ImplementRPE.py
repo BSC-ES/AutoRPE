@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -21,10 +22,10 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "matmul", "dot_product"]
 
 
-def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], real_blacklist=[]):
+def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], used_real=[]):
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90",
-                               real_blacklist=real_blacklist)
+                               used_real=used_real)
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -46,67 +47,39 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], r
 
 class ImplementRPE:
     def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90",
-                 real_blacklist=[]):
+                 used_real=[]):
         self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension)
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
-        self.real_blacklist = real_blacklist
         # Parse the sources and obtain all info in the output sources
-        self.vault = Vault.create_database(path_to_input_sources, extension)
+        # self.vault = Vault.create_database(path_to_input_sources, extension)
+        self.vault = Vault.load_vault('vault.pkl')
+        self.used_variables = SourceManager.load_variable_list(used_real, self.vault, is_used=True)[0]
         # Replaces real declaration with RPE declaration and save files to output sources
-        self.replace_real_with_RPE_declaration_new()
+        self.replace_real_with_RPE_declaration()
 
     def save_files(self):
         for module in self.vault.modules:
             module.save_file(self.output_path)
 
     def replace_real_with_RPE_declaration(self):
-        n_of_file = len(self.file_list)
-        dt_name = ''
-        for index, source_file in enumerate(self.file_list):
-            if source_file.filename not in self.blacklist:
-                print("\rReplacing real variables %i/%i  %20s" % (index + 1, n_of_file, source_file.filename), end="")
-
-                # Replace real declarations with type(rpe_var)
-                # Look at each line for REAL variable declarations and replace it with type(rpe_var)
-                for _index, line in enumerate(source_file.lines):
-                    _match = re.search(RegexPattern.general_real_declaration, line, flags=re.I)
-                    if _match:
-                        if not BasicFunctions.is_in_reals_blacklist(self.real_blacklist, line, source_file.module_name,
-                                                                    dt_name):
-                            _match_real_with_prec = re.search(RegexPattern.real_with_precision_declaration, line,
-                                                              flags=re.I)
-                            if _match_real_with_prec:
-                                real_type = _match_real_with_prec.groups()[0]
-                                line = line.replace(real_type, "type(rpe_var)")
-                                source_file.lines[_index] = line
-                            else:
-                                _match = re.search(RegexPattern.pure_real_declaration, line, flags=re.I)
-                                if _match:
-                                    real_type = _match.groups()[0]
-                                else:
-                                    raise Exception
-                                line = line.replace(real_type, "type(rpe_var)")
-                                source_file.lines[_index] = line
-                    else:
-                        _match = re.search(RegexPattern.type_declaration, line, re.IGNORECASE)
-                        if _match:
-                            dt_name = _match.group(1)
-                        elif re.search(RegexPattern.end_type_statement, line, re.IGNORECASE):
-                            dt_name = ''
-                source_file.update_module_lines()
-
-            source_file.save_file(self.output_path)
-
-    def replace_real_with_RPE_declaration_new(self):
         """Replace real variables with RPE var, checking this is allowed"""
+        def ban_condition(variable):
+            if variable not in self.used_variables:
+                return True
+            if variable.is_parameter:
+                return True
+            if variable.is_used_in_external:
+                return True
+            if variable.module.filename in self.blacklist:
+                return True
+            return False
         var_found = 0
         # Stores the variables that can't be changed
         unchanged_variables_hash = []
-
         for v in self.vault.variables:
             if v.type in VariablePrecision.real_id:
-                if v.is_parameter or v.is_used_in_external or v.module.filename in self.blacklist:
+                if ban_condition(v):
                     unchanged_variables_hash.append(v.hash_id)
         # Now propagate their dependency
         for hash_id in unchanged_variables_hash:
@@ -374,7 +347,8 @@ class ImplementRPE:
             assignation = Getter.get_pointer_assignment(line, self.vault, module.line_info[line_index].block)
             if assignation:
                 ptr, target = assignation[0]
-                if ptr.type != target.type:
+                if 'rpe_var' in [ptr.type, target.type] and ptr.type != target.type:
+                    Error.ExceptionNotManaged("This was managed a long time ago, not sure the fix is correct. Please check")
                     module.lines[line_index] = line.replace(target, "%s%%val" % target)
 
     def fix_intrinsic_functions(self, module):

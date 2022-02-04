@@ -5,6 +5,7 @@
 ############################################
 from AutoRPE.UtilsRPE.ImplementRPE import Implement_RPE
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 
 from os import mkdir
 from os.path import isdir
@@ -25,13 +26,9 @@ def load_list_of_files_to_keep_unmodified(filename=None):
         return None
 
 
-def load_list_of_real_to_keep_unmodified(filename=None):
+def load_list_of_real_to_keep_unmodified(filename):
     from os.path import isfile, abspath, dirname
     list_to_return = []
-    if filename is None:
-        package_directory = dirname(abspath(__file__))
-        # Hardcoded path to file.
-        filename = package_directory + "/../AdditionalFiles/list_of_reals_to_keep_unmodified.txt"
     if isfile(filename):
         print("Loading list of exceptions from %s\n\n" % filename)
         with open(filename) as f:
@@ -59,7 +56,9 @@ def get_command_line_arguments():
     parser.add_argument("--database-name", default="vault.pkl",
                         help="Filename of the output database")
     parser.add_argument("--namelist-path", default="namelist_precisions",
-                        help="Path to the Namelist that will specify all variable's precision")
+                        help="Path to the output  Namelist that will specify all variable's precision")
+    parser.add_argument("--list-used-real", default=None, type=PathType(exists=True, type='file'),
+                        help="File with list of used variables produced by rpe_test run")
 
     return parser.parse_args()
 
@@ -72,6 +71,7 @@ if __name__ == "__main__":
     path_to_output_sources = args.output_sources
     output_vault = args.database_name
     namelist_path = args.namelist_path
+    used_real = args.list_used_real
     # Set working precision
     VariablePrecision.set_working_precision('dp')
     # Paths to source folders
@@ -84,12 +84,9 @@ if __name__ == "__main__":
     # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
     preprocess_files_blacklist = load_list_of_files_to_keep_unmodified()
 
-    # List of real that should not be processed, as red from "list_of_real_to_keep_unmodified.txt"
-    preprocess_real_blacklist = load_list_of_real_to_keep_unmodified()
-
     # Format text + replace real declarations with type(rpe_var)
     vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist,
-                          preprocess_real_blacklist)
+                          used_real)
 
     # Generate the namelist
     vault.generate_namelist_precisions(namelist_path)
