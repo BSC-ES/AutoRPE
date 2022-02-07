@@ -54,7 +54,8 @@ class ImplementRPE:
         # Parse the sources and obtain all info in the output sources
         # self.vault = Vault.create_database(path_to_input_sources, extension)
         self.vault = Vault.load_vault('vault.pkl')
-        self.used_variables = SourceManager.load_variable_list(used_real, self.vault, is_used=True)[0]
+        self.unused_variables = [] if used_real is None else \
+            SourceManager.load_variable_list(used_real, self.vault, is_used=True)[1]
         # Replaces real declaration with RPE declaration and save files to output sources
         self.replace_real_with_RPE_declaration()
 
@@ -65,7 +66,7 @@ class ImplementRPE:
     def replace_real_with_RPE_declaration(self):
         """Replace real variables with RPE var, checking this is allowed"""
         def ban_condition(variable):
-            if variable not in self.used_variables:
+            if variable in self.unused_variables:
                 return True
             if variable.is_parameter:
                 return True
