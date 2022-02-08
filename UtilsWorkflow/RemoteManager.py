@@ -2,17 +2,19 @@
 
 
 class RemoteManager:
-    def __init__(self, analysis_set,
-                 forced_variables,
+    def __init__(self, id_reduced_precision,
+                 forced_ids,
                  reduced_precision_level,
+                 analysis_variables,
                  communicator,
                  vault,
                  template,
                  result_filename,
                  counter):
         self.vault = vault
-        self.analysis_set = analysis_set
-        self.forced_variables = [] if not forced_variables else forced_variables[:]
+        self.id_reduced_precision = id_reduced_precision
+        self.forced_ids = [] if not forced_ids else forced_ids[:]
+        self.analysis_variables = analysis_variables
         self.incremental_id = counter.up() if counter else 0
         self.communicator = communicator
         self.job_name = "%i-%s" % (self.incremental_id, self.hash)
@@ -41,10 +43,10 @@ class RemoteManager:
 
     @property
     def variable_set(self):
-        if self.forced_variables:
-            return self.analysis_set + self.forced_variables
+        if self.forced_ids:
+            return self.id_reduced_precision + self.forced_ids
         else:
-            return self.analysis_set
+            return self.id_reduced_precision
 
     @property
     def hash(self):
@@ -148,23 +150,21 @@ class RemoteManager:
         the reduced precision level provided as argument.
 
         """
-        # Get the complete list of variables contained in the vault whose precision can be modified
-        variables = [v for v in self.vault.variables if v.id is not None]
-
         # Loop over all the variables:
         # If he id is in the list of variables, set the precision to the provided one.
         # Otherwise, set it to double precision (52 significant bits )
-        for index, v in enumerate(variables):
+        analysis_variables = self.analysis_variables[:]
+        for index, v in enumerate(analysis_variables):
             if v.id in self.variable_set:
                 v.precision = self.reduced_precision_level
             else:
                 v.precision = 52
 
         # Sort rpe variables in ascending ID order
-        variables.sort(key=lambda x: x.id)
+        analysis_variables.sort(key=lambda x: x.id)
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
         namelist = ["! namelist variable precisions\n&precisions\n"]
-        for var in variables:
+        for var in analysis_variables:
             # if var.precision == 52 and exclude_double_precision:
             #     continue
             # if var.precision is None:

@@ -53,6 +53,7 @@ class BinaryTreeSearch:
         self.accuracy_test = accuracy_test
         self.job_template = job_template
         self.vault = vault
+        self.analysis_variables = [v for v in self.vault.variables if v.id is not None][:]
 
         # In case of starting from a checkpoint
         self.checkpoint_name = checkpoint_name
@@ -63,19 +64,19 @@ class BinaryTreeSearch:
         # Used to give an incremental ID to jobs  (for visualization)
         self.counter = Counter()
 
-    def setup(self, analysis_set):
+    def setup(self):
         """
         This method sets up the experiment driver in order to start with the experiment.
         """
         from AutoRPE.UtilsWorkflow.Job import Job
         from AutoRPE.UtilsWorkflow.BinaryTree import BinaryTree
-
-        print("Starting analysis with %i variables" % len(analysis_set))
+        print("Starting analysis with %i variables" % len(self.analysis_variables))
         # Create the starting job or recover it from a checkpoint
         if self.checkpoint_name is None:
             # Creating the first set that will include all the variables
-            root = Job(analysis_variables=analysis_set,
-                       forced_variables=[],
+            root = Job(id_reduced_precision=[v.id for v in self.analysis_variables],
+                       forced_ids=[],
+                       analysis_variables=self.analysis_variables,
                        reduced_precision_level=self.reduced_precision_level,
                        communicator=self.communicator,
                        vault=self.vault,
@@ -95,20 +96,21 @@ class BinaryTreeSearch:
         # Save the experiment driver in the class object
         self.binary_tree = binary_tree
 
-    def initial_check(self, id_unused_var):
+    def initial_check(self):
         from AutoRPE.UtilsWorkflow.Job import Job
         import time
         # Make a double-precision run to be sure that the accuracy test works as expected
-        check_job = Job(
-            analysis_variables=id_unused_var,
-            forced_variables=[],
-            reduced_precision_level=self.reduced_precision_level,
-            communicator=self.communicator,
-            vault=self.vault,
-            template=self.job_template,
-            result_filename=self.accuracy_test.filename_to_evaluate,
-            local_folder=self.local_folder
-        )
+        check_job = Job(id_reduced_precision=[],
+                        forced_ids=[],
+                        analysis_variables=self.analysis_variables,
+                        reduced_precision_level=self.reduced_precision_level,
+                        communicator=self.communicator,
+                        vault=self.vault,
+                        template=self.job_template,
+                        result_filename=self.accuracy_test.filename_to_evaluate,
+                        local_folder=self.local_folder,
+                        counter=0
+                        )
         # Submit job and wait until it finishes
         check_job.run_job()
         while check_job.remote_status != "COMPLETED" and check_job.remote_status != "FAILED":
@@ -120,7 +122,7 @@ class BinaryTreeSearch:
         else:
             raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")
 
-    def run(self, analysis_set, id_unused_var):
+    def run(self):
         ###############################################
         import time
         import calendar
@@ -129,10 +131,10 @@ class BinaryTreeSearch:
         # Before starting running the analysis, it is convenient to perform an initial check to assert that
         # setting all the analysis variables in double precision it passes the test.
         # Otherwise it would mean that we are trying to do something impossible.
-        self.initial_check(id_unused_var)
+        self.initial_check()
 
         # After that we will initialize the experiment driver
-        self.setup(analysis_set)
+        self.setup()
 
         # Define a condition to keep iterating with the refinement
         def root_job_succeeded(_job):
