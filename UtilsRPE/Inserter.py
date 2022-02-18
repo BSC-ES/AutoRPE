@@ -91,13 +91,10 @@ def add_sbits_to_rpe_variables(vault):
     #     insert_variable_precision_specification_to_allocatable_member(variable, var_counter, vault)
 
     # List var not declared as global, and divide between simple var and derived type with rpe member
-    not_main_rpe_member, not_main, in_main = Splitter.split_vars_by_main(na_not_in_namelist, vault)
-
-    # Insert a function for each module, where module variables will be assigned and id and a precision
-    # insert_variable_precision_to_main_variable(in_main, var_counter, vault)
+    not_main_rpe_member, not_main, main = Splitter.split_vars_by_main(na_not_in_namelist, vault)
 
     # List of all rpe var
-    var_to_truncate = allocatable + na_in_namelist + not_main
+    var_to_truncate = allocatable + na_in_namelist + not_main + main
 
     # Sort the list alphabetically so that namelist ordering won't depend on the platform
     var_to_truncate.sort(key=lambda x: x.name + x.procedure.name + x.module.name)
@@ -126,6 +123,9 @@ def add_sbits_to_rpe_variables(vault):
     for variable in not_main:
         if not isinstance(variable.procedure, BasicStructures.DerivedType) and variable.intent != "in":
             insert_variable_precision_to_output_dummy(variable)
+
+    # Insert a function for each module, where module variables will be assigned and id and a precision
+    insert_variable_precision_to_main_variable(main, vault)
 
     # Truncate after subroutine calls for actual arguments with intent out
     insert_variable_precision_after_subroutine_call(vault)
@@ -538,7 +538,7 @@ class Counter:
         self.count += how_much
 
 
-def insert_variable_precision_to_main_variable(in_main, counter, vault):
+def insert_variable_precision_to_main_variable(in_main, vault):
     subroutine_calls = ""
     used_module = ""
     for module in vault.modules:
@@ -550,9 +550,6 @@ def insert_variable_precision_to_main_variable(in_main, counter, vault):
         subroutine_name = "assign_sbits_" + module.name
         subroutine_text = "\n    implicit none"
         for var in module_variables:
-            # Assign the variable an id
-            var.id = counter.count
-            counter.up()
             # Add the assignation in the subroutine call
             subroutine_text += insert_variable_precision_specification(var, "", apply_truncation=True)
 
@@ -575,8 +572,8 @@ def insert_variable_precision_to_main_variable(in_main, counter, vault):
         # Store all subroutine names that will be call in nemogcm
         subroutine_calls += "CALL " + subroutine_name + "\n"
         # Store modules names, they will be added to the use statement of nemogcm
-        used_module += "USE "+ module.name + "\n"
-    insert_module = [m for m in vault.modules if m.name == 'nemogcm'][0]
+        used_module += "USE " + module.name + "\n"
+    insert_module = vault['nemogcm']
     line_index = [i for i, l in enumerate(insert_module.lines) if l.count("CALL mpp_init")][0]
     insert_module.lines[line_index] += "\n" + subroutine_calls
     # Find first use statement (no need to rebuild text, this is before all the calls)
