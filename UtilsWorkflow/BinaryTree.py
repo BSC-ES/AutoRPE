@@ -64,6 +64,9 @@ class BinaryTree:
         """
         return self.__dict[item]
 
+    def get_job(self, incremental_id):
+        return [j for j in self.all() if j.incremental_id == incremental_id][0]
+
     def step(self):
         """
         The function will loop through the jobs in the queue, check their status and report the possible changes
@@ -164,19 +167,12 @@ class BinaryTree:
         job.print_info_job("suspended")
 
     def fail(self, job):
-        # Check the set can be divided or has not been divided yet( we are going up the tree maybe)
-        # Maybe here we will want to check if all the var are inside a specific routine
-        # variables = [job.vault.get_variable_by_id(_id) for _id in job.analysis_set]
-        # routines = set([v.procedure for v in variables])
-        # modules = set([r.module for r in routines])
-        # if len(routines) == 1:
-        #     DO SOMETHING
         # The job is already a try to save some var from banned list, put it to fail
         if job.reshuffle:
             self.move_to_failed(job)
             return
 
-        if not job.child and len(job.analysis_set) >= 2:
+        if not job.child and len(job.id_reduced_precision) >= 2:
 
             job.spawn_children()
             # print("Job %s %s suspended" % (job.incremental_id, job.hash))
@@ -202,10 +198,10 @@ class BinaryTree:
             if job.reshuffle and (job.incremental_id == 0 or not job.parent.reshuffle):
                 # The failed child must be discarded, since it contains the combination of prole that fails
                 child = [c for c in job.child if not c.status == "FAILED"]
-                max_len = max([len(c.analysis_set) for c in child])
+                max_len = max([len(c.id_reduced_precision) for c in child])
                 for c in child:
-                    if len(c.analysis_set) == max_len:
-                        job.analysis_set = c.analysis_set
+                    if len(c.id_reduced_precision) == max_len:
+                        job.id_reduced_precision = c.id_reduced_precision
                         job.banned_variables = c.banned_variables
                         self.move_to_success(job)
                         return
@@ -216,12 +212,12 @@ class BinaryTree:
 
                 # In case the child job failed, include its analysis variables in the banned variables
                 if child.status == "FAILED":
-                    job.banned_variables += child.analysis_set
+                    job.banned_variables += child.id_reduced_precision
                     # Keep unique values only
                     job.banned_variables = list(set(job.banned_variables))
-            job.analysis_set = [var for var in job.analysis_set if var not in job.banned_variables]
+            job.id_reduced_precision = [var for var in job.id_reduced_precision if var not in job.banned_variables]
 
-            if not job.analysis_set:
+            if not job.id_reduced_precision:
                 # The does not need to be rerun, both child have failed and all variables are double
                 self.move_to_success(job)
             else:

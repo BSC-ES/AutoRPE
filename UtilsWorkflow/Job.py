@@ -8,24 +8,26 @@ from AutoRPE.UtilsWorkflow.RemoteManager import RemoteManager
 # Extend it
 class Job(RemoteManager):
     def __init__(self,
+                 id_reduced_precision,
+                 forced_ids,
                  analysis_variables,
-                 forced_variables=[],
-                 reduced_precision_level=10,
-                 communicator=None,
-                 vault=None,
-                 template="",
-                 local_folder=None,
-                 result_filename=None,
-                 counter=None
+                 reduced_precision_level,
+                 communicator,
+                 vault,
+                 template,
+                 local_folder,
+                 result_filename,
+                 counter
                  ):
-        super().__init__(analysis_variables,
-                         forced_variables=forced_variables,
-                         reduced_precision_level=reduced_precision_level,
-                         communicator=communicator,
-                         vault=vault,
-                         template=template,
-                         result_filename=result_filename,
-                         counter=counter)
+        super().__init__(id_reduced_precision,
+                         forced_ids,
+                         reduced_precision_level,
+                         analysis_variables,
+                         communicator,
+                         vault,
+                         template,
+                         result_filename,
+                         counter)
         # This class extends the classical job putting some extra variables that define the relations
         self.parent = None
         self.child = []
@@ -61,14 +63,15 @@ class Job(RemoteManager):
             # Returning the child plus their descendants
             return self.child[:] + child_descendants
 
-    def spawn_children(self, _var_set=None):
+    def spawn_children(self, _id_subset=None):
         # Creates set for the two child
-        if not _var_set:
-            _var_set = self.divide_set()
+        if not _id_subset:
+            _id_subset = self.divide_set()
         # self.child = []
-        for index, var_set in enumerate(_var_set):
-            child = Job(analysis_variables=var_set,
-                        forced_variables=self.forced_variables,
+        for index, id_subset in enumerate(_id_subset):
+            child = Job(id_reduced_precision=id_subset,
+                        forced_ids=self.forced_ids,
+                        analysis_variables=self.analysis_variables,
                         reduced_precision_level=self.reduced_precision_level,
                         communicator=self.communicator,
                         vault=self.vault,
@@ -84,7 +87,7 @@ class Job(RemoteManager):
 
     def divide_set(self):
         # Divide the variables in the analysis set (not in the variable_set, where also forced can be found)
-        variables = [self.vault.get_variable_by_id(_id) for _id in self.analysis_set]
+        variables = [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
 
         # Dividing by modules
         modules = [var.procedure.module.name for var in variables]
@@ -131,10 +134,10 @@ class Job(RemoteManager):
                 return set1, set2
             else:
                 # Just separate in two halves
-                assert len(self.analysis_set) > 1
+                assert len(self.id_reduced_precision) > 1
                 set1 = []
-                set2 = self.analysis_set[:]
-                for i in range(int(len(self.analysis_set) / 2)):
+                set2 = self.id_reduced_precision[:]
+                for i in range(int(len(self.id_reduced_precision) / 2)):
                     set1.append(set2.pop(0))
                 return set1, set2
 
@@ -153,9 +156,9 @@ class Job(RemoteManager):
         if not self.child:
             return "TreeLeafFail"
         child_1, child_2 = self.child
-        # We'll focus only on the analysis_set
-        ch1_variables = [self.vault.get_variable_by_id(_id) for _id in child_1.analysis_set]
-        ch2_variables = [self.vault.get_variable_by_id(_id) for _id in child_2.analysis_set]
+        # We'll focus only on the id of reduced precision
+        ch1_variables = [self.vault.get_variable_by_id(_id) for _id in child_1.id_reduced_precision]
+        ch2_variables = [self.vault.get_variable_by_id(_id) for _id in child_2.id_reduced_precision]
         ch1_routines = set([v.procedure for v in ch1_variables])
         ch2_routines = set([v.procedure for v in ch2_variables])
         if len(ch1_routines.union(ch2_routines)) == 1:
@@ -184,23 +187,23 @@ class Job(RemoteManager):
         graph = "graph TD\n"
         graph += style(self.status, self.incremental_id)
         for member in members:
-            len_analysis_set = len(member.analysis_set)
+            len_id_reduced_precision = len(member.id_reduced_precision)
             len_banned_var = len(member.banned_variables)
-            len_forced_var = len(member.forced_variables)
+            len_forced_var = len(member.forced_ids)
             ID = member.incremental_id
 
-            if len_analysis_set == 0:
+            if len_id_reduced_precision == 0:
                 if len_banned_var:
                     node = "%s --> %s[ " + str(ID) + " : *+" + str(len_banned_var) + "]\n"
                 else:
                     node = "%s --> %s[*]\n"
             else:
                 if len_banned_var:
-                    node = "%s --> %s[ " + str(ID) + " : " + str(len_analysis_set) + "+" + str(len_banned_var) + "]\n"
+                    node = "%s --> %s[ " + str(ID) + " : " + str(len_id_reduced_precision) + "+" + str(len_banned_var) + "]\n"
                 elif len_forced_var:
-                    node = "%s --> %s[ " + str(ID) + " : " + str(len_analysis_set) + "+ _" + str(len_forced_var) + "]\n"
+                    node = "%s --> %s[ " + str(ID) + " : " + str(len_id_reduced_precision) + "+ _" + str(len_forced_var) + "]\n"
                 else:
-                    node = "%s --> %s[" + str(ID) + " : " + str(len_analysis_set) + "]\n"
+                    node = "%s --> %s[" + str(ID) + " : " + str(len_id_reduced_precision) + "]\n"
 
             graph += node % (member.parent.incremental_id, member.incremental_id)
 
