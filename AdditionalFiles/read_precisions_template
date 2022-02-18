@@ -24,7 +24,7 @@ module read_precisions
             integer :: ierr
             call fill_variable_info
             open(10,iostat=ierr,file="used_variables.txt")
-            do ii = 0, number_of_rpe_variables
+            do ii = 0, number_of_rpe_variables-1
                write(10,"(I5, A, A, A, L1)"), ii, "    ", variable_info(ii) ,"    ", variable_is_used(ii)
             end do
         end subroutine print_used_variables
