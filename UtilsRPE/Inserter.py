@@ -539,6 +539,7 @@ class Counter:
 
 
 def insert_variable_precision_to_main_variable(in_main, vault):
+    """Insert truncation for all global variables we have no way of finding first use"""
     subroutine_calls = ""
     used_module = ""
     for module in vault.modules:
@@ -581,6 +582,9 @@ def insert_variable_precision_to_main_variable(in_main, vault):
     # Find first use statement (no need to rebuild text, this is before all the calls)
     line_index = [i for i, l in enumerate(insert_module.lines) if l.count("USE ")][0]
     insert_module.lines[line_index] += "\n" + used_module
+    # TODO: this it does not take into account the new sbr, so after this call all lineinfo will be wrong,
+    # here info lines should be recreated,
+    # but this is very expensive, and we are not going to use it anymore at this point
     insert_module.update_module_lines()
 
 
