@@ -124,11 +124,11 @@ def add_sbits_to_rpe_variables(vault):
         if not isinstance(variable.procedure, BasicStructures.DerivedType) and variable.intent != "in":
             insert_variable_precision_to_output_dummy(variable)
 
-    # Insert a function for each module, where module variables will be assigned and id and a precision
-    insert_variable_precision_to_main_variable(main, vault)
-
     # Truncate after subroutine calls for actual arguments with intent out
     insert_variable_precision_after_subroutine_call(vault)
+
+    # Insert a function for each module, where module variables will be assigned and id and a precision
+    insert_variable_precision_to_main_variable(main, vault)
 
 
 def _insert_check(if_condition, module_line, var_id, check=True):
@@ -546,6 +546,8 @@ def insert_variable_precision_to_main_variable(in_main, vault):
         # There are no rpe global variable in this module: skip
         if not module_variables:
             continue
+        # Update line info, not updated after insert truncation to sbr
+        module.update_lineinfo()
         # Name of the subroutine must be different for each module
         subroutine_name = "assign_sbits_" + module.name
         subroutine_text = "\n    implicit none"
