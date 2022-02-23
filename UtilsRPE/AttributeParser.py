@@ -135,10 +135,26 @@ def attribute_is_pointer(attributes, variables):
     return False
 
 
-def get_variable_name(string):
+def get_variable_name_parsed(string):
     """There can be just one declaration for line: remove possible assignment or indexing and return name"""
     # In case is an assignment, remove the assigned value
     name = string.split("=")[0]
     # In case in an array, remove indexing
     name = name.split("(")[0]
     return name.strip()
+
+
+def get_variable_name(string, original_file=False):
+    """If the file is not parsed there can be more than one declaration per line"""
+    if not original_file:
+        return get_variable_name_parsed(string)
+    else:
+        # Divide various declaration
+        string = BasicFunctions.remove_hardcoded_array_assign(string)
+        declarations = string.split(",")
+        name_list = []
+        for name in declarations:
+            # get the names, one by one
+            name_list.append(get_variable_name_parsed(name))
+        return name_list
+
