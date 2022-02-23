@@ -242,6 +242,23 @@ class SubprogramCall:
         start = [m.start() for m in match][self.index]
         return BasicFunctions.close_brackets(line[start:])
 
+    @call.setter
+    def call(self, updated_call):
+        """Update the call by updating the proper module line"""
+        import re
+        if self.line_info is None:
+            raise Error.ExceptionNotManaged("Line info has not been filled yet")
+        module = self.block.module
+        line_number = self.line_info.line_number
+        line = module.lines[line_number]
+        # Get the correct call based on the index (in case there is more than one occurrence)
+        match = re.finditer(RegexPattern.name_occurrence % self.name, line, re.I)
+        start = [m.start() for m in match][self.index]
+        line = line[:start] + updated_call
+        module.lines[line_number] = line
+
+
+
     def fill_dummy_arg(self, call=None):
         import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
         if call is None:
