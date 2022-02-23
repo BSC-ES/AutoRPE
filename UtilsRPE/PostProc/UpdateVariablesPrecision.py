@@ -18,42 +18,29 @@ def load_used_variables(filename):
     return [int(u.split()[0]) for u in used_variables]
 
 
-def get_var_to_convert(banned_variables, analysis_variables, vault):
+def get_var_to_convert(root_namelist, vault):
 
     # Load list of variable ids
-    banned_variables = SourceManager.load_variable_list(banned_variables, vault)
+    # banned_variables = SourceManager.load_variable_list(banned_variables, vault)
     # Add unused variables
-    used_variables, unused_variables = SourceManager.load_variable_list(analysis_variables, vault, is_used=True)
-
-    # f2read = open(used_variables, 'r')
-    # f2write = open('analysis_var', 'w')
-    # analysis_var = f2read.readlines()
-    # analysis_var = [l.split() for l in analysis_var]
-    # for var_id, is_used in analysis_var:
-    #     var = vault.get_variable_by_id(int(var_id))
-    #     f2write.write(str(var.id) + " # " + var.name + " " + var.procedure.name + " " + var.module.name + " " + is_used
-    #                   + "\n")
-    # f2write.close()
-    banned_variables += unused_variables
-
-    # List variables used in external calls, exclude dp and sp since they were already ok
-    used_var_in_ext = [v for v in vault.variables if v.is_used_in_external and v.type == 'wp']
-    banned_variables += used_var_in_ext
-
-    # Real that did not enter the analysis: exclude sp, otherwise we will overwrite specific sp interface
-    unanalyzed_real = [v for v in vault.variables if v.type == 'wp' and v not in used_variables + unused_variables and
-                       not v.intent == 'in']
-    banned_variables += unanalyzed_real
+    analyzed_variables = SourceManager.load_variable_list(root_namelist, vault, precision=True)
+    # set the final precision
+    banned_variables = [v for v in analyzed_variables if v.type == 'dp']
 
     # Propagate dependencies of the variables using same_as property
-    for var in banned_variables:
-        for additional_var in var.same_as:
+    for n, var in enumerate(banned_variables):
+        print("\rvar %i" % n, end="")
+        for additional_var_hash in var.same_as:
             # This loop could be simplified, but would cause a mem error
+            additional_var = vault.get_variable_by_hash(additional_var_hash)
             if additional_var not in banned_variables:
                 banned_variables.append(additional_var)
+                additional_var.type = "dp"
 
-    # Keep unique values
-    return list(set([b for b in banned_variables if b.type == 'wp']))
+    banned_variables = list(set([b for b in banned_variables if b.original_type in ['wp', 'sp']]))
+    single_precision_variables = [a for a in analyzed_variables if a.original_type == 'dp']
+    # Keep unique values of variables that really need to change precision
+    return banned_variables, single_precision_variables
 
 
 def update_variables_precision(original_modules, var_2be_changed_glo):
@@ -114,7 +101,7 @@ def update_precision_declaration(variable, original_module, target_precision, va
                                                                    var_2be_changed_glo)
     else:
         # For function declaration just a var is declared and need change
-        declared_var = [variable]
+        declared_var = [variable.name]
         var_2be_changed_inline = [variable]
     already_changed_var.extend(var_2be_changed_inline)
     # Will create a new line maintaining comment, spaces, old variables that do not need change in precision
@@ -157,21 +144,21 @@ def check_declaration_precision(line_to_modify):
 
 def get_list_var2change(declaration_line_without_comments, variable, var_2be_changed_glo):
     attributes, arguments = declaration_line_without_comments.split("::")
-    variable_name = AttributeParser.get_variable_name(arguments)
+    variable_names = AttributeParser.get_variable_name(arguments, original_file=True)
     var_2be_changed_inline = [variable]
-    declared_var_list = [variable]
-    if len(variable_name) > 1:
-        for name in variable_name:
+    declared_var_list = [variable.name]
+    if len(variable_names) > 1:
+        for name in variable_names:
             # Avoid adding the same variable twice
             if name != variable.name:
                 # Generate the variable hash starting from the known attributes
                 var_hash = BasicFunctions.hash_from_list([name, variable.procedure.name, variable.module.name])
-                # Check if the variable is in the variables that need to change precision
+                # Check if the variable is among the variables that need to change precision
                 declared_var = [v for v in var_2be_changed_glo if v.hash_id == var_hash]
                 if not declared_var:
                     declared_var_list.append(name)
                 else:
-                    declared_var_list.append(declared_var[0])
+                    declared_var_list.append(declared_var[0].name)
                 # If a var was found, check the two variables have the same precision (this check may be unnecessary)
                 if declared_var and declared_var[0].type == variable.type:
                     # Add to the list of var that will be changed
@@ -182,11 +169,11 @@ def get_list_var2change(declaration_line_without_comments, variable, var_2be_cha
 def replace_real_precision(variable_list, declared_var, declaration_line, comment, real_statement, original_precision,
                            target_precision):
     """This function takes a declaration line (string) and updates it with the new type
-    If the declaration contains more variables it keeps the other variables with the original attributes."""
+    If the declaration contains more variables it keeps the other variables with the original attributes"""
     old_declaration_line = ""
     if len(declared_var) != len(variable_list):
-        # These will be string, and not obj
-        unchanged_var = [v for v in declared_var if v not in variable_list]
+        # These will be string, and not obj, since are not in the list of var to change we don't have their obj
+        unchanged_var = [v for v in declared_var if v not in [v.name for v in variable_list]]
         var_to_change = [v.name for v in variable_list]
         # Create a line with old declaration, and variables thant need to retain original precision
         old_declaration_line = declaration_line.split("::")[0] + " :: " + ", ".join(unchanged_var) + comment + "\n"
