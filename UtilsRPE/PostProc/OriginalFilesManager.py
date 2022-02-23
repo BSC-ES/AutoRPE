@@ -162,7 +162,10 @@ def substitute_preprocessor_var(arguments, original_module):
         return arguments
     new_argument = arguments[:]
     for ind, argument in enumerate(new_argument):
+        if BasicFunctions.contain_literals(argument):
+            continue
         # Remove indexing  to facilitate the regex match
+        argument = BasicFunctions.remove_outer_brackets(argument)
         if NatureDeterminer.has_intrinsics(argument):
             argument = MaskCreator.mask_intrinsics(argument)
             if len(argument) == 1:
@@ -173,7 +176,8 @@ def substitute_preprocessor_var(arguments, original_module):
         if NatureDeterminer.has_operations(argument, split_elements):
             for i, el in enumerate(split_elements):
                 if el.count("("):
-                    argument[i] = BasicFunctions.remove_indexing(el)
+                    split_elements[i] = BasicFunctions.remove_indexing(el)
+            argument = split_elements
         else:
             if argument.count("("):
                 argument = BasicFunctions.remove_indexing(argument)
@@ -195,7 +199,7 @@ def substitute_preprocessor_var(arguments, original_module):
                 found_arg = [arg for arg in argument if re.search(r'\b%s\(*' % arg, definition)]
                 # The argument must be of same length of the key
                 if len(found_arg) == len(argument):
-                    # In case the argument was inside an intrinsic call, or parenthesis, or whathever
+                    # In case the argument was inside an intrinsic call, or parenthesis, or whatever
                     start_index = arguments[ind].index(found_arg[0]) - definition.index(found_arg[0])
                     # Substitute proper indexing
                     new_argument[ind] = substitute_preprocessor_index(function, definition, arguments[ind], start_index)
