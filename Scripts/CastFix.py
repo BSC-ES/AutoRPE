@@ -13,12 +13,10 @@ def get_command_line_arguments():
                         help="Path to the preprocessed sources")
     parser.add_argument("--original-input-files", required=True, type=PathType(exists=True, type="dir"), nargs='+',
                         help="Path to the non preprocessed sources")
-    parser.add_argument("--banned-variables", required=True, type=PathType(exists=True, type='file'),
-                        help="Path to the filename with the list of variables")
-    parser.add_argument("--analysis-variables", required=True, type=PathType(exists=True, type='file'),
-                        help="Path to the filename with the list of variables")
+    parser.add_argument("--root-namelist", required=True, type=PathType(exists=True, type='file'),
+                        help="Path to the namelist of the root node")
     parser.add_argument("--vault", default=None, type=PathType(exists=True, type="file"),
-                        help="For debug purposes")
+                        help="For debug purposes, once it is created, it can be recycled for further runs")
 
     return parser.parse_args()
 
@@ -27,14 +25,13 @@ if __name__ == "__main__":
 
     args = get_command_line_arguments()
 
-    banned_variables = args.banned_variables
-    analysis_variables = args.analysis_variables
+    root_namelist = args.root_namelist
     vault_path = args.vault
     preprocessed_input_files = args.preprocessed_input_files
     original_input_files = args.original_input_files
     vault = args.vault
 
-    # Set working precision to double, since it is the only way the code works for now
+    # Set working precision to double, since it the way the code has been compiled
     VariablePrecision.set_working_precision('dp')
     if vault is None:
         vault = Vault.create_database(preprocessed_input_files, extension=".f90")
@@ -43,11 +40,7 @@ if __name__ == "__main__":
         vault = Vault.load_vault(vault)
 
     # Propagate dependencies and add non analyzed variables
-    all_banned_variables = UpdateVariablesPrecision.get_var_to_convert(banned_variables, analysis_variables, vault)
-    #
-    # Update precision in the database
-    for var in all_banned_variables:
-        var.type = 'dp'
+    banned_variables, single_precision_variables = UpdateVariablesPrecision.get_var_to_convert(root_namelist, vault)
 
     # Set working precision to single, so as to find the needed fixes
     VariablePrecision.set_working_precision('sp')
@@ -59,7 +52,7 @@ if __name__ == "__main__":
     original_modules = BasicFunctions.load_sources(original_input_files, extension=[".F90", ".h90", ".f90"])
 
     # Update the precision of variables in original files
-    UpdateVariablesPrecision.update_variables_precision(original_modules, list_of_variables+all_banned_variables)
+    UpdateVariablesPrecision.update_variables_precision(original_modules, single_precision_variables+banned_variables)
 
     # Remove preprocessors cast added in previous implementation
     UpdateVariablesPrecision.remove_CAST(original_modules)
