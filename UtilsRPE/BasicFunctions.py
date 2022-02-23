@@ -194,9 +194,11 @@ def find_next_end(lines, _index, end_statement):
 
 
 def contain_literals(string):
-    for i in ["'", "//", '"', "trim"]:
+    for i in ["'", "//", '"']:
         if string.lower().count(i):
             return True
+    if re.search(RegexPattern.name_occurrence % "trim", string, re.I):
+        return True
     return False
 
 
@@ -278,6 +280,14 @@ def remove_keywords(arguments):
         if m:
             arguments[index] = m.group(1).strip()
     return arguments
+
+
+def remove_hardcoded_array_assign(string):
+    hardcoded_array_assign = r'='+RegexPattern.hardcoded_array
+    m = re.search(hardcoded_array_assign, string)
+    if m:
+        string = string[:m.start()]
+    return string
 
 
 def split_if_condition(_line):
