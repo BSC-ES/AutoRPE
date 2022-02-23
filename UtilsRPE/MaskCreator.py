@@ -186,8 +186,8 @@ def mask_intrinsics(string):
             string[re.search(RegexPattern.name_occurrence % intrinsic, string, re.I).start():])
         called_arg = CallManager.find_call_arguments(intrinsic_call)
         arguments_to_remove = []
-        if intrinsic.lower() == 'reshape':
-            # Remove loop index if present
+        if intrinsic.lower() in ['real', 'reshape']:
+            # Remove loop index, or cast precision if present
             called_arg = called_arg[:1]
         for arg in called_arg:
             if arg.split("=")[0] in SourceManager.list_of_key:
