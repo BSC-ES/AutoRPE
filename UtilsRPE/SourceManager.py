@@ -32,25 +32,18 @@ def load_intrinsics():
     return intrinsics
 
 
-def load_variable_list(filename, vault, is_used=False):
+def load_variable_list(filename, vault, is_used=False, precision=True):
     """Recreate the list of banned variables from the info in comments of banned variable list, because
     if the AutoRPE version changed during the workflow the ids would no longer correspond to the right variables!"""
     from numpy import genfromtxt
     if filename is None:
         return []
-    file_of_banned_var = genfromtxt(filename, dtype='str')
-
-    # Firs column will be ids of variables, second a separator
-    id_of_banned_var = [line[0] for line in file_of_banned_var]
-    # Third column: variable name
-    var_name = [line[2] for line in file_of_banned_var]
+    # Firs column will be ids of variables, second a separator. Third column: variable name
+    var_name = genfromtxt(filename, dtype='str', usecols=2)
     # Fourth column the variable subprogram
-    var_procedure = [line[3] for line in file_of_banned_var]
+    var_procedure = genfromtxt(filename, dtype='str', usecols=3)
     # Fifth column: variable module
-    var_module = [line[4] for line in file_of_banned_var]
-    # On the last column there can be if the variables was used or not
-    if is_used:
-        usage = [line[5] for line in file_of_banned_var]
+    var_module = genfromtxt(filename, dtype='str', usecols=4)
 
     list_of_variables = []
     for v_name, v_procedure, v_module in zip(var_name, var_procedure, var_module):
@@ -58,9 +51,20 @@ def load_variable_list(filename, vault, is_used=False):
         list_of_variables.append(variable)
 
     if is_used:
+        # On the last column there can be if the variables was used or not
+        usage = genfromtxt(filename, dtype='str', usecols=5)
         # Separate the list between used or not
         return [[v for index, v in enumerate(list_of_variables) if usage[index] == 'T'],
                 [v for index, v in enumerate(list_of_variables) if usage[index] == 'F']]
+    elif precision:
+        precision = genfromtxt(filename, dtype='int', usecols=5)
+        # set the final precision
+        for var, prec in zip(list_of_variables, precision):
+            if prec == 23:
+                var.type = 'wp'
+            else:
+                var.type = 'dp'
+        return list_of_variables
     else:
         # Simply return the list
         return list_of_variables
