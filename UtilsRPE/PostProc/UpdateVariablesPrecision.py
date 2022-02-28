@@ -22,14 +22,21 @@ def get_var_to_convert(root_namelist, vault):
 
     # Load list of variable ids
     # banned_variables = SourceManager.load_variable_list(banned_variables, vault)
-    # Add unused variables
+    # Read the namelist, and set the proper precision to vault variables
     analyzed_variables = SourceManager.load_variable_list(root_namelist, vault, precision=True)
+    # new_var = [v for v in vault.variables if v.name == 'ts'][0]
+    # new_var.type = 'wp'
+    # analyzed_variables.append(new_var)
+    # for hash_id in new_var.same_as:
+    #     var = vault.get_variable_by_hash(hash_id)
+    #     var.type = 'wp'
+    #     analyzed_variables.append(var)
+
     # set the final precision
     banned_variables = [v for v in analyzed_variables if v.type == 'dp']
 
     # Propagate dependencies of the variables using same_as property
     for n, var in enumerate(banned_variables):
-        print("\rvar %i" % n, end="")
         for additional_var_hash in var.same_as:
             # This loop could be simplified, but would cause a mem error
             additional_var = vault.get_variable_by_hash(additional_var_hash)
@@ -38,7 +45,8 @@ def get_var_to_convert(root_namelist, vault):
                 additional_var.type = "dp"
 
     banned_variables = list(set([b for b in banned_variables if b.original_type in ['wp', 'sp']]))
-    single_precision_variables = [a for a in analyzed_variables if a.original_type == 'dp']
+    single_precision_variables = [a for a in analyzed_variables if a.type == 'wp' and a.original_type == 'dp']
+
     # Keep unique values of variables that really need to change precision
     return banned_variables, single_precision_variables
 
@@ -68,7 +76,7 @@ def update_variables_precision(original_modules, var_2be_changed_glo):
                 continue
             update_precision_declaration(variable, original_module, variable.type, var_2be_changed_glo,
                                          already_changed_var)
-        print("Updated precision of var ", variable.name, index)
+        print("\rUpdated precision of var %i, %s " % (index, variable.name), end="")
 
 
 def update_precision_declaration(variable, original_module, target_precision, var_2be_changed_glo, already_changed_var):
