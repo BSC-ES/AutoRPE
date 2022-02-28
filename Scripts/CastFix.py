@@ -5,6 +5,18 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.PostProc.UpdateVariablesPrecision as UpdateVariablesPrecision
 
 
+def create_output_folder(original_input_src, new_folder_name='new'):
+    folder_list = []
+    if isdir(new_folder_name):
+        rmtree(new_folder_name)
+    mkdir(new_folder_name)
+    for folder in original_input_src:
+        sub_folder_name = folder.split("/")[-1]
+        folder_list.append(new_folder_name + "/" + sub_folder_name)
+        copy_tree(folder, new_folder_name + "/" + sub_folder_name)
+    return folder_list
+
+
 def get_command_line_arguments():
     import argparse
     from AutoRPE.UtilsRPE.Error import PathType
@@ -22,6 +34,10 @@ def get_command_line_arguments():
 
 
 if __name__ == "__main__":
+    from os.path import isdir
+    from os import mkdir
+    from shutil import rmtree
+    from distutils.dir_util import copy_tree
 
     args = get_command_line_arguments()
 
@@ -30,6 +46,8 @@ if __name__ == "__main__":
     preprocessed_input_files = args.preprocessed_input_files
     original_input_files = args.original_input_files
     vault = args.vault
+
+    output_src = create_output_folder(original_input_files)
 
     # Set working precision to double, since it the way the code has been compiled
     VariablePrecision.set_working_precision('dp')
@@ -49,10 +67,11 @@ if __name__ == "__main__":
     list_of_variables, dictionary_of_cast, reshape_fix = AddCast.get_cast_dictionary(vault)
 
     # Load files that will be modified
-    original_modules = BasicFunctions.load_sources(original_input_files, extension=[".F90", ".h90", ".f90"])
+    original_modules = BasicFunctions.load_sources(output_src, extension=[".F90", ".h90", ".f90"])
 
     # Update the precision of variables in original files
-    UpdateVariablesPrecision.update_variables_precision(original_modules, single_precision_variables+banned_variables)
+    list_of_variables += single_precision_variables + banned_variables
+    UpdateVariablesPrecision.update_variables_precision(original_modules, list_of_variables)
 
     # Remove preprocessors cast added in previous implementation
     UpdateVariablesPrecision.remove_CAST(original_modules)
