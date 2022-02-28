@@ -71,7 +71,11 @@ class ImplementRPE:
             if variable.is_parameter:
                 return True
             if variable.is_used_in_external is not None:
-                return True
+                # There are external subprograms which have an interface for mixed call
+                # if variable.is_used_in_external.lower() not in SourceManager.allowed_externals:
+                if variable.is_used_in_external not in SourceManager.allowed_externals:
+                    return True
+            # Black list all the variables that belong to black listed modules
             if variable.module.filename in self.blacklist:
                 return True
             return False
@@ -86,6 +90,14 @@ class ImplementRPE:
         for hash_id in unchanged_variables_hash:
             var = self.vault.get_variable_by_hash(hash_id)
             for additional_var_hash in var.same_as:
+                if var.module.filename in self.blacklist:
+                    # Do not propagate if procedure has an interface for mixed or ought to have one
+                    if var.procedure.name[-3:] in ['_dp', '_sp'] or var.procedure.name in ['sum3x3_2d',
+                                                                                           'sum3x3_3d',
+                                                                                           'iom_get_123d',
+                                                                                           'set_grid_bounds']:
+                        continue
+
                 # This loop could be simplified, but would cause a mem error
                 if additional_var_hash not in unchanged_variables_hash:
                     unchanged_variables_hash.append(additional_var_hash)

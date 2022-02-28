@@ -69,6 +69,7 @@ def load_variable_list(filename, vault, is_used=False, precision=True):
         # Simply return the list
         return list_of_variables
 
+
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
                            "isnan", "count", "abs", "mod", "reshape",
@@ -85,10 +86,17 @@ Fortran_builtins = ["dimension", "intent", "type",
                     "write", "read", "open", "inquire", "close",
                     "where", "case", "character", "format", "flush", "rewind"]
 
-
 list_of_key = ["dim", "mask", "kind", "back"]
 
 comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]
+
+allowed_externals = ['histwrite',
+                     'NF90_GET_VAR',
+                     'histbeg',
+                     'xios_recv_field',
+                     'NF90_PUT_VAR',
+                     'wheneq'
+                     ]
 # List of all the intrinsic
 list_of_intrinsics = load_intrinsics()
 
@@ -104,4 +112,3 @@ def load_list_of_files_to_keep_unmodified(filename=None):
             return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
     else:
         return None
-
