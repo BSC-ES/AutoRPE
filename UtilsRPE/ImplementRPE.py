@@ -70,7 +70,7 @@ class ImplementRPE:
                 return True
             if variable.is_parameter:
                 return True
-            if variable.is_used_in_external:
+            if variable.is_used_in_external is not None:
                 return True
             if variable.module.filename in self.blacklist:
                 return True
@@ -115,7 +115,7 @@ class ImplementRPE:
                     var_obj.type = 'rpe_var'
                     var_found += 1
                     module.lines[_index] = line.replace(_real_with_precision.group(1), "type(rpe_var)")
-        print(var_found)
+
 
     def fix_sources(self):
         n_of_modules = len(self.vault.modules)

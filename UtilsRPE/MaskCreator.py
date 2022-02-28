@@ -47,8 +47,9 @@ def mask_keyword(line, key, dictionary_of_substitutions):
     return line
 
 
-def remove_literals(string):
-    dict_of_literal_sub = {}
+def remove_literals(string, dict_of_literal_sub=None):
+    if dict_of_literal_sub is None:
+        dict_of_literal_sub = {}
     string = mask_literal(string, dict_of_literal_sub)
     # Substitute literals with space, maintaining length
     for key, val in zip(dict_of_literal_sub.keys(), dict_of_literal_sub.values()):

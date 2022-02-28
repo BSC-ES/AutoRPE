@@ -125,7 +125,7 @@ class Variable:
         self.position = None
         self.is_allocatable = False
         self.appears_in_namelist = False
-        self.is_used_in_external = False
+        self.is_used_in_external = None
         self.precision = None
         self.is_parameter = None
         self.is_member_of = None

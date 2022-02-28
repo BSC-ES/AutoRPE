@@ -87,7 +87,7 @@ def parse_sources(file_list, vault, extension):
                 for arg in call.arguments:
                     variable = arg.variable
                     if variable is not None:
-                        variable.is_used_in_external = True
+                        variable.is_used_in_external = call.name
 
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
@@ -301,13 +301,13 @@ def add_external_subprogram(unknown_calls, vault):
             for arg in subprogram_call.arguments:
                 if arg.variable is not None:
                     # When producing the final list of variable we will have to exclude these variables
-                    arg.variable.is_used_in_external = True
+                    arg.variable.is_used_in_external = subprogram_call.name
 
 
 def fill_line_info_call(vault):
     n_mod = len(vault.modules)
     for index, module in enumerate(vault.modules):
-        print("\rFill info line call %i/%i " % (index + 1, n_mod), end="")
+        print("\rFill info line module %i/%i  %s" % (index + 1, n_mod, module.name), end="")
         for line_index, line in enumerate(module.lines):
             # Remove if condition
             line = module.line_info[line_index].unconditional_line
