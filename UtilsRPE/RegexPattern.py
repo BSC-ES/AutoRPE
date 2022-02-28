@@ -139,7 +139,7 @@ use_statement = r'(?<!\w)use\s'
 assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 
 # Identify the cast introduced for mixed precision purpose
-CAST = r'CAST(WP|DP)'
+CAST = r'CAST(SP|DP)'
 
 
 def escape_string(string, strict=True):

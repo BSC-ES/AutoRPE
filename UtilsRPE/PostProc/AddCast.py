@@ -21,13 +21,15 @@ class SubprogramCast:
 def add_casts(original_modules, dictionary_of_fix):
     import AutoRPE.UtilsRPE.PostProc.OriginalFilesManager as OriginalFilesManager
     print("\n")
+    list_interface = []
     len_of_fix = len(dictionary_of_fix)
     for fix_ind, subprogram_name in enumerate(dictionary_of_fix):
-        print("\rFixing exception %i/%i" % (fix_ind + 1, len_of_fix), end="")
+        print("\rFixing exception %i/%i subprogram %s" % (fix_ind + 1, len_of_fix, subprogram_name), end="")
         subprogram_cast = dictionary_of_fix[subprogram_name]
 
         for key in subprogram_cast:
             if len(subprogram_cast[key]) > 10:
+                list_interface.append([subprogram_name, key])
                 continue
             subprogram_calls = subprogram_cast[key]
             # Remove identical calls because they could be fixed twice
@@ -63,6 +65,9 @@ def add_casts(original_modules, dictionary_of_fix):
                         original_module.lines[index] = fixed_line
                 if not fixed:
                     raise Error.LineNotFound("call %s not found" % call)
+    print("\n")
+    for interface in list_interface:
+        print("Function %s not fixed, and interface is needed on dummy %s" % (interface[0], interface[1]))
     return original_modules
 
 
@@ -232,11 +237,11 @@ def get_cast_dictionary(vault):
         dictionary_of_cast[call] = analyze_dict_of_cast(dictionary_of_cast[call])
 
     # Get fixes on reshape statement
-    reshape_dict = get_reshape_fixes(vault)
+    # reshape_dict = get_reshape_fixes(vault)
 
     print_info(dictionary_of_cast, dictionary_of_calls)
 
-    return list_of_variables, dictionary_of_cast, reshape_dict
+    return list_of_variables, dictionary_of_cast, {}
 
 
 def print_info(dictionary_of_cast, dictionary_of_calls):
@@ -278,13 +283,11 @@ def get_reshape_fixes(vault):
                 # for call like RESHAPE((/(zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /), (/ jpi_crs, jpj_crs /))
                 if reshape_call.group(1).count("="):
                     continue
-                else:
-                    # Split hardcoded_array has been removed: check that reshape_call.group(1) is correct
-                    raise Error.ExceptionNotManaged("CHECK THIS")
-                    called_arguments = CallManager.find_call_arguments(reshape_call.group(1))
+                # else:
+                #     # Split hardcoded_array has been removed: check that reshape_call.group(1) is correct
+                #     called_arguments = CallManager.find_call_arguments(reshape_call.group(2))
                 call = reshape_call.group(0)
                 subprogram_call = CallManager.create_SubprogramCall(call,
-                                                                    called_arguments,
                                                                     subprogram, module.line_info[line_index].block, vault)
                 # If something was found check if can be fixed
                 different_type = list(set([a.type for a in subprogram_call.arguments]))
