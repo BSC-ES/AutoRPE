@@ -144,18 +144,6 @@ def find_function_type_specification(subprogram, module):
         raise Error.LineNotFound("Failed to find return type of function %s" % subprogram.name)
 
 
-def _process_cast(line):
-    for cast, precision in zip(['CASTWP', 'CASTDP'], ['wp', 'dp']):
-        cast = [c.start() for c in re.finditer(RegexPattern.name_occurrence % cast, line)]
-        # Revert the indexes so not to screw with the start index
-        for cast_index in cast[::-1]:
-            cast_call = BasicFunctions.close_brackets(line[cast_index:])
-            cast_argument = CallManager.find_call_arguments(cast_call)
-            line = re.sub(RegexPattern.escape_string(cast_call), "REAL(" + cast_argument[0] + "," + precision + ")",
-                          line)
-    return line
-
-
 def substitute_preprocessor_var(arguments, original_module):
     """Searches if the argument is the byproduct of some processor substitution"""
     if not original_module.dictionary_of_definition:
@@ -265,7 +253,8 @@ def find_subprogram_call(subprogram_call, original_modules, substitute_preproc=T
         # Remove comments, char and if condition to avoid false positive
         line = BasicFunctions.remove_comments(line)
         line = BasicFunctions.clean_if_else_condition(line, subprogram_name)
-        line = MaskCreator.remove_literals(line)
+        dict_of_literal_sub = {}
+        line = MaskCreator.mask_literal(line, dict_of_literal_sub)
         # Remove spaces to avoid differences with match name
         line = BasicFunctions.remove_spaces(line)
 
@@ -285,9 +274,9 @@ def find_subprogram_call(subprogram_call, original_modules, substitute_preproc=T
                 # Here there will be just one
                 call = [re.sub(RegexPattern.name_occurrence % "CALL", "", line, re.IGNORECASE)]
             for c in call:
-                line = _process_cast(c)
                 # Check if the call corresponds
-                if BasicFunctions.remove_spaces(subprogram_call.call) == c.strip():
+                c = MaskCreator.unmask_from_dict(c, dict_of_literal_sub)
+                if subprogram_call.call == c.strip():
                     line_obj = Lines(indices[0] + index, BasicFunctions.merge_line_range.number)
                     found_lines.lines.append(line_obj)
                     continue
@@ -330,8 +319,6 @@ def add_include_clause(module):
 
 def cast_variable(var_name, precision, original_module, original_line):
     if precision == "wp":
-        cast = "CASTWP(%s)"
-    elif precision == "sp":
         cast = "CASTSP(%s)"
     elif precision == "dp":
         cast = "CASTDP(%s)"
