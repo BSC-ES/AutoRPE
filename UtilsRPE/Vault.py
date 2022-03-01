@@ -4,6 +4,7 @@ import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Preprocessor as Preprocessor
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import warnings
 
@@ -16,18 +17,21 @@ def load_vault(path):
         return None
 
 
-def create_database(path_to_sources, extension=".f90", tracking=True):
+def create_database(path_to_sources, extension=".f90", used_real=None):
     # Initialize an empty database
     vault = Vault()
     # Load all the files in the provided path with extension
     file_list = BasicFunctions.load_sources(path_to_sources, extension)
+
     # Removes comment and join split lines
     Preprocessor.clean_sources(file_list)
     # Fill database with info from input files
     ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
     # Fill "same_as" properties of variables, i.e. the list of variables that are not independent
-    if tracking:
-        TrackDependency.propagate_dependencies(vault)
+    TrackDependency.propagate_dependencies(vault)
+    # Fill the list of used variables, loading the proper file
+    if used_real is not None:
+        vault.used_real = SourceManager.load_variable_list(used_real, vault, is_used=True)[1]
     return vault
 
 
@@ -41,6 +45,7 @@ class Vault:
         self.dictionary_of_calls = {}
         self.derived_types = []
         self.variables_hash_table = {}
+        self.used_real = []
 
         self.indexed_variables = {}
 
