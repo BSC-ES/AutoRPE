@@ -31,7 +31,10 @@ def create_database(path_to_sources, extension=".f90", used_real=None):
     TrackDependency.propagate_dependencies(vault)
     # Fill the list of used variables, loading the proper file
     if used_real is not None:
-        vault.used_real = SourceManager.load_variable_list(used_real, vault, is_used=True)[1]
+        unused_variables = SourceManager.load_variable_list(used_real, vault, is_used=True)[1]
+        for var in [v for v in vault.variables if v.type in VariablePrecision.real_id]:
+            if var in unused_variables:
+                var.is_used = False
     return vault
 
 
@@ -45,8 +48,6 @@ class Vault:
         self.dictionary_of_calls = {}
         self.derived_types = []
         self.variables_hash_table = {}
-        self.used_real = []
-
         self.indexed_variables = {}
 
     def __getitem__(self, item):

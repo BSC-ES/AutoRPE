@@ -53,7 +53,6 @@ class ImplementRPE:
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources
         self.vault = Vault.create_database(path_to_input_sources, extension, used_real=used_real)
-        self.unused_variables = self.vault.used_real
         # Replaces real declaration with RPE declaration and save files to output sources
         self.replace_real_with_RPE_declaration()
 
@@ -64,7 +63,7 @@ class ImplementRPE:
     def replace_real_with_RPE_declaration(self):
         """Replace real variables with RPE var, checking this is allowed"""
         def ban_condition(variable):
-            if variable in self.unused_variables and len(variable.same_as) < 50:
+            if not variable.is_used and len(variable.same_as) < 50:
                 return True
             if variable.is_parameter:
                 return True
@@ -96,7 +95,7 @@ class ImplementRPE:
                                                                                            'set_grid_bounds']:
                         continue
 
-                if var in self.unused_variables and len(var.same_as) > 50:
+                if not var.is_used and len(var.same_as) > 50:
                     continue
                 # This loop could be simplified, but would cause a mem error
                 if additional_var_hash not in unchanged_variables_hash:
