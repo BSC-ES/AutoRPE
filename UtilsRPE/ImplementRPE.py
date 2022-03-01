@@ -66,7 +66,7 @@ class ImplementRPE:
     def replace_real_with_RPE_declaration(self):
         """Replace real variables with RPE var, checking this is allowed"""
         def ban_condition(variable):
-            if variable in self.unused_variables:
+            if variable in self.unused_variables and len(variable.same_as) < 50:
                 return True
             if variable.is_parameter:
                 return True
@@ -98,6 +98,8 @@ class ImplementRPE:
                                                                                            'set_grid_bounds']:
                         continue
 
+                if var in self.unused_variables and len(var.same_as) > 50:
+                    continue
                 # This loop could be simplified, but would cause a mem error
                 if additional_var_hash not in unchanged_variables_hash:
                     unchanged_variables_hash.append(additional_var_hash)
@@ -361,8 +363,8 @@ class ImplementRPE:
             if assignation:
                 ptr, target = assignation[0]
                 if 'rpe_var' in [ptr.type, target.type] and ptr.type != target.type:
-                    Error.ExceptionNotManaged("This was managed a long time ago, not sure the fix is correct. Please check")
-                    module.lines[line_index] = line.replace(target, "%s%%val" % target)
+                    module.lines[line_index] = line.replace(target.name, "%s%%val" % target.name)
+                    raise Error.ExceptionNotManaged("Why is this happening? Are dependency propagated correctly?")
 
     def fix_intrinsic_functions(self, module):
         # Fix all the intrinsics function that are not overloaded in the RPE library
