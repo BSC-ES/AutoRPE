@@ -53,8 +53,7 @@ class ImplementRPE:
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources
         self.vault = Vault.create_database(path_to_input_sources, extension, used_real=used_real)
-        # self.vault = Vault.load_vault('vault.pkl')
-        self.unused_variables = self.vault.used_variables
+        self.unused_variables = self.vault.used_real
         # Replaces real declaration with RPE declaration and save files to output sources
         self.replace_real_with_RPE_declaration()
 
