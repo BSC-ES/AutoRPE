@@ -131,6 +131,7 @@ class Variable:
         self.is_member_of = None
         self.same_as = []
         self.hash_id = BasicFunctions.hash_from_list([self.name, self.procedure.name, self.module.name])
+        self.is_used = True
 
     def is_equal_to(self, other):
         return self.name == other.name and \

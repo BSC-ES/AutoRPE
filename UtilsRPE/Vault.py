@@ -257,6 +257,11 @@ class Vault:
             namelist.write("/\n")
         print("\nNamelist written to " + abspath(filename))
 
+    def add_used_variables(self, filename):
+        unused_variables = SourceManager.load_variable_list(filename, vault=self, is_used=True)[1]
+        for var in unused_variables:
+            var.is_used = False
+
     def save(self, path):
         import sys
         from os.path import abspath
