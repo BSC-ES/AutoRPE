@@ -17,7 +17,7 @@ def load_vault(path):
         return None
 
 
-def create_database(path_to_sources, extension=".f90", used_real=None):
+def create_database(path_to_sources, extension=".f90"):
     # Initialize an empty database
     vault = Vault()
     # Load all the files in the provided path with extension
@@ -29,12 +29,6 @@ def create_database(path_to_sources, extension=".f90", used_real=None):
     ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
     # Fill "same_as" properties of variables, i.e. the list of variables that are not independent
     TrackDependency.propagate_dependencies(vault)
-    # Fill the list of used variables, loading the proper file
-    if used_real is not None:
-        unused_variables = SourceManager.load_variable_list(used_real, vault, is_used=True)[1]
-        for var in [v for v in vault.variables if v.type in VariablePrecision.real_id]:
-            if var in unused_variables:
-                var.is_used = False
     return vault
 
 

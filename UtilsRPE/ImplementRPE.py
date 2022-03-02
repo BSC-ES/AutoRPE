@@ -22,10 +22,9 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "matmul", "dot_product"]
 
 
-def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], used_real=[]):
+def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
     # Changes all the real declaration for RPE declaration
-    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90",
-                               used_real=used_real)
+    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90")
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -46,13 +45,12 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[], u
 
 
 class ImplementRPE:
-    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90",
-                 used_real=[]):
+    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90"):
         self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension)
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources
-        self.vault = Vault.create_database(path_to_input_sources, extension, used_real=used_real)
+        self.vault = Vault.create_database(path_to_input_sources, extension)
         # Replaces real declaration with RPE declaration and save files to output sources
         self.replace_real_with_RPE_declaration()
 
@@ -63,8 +61,6 @@ class ImplementRPE:
     def replace_real_with_RPE_declaration(self):
         """Replace real variables with RPE var, checking this is allowed"""
         def ban_condition(variable):
-            if not variable.is_used and len(variable.same_as) < 50:
-                return True
             if variable.is_parameter:
                 return True
             if variable.is_used_in_external is not None:
@@ -95,8 +91,6 @@ class ImplementRPE:
                                                                                            'set_grid_bounds']:
                         continue
 
-                if not var.is_used and len(var.same_as) > 50:
-                    continue
                 # This loop could be simplified, but would cause a mem error
                 if additional_var_hash not in unchanged_variables_hash:
                     unchanged_variables_hash.append(additional_var_hash)

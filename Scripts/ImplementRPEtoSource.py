@@ -57,8 +57,6 @@ def get_command_line_arguments():
                         help="Filename of the output database")
     parser.add_argument("--namelist-path", default="namelist_precisions",
                         help="Path to the output  Namelist that will specify all variable's precision")
-    parser.add_argument("--list-used-real", default=None, type=PathType(exists=True, type='file'),
-                        help="File with list of used variables produced by rpe_test run")
 
     return parser.parse_args()
 
@@ -71,7 +69,6 @@ if __name__ == "__main__":
     path_to_output_sources = args.output_sources
     output_vault = args.database_name
     namelist_path = args.namelist_path
-    used_real = args.list_used_real
     # Set working precision
     VariablePrecision.set_working_precision('dp')
     # Paths to source folders
@@ -85,8 +82,7 @@ if __name__ == "__main__":
     preprocess_files_blacklist = load_list_of_files_to_keep_unmodified()
 
     # Format text + replace real declarations with type(rpe_var)
-    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist,
-                          used_real)
+    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist)
 
     # Generate the namelist
     vault.generate_namelist_precisions(namelist_path)
