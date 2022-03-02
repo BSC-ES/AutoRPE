@@ -458,6 +458,9 @@ class ImplementRPE:
                     if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
                         called_arguments[index] = Inserter.add_rpe_to_argument(arg.name, called_arg, dummy_a.is_pointer)
                     elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
+                        if dummy_a.is_pointer and arg.variable.is_pointer:
+                            print('call %s', subprogram_call.call)
+                            # raise Error.ExceptionNotManaged("This dependency should have been be considered")
                         # %val member is dp by def, so we can use the val member only if the dummy is dp
                         if arg.variable is not None and not dummy_a.type == VariablePrecision.real_id['sp']:
                             called_arguments[index] = Inserter.add_val_to_argument(arg.name, called_arg)
