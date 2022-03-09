@@ -2,22 +2,16 @@
 
 
 def divide_and_force(analyzed_job, binary_tree):
-    # Exception handling
-    print("Exception found!", analyzed_job.kind_of_exception())
+    # Move the father to suspend queue
+    # print("Exception found!", analyzed_job.kind_of_exception())
     binary_tree.move_to_suspended(analyzed_job)
 
     child_1, child_2 = analyzed_job.child
     hash_1, hash_2 = child_1.hash, child_2.hash
-    # Make that the analysis variables of one child are the forced variables of the other one
-    if child_1.forced_ids:
-        child_1.forced_ids.extend(child_2.id_reduced_precision)
-        child_2.forced_ids.extend(child_1.id_reduced_precision)
-    else:
-        child_1.forced_ids = child_2.id_reduced_precision
-        child_2.forced_ids = child_1.id_reduced_precision
+    # The analysis variables of one child are the forced variables of the other one
+    child_1.forced_ids.extend(child_2.id_reduced_precision)
+    child_2.forced_ids.extend(child_1.id_reduced_precision)
 
-    child_1.forced_ids = [v for v in child_1.forced_ids if v not in analyzed_job.banned_variables]
-    child_2.forced_ids = [v for v in child_2.forced_ids if v not in analyzed_job.banned_variables]
     # Avoid loops making them fail
     if child_1.hash == hash_1 or child_2.hash == hash_2:
         binary_tree.move_to_failed(analyzed_job)
@@ -49,8 +43,8 @@ def choose_child(analyzed_job, binary_tree):
     else:
         # Exception handling
         analyzed_job.print_info_job("suspended")
-        print("Exception found!", analyzed_job.kind_of_exception())
-        # The child that failed together, have never been divided: divide them, and try to find the bad var
+        print("Job failed while kids were ok, reanalyzing")
+        # One of the child that failed together, has never been divided: divide, and try to find the bad var
         if not analyzed_job.child[0].child or not analyzed_job.child[1].child:
             # Try to find the bad variables anyway
             divide_and_force(analyzed_job, binary_tree)

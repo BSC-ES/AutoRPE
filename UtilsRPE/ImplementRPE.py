@@ -81,7 +81,7 @@ class ImplementRPE:
                     unchanged_variables_hash.append(v.hash_id)
         # Now propagate their dependency
         for hash_id in unchanged_variables_hash:
-            var = self.vault.get_variable_by_hash(hash_id)
+            var = self.vault.get_variable_from_hash(hash_id)
             for additional_var_hash in var.same_as:
                 if var.module.filename in self.blacklist:
                     # Do not propagate if procedure has an interface for mixed or ought to have one

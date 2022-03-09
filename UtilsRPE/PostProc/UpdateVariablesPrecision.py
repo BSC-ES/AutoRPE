@@ -39,7 +39,7 @@ def get_var_to_convert(root_namelist, vault):
     for n, var in enumerate(banned_variables):
         for additional_var_hash in var.same_as:
             # This loop could be simplified, but would cause a mem error
-            additional_var = vault.get_variable_by_hash(additional_var_hash)
+            additional_var = vault.get_variable_from_hash(additional_var_hash)
             if additional_var not in banned_variables:
                 banned_variables.append(additional_var)
                 additional_var.type = "dp"

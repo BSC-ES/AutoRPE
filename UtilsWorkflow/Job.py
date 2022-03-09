@@ -66,7 +66,7 @@ class Job(RemoteManager):
     def spawn_children(self, _id_subset=None):
         # Creates set for the two child
         if not _id_subset:
-            _id_subset = self.divide_set()
+            _id_subset = self.divide_set_cluster()
         # self.child = []
         for index, id_subset in enumerate(_id_subset):
             child = Job(id_reduced_precision=id_subset,
@@ -85,7 +85,7 @@ class Job(RemoteManager):
             child.level = self.level + 1
             self.child.append(child)
 
-    def divide_set(self):
+    def divide_set_module(self):
         # Divide the variables in the analysis set (not in the variable_set, where also forced can be found)
         variables = [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
 
@@ -134,12 +134,50 @@ class Job(RemoteManager):
                 return set1, set2
             else:
                 # Just separate in two halves
-                assert len(self.id_reduced_precision) > 1
+                # assert len(self.id_reduced_precision) > 1
                 set1 = []
                 set2 = self.id_reduced_precision[:]
                 for i in range(int(len(self.id_reduced_precision) / 2)):
                     set1.append(set2.pop(0))
                 return set1, set2
+
+    def divide_set_cluster(self):
+        import AutoRPE.UtilsRPE.Error as Error
+        # Divide the variables in the analysis set (not in the variable_set, where also forced can be found)
+        variables = [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
+
+        # Dividing by cluster
+        cluster_id = [var.cluster_id for var in variables]
+        # It is necessary to sort the clusters otherwise the order can be different in different runs
+        # leading to different groups with different hashes, which prevents reproducibility
+        cluster_id = list(set(cluster_id))
+        cluster_id.sort()
+        # Find cluster of single var if any
+        single_cluster = [c_id for c_id in cluster_id if len([var for var in variables if var.cluster_id == c_id]) == 1]
+        if len(cluster_id) == len(variables):
+            if len(variables) == 1:
+                raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
+            else:
+                return self.divide_set_module()
+        # elif len(single_cluster) != 1 and not len(variables) == 1:
+        #     set1 = [var for var in variables if var.cluster_id in single_cluster]
+        #     set2 = [var for var in variables if var.cluster_id != cluster_id[-1]]
+        else:
+            if len(cluster_id) == 1:
+                raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
+            elif len(cluster_id) == 2:
+                set1 = [var.id for var in variables if var.cluster_id != cluster_id[0]]
+                set2 = [var.id for var in variables if var.cluster_id != cluster_id[1]]
+            else:
+                set1 = []
+                set2 = [var for var in variables if var.cluster_id != cluster_id[-1]]
+                while len(cluster_id) > 0 and len(set1) < len(set2):
+                    c_id = cluster_id.pop()
+                    set1.extend([v for v in variables if v.cluster_id == c_id])
+                    set2 = [v for v in set2 if v.cluster_id != c_id]
+                set1 = [v.id for v in set1]
+                set2 = [v.id for v in set2]
+        return set1, set2
 
     def kind_of_exception(self):
         """

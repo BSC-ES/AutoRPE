@@ -32,7 +32,7 @@ def load_intrinsics():
     return intrinsics
 
 
-def load_variable_list(filename, vault, is_used=False, precision=True):
+def load_variable_list(filename, vault, is_used=False, precision=False):
     """Recreate the list of banned variables from the info in comments of banned variable list, because
     if the AutoRPE version changed during the workflow the ids would no longer correspond to the right variables!"""
     from numpy import genfromtxt

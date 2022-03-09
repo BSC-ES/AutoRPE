@@ -125,7 +125,7 @@ class Vault:
         var_hash = BasicFunctions.hash_from_list([var_name, var_procedure, var_module])
         return self.variables_hash_table[var_hash]
 
-    def get_variable_by_hash(self, var_hash):
+    def get_variable_from_hash(self, var_hash):
         return self.variables_hash_table[var_hash]
 
     def get_procedure_by_name(self, item, module_name=None):
@@ -257,10 +257,55 @@ class Vault:
             namelist.write("/\n")
         print("\nNamelist written to " + abspath(filename))
 
+    def remove_banned_variables(self, filename):
+        banned_variables = SourceManager.load_variable_list(filename, vault=self)
+        for var in banned_variables:
+            var.is_used = False
+            for var_hash in var.same_as:
+                v = self.get_variable_from_hash(var_hash)
+                v.is_used = False
+
     def add_used_variables(self, filename):
+        def condition(v):
+            if v.id is not None and v.is_used:
+                return True
+            return False
         unused_variables = SourceManager.load_variable_list(filename, vault=self, is_used=True)[1]
         for var in unused_variables:
             var.is_used = False
+        # Now divide variables by cluster
+        matrix_cluster = [v.same_as for v in self.variables if condition(v) and len(v.same_as) > 1]
+        unique_cluster = []
+        for cluster in matrix_cluster:
+            cluster.sort()
+            if cluster not in unique_cluster:
+                unique_cluster.append(cluster)
+
+        unique_cluster.sort(key=lambda x: len(x))
+
+        n_cluster = 0
+        # Enumerate variables that does not belong to a cluster
+        for v in self.variables:
+            if condition(v) and not v.same_as:
+                v.cluster_id = n_cluster
+                n_cluster += 1
+
+        # Enumerate all variables that belong to a cluster, but are alone entering the analysis
+        for cluster_id, uc in enumerate(unique_cluster):
+            cluster_variables = [self.get_variable_from_hash(h) for h in uc if condition(self.get_variable_from_hash(h))
+                                 and self.get_variable_from_hash(h).is_used]
+            if len(cluster_variables) < 2:
+                unique_cluster.remove(uc)
+                # It can be that  the cluster is empty, if is not, set the cluster id property
+                if len(cluster_variables):
+                    cluster_variables[0].cluster_id = n_cluster
+                    n_cluster += 1
+        # Enumerate variables in clusters
+        for cluster_id, uc in enumerate(unique_cluster):
+            cluster_variables = [self.get_variable_from_hash(h) for h in uc]
+            for var in cluster_variables:
+                if var.id is not None and v.is_used:
+                    var.cluster_id = cluster_id + n_cluster
 
     def save(self, path):
         import sys

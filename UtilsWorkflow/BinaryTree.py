@@ -167,25 +167,26 @@ class BinaryTree:
         job.print_info_job("suspended")
 
     def fail(self, job):
+        import AutoRPE.UtilsRPE.Error as Error
+        import AutoRPE.UtilsWorkflow.ExceptionManager as ExceptionManager
         # The job is already a try to save some var from banned list, put it to fail
         if job.reshuffle:
             self.move_to_failed(job)
             return
 
-        if not job.child and len(job.id_reduced_precision) >= 2:
-
-            job.spawn_children()
-            # print("Job %s %s suspended" % (job.incremental_id, job.hash))
-            self.move_to_suspended(job)
-            for ch in job.child:
-                if ch not in self.all():
-                    self.move_to_pending(ch)
-        elif job.kind_of_exception() == "TreeLeafFail":
-            # This is a leaf, we cannot subdivide the set, move to failed
-            self.move_to_failed(job)
+        if not job.child:
+            try:
+                # If the job can be subdivided: spawn children
+                job.spawn_children()
+                self.move_to_suspended(job)
+                for ch in job.child:
+                    if ch not in self.all():
+                        self.move_to_pending(ch)
+            except Error.ClusterCantBeDivided:
+                # This is a leaf, we cannot subdivide the set, move to failed
+                self.move_to_failed(job)
         else:
-            # Either both child failed or the father failed while the child were ok, check why and decide what to do
-            import AutoRPE.UtilsWorkflow.ExceptionManager as ExceptionManager
+            # Either both child failed or father failed while the child were ok, check why and decide what to do
             ExceptionManager.choose_child(job, self)
             # exception_manager.divide_and_force(self, queue)
             # queue.root.graph(queue.disinherited)

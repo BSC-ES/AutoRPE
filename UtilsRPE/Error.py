@@ -149,5 +149,10 @@ class ExceptionNotManaged(Error):
 class IntentOutError(Error):
     """A variable was declared with an intent, but is used with a different one. Fix is needed"""
 
+
+class ClusterCantBeDivided(Error):
+    """A job failed on a leaf, and can not be subdivided anymore"""
+
+
 class SubprogramNotFound(Error):
     """A subprogram name have not been found, probably \"end subroutine\" without the name. Fix is needed"""

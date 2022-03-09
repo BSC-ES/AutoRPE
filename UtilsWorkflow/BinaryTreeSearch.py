@@ -53,7 +53,7 @@ class BinaryTreeSearch:
         self.accuracy_test = accuracy_test
         self.job_template = job_template
         self.vault = vault
-        self.analysis_variables = [v for v in self.vault.variables if v.id is not None][:]
+        self.analysis_variables = [v for v in self.vault.variables if v.id is not None and v.is_used][:]
 
         # In case of starting from a checkpoint
         self.checkpoint_name = checkpoint_name
