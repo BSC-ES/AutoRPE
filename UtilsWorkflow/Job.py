@@ -154,20 +154,26 @@ class Job(RemoteManager):
         cluster_id.sort()
         # Find cluster of single var if any
         single_cluster = [c_id for c_id in cluster_id if len([var for var in variables if var.cluster_id == c_id]) == 1]
-        if len(cluster_id) == len(variables):
+        if len(single_cluster):
+            cluster_var = [var.id for var in variables if var.cluster_id not in single_cluster]
             if len(variables) == 1:
                 raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
+            # If there are mixed cluster and single variables, divide the runs into two different branches
+            elif len(cluster_var):
+                set1 = [var.id for var in variables if var.cluster_id in single_cluster]
+                set2 = cluster_var
+            # Just single variables: divide by module/subroutine
             else:
-                return self.divide_set_module()
-        # elif len(single_cluster) != 1 and not len(variables) == 1:
-        #     set1 = [var for var in variables if var.cluster_id in single_cluster]
-        #     set2 = [var for var in variables if var.cluster_id != cluster_id[-1]]
+                set1, set2 = self.divide_set_module()
         else:
+            # Just one cluster: fail
             if len(cluster_id) == 1:
                 raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
+            # Two cluster left: divide into two branches
             elif len(cluster_id) == 2:
-                set1 = [var.id for var in variables if var.cluster_id != cluster_id[0]]
-                set2 = [var.id for var in variables if var.cluster_id != cluster_id[1]]
+                set1 = [var.id for var in variables if var.cluster_id == cluster_id[0]]
+                set2 = [var.id for var in variables if var.cluster_id == cluster_id[1]]
+            # Various clusters: distribute the clusters on the branches in a balanced way
             else:
                 set1 = []
                 set2 = [var for var in variables if var.cluster_id != cluster_id[-1]]
