@@ -75,8 +75,9 @@ def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False, ca
 
     function_name = find_called_function(contents)
 
-    # Match the ret val of a function and fortran builtins (IF(.false.) will match function regex)
-    if function_name == procedure.name or function_name.lower() in SourceManager.Fortran_builtins:
+    # Match the ret val of a function or fortran builtins (IF(.false.) will match function regex)
+    if (isinstance(procedure, Subprogram.Function) and function_name == procedure.return_value.name) or \
+            function_name.lower() in SourceManager.Fortran_builtins:
         return False
 
     # If is call to intrinsic

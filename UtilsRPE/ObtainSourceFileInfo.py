@@ -215,11 +215,12 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         _v = BasicStructures.Variable(subprogram, variable_name, _var_type, _dimension, module)
         _v.is_allocatable = _allocatable
         _v.is_parameter = is_parameter
+
         # If the variable name is the same of the function or is return statement
-        # if obj_type == BasicStructures.Function and _v.name.lower() == ret_val.lower():
         if ret_val is not None and _v.name.lower() == ret_val.lower():
             _v.is_retval = True
-            subprogram.type = _var_type
+            subprogram.return_value = _v
+            subprogram.type = _v.type
         _v.is_pointer = is_pointer
         if variable_name in dummy_arguments:
             _v.intent = _intent
@@ -246,10 +247,11 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         if not [var for var in subprogram.variables if var.is_retval]:
             # Add the return value to functions variables
             _v = BasicStructures.Variable(subprogram, ret_val, ret_type, 0, module)
-            _v.is_retval = True
             subprogram.add_variable(_v)
+            _v.is_retval = True
             # Specify the type of the function
             subprogram.type = ret_type
+            subprogram.return_value = _v
     # Save object
     return subprogram
 
