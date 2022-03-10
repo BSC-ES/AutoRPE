@@ -78,6 +78,7 @@ def parse_sources(file_list, vault, extension):
 
     # Stores list of function/subroutines called on each lines, stores external procedures
     fill_line_info_call(vault)
+    fill_subprogram_level(vault)
 
     # Fill var info on used in external
     for procedure in vault.dictionary_of_calls:
@@ -312,27 +313,26 @@ def fill_line_info_call(vault):
             # Remove if condition
             line = module.line_info[line_index].unconditional_line
             if_condition = module.line_info[line_index].if_condition
+            block = module.line_info[line_index].block
             for line_part in line, if_condition:
                 # Otherwise all function call ends up duplicated
                 if not line_part.strip():
                     continue
                 # Search for functions
                 try:
-                    called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
+                    called_functions = CallManager.get_function(line_part, block, vault)
                 except Error.ProcedureNotFound as unknown_subroutines_calls:
                     # If unknown function was found add it to vault
                     add_external_subprogram(unknown_subroutines_calls, vault)
                     # Store this function in the array
-                    called_functions = CallManager.get_function(line_part, module.line_info[line_index].block, vault)
+                    called_functions = CallManager.get_function(line_part, block, vault)
                 # Search for subroutines call ( after function, unknown function could be used as sbr argument)
                 try:
-                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block,
-                                                                    vault)
+                    called_subroutines = CallManager.get_subroutine(line_part, block, vault)
                 except Error.ProcedureNotFound as unknown_subroutines_calls:
                     # If unknown subroutine was found add it to vault
                     add_external_subprogram(unknown_subroutines_calls, vault)
-                    called_subroutines = CallManager.get_subroutine(line_part, module.line_info[line_index].block,
-                                                                    vault)
+                    called_subroutines = CallManager.get_subroutine(line_part, block, vault)
                 # Add the information to line info and fill vault dictionary of calls
                 subprogram_call = called_functions + called_subroutines
                 for i_s_call, s_call in enumerate(subprogram_call):
@@ -349,6 +349,65 @@ def fill_line_info_call(vault):
                     except KeyError:
                         vault.dictionary_of_calls[name] = [s_call]
     print("\n")
+
+
+def fill_subprogram_level(vault):
+    # Recursive function to compute the level of the function in the pipeline
+    def compute_procedure_level(p, v):
+        # If the subprogram is not calling any function its level is 0
+        if not p.internal_call:
+            p.level = 0
+            return 0
+        # If there are internal calls, compute the pipeline level
+        set_depth = [-1]*len(p.internal_call)
+        for i, p_name in enumerate(p.internal_call):
+            internal_procedure = v.procedures_dictionary[p_name][0]
+            # The level of the internal call has already been computed
+            if internal_procedure.level != -1:
+                set_depth[i] = internal_procedure.level
+            else:
+                # We hit a recursive functions
+                if p.name in internal_procedure.internal_call:
+                    internal_procedure.level = 1
+                else:
+                    # Recursively compute the internal function level
+                    internal_procedure.level = compute_procedure_level(internal_procedure, v)
+                set_depth[i] = internal_procedure.level
+        # Return the biggest among the level. the +1 accounts for this function extra-layer
+        return max(set_depth) + 1
+
+    # Store subprograms called by each subprogram
+    for call_name in vault.dictionary_of_calls:
+        # Using the dictionary of calls, we look where the call happened
+        call = vault.dictionary_of_calls[call_name]
+        for c in call:
+            # Retrieve the object describing the scope
+            scope = vault.procedures_dictionary[c.block.name]
+            # To avoid this we should store block name with subprogram_name_mp_module_name
+            if len(scope) != 1:
+                Error.ExceptionNotManaged("One function expected, got two")
+            # Retrieve the actual name, in case it was a call to an interface
+            name = c.subprogram.name
+            # If the call was not stored yet among the internal, store it
+            if name not in scope[0].internal_call:
+                scope[0].internal_call.extend([name])
+
+    # For each function in the dictionary, compute the "level" in the pipeline
+    for procedure_name in vault.procedures_dictionary:
+        if procedure_name == 'main':
+            continue
+        print(procedure_name)
+        procedure = vault.procedures_dictionary[procedure_name][0]
+        if isinstance(procedure, BasicStructures.SubRoutine) or isinstance(procedure, BasicStructures.Function):
+            if procedure.level == -1:
+                procedure.level = compute_procedure_level(procedure, vault)
+
+
+
+
+
+
+
 
 
 def find_types(module, vault):
