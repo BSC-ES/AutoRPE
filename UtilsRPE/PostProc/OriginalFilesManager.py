@@ -1,6 +1,7 @@
 import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -237,9 +238,9 @@ def find_subprogram_call(subprogram_call, original_modules, substitute_preproc=T
     subprogram_name = subprogram_call.name
 
     # Patter to search for
-    if isinstance(subprogram_call.subprogram, BasicStructures.Function):
+    if isinstance(subprogram_call.subprogram, Subprogram.Function):
         subprogram_pattern = RegexPattern.call_to_function_name
-    elif isinstance(subprogram_call.subprogram, BasicStructures.SubRoutine):
+    elif isinstance(subprogram_call.subprogram, Subprogram.SubRoutine):
         subprogram_pattern = RegexPattern.call_to_subroutine_name
     else:
         raise Error.ExceptionNotManaged("Something unexpected ended up here!")
@@ -260,7 +261,7 @@ def find_subprogram_call(subprogram_call, original_modules, substitute_preproc=T
 
         if re.search(subprogram_pattern % subprogram_name, line, re.I):
             # There can be operation with the function
-            if isinstance(subprogram_call.subprogram, BasicStructures.Function):
+            if isinstance(subprogram_call.subprogram, Subprogram.Function):
                 # Avoid matching when the variable is on one side of the equation and the function on the other
                 assignation = re.search(RegexPattern.assignation, line, re.I)
                 if assignation:

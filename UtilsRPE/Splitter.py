@@ -11,7 +11,7 @@ def split_by_appearance_in_namelist(variables):
 
 
 def split_vars_by_main(variables, vault):
-    import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+    import AutoRPE.UtilsRPE.Procedure as Procedure
     # Get all variables not declared global
     not_in_main = [var for var in variables if var.procedure.name != "main"]
     # At this point all variables in main with allocatable or namelist have been excluded
@@ -24,6 +24,6 @@ def split_vars_by_main(variables, vault):
     # Remove members from non global variables
     not_in_main = [v for v in not_in_main if not v.is_member_of and
                    v.intent != "in" and
-                   not isinstance(v.procedure,  BasicStructures.DerivedType)]
+                   not isinstance(v.procedure,  Procedure.DerivedType)]
 
     return not_in_main_rpe_member, not_in_main, in_main

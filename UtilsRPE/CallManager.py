@@ -1,4 +1,7 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Interface as Interface
+import AutoRPE.UtilsRPE.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Procedure as Procedure
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -124,11 +127,11 @@ def get_function(string, procedure, vault):
         return []
     # This will avoid error with regex for functions that has a look ahead with exactly one space
     return _get_subprogram(re.sub(r'\s\s+', ' ', string), procedure, vault, RegexPattern.call_to_function,
-                           BasicStructures.Function)
+                           Subprogram.Function)
 
 
 def get_subroutine(string, procedure, vault):
-    return _get_subprogram(string, procedure, vault, RegexPattern.call_to_subroutine, BasicStructures.SubRoutine)
+    return _get_subprogram(string, procedure, vault, RegexPattern.call_to_subroutine, Subprogram.SubRoutine)
 
 
 def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
@@ -153,7 +156,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             call = re.sub(r'\bcall\b', '', BasicFunctions.close_brackets(string[m.start():]), flags=re.I)
 
             # Check is not a variable, a builtin function or an intrinsic
-            if procedure_type == BasicStructures.Function:
+            if procedure_type == Subprogram.Function:
                 try:
                     if not is_call_to_function(call, procedure, vault, exclude_intrinsics=True):
                         continue
@@ -181,7 +184,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
 
             if not isinstance(subprogram, procedure_type):
                 # Search for the correct subprogram
-                if isinstance(subprogram, BasicStructures.Interface):
+                if isinstance(subprogram, Interface.Interface):
                     subprogram = Getter.get_interface(called_arguments,
                                                       interface=subprogram,
                                                       procedure=procedure,
@@ -189,7 +192,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                     # If the subprogram is not of the correct type, skip the occurrence
                     if not isinstance(subprogram, procedure_type):
                         continue
-                elif isinstance(subprogram, BasicStructures.DerivedType):
+                elif isinstance(subprogram, Procedure.DerivedType):
                     continue
                 else:
                     raise Error.ProcedureNotFound("The subprogram %s could not be found", subprogram_name)
@@ -306,9 +309,9 @@ class SubprogramCall:
                     var_type = var_type if var_type is not None else var.type
                 else:
                     var = None
-                arg = BasicStructures.Argument(argument, key, var_type, var)
+                arg = Subprogram.Argument(argument, key, var_type, var)
             else:
-                arg = BasicStructures.Argument(argument, type="external", var=None)
+                arg = Subprogram.Argument(argument, _type="external", var=None)
 
             self.arguments.append(arg)
 

@@ -1,4 +1,8 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Module as Module
+import AutoRPE.UtilsRPE.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Interface as Interface
+import AutoRPE.UtilsRPE.Procedure as Procedure
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -16,7 +20,7 @@ def parse_sources(file_list, vault, extension):
     print("\n")
     for index, file in enumerate(file_list):
         print("\rParsing subprograms and variables %i/%i " % (index + 1, n_of_files), end="")
-        module = BasicStructures.Module(file, extension)
+        module = Module.Module(file, extension)
         find_subroutines(module, vault)
         find_functions(module, vault)
         find_module_variables(module)
@@ -39,7 +43,7 @@ def parse_sources(file_list, vault, extension):
     # Fill vault variable list:
     for procedures in vault.procedures_dictionary.values():
         for proc in procedures:
-            if not isinstance(proc, BasicStructures.Interface):
+            if not isinstance(proc, Interface.Interface):
                 for var in proc.variables:
                     vault.variables.append(var)
 
@@ -76,9 +80,8 @@ def parse_sources(file_list, vault, extension):
     # Store the external used data types
     vault.store_external_data_structures()
 
-    # Stores list of function/subroutines called on each lines, stores external procedures
+    # Stores list of function/subroutines called on each lines, stores external procedures, add level info
     fill_line_info_call(vault)
-    fill_subprogram_level(vault)
 
     # Fill var info on used in external
     for procedure in vault.dictionary_of_calls:
@@ -92,9 +95,9 @@ def parse_sources(file_list, vault, extension):
 
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
-    n_func = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], BasicStructures.Function)])
-    n_sbr = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], BasicStructures.SubRoutine)])
-    n_interfaces = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], BasicStructures.Interface)])
+    n_func = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], Subprogram.Function)])
+    n_sbr = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], Subprogram.SubRoutine)])
+    n_interfaces = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], Interface.Interface)])
     print("number of functions " + str(n_func) + "\n" +
           "number or subroutines " + str(n_sbr) + "\n" +
           "number or interfaces " + str(n_interfaces) + "\n" +
@@ -179,12 +182,12 @@ def add_struct_members(file, structure):
 
 def create_subprogram(module, header, routine_name, dummy_arguments, var_declarations, used_modules,
                       subprogram_type):
-    if subprogram_type == BasicStructures.Function:
+    if subprogram_type == Subprogram.Function:
         # Retrieve the ret_val name
         ret_type, ret_val = find_function_type_from_header(header, var_declarations)
         if not ret_val:
             ret_val = routine_name
-    elif subprogram_type == BasicStructures.SubRoutine:
+    elif subprogram_type == Subprogram.SubRoutine:
         ret_val = None
     else:
         raise ValueError("Header does not correspond to function or routine")
@@ -238,7 +241,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         subprogram.get_variable_by_name(dummy_argument).position = index
     # Order dummy_arguments by position
     subprogram.dummy_arguments.sort(key=lambda x: x.position)
-    if subprogram_type == BasicStructures.Function:
+    if subprogram_type == Subprogram.Function:
         # In case of function  declaration like INTEGER FUNCTION name() without return variable declaration
         if not [var for var in subprogram.variables if var.is_retval]:
             # Add the return value to functions variables
@@ -280,7 +283,7 @@ def find_subroutines(module, vault):
             header = module.lines[subroutine_start]
             # Create subroutine objects, with variables and their attribute. Then add it to the module
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
-                                           used_modules, subprogram_type=BasicStructures.SubRoutine)
+                                           used_modules, subprogram_type=Subprogram.SubRoutine)
             # Check if subroutines are defined inside this scope
             subroutine_lines = module.lines[subroutine_start + 1:subroutine_end - 1]
             internal_subprogram = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subroutine_lines
@@ -348,10 +351,12 @@ def fill_line_info_call(vault):
                         vault.dictionary_of_calls[name] += [s_call]
                     except KeyError:
                         vault.dictionary_of_calls[name] = [s_call]
+    # Add level info to subprogram calls
+    _fill_subprogram_level(vault)
     print("\n")
 
 
-def fill_subprogram_level(vault):
+def _fill_subprogram_level(vault):
     # Recursive function to compute the level of the function in the pipeline
     def compute_procedure_level(p, v):
         # If the subprogram is not calling any function its level is 0
@@ -396,18 +401,10 @@ def fill_subprogram_level(vault):
     for procedure_name in vault.procedures_dictionary:
         if procedure_name == 'main':
             continue
-        print(procedure_name)
         procedure = vault.procedures_dictionary[procedure_name][0]
-        if isinstance(procedure, BasicStructures.SubRoutine) or isinstance(procedure, BasicStructures.Function):
+        if isinstance(procedure, Subprogram.SubRoutine) or isinstance(procedure, Subprogram.Function):
             if procedure.level == -1:
                 procedure.level = compute_procedure_level(procedure, vault)
-
-
-
-
-
-
-
 
 
 def find_types(module, vault):
@@ -432,7 +429,7 @@ def find_types(module, vault):
                     extend_statement = BasicFunctions.close_brackets(line[extend_statement.start():])
                     extended_type = CallManager.find_call_arguments(extend_statement)[0]
                 # Create the structure
-                derived_type = BasicStructures.DerivedType(type_name, module, extended_type)
+                derived_type = Procedure.DerivedType(type_name, module, extended_type)
                 derived_types.append(derived_type)
         else:
             # Check if we are exiting a type declaration
@@ -532,7 +529,7 @@ def find_functions(module, vault):
             # Parse everything and store
             header = module.lines[function_start]
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
-                                         used_modules, subprogram_type=BasicStructures.Function)
+                                         used_modules, subprogram_type=Subprogram.Function)
             vault.add_procedure(function)
 
 
@@ -569,7 +566,7 @@ def find_interfaces(module, vault):
             if interface_name is None:
                 interface_name = "abstract_interface_" + "_".join(interfaced_procedure).replace(" ", "_")
 
-            interface = BasicStructures.Interface(interface_name, module, is_abstract)
+            interface = Interface.Interface(interface_name, module, is_abstract)
             for ip in interfaced_procedure:
                 interface.add_procedure(vault.procedures_dictionary[ip][0])
             interface.generate_key()

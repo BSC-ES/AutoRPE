@@ -1,4 +1,6 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.Procedure as Procedure
+import AutoRPE.UtilsRPE.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -121,7 +123,7 @@ def add_sbits_to_rpe_variables(vault):
 
     # Truncate subroutine dummies with intent out (cut just after declaration)
     for variable in not_main:
-        if not isinstance(variable.procedure, BasicStructures.DerivedType) and variable.intent != "in":
+        if not isinstance(variable.procedure, Procedure.DerivedType) and variable.intent != "in":
             insert_variable_precision_to_output_dummy(variable)
 
     # Truncate after subroutine calls for actual arguments with intent out
@@ -371,7 +373,7 @@ def insert_variable_precision_after_subroutine_call(vault):
     for subprogram in vault.dictionary_of_calls:
         subprograms = vault.dictionary_of_calls[subprogram]
         # No need to check function, inputs are ~copied, and sbits member will stay constant
-        if isinstance(subprograms[0].subprogram, BasicStructures.Function):
+        if isinstance(subprograms[0].subprogram, Subprogram.Function):
             continue
         for call in subprograms:
             module = call.block.module

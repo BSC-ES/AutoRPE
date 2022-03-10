@@ -1,6 +1,7 @@
 import AutoRPE.UtilsRPE.PostProc.OriginalFilesManager as OriginalFilesManager
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Procedure as Procedures
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -209,7 +210,7 @@ def find_and_merge_variable_declaration_line(variable, module):
     if variable.procedure.name == "main":
         start, end = OriginalFilesManager.find_main_declarations_index(module)
     # The variable is member of a structure
-    elif isinstance(variable.procedure, BasicStructures.DerivedType):
+    elif isinstance(variable.procedure, Procedures.DerivedType):
         start, end = OriginalFilesManager.find_structure_declarations_index(variable.procedure, module)
     # The variable is a private var of a subprogram
     else:

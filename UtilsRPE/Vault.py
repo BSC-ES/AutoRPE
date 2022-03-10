@@ -1,4 +1,7 @@
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Procedure as Procedure
+import AutoRPE.UtilsRPE.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Interface as Interface
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -55,7 +58,7 @@ class Vault:
         except KeyError:
             self.procedures_dictionary[procedure.name] = [procedure]
 
-        if not isinstance(procedure, BasicStructures.Interface):
+        if not isinstance(procedure, Interface.Interface):
             for variable in procedure.variables:
                 try:
                     self.variables_dictionary[variable.name] += [variable]
@@ -187,8 +190,8 @@ class Vault:
 
         # Add info when a Func or a Sbr is using a use statement:
         subprograms = [p for p in self.procedures_dictionary.values() if
-                       isinstance(p[0], BasicStructures.SubRoutine) or
-                       isinstance(p[0], BasicStructures.Function)]
+                       isinstance(p[0], Subprogram.SubRoutine) or
+                       isinstance(p[0], Subprogram.Function)]
 
         for subprogram in subprograms:
             # Subprograms with the same name are stored in a list associated with the same key
@@ -238,7 +241,7 @@ class Vault:
 
         # Store the external derived type along with the others
         for external_t in external_types:
-            self.derived_types.append(BasicStructures.DerivedType(external_t, None, is_external=True))
+            self.derived_types.append(Procedure.DerivedType(external_t, None, is_external=True))
 
     def generate_namelist_precisions(self, filename="namelist_precisions"):
         from os.path import abspath

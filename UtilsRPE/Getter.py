@@ -1,4 +1,4 @@
-import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Interface as Interface
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -309,7 +309,7 @@ def get_function_type(function_call, procedure, vault):
         # Must be a function stored in vault
         function_name = CallManager.find_called_function(function_call)
         function = vault.get_procedure_by_name(function_name)
-        if isinstance(function, BasicStructures.Interface):
+        if isinstance(function, Interface.Interface):
             called_arguments = CallManager.find_call_arguments(function_call)
             function = get_interface(called_arguments, function, procedure, vault)
         return function.type
@@ -410,7 +410,7 @@ def get_interface(arguments, interface, procedure=None, vault=None):
 def get_interface_from_positional_args(interface, argument_types, argument_dimensions, argument_intent=None,
                                        uniform=None):
     """Faster than get_interface_from_keyword_args but does not work with optional arguments"""
-    key = BasicStructures.generate_dict_key(argument_types, argument_dimensions, argument_intent, uniform)
+    key = Interface.generate_dict_key(argument_types, argument_dimensions, argument_intent, uniform)
     if uniform is not None:
         if key in interface.agnostic_key[uniform]:
             # Return the list of names

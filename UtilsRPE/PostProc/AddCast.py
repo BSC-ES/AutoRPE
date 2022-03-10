@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -272,7 +273,7 @@ def print_info(dictionary_of_cast, dictionary_of_calls):
 def get_reshape_fixes(vault):
     dictionary_of_fix = {}
     n_of_modules = len(vault.modules)
-    subprogram = BasicStructures.Function('RESHAPE', None, is_external=True)
+    subprogram = Subprogram.Function('RESHAPE', None, is_external=True)
     for index, module in enumerate(vault.modules):
         print("\rFinding reshape exception %i/%i  %20s" % (index + 1, n_of_modules, module.name), end="")
         for line_index, line in enumerate(module.lines):
