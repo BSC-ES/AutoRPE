@@ -1,7 +1,6 @@
-import AutoRPE.UtilsRPE.PostProc.OriginalFilesManager as OriginalFilesManager
+import AutoRPE.UtilsRPE.postproc.OriginalFilesManager as OriginalFilesManager
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
-import AutoRPE.UtilsRPE.Procedure as Procedures
+import AutoRPE.UtilsRPE.Classes.Procedure as Procedures
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -20,18 +19,8 @@ def load_used_variables(filename):
 
 
 def get_var_to_convert(root_namelist, vault):
-
-    # Load list of variable ids
-    # banned_variables = SourceManager.load_variable_list(banned_variables, vault)
     # Read the namelist, and set the proper precision to vault variables
     analyzed_variables = SourceManager.load_variable_list(root_namelist, vault, precision=True)
-    # new_var = [v for v in vault.variables if v.name == 'ts'][0]
-    # new_var.type = 'wp'
-    # analyzed_variables.append(new_var)
-    # for hash_id in new_var.same_as:
-    #     var = vault.get_variable_by_hash(hash_id)
-    #     var.type = 'wp'
-    #     analyzed_variables.append(var)
 
     # set the final precision
     banned_variables = [v for v in analyzed_variables if v.type == 'dp']

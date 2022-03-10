@@ -1,6 +1,5 @@
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
-import AutoRPE.UtilsRPE.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -20,7 +19,7 @@ class SubprogramCast:
 
 
 def add_casts(original_modules, dictionary_of_fix):
-    import AutoRPE.UtilsRPE.PostProc.OriginalFilesManager as OriginalFilesManager
+    import AutoRPE.UtilsRPE.postproc.OriginalFilesManager as OriginalFilesManager
     print("\n")
     list_interface = []
     len_of_fix = len(dictionary_of_fix)

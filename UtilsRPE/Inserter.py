@@ -1,11 +1,9 @@
+import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
+import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.Procedure as Procedure
-import AutoRPE.UtilsRPE.Subprogram as Subprogram
-import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
-import AutoRPE.UtilsRPE.Splitter as Splitter
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -75,7 +73,7 @@ def add_sbits_to_rpe_variables(vault):
     # List rpe variables
     rpe_variables = [var for var in vault.variables if condition(var)]
     # Split between allocatable and non allocatable, since they have to be truncate in different places
-    allocatable, non_allocatable = Splitter.split_vars_by_allocatable(rpe_variables)
+    allocatable, non_allocatable = split_vars_by_allocatable(rpe_variables)
 
     # # List types with allocatable members
     # type_with_allocatable_member = list(set([a.is_member_of.lower() for a in allocatable if a.is_member_of]))
@@ -87,13 +85,13 @@ def add_sbits_to_rpe_variables(vault):
     allocatable = [a for a in allocatable if not a.is_member_of]
 
     # List non allocatable that appear in a namelist
-    na_in_namelist, na_not_in_namelist = Splitter.split_by_appearance_in_namelist(non_allocatable)
+    na_in_namelist, na_not_in_namelist = split_by_appearance_in_namelist(non_allocatable)
     # Truncate variables with allocatable rpe members
     # for variable in var_with_rpe_allocatable_member:
     #     insert_variable_precision_specification_to_allocatable_member(variable, var_counter, vault)
 
     # List var not declared as global, and divide between simple var and derived type with rpe member
-    not_main_rpe_member, not_main, main = Splitter.split_vars_by_main(na_not_in_namelist, vault)
+    not_main_rpe_member, not_main, main = split_vars_by_main(na_not_in_namelist, vault)
 
     # List of all rpe var
     var_to_truncate = allocatable + na_in_namelist + not_main + main
@@ -532,14 +530,6 @@ def find_subprogram_lines(subprogram, module):
 
 ## PRIVATE
 
-class Counter:
-    def __init__(self):
-        self.count = 0
-
-    def up(self, how_much=1):
-        self.count += how_much
-
-
 def insert_variable_precision_to_main_variable(in_main, vault):
     """Insert truncation for all global variables we have no way of finding first use"""
     subroutine_calls = ""
@@ -705,3 +695,33 @@ def _in_which_type_definition(_line, type_def):
         if m:
             return None
     return type_def
+
+
+def split_vars_by_allocatable(variables):
+    allocatables = [var for var in variables if (var.is_allocatable or var.is_pointer)]
+    return allocatables, list(set(variables)-set(allocatables))
+
+
+def split_by_appearance_in_namelist(variables):
+    in_namelist = [var for var in variables if var.appears_in_namelist]
+    not_in_namelist = [var for var in variables if not var.appears_in_namelist]
+    return in_namelist, not_in_namelist
+
+
+def split_vars_by_main(variables, vault):
+    import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
+    # Get all variables not declared global
+    not_in_main = [var for var in variables if var.procedure.name != "main"]
+    # At this point all variables in main with allocatable or namelist have been excluded
+    in_main = [var for var in variables if var.procedure.name == "main"]
+    # Get all the structures not declared in main, that has a rpe member
+    type_with_rpe_member = list(set([a.is_member_of.lower() for a in not_in_main if a.is_member_of]))
+    # Get all the variables, non global, that has such a type
+    not_in_main_rpe_member = [var for var in vault.variables if var.type.lower() in type_with_rpe_member
+                              and not var.procedure.name == 'main']
+    # Remove members from non global variables
+    not_in_main = [v for v in not_in_main if not v.is_member_of and
+                   v.intent != "in" and
+                   not isinstance(v.procedure,  Procedure.DerivedType)]
+
+    return not_in_main_rpe_member, not_in_main, in_main

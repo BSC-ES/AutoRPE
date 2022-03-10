@@ -1,4 +1,4 @@
-import AutoRPE.UtilsRPE.PostProc.UpdateVariablesPrecision as UpdateVariablesPrecision
+import AutoRPE.UtilsRPE.postproc.UpdateVariablesPrecision as UpdateVariablesPrecision
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 
 

@@ -6,8 +6,8 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 class TestGetter(unittest.TestCase):
 
     def test_get_function_type(self):
-        from AutoRPE.UtilsRPE.Vault import Vault
-        import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+        from AutoRPE.UtilsRPE.Classes.Vault import Vault
+        import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
         subroutine = BasicStructures.SubRoutine("dia_hth_dep", None)
         var_1 = BasicStructures.Variable(subroutine, "Kmm", _type="integer", _dimension=1, _module=None)
         subroutine.accessible_var["Kmm"] = [var_1]

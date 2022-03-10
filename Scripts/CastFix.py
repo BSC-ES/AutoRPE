@@ -1,8 +1,8 @@
-import AutoRPE.UtilsRPE.PostProc.AddCast as AddCast
-import AutoRPE.UtilsRPE.Vault as Vault
+import AutoRPE.UtilsRPE.postproc.AddCast as AddCast
+import AutoRPE.UtilsRPE.Classes.Vault as Vault
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
-import AutoRPE.UtilsRPE.PostProc.UpdateVariablesPrecision as UpdateVariablesPrecision
+import AutoRPE.UtilsRPE.postproc.UpdateVariablesPrecision as UpdateVariablesPrecision
 
 
 def create_output_folder(original_input_src, new_folder_name='new'):

@@ -1,4 +1,4 @@
-import AutoRPE.UtilsRPE.Interface as Interface
+import AutoRPE.UtilsRPE.Classes.Interface as Interface
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -105,7 +105,6 @@ def _get_pointer_target(line, procedure, vault):
         # Is a pointer to procedure
         if ptr.type == 'procedure':
             try:
-                from AutoRPE.UtilsRPE.BasicStructures import Function
                 target = vault.get_procedure_by_name(target.strip(), procedure.module.name)
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target

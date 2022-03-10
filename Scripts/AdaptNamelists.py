@@ -8,7 +8,7 @@
 #
 #
 ############################################
-from AutoRPE.UtilsRPE.Vault import load_vault
+from AutoRPE.UtilsRPE.Classes.Vault import load_vault
 import re
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern

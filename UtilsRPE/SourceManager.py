@@ -15,7 +15,7 @@ def expand_sources(source_path):
     return files
 
 
-# Gets the filepath of the corresponding module
+# Gets the file path of the corresponding module
 def match_module_and_filename(module, filenames):
     import re
     pattern = ".*/%s\.[fFh90]" % module

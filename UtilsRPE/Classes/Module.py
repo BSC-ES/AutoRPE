@@ -1,6 +1,6 @@
-import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
+import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
 import AutoRPE.UtilsRPE.Error as Error
-from AutoRPE.UtilsRPE.Procedure import Procedure
 
 
 class Module(BasicStructures.SourceFile):

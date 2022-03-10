@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Procedure import Procedure
+from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 
 
 class Subprogram(Procedure):

@@ -1,5 +1,4 @@
 import AutoRPE.UtilsRPE.Getter as Getter
-import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import networkx as nx
 

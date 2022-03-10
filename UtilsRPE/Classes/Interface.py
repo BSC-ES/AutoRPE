@@ -1,4 +1,4 @@
-import AutoRPE.UtilsRPE.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 
 
 def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform=None):

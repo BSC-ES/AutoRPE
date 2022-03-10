@@ -8,7 +8,7 @@ import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
-import AutoRPE.UtilsRPE.Vault as Vault
+import AutoRPE.UtilsRPE.Classes.Vault as Vault
 import re
 
 # Hardcoded list, this should be solved

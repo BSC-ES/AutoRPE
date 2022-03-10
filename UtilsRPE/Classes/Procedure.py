@@ -1,5 +1,5 @@
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
 
 
 class Procedure:
