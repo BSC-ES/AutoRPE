@@ -267,6 +267,30 @@ class Vault:
                 v = self.get_variable_from_hash(var_hash)
                 v.is_used = False
 
+    def set_cluster_id(self):
+        # Variables have to enter the analysis and belonging to a cluster
+        def condition(v):
+            if v.type == 'rpe_var' and v.id is not None and len(v.same_as) > 1:
+                return True
+            return False
+
+        # Now divide variables by cluster
+        cluster = []
+        for var in self.variables:
+            if condition(var):
+                var.same_as.sort()
+                if var.same_as not in cluster:
+                    cluster.append(var.same_as)
+
+        cluster.sort(key=lambda x: len(x))
+
+        # Enumerate variables in clusters
+        for cluster_id, uc in enumerate(cluster):
+            cluster_variables = [self.get_variable_from_hash(h) for h in uc]
+            for var in cluster_variables:
+                if condition(var):
+                    var.cluster_id = cluster_id
+
     def add_used_variables(self, filename):
         def condition(v):
             if v.id is not None and v.is_used:
