@@ -30,7 +30,7 @@ def create_database(path_to_sources, extension=".f90"):
     # Fill database with info from input files
     ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
     # Fill "same_as" properties of variables, i.e. the list of variables that are not independent
-    TrackDependency.propagate_dependencies(vault)
+    TrackDependency.propagate_dependencies(vault, "var_dependency")
     return vault
 
 
