@@ -58,30 +58,28 @@ def track_dependencies(vault, graph, var_type):
                     create_edges(ptr, target, graph)
 
 
-def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.real_id):
-
+def create_graph(vault, graph_name, var_type):
     # Creates a graph to be filled
     graph = nx.DiGraph()
 
     # Track dependencies
     track_dependencies(vault, graph, var_type)
 
-    variables_in_graph = [v for v in vault.variables if v.hash_id in graph.nodes]
-    var_dict = {}
-
-    for v in variables_in_graph:
-        var_dict[v.hash_id] = v
-    undirected_graph = graph.to_undirected()
+    # Change graph to undirected
+    graph = graph.to_undirected()
 
     # If a name has been specified, save the graph to disk
     if graph_name:
-        nx.write_graphml(undirected_graph, graph_name + '.graphml')
+        nx.write_graphml(graph, graph_name + '.graphml')
+    return graph
 
+
+def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.real_id):
+    # Create graph
+    graph = create_graph(vault, graph_name, var_type)
+    # Get variables in clusters
+    variables_in_graph = [v for v in vault.variables if v.hash_id in graph.nodes]
     # Stores info about these dependencies into the vault
     for v in variables_in_graph:
-        cc = nx.node_connected_component(undirected_graph, v.hash_id)
-        try:
-            v.same_as = [var_dict[n].hash_id for n in cc]
-        except KeyError:
-            raise KeyError
+        v.same_as = nx.node_connected_component(graph, v.hash_id)
 
