@@ -11,10 +11,12 @@ def create_nodes(variables, graph):
             dim = v.dimension if v.dimension is not None else 0
             graph.add_node(v.hash_id,
                            dimension=dim,
-                           routine=str(v.procedure.name),
-                           module=str(v.procedure.module.name),
+                           name=v.name,
+                           routine=v.procedure.name,
+                           module=v.procedure.module.name,
                            intent=str(v.intent),
-                           type=str(v.type))
+                           external=str(v.is_used_in_external),
+                           type=v.type)
 
 
 def create_edges(argument, dummy, graph):
@@ -64,16 +66,16 @@ def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.re
     # Track dependencies
     track_dependencies(vault, graph, var_type)
 
-    # If a name has been specified, save the graph to disk
-    if graph_name:
-        nx.readwrite.gexf.write_gexf(graph,  graph_name)
-
     variables_in_graph = [v for v in vault.variables if v.hash_id in graph.nodes]
     var_dict = {}
 
     for v in variables_in_graph:
         var_dict[v.hash_id] = v
     undirected_graph = graph.to_undirected()
+
+    # If a name has been specified, save the graph to disk
+    if graph_name:
+        nx.write_graphml(undirected_graph, graph_name + '.graphml')
 
     # Stores info about these dependencies into the vault
     for v in variables_in_graph:
