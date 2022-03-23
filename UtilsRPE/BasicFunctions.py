@@ -15,9 +15,9 @@ import re
 
 
 def load_source_file(_filename, extension, no_strip=False):
-    import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
+    import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
     # Create a SourceFile object
-    file = BasicStructures.SourceFile(_filename, extension)
+    file = SourceFile.SourceFile(_filename, extension)
     # Load the file text into the object
     file.read_file(_filename, no_strip)
     return file

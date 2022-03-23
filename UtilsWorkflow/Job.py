@@ -1,8 +1,7 @@
 # This file contains the definition of a Binary Search Job, which its an extension of a Job class.
 # The extension includes several methods that are useful to do a precision analysis using a binary search algorithm.
-#
-# Import the Job class
 from AutoRPE.UtilsWorkflow.RemoteManager import RemoteManager
+import AutoRPE.UtilsRPE.Error as Error
 
 
 # Extend it
@@ -34,6 +33,7 @@ class Job(RemoteManager):
         self.child_number = None
         self.reshuffle = False
         self.level = None
+        self.cluster_divided = False
 
         # Other thinks that need to be saved
         self.banned_variables = []
@@ -85,10 +85,10 @@ class Job(RemoteManager):
             child.level = self.level + 1
             self.child.append(child)
 
-    def divide_set_module(self):
-        # Divide the variables in the analysis set (not in the variable_set, where also forced can be found)
-        variables = [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
-
+    def divide_set_module(self, variables):
+        import AutoRPE.UtilsRPE.Error as Error
+        if len(variables) == 1:
+            raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
         # Dividing by modules
         modules = [var.procedure.module.name for var in variables]
         # It is necessary to sort the modules otherwise the order can be different in different runs
@@ -142,33 +142,41 @@ class Job(RemoteManager):
                 return set1, set2
 
     def divide_set_cluster(self):
-        import AutoRPE.UtilsRPE.Error as Error
         # Divide the variables in the analysis set (not in the variable_set, where also forced can be found)
         variables = [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
 
-        # Dividing by cluster
-        cluster_id = [var.cluster_id for var in variables]
-        # It is necessary to sort the clusters otherwise the order can be different in different runs
-        # leading to different groups with different hashes, which prevents reproducibility
-        cluster_id = list(set(cluster_id))
-        cluster_id.sort()
-        # Find cluster of single var if any
-        single_cluster = [c_id for c_id in cluster_id if len([var for var in variables if var.cluster_id == c_id]) == 1]
+        # Variables not in clusters have assigned id -1
+        single_cluster = [v.id for v in variables if v.cluster_id == -1]
+        # All the rest are clusters
+        cluster_var = [var.id for var in variables if var.cluster_id != -1]
         if len(single_cluster):
-            cluster_var = [var.id for var in variables if var.cluster_id not in single_cluster]
-            if len(variables) == 1:
-                raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
-            # If there are mixed cluster and single variables, divide the runs into two different branches
-            elif len(cluster_var):
-                set1 = [var.id for var in variables if var.cluster_id in single_cluster]
+            # Mixed cluster and single variables: divide into two different branches
+            if len(cluster_var):
+                set1 = single_cluster
                 set2 = cluster_var
+            elif len(variables) == 1:
+                raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
             # Just single variables: divide by module/subroutine
             else:
-                set1, set2 = self.divide_set_module()
+                set1, set2 = self.divide_set_module(variables)
         else:
+            # Get cluster ids
+            cluster_id = [var.cluster_id for var in variables]
+            # It is necessary to sort the clusters otherwise the order can be different in different runs
+            # leading to different groups with different hashes, which prevents reproducibility
+            cluster_id = list(set(cluster_id))
+            cluster_id.sort()
+
             # Just one cluster: fail
             if len(cluster_id) == 1:
-                raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
+                # if not self.parent.cluster_divided:
+                #     self.cluster_divided = True
+                #     return self.divide_function_level(variables)
+                # else:
+                #     if len(variables) == 1:
+                #         raise Error.ClusterCantBeDivided("C")
+                set1, set2 = self.divide_set_module(variables)
+                # raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
             # Two cluster left: divide into two branches
             elif len(cluster_id) == 2:
                 set1 = [var.id for var in variables if var.cluster_id == cluster_id[0]]
@@ -184,6 +192,18 @@ class Job(RemoteManager):
                 set1 = [v.id for v in set1]
                 set2 = [v.id for v in set2]
         return set1, set2
+
+    def divide_function_level(self, variables):
+        sets = []
+        levels = list(set([v.procedure.level for v in variables if v.procedure.name != 'main']))
+        main_variables = [v.id for v in variables if v.procedure.name == 'main']
+        if len(main_variables):
+            sets.append(main_variables)
+        if len(levels) == 1 or len(main_variables) == len(variables):
+            return self.divide_set_module(variables)
+        for l in levels:
+            sets.append([v.id for v in variables if v.procedure.name != 'main' and v.procedure.level == l])
+        return sets
 
     def kind_of_exception(self):
         """

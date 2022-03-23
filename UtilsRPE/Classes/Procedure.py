@@ -1,5 +1,5 @@
 import AutoRPE.UtilsRPE.Error as Error
-import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Classes.Variable as Variable
 
 
 class Procedure:
@@ -17,7 +17,7 @@ class Procedure:
 
     def add_variable(self, _variable):
         try:
-            assert isinstance(_variable, BasicStructures.Variable)
+            assert isinstance(_variable, Variable.Variable)
         except AssertionError:
             pass
         _variable.procedure = self

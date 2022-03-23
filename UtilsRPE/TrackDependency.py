@@ -9,12 +9,20 @@ def create_nodes(variables, graph):
             graph[v.hash_id]
         except KeyError:
             dim = v.dimension if v.dimension is not None else 0
+            try:
+                weight = v.procedure.level
+            except AttributeError:
+                weight = 100
             graph.add_node(v.hash_id,
                            dimension=dim,
                            name=v.name,
                            routine=v.procedure.name,
                            module=v.procedure.module.name,
                            intent=str(v.intent),
+                           level=weight,
+                           is_used=v.is_used,
+                           is_banned=v.is_banned,
+                           cluster_id=v.cluster_id,
                            external=str(v.is_used_in_external),
                            type=v.type)
 
@@ -22,10 +30,14 @@ def create_nodes(variables, graph):
 def create_edges(argument, dummy, graph):
     v1, v2 = argument, dummy
     dim = v1.dimension if v1.dimension is not None else 0
+    try:
+       weight = v1.procedure.level
+    except AttributeError:
+       weight = 0
     graph.add_edge(v1.hash_id, v2.hash_id,
                    routine=str(v2.procedure.name),
                    kind=str(v2.intent),
-                   weight=1 + dim / 4.
+                   weight=1 + weight
                    )
 
 

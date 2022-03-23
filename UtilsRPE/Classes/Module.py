@@ -1,9 +1,10 @@
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
-import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Classes.Variable as Variable
+import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
 import AutoRPE.UtilsRPE.Error as Error
 
 
-class Module(BasicStructures.SourceFile):
+class Module(SourceFile.SourceFile):
     def __init__(self, source_file, extension):
         super(Module, self).__init__(source_file.path, extension, source_file.lines)
         self.name = self.module_name
@@ -17,7 +18,7 @@ class Module(BasicStructures.SourceFile):
         self.indirect_accessible_var = []
 
     def add_variable(self, _variable):
-        assert isinstance(_variable, BasicStructures.Variable)
+        assert isinstance(_variable, Variable.Variable)
         _variable.procedure = self
         self.variables.append(_variable)
 
