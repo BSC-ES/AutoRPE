@@ -104,8 +104,9 @@ class Variable:
         self.same_as = []
         self.hash_id = BasicFunctions.hash_from_list([self.name, self.procedure.name, self.module.name])
         # to be used in the analysis
-        self.is_used = True
+        self.is_used = False
         self.cluster_id = -1
+        self.is_banned = False
 
     def is_equal_to(self, other):
         return self.name == other.name and \
