@@ -83,5 +83,5 @@ def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.re
     variables_in_graph = [v for v in vault.variables if v.hash_id in graph.nodes]
     # Stores info about these dependencies into the vault
     for v in variables_in_graph:
-        v.same_as = nx.node_connected_component(graph, v.hash_id)
+        v.same_as = list(nx.node_connected_component(graph, v.hash_id))
 
