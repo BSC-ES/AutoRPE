@@ -7,6 +7,7 @@ class Subprogram(Procedure):
         self.interface = None
         self.scope = None
         self.declares = None
+        self.has_mixed_interface = False
         # External subroutine will just have this attribute to true
         self.is_external = is_external
         # Case in which a use statement is found inside a subroutine definition

@@ -37,8 +37,7 @@ def parse_sources(file_list, vault, extension):
 
     print("\nParsing Interfaces\n")
     # Parsing the interfaces and storing in Module.
-    for index, module in enumerate(vault.modules):
-        find_interfaces(module, vault)
+    find_interfaces(vault)
 
     # Fill vault variable list:
     for procedures in vault.procedures_dictionary.values():
@@ -535,45 +534,55 @@ def find_functions(module, vault):
             vault.add_procedure(function)
 
 
-def find_interfaces(module, vault):
-    # Definition: Looks into the sourcefile for interface declarations, storing the name.
-    for _index, _line in enumerate(module.lines):
-        if _line.strip().lower().find("interface") == 0 or _line.strip().lower().find("abstract interface") == 0:
-            interface_start = _index
-            interface_end = BasicFunctions.find_next_end(module.lines, _index, "end interface")
-            try:
-                # Check if it is abstract or not
-                if _line.strip().lower().find("abstract interface") == 0:
-                    interface_name = None
-                    is_abstract = True
-                else:
-                    interface_name = _line.split()[1].strip()
-                    is_abstract = False
-            except IndexError:
-                # interface to an external procedure or a procedure used in a procedure with the DEFERRED attribute
-                continue
-            interfaced_procedure = []
-            for interface_line in module.lines[interface_start:interface_end + 1]:
-                if interface_line.strip().lower().find("module procedure") == 0:
-                    line_procedure = interface_line.replace("module procedure", "")
-                    line_procedure = line_procedure.replace("MODULE PROCEDURE", "")
-                    line_procedure = [_r.strip() for _r in line_procedure.split(",")]
-                    interfaced_procedure += line_procedure
-                elif interface_line.strip().lower().strip().find("subroutine") == 0 \
-                        or interface_line.strip().lower().strip().find("function") == 0:
-                    subroutine_name = interface_line[:interface_line.find("(")].split()[1]
-                    interfaced_procedure += [subroutine_name]
+def find_interfaces(vault):
+    for module in vault.modules:
+        # Definition: Looks into the sourcefile for interface declarations, storing the name.
+        for _index, _line in enumerate(module.lines):
+            if _line.strip().lower().find("interface") == 0 or _line.strip().lower().find("abstract interface") == 0:
+                interface_start = _index
+                interface_end = BasicFunctions.find_next_end(module.lines, _index, "end interface")
+                try:
+                    # Check if it is abstract or not
+                    if _line.strip().lower().find("abstract interface") == 0:
+                        interface_name = None
+                        is_abstract = True
+                    else:
+                        interface_name = _line.split()[1].strip()
+                        is_abstract = False
+                except IndexError:
+                    # interface to an external procedure or a procedure used in a procedure with the DEFERRED attribute
+                    continue
+                interfaced_procedure = []
+                for interface_line in module.lines[interface_start:interface_end + 1]:
+                    if interface_line.strip().lower().find("module procedure") == 0:
+                        line_procedure = interface_line.replace("module procedure", "")
+                        line_procedure = line_procedure.replace("MODULE PROCEDURE", "")
+                        line_procedure = [_r.strip() for _r in line_procedure.split(",")]
+                        interfaced_procedure += line_procedure
+                    elif interface_line.strip().lower().strip().find("subroutine") == 0 \
+                            or interface_line.strip().lower().strip().find("function") == 0:
+                        subroutine_name = interface_line[:interface_line.find("(")].split()[1]
+                        interfaced_procedure += [subroutine_name]
 
-            # Create a name for the abstract interface based on the procedures names
-            if interface_name is None:
-                interface_name = "abstract_interface_" + "_".join(interfaced_procedure).replace(" ", "_")
+                # Create a name for the abstract interface based on the procedures names
+                if interface_name is None:
+                    interface_name = "abstract_interface_" + "_".join(interfaced_procedure).replace(" ", "_")
 
-            interface = Interface.Interface(interface_name, module, is_abstract)
-            for ip in interfaced_procedure:
-                interface.add_procedure(vault.procedures_dictionary[ip][0])
-            interface.generate_key()
-            vault.add_procedure(interface)
-            vault.interfaces_dictionary[interface.name] = interface
+                interface = Interface.Interface(interface_name, module, is_abstract)
+                for ip in interfaced_procedure:
+                    interface.add_procedure(vault.procedures_dictionary[ip][0])
+                interface.generate_key()
+                vault.add_procedure(interface)
+                vault.interfaces_dictionary[interface.name] = interface
+
+    # Once the dictionary of interface is full, add the interface property "has mixed interface"
+    for interface in vault.interfaces_dictionary.values():
+        for subprograms in interface.agnostic_key['all'].values():
+            # More than one subprogram correspond to the same agnostic key: is a mixed interface
+            if len(subprograms) > 1:
+                for s in subprograms:
+                    s = vault.procedures_dictionary[s]
+                    s.has_mixed_interface = True
 
 
 def find_used_modules(module, vault):
