@@ -578,10 +578,13 @@ def find_interfaces(vault):
     # Once the dictionary of interface is full, add the interface property "has mixed interface"
     for interface in vault.interfaces_dictionary.values():
         for subprograms in interface.agnostic_key['all'].values():
-            # More than one subprogram correspond to the same agnostic key: is a mixed interface
+            # More than one subprogram correspond to the same agnostic key: is a sp/dp interface
             if len(subprograms) > 1:
                 for s in subprograms:
-                    s = vault.procedures_dictionary[s]
+                    try:
+                        s = vault.procedures_dictionary[s][0]
+                    except KeyError:
+                        raise KeyError
                     s.has_mixed_interface = True
 
 

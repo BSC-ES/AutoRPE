@@ -35,6 +35,8 @@ def track_dependencies(vault, graph, var_type):
     for subprogram_name in vault.dictionary_of_calls:
         for call in vault.dictionary_of_calls[subprogram_name]:
             # Get arguments, that have intent out/inout and are real
+            if call.subprogram.has_mixed_interface:
+                continue
             node = [[a.variable, d] for d, a in zip(call.dummy_arguments, call.arguments)
                     if d.intent in ['out', 'inout'] and d.type in var_type]
             # From the argument, get the variable that is bound
