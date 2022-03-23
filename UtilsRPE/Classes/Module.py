@@ -1,9 +1,9 @@
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
-import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
 import AutoRPE.UtilsRPE.Error as Error
 
 
-class Module(BasicStructures.SourceFile):
+class Module(SourceFile.SourceFile):
     def __init__(self, source_file, extension):
         super(Module, self).__init__(source_file.path, extension, source_file.lines)
         self.name = self.module_name

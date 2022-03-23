@@ -1,4 +1,4 @@
-import AutoRPE.UtilsRPE.Classes.BasicStructures as BasicStructures
+import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.Module as Module
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
@@ -211,7 +211,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
 
         variable_name = AttributeParser.get_variable_name(variable)
 
-        _v = BasicStructures.Variable(subprogram, variable_name, _var_type, _dimension, module)
+        _v = Variable.Variable(subprogram, variable_name, _var_type, _dimension, module)
         _v.is_allocatable = _allocatable
         _v.is_parameter = is_parameter
 
@@ -245,7 +245,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         # In case of function  declaration like INTEGER FUNCTION name() without return variable declaration
         if not [var for var in subprogram.variables if var.is_retval]:
             # Add the return value to functions variables
-            _v = BasicStructures.Variable(subprogram, ret_val, ret_type, 0, module)
+            _v = Variable.Variable(subprogram, ret_val, ret_type, 0, module)
             subprogram.add_variable(_v)
             _v.is_retval = True
             # Specify the type of the function
@@ -446,7 +446,7 @@ def find_types(module, vault):
 
                     variable_name = AttributeParser.get_variable_name(variables)
 
-                    v = BasicStructures.Variable(derived_type, variable_name, var_type, dimension, module)
+                    v = Variable.Variable(derived_type, variable_name, var_type, dimension, module)
                     v.position = variable_counter
                     v.is_dummy_argument = True
                     v.is_allocatable = allocatable
@@ -492,7 +492,7 @@ def find_module_variables(module):
             variable_name = AttributeParser.get_variable_name(variables)
             # It means is a variable and not a public subprogram
             if var_type:
-                v = BasicStructures.Variable(module.main, variable_name, var_type, dimension, module)
+                v = Variable.Variable(module.main, variable_name, var_type, dimension, module)
                 v.is_allocatable = allocatable
                 v.is_pointer = is_pointer
                 v.is_parameter = is_parameter
@@ -631,7 +631,7 @@ def find_used_modules(module, vault):
             for match in matches:
                 pointer, target = match
                 target_var = vault.module.use[-1].main().get_variable_by_name(target)
-                new_var = BasicStructures.Variable(module.line_info[index].block, pointer, target_var.type,
+                new_var = Variable.Variable(module.line_info[index].block, pointer, target_var.type,
                                                    target_var.dimension)
                 module.line_info[index].block.add_variable(new_var)
 
