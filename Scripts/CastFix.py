@@ -26,7 +26,7 @@ def get_command_line_arguments():
     parser.add_argument("--original-input-files", required=True, type=PathType(exists=True, type="dir"), nargs='+',
                         help="Path to the non preprocessed sources")
     parser.add_argument("--root-namelist", required=True, type=PathType(exists=True, type='file'),
-                        help="Path to the namelist of the root node")
+                        help="Path to the configuration used to run the root node")
     parser.add_argument("--vault", default=None, type=PathType(exists=True, type="file"),
                         help="For debug purposes, once it is created, it can be recycled for further runs")
 

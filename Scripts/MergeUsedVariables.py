@@ -17,7 +17,7 @@ def get_command_line_arguments():
 
 
 if __name__ == "__main__":
-
+    # TODO move this script to the workflow of panther
     args = get_command_line_arguments()
     output_file = args.output
     used_variables = args.used_variables
