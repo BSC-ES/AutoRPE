@@ -1,4 +1,5 @@
 import signal
+import time
 from AutoRPE.UtilsWorkflow.Communicator import SSH
 
 
@@ -123,9 +124,6 @@ class BinaryTreeSearch:
             raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")
 
     def run(self):
-        ###############################################
-        import time
-        import calendar
         # Pass the communicator to the accuracy test, so it can download the data
         self.accuracy_test.communicator = self.communicator
         # Before starting running the analysis, it is convenient to perform an initial check to assert that
@@ -168,11 +166,7 @@ class BinaryTreeSearch:
                 print("Exiting...")
                 exit(0)
 
-        ts = calendar.timegm(time.gmtime())
-
-        # Save lists of variables
-        self.store_variable_list(self.binary_tree.root.variable_set, "final_set_" + str(ts) + ".txt")
-        self.store_variable_list(self.binary_tree.root.banned_variables, "banned_variables_" + str(ts) + ".txt")
+        self.print_root_configuration()
 
         # Saving a last checkpoint
         self.binary_tree.checkpoint(iteration=1000, filename="end_checkpoint.pkl")
@@ -196,16 +190,30 @@ class BinaryTreeSearch:
         root.vault = self.vault
         return binary_tree
 
-    def store_variable_list(self, list_of_variables, filename):
-        filename = self.experiment_name + "_" + filename
+    def print_root_configuration(self):
+        import calendar
+        ts = calendar.timegm(time.gmtime())
+        filename = self.experiment_name + "_root_configuration_" + str(ts)
         # Save list of variables into a txt file
-        # Sort and keep only uniq values
-        list_of_variables = list(sorted(set(list_of_variables)))
-        line_format = "%5i    # %20s %25s %20s\n"
+        # Sort and keep only unique values
+        id_reduced_precision = self.binary_tree.root.id_reduced_precision
+        line_format = "%5i # %20s %25s %20s %5s\n"
+        banned_id = self.binary_tree.root.banned_variables
         with open(filename, "w") as output_file:
             # Add header
-            output_file.write("#%5s     %20s %25s %20s\n%s\n" % ("ID", "variable", "routine", "module", 100 * "#"))
+            output_file.write("   ID " + " "*5 +
+                              "#" +
+                              " "*13 +
+                              "variable name" + " "*11 +
+                              "subprogram name" + " "*9 +
+                              "module name" + " "*3 +
+                              "variable precision" + "\n"
+                              + 100*"#" + "\n")
             # Add variables
-            for var_id in list_of_variables:
+            analysis_set = id_reduced_precision + banned_id
+            analysis_set.sort()
+            for var_id in analysis_set:
                 v = self.vault.get_variable_by_id(var_id)
-                output_file.write(line_format % (v.id, v.name, v.procedure.name, v.procedure.module.name))
+                variable_precision = '52' if var_id in banned_id else '23'
+                output_file.write(line_format %
+                                  (v.id, v.name, v.procedure.name, v.procedure.module.name, variable_precision))

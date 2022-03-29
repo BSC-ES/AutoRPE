@@ -262,10 +262,10 @@ class Vault:
     def remove_banned_variables(self, filename):
         banned_variables = SourceManager.load_variable_list(filename, vault=self)
         for var in banned_variables:
-            var.is_used = False
+            var.is_banned = True
             for var_hash in var.same_as:
                 v = self.get_variable_from_hash(var_hash)
-                v.is_used = False
+                v.is_banned = True
 
     def set_cluster_id(self):
         # Variables have to enter the analysis and belonging to a cluster
@@ -293,9 +293,10 @@ class Vault:
                     var.cluster_id = cluster_id
 
     def add_used_variables(self, filename):
-        unused_variables = SourceManager.load_variable_list(filename, vault=self, is_used=True)[1]
-        for var in unused_variables:
-            var.is_used = False
+        used_variables = SourceManager.load_variable_list(filename, vault=self, is_used=True)[0]
+        for var in used_variables:
+            if not var.is_banned:
+                var.is_used = True
         # Set cluster id using is_used property
         self.set_cluster_id()
 

@@ -169,14 +169,7 @@ class Job(RemoteManager):
 
             # Just one cluster: fail
             if len(cluster_id) == 1:
-                # if not self.parent.cluster_divided:
-                #     self.cluster_divided = True
-                #     return self.divide_function_level(variables)
-                # else:
-                #     if len(variables) == 1:
-                #         raise Error.ClusterCantBeDivided("C")
-                set1, set2 = self.divide_set_module(variables)
-                # raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
+                raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
             # Two cluster left: divide into two branches
             elif len(cluster_id) == 2:
                 set1 = [var.id for var in variables if var.cluster_id == cluster_id[0]]

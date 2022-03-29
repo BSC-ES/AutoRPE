@@ -31,9 +31,9 @@ def create_edges(argument, dummy, graph):
     v1, v2 = argument, dummy
     dim = v1.dimension if v1.dimension is not None else 0
     try:
-       weight = v1.procedure.level
+        weight = v1.procedure.level
     except AttributeError:
-       weight = 0
+        weight = 100
     graph.add_edge(v1.hash_id, v2.hash_id,
                    routine=str(v2.procedure.name),
                    kind=str(v2.intent),
@@ -96,4 +96,3 @@ def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.re
     # Stores info about these dependencies into the vault
     for v in variables_in_graph:
         v.same_as = list(nx.node_connected_component(graph, v.hash_id))
-

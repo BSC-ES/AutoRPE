@@ -214,8 +214,8 @@ class BinaryTree:
                 # In case the child job failed, include its analysis variables in the banned variables
                 if child.status == "FAILED":
                     job.banned_variables += child.id_reduced_precision
-                    # Keep unique values only
-                    job.banned_variables = list(set(job.banned_variables))
+                # Keep unique values only
+                job.banned_variables = list(set(job.banned_variables))
             job.id_reduced_precision = [var for var in job.id_reduced_precision if var not in job.banned_variables]
 
             if not job.id_reduced_precision:
