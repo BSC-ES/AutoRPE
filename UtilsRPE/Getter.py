@@ -97,11 +97,11 @@ def _get_pointer_target(line, procedure, vault):
     # Sometimes indexing uses SIZE intrinsic than makes it impossible to find the variable pt4d(1:SIZE(ptab, dim=1))
     if NatureDeterminer.has_intrinsics(pointer):
         pointer = MaskCreator.mask_intrinsics(pointer)[0]
-    ptr = get_variable(pointer, procedure, vault)
 
     if target.lower().replace(" ", "") == "null()":
         return [None, None]
     else:
+        ptr = get_variable(pointer, procedure, vault)
         # Is a pointer to procedure
         if ptr.type == 'procedure':
             try:
@@ -141,7 +141,7 @@ def get_structure_member(contents, procedure, vault):
 
         try:
             # Iterate the derived type variables and it's extension variables (type, extends(extended_t) :: my_t)
-            search_array = root_dt.variables + (root_dt.extension.variables if root_dt.extension is not None else [])
+            search_array = root_dt.members + (root_dt.extension.members if root_dt.extension is not None else [])
             layer = [v for v in search_array if v.name.lower() == member.lower()][0]
         except IndexError:
             # We couldn't found the member
@@ -377,15 +377,13 @@ def get_interface(arguments, interface, block, vault, argument_intent=None, unif
             mandatory_arguments.append(arguments[index])
     argument_dimension = [get_dimension_of_contents(argument, block, vault) for argument in mandatory_arguments]
     argument_types = [get_type_of_contents(argument, block, vault) for argument in mandatory_arguments]
-    try:
-        return get_interface_from_positional_args(interface, argument_types, argument_dimension, argument_intent,
+
+    return get_interface_from_mandatory_arguments(interface, argument_types, argument_dimension, argument_intent,
                                                   uniform)
-    except Error.InterfaceNotFound:
-        return get_interface_from_keyword_args(interface, argument_types, argument_dimension, keyword_arguments)
 
 
-def get_interface_from_positional_args(interface, argument_types, argument_dimensions, argument_intent, uniform):
-    """Faster than get_interface_from_keyword_args but does not work with optional arguments"""
+def get_interface_from_mandatory_arguments(interface, argument_types, argument_dimensions, argument_intent, uniform):
+    """Based on mandatory argument types and dimension, see which interface subroutine matches"""
     # Sort the interface by number of mandatory arguments
     interface.subprogram.sort(key=lambda x: len(x.mandatory_da), reverse=True)
     for subprogram in interface.subprogram:
@@ -395,6 +393,7 @@ def get_interface_from_positional_args(interface, argument_types, argument_dimen
             continue
         if argument_intent is not None:
             argument_intent = argument_intent[:len_arg]
+        # Some of the actual arguments, ca be optional not specified via keyword
         key = Interface.generate_dict_key(argument_types[:len_arg], argument_dimensions[:len_arg],
                                           argument_intent,
                                           uniform)
@@ -405,7 +404,8 @@ def get_interface_from_positional_args(interface, argument_types, argument_dimen
                 if len(key_list) == 1:
                     return interface[key_list[0]]
                 else:
-                    raise Error.InterfaceNotFound("More than a matching routine found for interface : %s" % interface.name)
+                    raise Error.InterfaceNotFound(
+                        "More than a matching routine found for interface : %s" % interface.name)
         else:
             try:
                 subprogram_name = interface.key[key]
@@ -413,54 +413,6 @@ def get_interface_from_positional_args(interface, argument_types, argument_dimen
                 continue
             # Return corresponding subprogram
             return interface[subprogram_name]
-    raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
-
-
-def get_interface_from_keyword_args(interface, argument_types, argument_dimensions, keyword_arguments):
-    """Using argument type and dimension returns the module procedure defined in the interface that matches it."""
-    number_of_arguments = len(argument_types)
-
-    for procedure in interface.subprogram:
-
-        mandatory_arguments = [argument for argument in procedure.dummy_arguments if not argument.is_optional]
-
-        if len(procedure.dummy_arguments) < number_of_arguments:
-            continue
-        if len(mandatory_arguments) > number_of_arguments:
-            continue
-        match = True
-        for index, argument_type in enumerate(argument_types):
-            if match is False:
-                break
-            keyword = keyword_arguments[index]
-            if keyword:
-                var = procedure.get_variable_by_name(keyword)
-                if var:
-                    dummy_type = var.type
-                    dummy_dimension = var.dimension
-                else:
-                    dummy_type = None
-                    dummy_dimension = None
-                    match = False
-            else:
-                dummy_type = procedure.get_variable_by_position(index).type
-                dummy_dimension = procedure.get_variable_by_position(index).dimension
-            if not VariablePrecision.type_are_equivalent(dummy_type, argument_type):
-                if (dummy_type in VariablePrecision.real_id and argument_type == "rpe_var") or (
-                        dummy_type == "rpe_var" and argument_type in VariablePrecision.real_id):
-                    pass
-                else:
-                    match = False
-            if argument_dimensions is not None:
-                # At this point we'll just ignore char variables.
-                if argument_type == "char":
-                    continue
-                argument_dimension = argument_dimensions[index]
-                if argument_dimension is not None and argument_dimension != dummy_dimension:
-                    match = False
-
-        if match:
-            return procedure
     raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
 
 

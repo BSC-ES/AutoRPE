@@ -163,7 +163,7 @@ def get_cast_dictionary(vault):
     # Update interface in dictionary of calls (len changes removing calls to dp interface, and adding sp)
     for call in list(dictionary_of_calls):
         if dictionary_of_calls[call][0].subprogram.interface:
-            update_interface(dictionary_of_calls, call)
+            update_interface(dictionary_of_calls, call, vault)
 
     while change_dummy:
         change_dummy = False
@@ -383,7 +383,7 @@ def create_unique_interface(key, fix):
     return fix
 
 
-def update_interface(dictionary_of_calls, call):
+def update_interface(dictionary_of_calls, call, vault):
     # Make a copy, since we will be removing items from the list
     subprogram_call = dictionary_of_calls[call][:]
     for s_call in subprogram_call:
@@ -392,9 +392,9 @@ def update_interface(dictionary_of_calls, call):
             if arg.variable:
                 arg.type = arg.variable.type
         # Get the interface subprogram now that keys have been updated
-        interface = Getter.check_interface(s_call)
+        interface = check_interface(s_call, vault)
         if not interface:
-            interface = Getter.check_interface(s_call, uniform_intent='in')
+            interface = check_interface(s_call, vault, uniform_intent='in')
         if interface and interface != s_call.subprogram:
             dictionary_of_calls[call].remove(s_call)
             s_call.subprogram = interface
@@ -406,6 +406,18 @@ def update_interface(dictionary_of_calls, call):
                 dictionary_of_calls[interface.name] += [s_call]
             except KeyError:
                 dictionary_of_calls[interface.name] = [s_call]
+
+
+def check_interface(subprogram_call, vault, uniform_intent=None):
+    """The vault has been created with wp=dp, so some interfaces are the _dp instead of _sp"""
+    interface = subprogram_call.subprogram.interface
+    called_arguments = CallManager.find_call_arguments(subprogram_call.call)
+    argument_intent = [a.intent for a in subprogram_call.dummy_arguments]
+
+    try:
+        return Getter.get_interface(called_arguments, interface, subprogram_call.block, vault, argument_intent, uniform_intent)
+    except Error.InterfaceNotFound:
+        return False
 
 
 def contract_index(dict_of_fix, index):

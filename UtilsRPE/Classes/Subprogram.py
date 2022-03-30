@@ -1,4 +1,5 @@
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
+import AutoRPE.UtilsRPE.Error as Error
 
 
 class Subprogram(Procedure):
@@ -16,6 +17,12 @@ class Subprogram(Procedure):
         self.use_only_variables = []
         self.level = -1
         self.internal_call = []
+
+    def get_variable_by_position(self, position):
+        for variable in self.dummy_arguments:
+            if variable.position == position:
+                return variable
+        raise Error.VariableNotFound("Variable not found in position %d" % position)
 
     def fill_dictionary_of_variable(self):
         for var in self.variables:

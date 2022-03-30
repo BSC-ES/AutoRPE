@@ -63,7 +63,7 @@ def parse_sources(file_list, vault, extension):
 
     # Store info of derived types in vault procedures
     for dt in vault.derived_types:
-        for var in dt.variables:
+        for var in dt.members:
             vault.variables.append(var)
 
     # Create an has table where variables identified by name + procedure + module
@@ -455,7 +455,7 @@ def find_types(module, vault):
                     v.is_parameter = is_parameter
                     v.is_pointer = is_pointer
                     v.is_member_of = type_name
-                    derived_type.add_variable(v)
+                    derived_type.add_member(v)
                     variable_counter += 1
     # Now that also the variables have been added to data structure we can fill the dictionary
     for dt in derived_types:

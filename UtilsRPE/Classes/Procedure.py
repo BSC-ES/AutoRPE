@@ -7,7 +7,6 @@ class Procedure:
         self.name = _name
         self.module = module
         self.variables = []
-        self.interface = None
         self.scope = None
         self.declares = None
         self.use = []
@@ -21,12 +20,6 @@ class Procedure:
             pass
         _variable.procedure = self
         self.variables.append(_variable)
-
-    def get_variable_by_position(self, position):
-        for variable in self.dummy_arguments:
-            if variable.position == position:
-                return variable
-        raise Error.VariableNotFound("Variable not found in position %d" % position)
 
     def get_variable_by_name(self, name):
         # In the pre-processing phase this dictionary is empty
@@ -50,14 +43,25 @@ class Procedure:
 class DerivedType(Procedure):
     def __init__(self, _name, module, _extended_structure=None, is_external=False):
         super(DerivedType, self).__init__(_name, module)
+        self.members = []
         self.is_external = is_external
         self.extended_structure = _extended_structure
         self.extension = None
+
+    def add_member(self, _variable):
+        _variable.procedure = self
+        self.members.append(_variable)
 
     def get_variable(self, item):
         for variable in self.variables:
             if variable.name.lower() == item.lower():
                 return variable
+
+    def get_member_by_position(self, position):
+        for member in self.members:
+            if member.position == position:
+                return member
+        raise Error.VariableNotFound("Variable not found in position %d" % position)
 
     def fill_dictionary_of_accessible_var(self):
         for var in self.variables:

@@ -242,7 +242,7 @@ class ImplementRPE:
                 for argument_index, argument in enumerate(called_arguments):
                     argument_type = Getter.get_type_of_contents(argument, module.line_info[line_index].block,
                                                                 self.vault)
-                    dummy_argument = called_derived_type.get_variable_by_position(argument_index)
+                    dummy_argument = called_derived_type.get_member_by_position(argument_index)
                     if not dummy_argument:
                         raise AssertionError("Variable not found in position: %i" % argument_index)
                     if VariablePrecision.type_are_equivalent(argument_type, dummy_argument.type):
