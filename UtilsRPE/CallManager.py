@@ -187,7 +187,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                 if isinstance(subprogram, Interface.Interface):
                     subprogram = Getter.get_interface(called_arguments,
                                                       interface=subprogram,
-                                                      procedure=procedure,
+                                                      block=procedure,
                                                       vault=vault)
                     # If the subprogram is not of the correct type, skip the occurrence
                     if not isinstance(subprogram, procedure_type):
@@ -259,7 +259,6 @@ class SubprogramCall:
         start = [m.start() for m in match][self.index]
         line = line[:start] + updated_call
         module.lines[line_number] = line
-
 
 
     def fill_dummy_arg(self, call=None):

@@ -10,7 +10,6 @@ class Procedure:
         self.interface = None
         self.scope = None
         self.declares = None
-        self.dummy_arguments = []
         self.use = []
         self.accessible_var = {}
         self.variables_dictionary = {}

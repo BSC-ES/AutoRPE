@@ -277,27 +277,6 @@ def get_intrinsic_type(function_call, procedure, vault):
         return intrinsic_type
 
 
-def check_interface(subprogram_call, uniform_intent=None):
-    """The vault has been created with wp=dp, so some interfaces are the _dp instead of _sp"""
-    import AutoRPE.UtilsRPE.Getter as Getter
-    interface = subprogram_call.subprogram.interface
-    argument_types = [a.type for a in subprogram_call.arguments]
-    # We are going to suppose that dimension are fine, AutoRPE is not changing anything with this respect
-    argument_dim = [a.dimension for a in subprogram_call.dummy_arguments]
-    argument_intent = [a.intent for a in subprogram_call.dummy_arguments]
-    try:
-        return Getter.get_interface_from_positional_args(interface, argument_types, argument_dim, argument_intent,
-                                                         uniform=uniform_intent)
-    except Error.InterfaceNotFound:
-        keyword_arguments = [a.keyword for a in subprogram_call.arguments]
-        try:
-            return Getter.get_interface_from_keyword_args(interface, argument_types, argument_dim,
-                                                          keyword_arguments)
-        except Error.InterfaceNotFound:
-            pass
-        return False
-
-
 def get_function_type(function_call, procedure, vault):
     # Check if is an intrinsic
     intrinsic = NatureDeterminer.has_intrinsics(function_call)
@@ -314,7 +293,7 @@ def get_function_type(function_call, procedure, vault):
         return function.type
 
 
-def get_dimension_of_contents(contents, procedure, vault):
+def get_dimension_of_contents(contents, block, vault):
     """Given an argument, return the dimension, taking into account type, intrinsics applied, or presence of slices"""
     # Its a Char
     if BasicFunctions.contain_literals(contents):
@@ -324,7 +303,7 @@ def get_dimension_of_contents(contents, procedure, vault):
         return 0
 
     if NatureDeterminer.is_keyword_argument(contents):
-        return get_dimension_of_contents(contents.split("=")[1], procedure, vault)
+        return get_dimension_of_contents(contents.split("=")[1], block, vault)
 
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     if NatureDeterminer.is_hardcoded_array(contents):
@@ -334,15 +313,15 @@ def get_dimension_of_contents(contents, procedure, vault):
     contents = BasicFunctions.remove_unary_operator(contents)
 
     # If a function is passed, check is an intrinsic
-    if CallManager.is_call_to_function(contents, procedure, vault):
+    if CallManager.is_call_to_function(contents, block, vault):
         fun = CallManager.find_called_function(contents)
         # These intrinsic ret val dimension, depends on the argument
         if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs", "log"]:
-            return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
+            return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], block, vault)
         # For these check if the dim keyword is passed
         elif fun.lower() == "sum" or fun.lower() == "maxval":
             if contents.lower().count("dim="):
-                dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], procedure, vault)
+                dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], block, vault)
                 if dim:
                     return dim - 1
                 else:
@@ -357,7 +336,7 @@ def get_dimension_of_contents(contents, procedure, vault):
     # Check if has operations
     split_elements = []
     if NatureDeterminer.has_operations(contents, split_elements):
-        dimensions = [get_dimension_of_contents(el, procedure, vault) for el in split_elements]
+        dimensions = [get_dimension_of_contents(el, block, vault) for el in split_elements]
         dimensions = [d for d in dimensions if d is not None]
         if not dimensions:
             dimensions = [0]
@@ -366,65 +345,75 @@ def get_dimension_of_contents(contents, procedure, vault):
     if NatureDeterminer.is_a_number(contents):
         return 0
 
+    # Must be a single variable
+    var = get_variable(contents, procedure=block, vault=vault)
+
     # If is a sliced array, count how many slice are considered
     if contents.count(":"):
+        if var.type == 'char':
+            return var.dimension
         return contents.count(":")
-    # Must be a single variable
-    var = get_variable(contents, procedure=procedure, vault=vault)
+
     # If we have the var + index specification, like sdjf%fdta(2,2,1,2) or psgn(jf) then is a scalar
     if re.search(r"%s *\(.*\)" % var.name, contents):
         return 0
     return var.dimension
 
 
-def get_interface(arguments, interface, procedure=None, vault=None):
-    argument_types = []
-    argument_dimension = []
+def get_interface(arguments, interface, block, vault, argument_intent=None, uniform=None):
+    optional_da = []
     for subprogram in interface.subprogram:
-        subprogram_signature = [da.dimension for da in subprogram.dummy_arguments]
-        subprogram_types = [da.type for da in subprogram.dummy_arguments]
-        if subprogram_signature not in argument_dimension:
-            argument_dimension.append(subprogram_signature)
-        if subprogram_types not in argument_types:
-            argument_types.append(subprogram_types)
-
-    if len(argument_dimension) > 1 or len((argument_dimension[0])) > len(arguments):
-
-        argument_dimension = [get_dimension_of_contents(argument, procedure, vault) for argument in arguments]
-    else:
-        argument_dimension = argument_dimension[0]
-    if len(argument_types) > 1 or len((argument_types[0])) > len(arguments):
-        argument_types = [get_type_of_contents(argument, procedure, vault) for argument in arguments]
-    else:
-        argument_types = argument_types[0]
-
+        for da in subprogram.dummy_arguments:
+            if da.is_optional and da.name not in optional_da:
+                optional_da.append(da.name)
+    # Remove optional parameters specified by keyword
     keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in
                          arguments]
+    mandatory_arguments = []
+    for index, kwa in enumerate(keyword_arguments):
+        if kwa in optional_da:
+            continue
+        else:
+            mandatory_arguments.append(arguments[index])
+    argument_dimension = [get_dimension_of_contents(argument, block, vault) for argument in mandatory_arguments]
+    argument_types = [get_type_of_contents(argument, block, vault) for argument in mandatory_arguments]
     try:
-        return get_interface_from_positional_args(interface, argument_types, argument_dimension)
+        return get_interface_from_positional_args(interface, argument_types, argument_dimension, argument_intent,
+                                                  uniform)
     except Error.InterfaceNotFound:
         return get_interface_from_keyword_args(interface, argument_types, argument_dimension, keyword_arguments)
 
 
-def get_interface_from_positional_args(interface, argument_types, argument_dimensions, argument_intent=None,
-                                       uniform=None):
+def get_interface_from_positional_args(interface, argument_types, argument_dimensions, argument_intent, uniform):
     """Faster than get_interface_from_keyword_args but does not work with optional arguments"""
-    key = Interface.generate_dict_key(argument_types, argument_dimensions, argument_intent, uniform)
-    if uniform is not None:
-        if key in interface.agnostic_key[uniform]:
-            # Return the list of names
-            key_list = interface.agnostic_key[uniform][key]
-            if len(key_list) == 1:
-                return interface[key_list[0]]
-            else:
-                raise Error.InterfaceNotFound("More than a matching routine found for interface : %s" % interface.name)
-    else:
-        try:
-            subprogram_name = interface.key[key]
-        except KeyError:
-            raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
-        # Return corresponding subprogram
-        return interface[subprogram_name]
+    # Sort the interface by number of mandatory arguments
+    interface.subprogram.sort(key=lambda x: len(x.mandatory_da), reverse=True)
+    for subprogram in interface.subprogram:
+        len_arg = len(subprogram.mandatory_da)
+        # Exclude interface, that expects more arguments than the ones used
+        if len_arg > len(argument_types):
+            continue
+        if argument_intent is not None:
+            argument_intent = argument_intent[:len_arg]
+        key = Interface.generate_dict_key(argument_types[:len_arg], argument_dimensions[:len_arg],
+                                          argument_intent,
+                                          uniform)
+        if uniform is not None:
+            if key in interface.agnostic_key[uniform]:
+                # Return the list of names
+                key_list = interface.agnostic_key[uniform][key]
+                if len(key_list) == 1:
+                    return interface[key_list[0]]
+                else:
+                    raise Error.InterfaceNotFound("More than a matching routine found for interface : %s" % interface.name)
+        else:
+            try:
+                subprogram_name = interface.key[key]
+            except KeyError:
+                continue
+            # Return corresponding subprogram
+            return interface[subprogram_name]
+    raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
 
 
 def get_interface_from_keyword_args(interface, argument_types, argument_dimensions, keyword_arguments):

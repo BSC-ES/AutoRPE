@@ -4,6 +4,8 @@ from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 class Subprogram(Procedure):
     def __init__(self, _name, module, is_external=False):
         super(Subprogram, self).__init__(_name, module)
+        self.dummy_arguments = []
+        self.mandatory_da = []
         self.interface = None
         self.scope = None
         self.declares = None

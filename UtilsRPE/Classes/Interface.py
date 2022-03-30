@@ -22,9 +22,10 @@ def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform=None):
             if t == 'wp':
                 el_types[index] = VariablePrecision.value_of_working_precision['wp']
 
-    key = [len(el_types)] + el_types + el_dimensions
-
-    string_to_hash = "".join([str(k) for k in key])
+    key = [str(len(el_types))] + el_types + [str(ed) for ed in el_dimensions]
+    # Ordering alphabetically avoid error when the order is changed by mean of keywords
+    key.sort()
+    string_to_hash = "".join([k for k in key])
     hash_object = hashlib.md5(string_to_hash.encode())
     return hash_object.hexdigest()
 
@@ -63,7 +64,7 @@ class Interface:
             mandatory_da_type = [da.type for da in mandatory_da]
             mandatory_da_dim = [da.dimension for da in mandatory_da]
             mandatory_da_intent = [da.intent for da in mandatory_da]
-            key = generate_dict_key(mandatory_da_type, mandatory_da_dim)
+            # key = generate_dict_key(mandatory_da_type, mandatory_da_dim)
             agnostic_key_all = generate_dict_key(mandatory_da_type, mandatory_da_dim,
                                                  el_intent=mandatory_da_intent, uniform='all')
             # This is needed in post processing phase, when just intent out/inout intent have to be coherent

@@ -237,8 +237,10 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         if dummy_argument not in found_vars:
             raise Error.VariableNotFound("The variable %s is misspelled in subprogram %s declaration in module %s "
                                          % (dummy_argument, routine_name, module.name))
-
-        subprogram.get_variable_by_name(dummy_argument).position = index
+        dummy_argument = subprogram.get_variable_by_name(dummy_argument)
+        dummy_argument.position = index
+        if not dummy_argument.is_optional:
+            subprogram.mandatory_da.append(dummy_argument)
     # Order dummy_arguments by position
     subprogram.dummy_arguments.sort(key=lambda x: x.position)
     if subprogram_type == Subprogram.Function:
@@ -454,7 +456,6 @@ def find_types(module, vault):
                     v.is_pointer = is_pointer
                     v.is_member_of = type_name
                     derived_type.add_variable(v)
-                    derived_type.dummy_arguments.append(v)
                     variable_counter += 1
     # Now that also the variables have been added to data structure we can fill the dictionary
     for dt in derived_types:
