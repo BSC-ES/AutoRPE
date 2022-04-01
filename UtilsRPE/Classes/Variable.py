@@ -21,6 +21,7 @@ class Variable:
         self.is_retval = False
         self.is_pointer = False
         self.position = None
+        self.mandatory_position = None
         self.is_allocatable = False
         self.appears_in_namelist = False
         self.is_used_in_external = None

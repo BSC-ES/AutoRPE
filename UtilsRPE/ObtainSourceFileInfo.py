@@ -241,6 +241,8 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         dummy_argument.position = index
         if not dummy_argument.is_optional:
             subprogram.mandatory_da.append(dummy_argument)
+        for m_i, m_da in enumerate(subprogram.mandatory_da):
+            m_da.mandatory_position = m_i
     # Order dummy_arguments by position
     subprogram.dummy_arguments.sort(key=lambda x: x.position)
     if subprogram_type == Subprogram.Function:

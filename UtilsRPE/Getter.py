@@ -360,7 +360,7 @@ def get_dimension_of_contents(contents, block, vault):
     return var.dimension
 
 
-def get_interface(arguments, interface, block, vault, argument_intent=None, uniform=None):
+def get_interface(arguments, interface, block, vault, uniform_intent=None):
     optional_da = []
     for subprogram in interface.subprogram:
         for da in subprogram.dummy_arguments:
@@ -373,34 +373,43 @@ def get_interface(arguments, interface, block, vault, argument_intent=None, unif
     for index, kwa in enumerate(keyword_arguments):
         if kwa in optional_da:
             continue
+        elif kwa in mandatory_arguments:
+            new_index = [da.mandatory_position for da in interface.subprogram[0].mandatory_da if da.name == kwa][0]
+            if len(mandatory_arguments) != new_index:
+                raise Error.ExceptionNotManaged("The argument should be inserted in position new_index")
+            else:
+                mandatory_arguments.append(arguments[index])
         else:
             mandatory_arguments.append(arguments[index])
     argument_dimension = [get_dimension_of_contents(argument, block, vault) for argument in mandatory_arguments]
     argument_types = [get_type_of_contents(argument, block, vault) for argument in mandatory_arguments]
 
-    return get_interface_from_mandatory_arguments(interface, argument_types, argument_dimension, argument_intent,
-                                                  uniform)
+    return get_interface_from_mandatory_arguments(interface, argument_types, argument_dimension,
+                                                  uniform_intent)
 
 
-def get_interface_from_mandatory_arguments(interface, argument_types, argument_dimensions, argument_intent, uniform):
+def get_interface_from_mandatory_arguments(interface, argument_types, argument_dimensions, uniform_intent):
     """Based on mandatory argument types and dimension, see which interface subroutine matches"""
     # Sort the interface by number of mandatory arguments
     interface.subprogram.sort(key=lambda x: len(x.mandatory_da), reverse=True)
-    for subprogram in interface.subprogram:
-        len_arg = len(subprogram.mandatory_da)
+    # Search among those subroutines that have enough arguments to match
+    subprogram = [s for s in interface.subprogram if len(argument_types) <= len(s.dummy_arguments)]
+    for s in subprogram:
+        len_arg = len(s.mandatory_da)
         # Exclude interface, that expects more arguments than the ones used
         if len_arg > len(argument_types):
             continue
-        if argument_intent is not None:
-            argument_intent = argument_intent[:len_arg]
+        argument_intent = []
+        if uniform_intent is not None:
+            argument_intent = [da.intent for da in s.mandatory_da]
         # Some of the actual arguments, ca be optional not specified via keyword
         key = Interface.generate_dict_key(argument_types[:len_arg], argument_dimensions[:len_arg],
                                           argument_intent,
-                                          uniform)
-        if uniform is not None:
-            if key in interface.agnostic_key[uniform]:
+                                          uniform_intent)
+        if uniform_intent is not None:
+            if key in interface.agnostic_key[uniform_intent]:
                 # Return the list of names
-                key_list = interface.agnostic_key[uniform][key]
+                key_list = interface.agnostic_key[uniform_intent][key]
                 if len(key_list) == 1:
                     return interface[key_list[0]]
                 else:
