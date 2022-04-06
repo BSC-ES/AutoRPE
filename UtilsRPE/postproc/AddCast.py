@@ -21,15 +21,15 @@ class SubprogramCast:
 def add_casts(original_modules, dictionary_of_fix):
     import AutoRPE.UtilsRPE.postproc.OriginalFilesManager as OriginalFilesManager
     print("\n")
-    list_interface = []
+    module_procedure = []
     len_of_fix = len(dictionary_of_fix)
     for fix_ind, subprogram_name in enumerate(dictionary_of_fix):
         print("\rFixing exception %i/%i subprogram %s" % (fix_ind + 1, len_of_fix, subprogram_name), end="")
         subprogram_cast = dictionary_of_fix[subprogram_name]
 
         for key in subprogram_cast:
-            if len(subprogram_cast[key]) > 10:
-                list_interface.append([subprogram_name, key])
+            if len(subprogram_cast[key]) > 10 and not  subprogram_name == 'prt_ctl_mp_prtctl':
+                module_procedure.append([subprogram_cast[key][0].subprogram, key])
                 continue
             subprogram_calls = subprogram_cast[key]
             # Remove identical calls because they could be fixed twice
@@ -66,8 +66,10 @@ def add_casts(original_modules, dictionary_of_fix):
                 if not fixed:
                     raise Error.LineNotFound("call %s not found" % call)
     print("\n")
-    for interface in list_interface:
-        print("Function %s not fixed, and interface is needed on dummy %s" % (interface[0], interface[1]))
+    for m_p in module_procedure:
+        print("Function %s, level %i not fixed, and interface is needed on dummy %s" % (m_p[0].name,
+                                                                                        m_p[0].level,
+                                                                                        m_p[1]))
     return original_modules
 
 
@@ -82,9 +84,9 @@ def fill_cast_obj(subprogram_call, vault):
                     arg.type = arg.variable.type
                 else:
                     arg.type = Getter.get_type_of_contents(arg.name, s_call.block, vault)
-            # Fast check trough keys that a certain interface exists
-            if s_call.subprogram.interface and Getter.check_interface(s_call):
-                continue
+            # Check if the interface need to be changed
+            if s_call.subprogram.interface:
+                update_interface_call(s_call, vault)
             for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
                 # If dummy_a is of the same type of argument
                 # or one is wp and the other is dp:return True if wp=dp, False otherwise
@@ -118,8 +120,8 @@ def fill_cast_obj(subprogram_call, vault):
 
                 # The value of the argument can be modified by the call
                 else:
-                    pass
-                    print("This should not happen! Check the modify variable script %s" % s_call.call)
+                    if not s_call.call.count('lbc_lnk'):
+                        print("This should not happen! Check the modify variable script %s" % s_call.call)
                     # raise Error.ExceptionNotManaged("This should not happen! Check the modify variable script")
         # else:
         #     # This is only temporal, we don't need to check external calls, they should be already ok
@@ -161,15 +163,14 @@ def get_cast_dictionary(vault):
     for interface in vault.interfaces_dictionary:
         vault.interfaces_dictionary[interface].generate_key()
     # Update interface in dictionary of calls (len changes removing calls to dp interface, and adding sp)
-    for call in list(dictionary_of_calls):
-        if dictionary_of_calls[call][0].subprogram.interface:
-            update_interface(dictionary_of_calls, call, vault)
+    # update_interface(vault)
 
     while change_dummy:
         change_dummy = False
         # Update key at every cycle, since dummy keep changing
         for interface in vault.interfaces_dictionary:
             vault.interfaces_dictionary[interface].generate_key()
+
         # Dictionary that will contain all the subprogram calls that need fix for each subprogram
         dictionary_of_cast = {}
         # Analyze all the call and add cast where needed
@@ -383,39 +384,57 @@ def create_unique_interface(key, fix):
     return fix
 
 
-def update_interface(dictionary_of_calls, call, vault):
-    # Make a copy, since we will be removing items from the list
-    subprogram_call = dictionary_of_calls[call][:]
-    for s_call in subprogram_call:
-        # The precision of the variable may have changed, update it
-        for arg in s_call.arguments:
-            if arg.variable:
-                arg.type = arg.variable.type
-        # Get the interface subprogram now that keys have been updated
-        interface = check_interface(s_call, vault)
-        if not interface:
-            interface = check_interface(s_call, vault, uniform_intent='in')
-        if interface and interface != s_call.subprogram:
-            dictionary_of_calls[call].remove(s_call)
-            s_call.subprogram = interface
+def update_interface(vault):
+    for call_list in list(vault.dictionary_of_calls):
+        call_list = vault.dictionary_of_calls[call_list]
+        # Make a copy, since we will be removing items from the list
+        subprogram_call = call_list[:]
+        if subprogram_call[0].subprogram.interface:
+            for s_call in subprogram_call:
+                update_interface_call(s_call, vault)
+
+
+def update_interface_call(subprogram_call, vault):
+    # The precision of the variable may have changed, update it
+    call = subprogram_call.subprogram.name + "_mp_" + subprogram_call.subprogram.module.name
+    for arg in subprogram_call.arguments:
+        if arg.variable:
+            arg.type = arg.variable.type
+    # Get the interface subprogram now that keys have been updated
+    interface = check_interface(subprogram_call, vault)
+    if not interface:
+        # Casting intent in arguments, an interface should be found
+        interface = check_interface(subprogram_call, vault, uniform_intent='in')
+    if interface:
+        if interface != subprogram_call.subprogram:
+            if not interface.has_mixed_interface:
+                raise Error.ExceptionNotManaged("A mixed interface has been found, must be an error")
+            vault.dictionary_of_calls[call].remove(subprogram_call)
+            subprogram_call.subprogram = interface
             new_da = []
-            for da in s_call.dummy_arguments:
+            for da in subprogram_call.dummy_arguments:
                 new_da += [interface.dummy_arguments[da.position]]
-            s_call.dummy_arguments = new_da
+            subprogram_call.dummy_arguments = new_da
             try:
-                dictionary_of_calls[interface.name] += [s_call]
+                vault.dictionary_of_calls[interface.name] += [subprogram_call]
             except KeyError:
-                dictionary_of_calls[interface.name] = [s_call]
+                vault.dictionary_of_calls[interface.name] = [subprogram_call]
+    else:
+        interface = check_interface(subprogram_call, vault, uniform_intent='all')
+        if interface:
+            raise Error.ExceptionNotManaged("A function of level %i need interface. Please, create and rerun"
+                                            % interface.level)
+        else:
+            raise Error.InterfaceNotFound("No possible interface found for call %s. Check" % subprogram_call.call)
 
 
 def check_interface(subprogram_call, vault, uniform_intent=None):
     """The vault has been created with wp=dp, so some interfaces are the _dp instead of _sp"""
     interface = subprogram_call.subprogram.interface
     called_arguments = CallManager.find_call_arguments(subprogram_call.call)
-    argument_intent = [a.intent for a in subprogram_call.dummy_arguments]
 
     try:
-        return Getter.get_interface(called_arguments, interface, subprogram_call.block, vault, argument_intent, uniform_intent)
+        return Getter.get_interface(called_arguments, interface, subprogram_call.block, vault, uniform_intent)
     except Error.InterfaceNotFound:
         return False
 

@@ -27,15 +27,27 @@ def get_var_to_convert(root_namelist, vault):
 
     # Propagate dependencies of the variables using same_as property
     for n, var in enumerate(banned_variables):
+        var.is_banned = True
         for additional_var_hash in var.same_as:
             # This loop could be simplified, but would cause a mem error
             additional_var = vault.get_variable_from_hash(additional_var_hash)
-            if additional_var not in banned_variables:
+            if not additional_var.is_banned:
+                additional_var.is_banned = True
                 banned_variables.append(additional_var)
                 additional_var.type = "dp"
 
+    single_precision_variables = [a for a in analyzed_variables if a.type == 'wp']
+    for var in single_precision_variables:
+        for additional_var_hash in var.same_as:
+            # This loop could be simplified, but would cause a mem error
+            additional_var = vault.get_variable_from_hash(additional_var_hash)
+            if additional_var not in single_precision_variables:
+                if additional_var.is_banned:
+                    raise Error.ExceptionNotManaged("Some problem with dependency")
+                single_precision_variables.append(additional_var)
+                additional_var.type = "wp"
+    single_precision_variables = list(set([b for b in single_precision_variables if b.original_type == 'dp']))
     banned_variables = list(set([b for b in banned_variables if b.original_type in ['wp', 'sp']]))
-    single_precision_variables = [a for a in analyzed_variables if a.type == 'wp' and a.original_type == 'dp']
 
     # Keep unique values of variables that really need to change precision
     return banned_variables, single_precision_variables
