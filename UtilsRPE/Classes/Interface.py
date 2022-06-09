@@ -23,8 +23,6 @@ def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform_intent=No
             el_types[index] = VariablePrecision.value_of_working_precision['wp']
 
     key = [str(len(el_types))] + el_types + [str(ed) for ed in el_dimensions]
-    # # Ordering alphabetically avoid error when the order is changed by mean of keywords
-    # key.sort()
     string_to_hash = "".join([k for k in key])
     hash_object = hashlib.md5(string_to_hash.encode())
     return hash_object.hexdigest()
@@ -60,8 +58,8 @@ class Interface:
         self.agnostic_key['in'] = {}
         for module_procedure in self.subprogram:
             mandatory_da_type = [da.type for da in module_procedure.mandatory_da]
-            mandatory_da_dim = [da.dimension for da in  module_procedure.mandatory_da]
-            mandatory_da_intent = [da.intent for da in  module_procedure.mandatory_da]
+            mandatory_da_dim = [da.dimension for da in module_procedure.mandatory_da]
+            mandatory_da_intent = [da.intent for da in module_procedure.mandatory_da]
             # key = generate_dict_key(mandatory_da_type, mandatory_da_dim)
             agnostic_key_all = generate_dict_key(mandatory_da_type, mandatory_da_dim,
                                                  el_intent=mandatory_da_intent, uniform_intent='all')
