@@ -58,7 +58,7 @@ rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
 type_name_begin = r'\btype\b.*\b%s\b'
 
 # Captures simple types declaration
-type_declaration = r'\btype(,|\s)(?!\().*::\s+(\w+)'
+type_declaration = r'^\s*\btype(,|)(?!\().*(::|)\s+(\w+)'
 # simple_type_declaration = r"^ *type[^()]*[ \t](\w+) *$"
 # # Captures just types declaration with extended the attribute
 # extended_type_declaration = r"^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"

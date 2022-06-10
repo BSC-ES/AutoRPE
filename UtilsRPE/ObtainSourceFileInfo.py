@@ -419,6 +419,8 @@ def find_types(module, vault):
     type_name = None
     variable_counter = None
     for _index, line in enumerate(module.lines):
+        # Avoid match with line with 'TYPE' in string
+        line = MaskCreator.mask_literal(line)
         # Look if routine starts with subroutine
         if not in_type_declaration:
             # Check if a type has been declared
@@ -426,7 +428,7 @@ def find_types(module, vault):
             if m:
                 in_type_declaration = True
                 variable_counter = 0
-                type_name = m.group(2)
+                type_name = m.group(3)
                 extended_type = None
                 # Case in which a type is extending another type, search the extended type name
                 extend_statement = re.search(RegexPattern.name_occurrence % "extends", line, re.I)

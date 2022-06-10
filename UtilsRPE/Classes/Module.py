@@ -95,7 +95,7 @@ class Module(SourceFile.SourceFile):
             # Regex is needed here to avoid match like "END MODULE obs_types", and pop on an empty stack
             elif re.search(RegexPattern.name_occurrence % "type", _line, re.I):
                 _pattern = RegexPattern.type_declaration
-                _group_idx = 2
+                _group_idx = 3
         # We are changing block
         if _pattern is not None:
             # We are exiting a block, get up one level in stack
