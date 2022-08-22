@@ -86,6 +86,7 @@ class BinaryTree:
             elif job.status == "RUNNING":
                 # Check the job has finished
                 self.check_running(job)
+
             elif job.status == "SUSPENDED":
                 self.check_child(job)
             # Register the change if any
@@ -196,17 +197,9 @@ class BinaryTree:
         all_finished = all([c.status == "FAILED" or c.status == "SUCCESS" for c in job.child])
         if all_finished:
             # The initial reshuffled job is being analyzed
-            if job.reshuffle and (job.incremental_id == 0 or not job.parent.reshuffle):
-                # The failed child must be discarded, since it contains the combination of prole that fails
-                child = [c for c in job.child if not c.status == "FAILED"]
-                max_len = max([len(c.id_reduced_precision) for c in child])
-                for c in child:
-                    if len(c.id_reduced_precision) == max_len:
-                        job.id_reduced_precision = c.id_reduced_precision
-                        job.banned_variables = c.banned_variables
-                        self.move_to_success(job)
-                        return
-
+            if job.reshuffle and (job.parent is None or not job.parent.reshuffle):
+                self.manage_reshuffled_job(job)
+                return
             for child in job.child:
                 # Get the banned variables from all the child
                 job.banned_variables += child.banned_variables
@@ -223,6 +216,36 @@ class BinaryTree:
                 self.move_to_success(job)
             else:
                 self.move_to_pending(job)
+
+    def manage_reshuffled_job(self, job):
+        # The failed child must be discarded, since it contains the combination of prole that fails
+        child = [c for c in job.child if not c.status == "FAILED"]
+        max_len = max([len(c.id_reduced_precision) for c in child])
+        for c in child:
+            if len(c.id_reduced_precision) == max_len:
+                job.id_reduced_precision = c.id_reduced_precision
+                job.banned_variables = c.banned_variables
+                job.child = job.reshuffle
+                for i_job in self.all():
+                    if i_job.hash == c.child_number:
+                        for var_id in i_job.id_reduced_precision:
+                            self.ban_variable(job, var_id)
+                        # There can be more than one, the recursive function will take care of banning identical jobs
+                        break
+                self.move_to_success(job)
+
+                return
+
+    def ban_variable(self, job, var_id):
+        for c in job.child:
+            if var_id in c.id_reduced_precision:
+                c.id_reduced_precision.remove(var_id)
+                c.banned_variables.append(var_id)
+                if not c.id_reduced_precision:
+                    self.move_to_failed(c)
+                self.ban_variable(c, var_id)
+        return
+
 
     def print_status(self):
         """

@@ -9,6 +9,7 @@ class Job(RemoteManager):
     def __init__(self,
                  id_reduced_precision,
                  forced_ids,
+                 banned_variables,
                  analysis_variables,
                  reduced_precision_level,
                  communicator,
@@ -35,8 +36,8 @@ class Job(RemoteManager):
         self.level = None
         self.cluster_divided = False
 
-        # Other thinks that need to be saved
-        self.banned_variables = []
+        # Other things that need to be saved
+        self.banned_variables = banned_variables[:]
         self.local_folder = local_folder
         self.max_retrials = 1
         self.retrials = 0
@@ -63,26 +64,39 @@ class Job(RemoteManager):
             # Returning the child plus their descendants
             return self.child[:] + child_descendants
 
-    def spawn_children(self, _id_subset=None):
+    def create_child(self, _id_subset, _index):
+        child = Job(id_reduced_precision=_id_subset,
+                    forced_ids=self.forced_ids,
+                    analysis_variables=self.analysis_variables,
+                    banned_variables=self.banned_variables,
+                    reduced_precision_level=self.reduced_precision_level,
+                    communicator=self.communicator,
+                    vault=self.vault,
+                    template=self.template,
+                    local_folder=self.local_folder,
+                    result_filename=self.result_filename,
+                    counter=self.counter
+                    )
+
+        child.parent = self
+        child.child_number = _index
+        child.level = self.level + 1
+        return child
+
+    def spawn_children(self):
         # Creates set for the two child
-        if not _id_subset:
-            _id_subset = self.divide_set_cluster()
-        # self.child = []
+        _id_subset = self.divide_set_cluster()
+
         for index, id_subset in enumerate(_id_subset):
-            child = Job(id_reduced_precision=id_subset,
-                        forced_ids=self.forced_ids,
-                        analysis_variables=self.analysis_variables,
-                        reduced_precision_level=self.reduced_precision_level,
-                        communicator=self.communicator,
-                        vault=self.vault,
-                        template=self.template,
-                        local_folder=self.local_folder,
-                        result_filename=self.result_filename,
-                        counter=self.counter
-                        )
-            child.parent = self
-            child.child_number = index
-            child.level = self.level + 1
+            child = self.create_child(id_subset, index)
+            self.child.append(child)
+
+    def run_children(self, _id_subset, _banned_variables, children_index):
+        self.child = []
+        for id_subset, banned_variables, child_index in (zip(_id_subset, _banned_variables, children_index)):
+            child = self.create_child(id_subset, child_index)
+            child.banned_variables = banned_variables
+            child.reshuffle = True
             self.child.append(child)
 
     def divide_set_module(self, variables):
@@ -142,26 +156,18 @@ class Job(RemoteManager):
                 return set1, set2
 
     def divide_set_cluster(self):
+        """Divide the set of variables to analyze taking into account """
+        # Just one variable left, no possibility to further subdivide: fail
+        if len(self.id_reduced_precision) == 1:
+            raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
+
         # Divide the variables in the analysis set (not in the variable_set, where also forced can be found)
         variables = [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
 
-        # Variables not in clusters have assigned id -1
-        single_cluster = [v.id for v in variables if v.cluster_id == -1]
-        # All the rest are clusters
-        cluster_var = [var.id for var in variables if var.cluster_id != -1]
-        if len(single_cluster):
-            # Mixed cluster and single variables: divide into two different branches
-            if len(cluster_var):
-                set1 = single_cluster
-                set2 = cluster_var
-            elif len(variables) == 1:
-                raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
-            # Just single variables: divide by module/subroutine
-            else:
-                set1, set2 = self.divide_set_module(variables)
-        else:
-            # Get cluster ids
-            cluster_id = [var.cluster_id for var in variables]
+        # Get cluster ids
+        cluster_id = [var.cluster_id for var in variables]
+        # We are dealing with clusters
+        if -1 not in cluster_id:
             # It is necessary to sort the clusters otherwise the order can be different in different runs
             # leading to different groups with different hashes, which prevents reproducibility
             cluster_id = list(set(cluster_id))
@@ -184,6 +190,10 @@ class Job(RemoteManager):
                     set2 = [v for v in set2 if v.cluster_id != c_id]
                 set1 = [v.id for v in set1]
                 set2 = [v.id for v in set2]
+        # 4 - Just independent variables, either global or local: divide by module/subroutine
+        else:
+            set1, set2 = self.divide_set_module(variables)
+
         return set1, set2
 
     def divide_function_level(self, variables):

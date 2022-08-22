@@ -17,6 +17,7 @@ class RemoteManager:
         self.analysis_variables = analysis_variables
         self.incremental_id = counter.up() if counter else 0
         self.communicator = communicator
+        self.reduced_precision_level = reduced_precision_level
         self.job_name = "%i-%s" % (self.incremental_id, self.hash)
         self.num_proc = 48
         self.remote_scratch = self.communicator.remote_scratch
@@ -35,8 +36,6 @@ class RemoteManager:
         self.elapsed_time = None
         self.job_id = None
         self._result = None
-
-        self.reduced_precision_level = reduced_precision_level
 
         # The default status is PENDING
         self._status = "PENDING"
@@ -57,7 +56,7 @@ class RemoteManager:
         # Sort in order of raising id
         self.variable_set.sort()
         # Convert to string the list of idf
-        string_to_hash = "".join([str(i_id) for i_id in self.variable_set])
+        string_to_hash = "".join([str(i_id) + '_' + str(self.reduced_precision_level) for i_id in self.variable_set])
         # Create the hash
         hash_object = hashlib.md5(string_to_hash.encode())
         return hash_object.hexdigest()
@@ -153,24 +152,25 @@ class RemoteManager:
         # Loop over all the variables:
         # If he id is in the list of variables, set the precision to the provided one.
         # Otherwise, set it to double precision (52 significant bits )
-        analysis_variables = self.analysis_variables[:]
+        # analysis_variables = self.analysis_variables[:]
+        analysis_variables = [[v.id, v.precision] for v in self.analysis_variables]
         for index, v in enumerate(analysis_variables):
-            if v.id in self.variable_set:
-                v.precision = self.reduced_precision_level
-            else:
-                v.precision = 52
+            if v[1] is None:
+                raise Exception('This should be assigned')
+            if v[0] in self.variable_set:
+                v[1] = self.reduced_precision_level
 
         # Sort rpe variables in ascending ID order
-        analysis_variables.sort(key=lambda x: x.id)
+        analysis_variables.sort(key=lambda v: v[0])
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
         namelist = ["! namelist variable precisions\n&precisions\n"]
-        for var in analysis_variables:
+        for [v_id, v_precision], var_obj in zip(analysis_variables, self.analysis_variables):
             # if var.precision == 52 and exclude_double_precision:
             #     continue
             # if var.precision is None:
             #     continue
             namelist.append(
-                line_text % (var.id, var.precision, var.name, var.procedure.name, var.procedure.module.name))
+                line_text % (v_id, v_precision, var_obj.name, var_obj.procedure.name, var_obj.procedure.module.name))
         namelist.append("/\n")
         return "".join(namelist)
 
@@ -251,10 +251,11 @@ class RemoteManager:
     def update_parameters(self):
         from os.path import isdir
         from os import mkdir
-        self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
-        self.job_name = "%i-%s" % (self.incremental_id, self.hash)
+        job_hash = self.hash
+        self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, job_hash)
+        self.job_name = "%i-%s" % (self.incremental_id, job_hash)
 
-        self.remote_jobscript_path = "%s/%s.cmd" % (self.remote_logdir, self.hash)
-        self.remote_namelist = "%s/%s" % (self.remote_namelist_dir, self.hash)
+        self.remote_jobscript_path = "%s/%s.cmd" % (self.remote_logdir, job_hash)
+        self.remote_namelist = "%s/%s" % (self.remote_namelist_dir, job_hash)
 
         self.jobscript = self.generate_jobscript()

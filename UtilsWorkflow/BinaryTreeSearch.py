@@ -34,7 +34,7 @@ class GracefulKiller:
 class BinaryTreeSearch:
     def __init__(self, remote_hostname, remote_user, remote_scratch,
                  local_folder, job_template, vault,
-                 reduced_precision_level, accuracy_test, max_running_jobs,
+                 original_precision_level, reduced_precision_level, accuracy_test, max_running_jobs,
                  experiment_name="BinaryTreeSearch", checkpoint_name=None):
 
         self.experiment_name = experiment_name
@@ -48,6 +48,7 @@ class BinaryTreeSearch:
         self.communicator = SSH(user=self.remote_user, host=self.remote_hostname, remote_scratch=self.remote_scratch)
 
         # Parameters of the analysis
+        self.original_precision_level = original_precision_level
         self.reduced_precision_level = reduced_precision_level
 
         # Experiment related parameter
@@ -65,19 +66,20 @@ class BinaryTreeSearch:
         # Used to give an incremental ID to jobs  (for visualization)
         self.counter = Counter()
 
-    def setup(self):
+    def setup(self, id_reduced_precision, forced_ids, id_banned_var):
         """
         This method sets up the experiment driver in order to start with the experiment.
         """
         from AutoRPE.UtilsWorkflow.Job import Job
         from AutoRPE.UtilsWorkflow.BinaryTree import BinaryTree
-        print("Starting analysis with %i variables" % len(self.analysis_variables))
+        print("Starting analysis with %i variables" % len(id_reduced_precision))
         # Create the starting job or recover it from a checkpoint
         if self.checkpoint_name is None:
             # Creating the first set that will include all the variables
-            root = Job(id_reduced_precision=[v.id for v in self.analysis_variables],
-                       forced_ids=[],
+            root = Job(id_reduced_precision=[ids for ids in id_reduced_precision if ids not in id_banned_var],
+                       forced_ids=[ids for ids in forced_ids if ids not in id_banned_var],
                        analysis_variables=self.analysis_variables,
+                       banned_variables=id_banned_var,
                        reduced_precision_level=self.reduced_precision_level,
                        communicator=self.communicator,
                        vault=self.vault,
@@ -97,13 +99,17 @@ class BinaryTreeSearch:
         # Save the experiment driver in the class object
         self.binary_tree = binary_tree
 
-    def initial_check(self):
+    def initial_check(self, forced_id=[], banned_id=[]):
         from AutoRPE.UtilsWorkflow.Job import Job
         import time
-        # Make a double-precision run to be sure that the accuracy test works as expected
+        # Make a original-precision run to be sure that the accuracy test works as expected
+        for var in self.analysis_variables:
+            var.precision = self.original_precision_level
+
         check_job = Job(id_reduced_precision=[],
-                        forced_ids=[],
+                        forced_ids=forced_id,
                         analysis_variables=self.analysis_variables,
+                        banned_variables=banned_id,
                         reduced_precision_level=self.reduced_precision_level,
                         communicator=self.communicator,
                         vault=self.vault,
@@ -123,6 +129,14 @@ class BinaryTreeSearch:
         else:
             raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")
 
+    def root_job_succeeded(self):
+        """Return true once the root node succeeded"""
+        # In case the root of the tree fails, raise an error
+        if self.binary_tree.root.status == "FAILED":
+            raise AssertionError("Whole set job ended with a failed result. Should check what happened.")
+        # The status of the root will be SUSPENDED until the entire tree has been checked
+        return self.binary_tree.root.status == "SUCCESS"
+
     def run(self):
         # Pass the communicator to the accuracy test, so it can download the data
         self.accuracy_test.communicator = self.communicator
@@ -131,42 +145,31 @@ class BinaryTreeSearch:
         # Otherwise it would mean that we are trying to do something impossible.
         self.initial_check()
 
-        # After that we will initialize the experiment driver
-        self.setup()
+        # First run the cluster analysis
+        cluster_var_root = self.run_analysis(id_reduced_precision=self.get_cluster_var(),
+                                             id_forced_var=[],
+                                             id_banned_var=[])
 
-        # Define a condition to keep iterating with the refinement
-        def root_job_succeeded(_job):
-            if _job.status == "FAILED":
-                raise AssertionError("Whole set job ended with a failed result. Should check what happened.")
-            # The root_job_succeeded of running will be True until the status of the job becomes SUCCESS
-            return _job.status == "SUCCESS"
+        local_var_root = self.run_analysis(id_reduced_precision=self.get_local_var(),
+                                           id_forced_var=[],
+                                           id_banned_var=[])
 
-        # Use a signal catcher to handle experiment pause
-        killer = GracefulKiller()
-        change_counter = 0
-        # Run the whole analysis until the root job succeed
-        while not root_job_succeeded(self.binary_tree.root):
-            # Loop through the jobs in the queue and take actions if required
-            step_change = self.binary_tree.step()
+        global_var_root = self.run_analysis(id_reduced_precision=self.get_global_var(),
+                                            id_forced_var=[],
+                                            id_banned_var=[])
 
-            # In case there hasn't been any change, this prevents the script of polling SLURM too much
-            if step_change == 0:
-                time.sleep(10.0)
-                # pass
-            else:
-                # Check how many jobs did change status in order to save experiment checkpoints from time to time
-                change_counter += step_change
-                if change_counter > 10:
-                    self.binary_tree.checkpoint()
-                    change_counter = 0
+        local_cluster_var_root = self.run_analysis(id_reduced_precision=local_var_root.id_reduced_precision[:],
+                                                   id_forced_var=cluster_var_root.id_reduced_precision[:],
+                                                   id_banned_var=[])
 
-            # If there was a signal during this loop:
-            if killer.kill_now:
-                self.binary_tree.checkpoint(filename="paused_checkpoint.pkl")
-                print("Exiting...")
-                exit(0)
+        local_cluster_global_root = self.run_analysis(id_reduced_precision=local_cluster_var_root.id_reduced_precision[:],
+                                                      id_forced_var=cluster_var_root.id_reduced_precision[:] +
+                                                                    global_var_root.id_reduced_precision[:],
+                                                      id_banned_var=[])
 
-        self.print_root_configuration()
+        for var_id in local_cluster_global_root.id_reduced_precision + local_cluster_global_root.forced_ids:
+            self.vault.get_variable_by_id(var_id).precision = self.reduced_precision_level
+        self.print_root_configuration(local_cluster_global_root)
 
         # Saving a last checkpoint
         self.binary_tree.checkpoint(iteration=1000, filename="end_checkpoint.pkl")
@@ -190,25 +193,25 @@ class BinaryTreeSearch:
         root.vault = self.vault
         return binary_tree
 
-    def print_root_configuration(self):
+    def print_root_configuration(self, root):
         import calendar
         ts = calendar.timegm(time.gmtime())
         filename = self.experiment_name + "_root_configuration_" + str(ts)
         # Save list of variables into a txt file
         # Sort and keep only unique values
-        id_reduced_precision = self.binary_tree.root.id_reduced_precision
+        id_reduced_precision = root.id_reduced_precision + root.forced_ids
         line_format = "%5i # %20s %25s %20s %5s\n"
-        banned_id = self.binary_tree.root.banned_variables
+        banned_id = root.banned_variables
         with open(filename, "w") as output_file:
             # Add header
-            output_file.write("   ID " + " "*5 +
+            output_file.write("   ID " + " " * 5 +
                               "#" +
-                              " "*13 +
-                              "variable name" + " "*11 +
-                              "subprogram name" + " "*9 +
-                              "module name" + " "*3 +
+                              " " * 13 +
+                              "variable name" + " " * 11 +
+                              "subprogram name" + " " * 9 +
+                              "module name" + " " * 3 +
                               "variable precision" + "\n"
-                              + 100*"#" + "\n")
+                              + 100 * "#" + "\n")
             # Add variables
             analysis_set = id_reduced_precision + banned_id
             analysis_set.sort()
@@ -217,3 +220,50 @@ class BinaryTreeSearch:
                 variable_precision = '52' if var_id in banned_id else '23'
                 output_file.write(line_format %
                                   (v.id, v.name, v.procedure.name, v.procedure.module.name, variable_precision))
+
+    def get_cluster_var(self):
+        # The variables belonging to cluster have a cluster id assigned
+        return [v.id for v in self.analysis_variables if v.cluster_id != -1]
+
+    def get_global_var(self):
+        # Global independent variables belong to main and are not assigned a cluster id
+        return [v.id for v in self.analysis_variables if v.cluster_id == -1 and v.procedure.name == 'main']
+
+    def get_local_var(self):
+        # Variables not in clusters have assigned id -1
+        return [v.id for v in self.analysis_variables if v.cluster_id == -1 and not v.procedure.name == 'main']
+
+    def run_analysis(self, id_reduced_precision, id_forced_var, id_banned_var):
+        from AutoRPE.UtilsRPE.Error import ExceptionNotManaged
+        self.setup(id_reduced_precision, id_forced_var, id_banned_var)
+
+        # Use a signal catcher to handle experiment pause
+        killer = GracefulKiller()
+        change_counter = 0
+        # Run the whole analysis until the root job succeed
+        while not self.root_job_succeeded():
+            # Loop through the jobs in the queue and take actions if required
+            step_change = self.binary_tree.step()
+
+            # In case there hasn't been any change, this prevents the script of polling SLURM too much
+            if step_change == 0:
+                time.sleep(10.0)
+                # pass
+            else:
+                # Check how many jobs did change status in order to save experiment checkpoints from time to time
+                change_counter += step_change
+                if change_counter > 10:
+                    # self.binary_tree.checkpoint()
+                    change_counter = 0
+
+            # If there was a signal during this loop:
+            if killer.kill_now:
+                self.binary_tree.checkpoint(filename="paused_checkpoint.pkl")
+                print("Exiting...")
+                exit(0)
+        root = self.binary_tree.root
+        # Now set the reduced precision to those variables that proved safe
+        for v_id in root.id_reduced_precision:
+            root.vault.get_variable_by_id(v_id).precision = self.reduced_precision_level
+
+        return self.binary_tree.root
