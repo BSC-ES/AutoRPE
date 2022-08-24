@@ -55,7 +55,7 @@ class RemoteManager:
         import hashlib
         # Sort in order of raising id
         self.variable_set.sort()
-        # Convert to string the list of idf
+        # Convert to string the list of ids
         string_to_hash = "".join([str(i_id) + '_' + str(self.reduced_precision_level) for i_id in self.variable_set])
         # Create the hash
         hash_object = hashlib.md5(string_to_hash.encode())
@@ -149,28 +149,19 @@ class RemoteManager:
         the reduced precision level provided as argument.
 
         """
-        # Loop over all the variables:
-        # If he id is in the list of variables, set the precision to the provided one.
-        # Otherwise, set it to double precision (52 significant bits )
-        # analysis_variables = self.analysis_variables[:]
-        analysis_variables = [[v.id, v.precision] for v in self.analysis_variables]
-        for index, v in enumerate(analysis_variables):
-            if v[1] is None:
-                raise Exception('This should be assigned')
-            if v[0] in self.variable_set:
-                v[1] = self.reduced_precision_level
-
-        # Sort rpe variables in ascending ID order
-        analysis_variables.sort(key=lambda v: v[0])
+        # Namelist blueprint
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
+        # Namelist text
         namelist = ["! namelist variable precisions\n&precisions\n"]
-        for [v_id, v_precision], var_obj in zip(analysis_variables, self.analysis_variables):
-            # if var.precision == 52 and exclude_double_precision:
-            #     continue
-            # if var.precision is None:
-            #     continue
+        # Order variables by id ascending order
+        self.analysis_variables.sort(key=lambda x: x.id)
+        # Fill namelist
+        for v in self.analysis_variables:
+            # Reduce precision if variable is being analyzed otherwise keep original
+            v_precision =  self.reduced_precision_level if v.id in self.variable_set else v.precision
             namelist.append(
-                line_text % (v_id, v_precision, var_obj.name, var_obj.procedure.name, var_obj.procedure.module.name))
+                line_text % (v.id, v_precision, v.name, v.procedure.name, v.procedure.module.name))
+
         namelist.append("/\n")
         return "".join(namelist)
 
