@@ -199,9 +199,7 @@ class BinaryTreeSearch:
         filename = self.experiment_name + "_root_configuration_" + str(ts)
         # Save list of variables into a txt file
         # Sort and keep only unique values
-        id_reduced_precision = root.id_reduced_precision + root.forced_ids
         line_format = "%5i # %20s %25s %20s %5s\n"
-        banned_id = root.banned_variables
         with open(filename, "w") as output_file:
             # Add header
             output_file.write("   ID " + " " * 5 +
@@ -212,14 +210,12 @@ class BinaryTreeSearch:
                               "module name" + " " * 3 +
                               "variable precision" + "\n"
                               + 100 * "#" + "\n")
-            # Add variables
-            analysis_set = id_reduced_precision + banned_id
-            analysis_set.sort()
-            for var_id in analysis_set:
-                v = self.vault.get_variable_by_id(var_id)
-                variable_precision = '52' if var_id in banned_id else '23'
+            # Put the var in ascending id order
+            root.analysis_variables.sort(key=lambda x: x.id)
+            # Print the variables to file
+            for var in root.analysis_variables:
                 output_file.write(line_format %
-                                  (v.id, v.name, v.procedure.name, v.procedure.module.name, variable_precision))
+                                  (var.id, var.name, var.procedure.name, var.procedure.module.name, var.precision))
 
     def get_cluster_var(self):
         # The variables belonging to cluster have a cluster id assigned
