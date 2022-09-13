@@ -1,6 +1,5 @@
 from __future__ import print_function
 from os.path import dirname, abspath, isfile
-import re
 
 
 # Get all files contained in a source path (recursive)
@@ -16,7 +15,7 @@ def expand_sources(source_path):
     return files
 
 
-# Gets the filepath of the corresponding module
+# Gets the file path of the corresponding module
 def match_module_and_filename(module, filenames):
     import re
     pattern = ".*/%s\.[fFh90]" % module
@@ -24,35 +23,84 @@ def match_module_and_filename(module, filenames):
     return matches
 
 
-def load_variable_list(filename):
-    # Load list of variables
-    from numpy import loadtxt
-    variables = loadtxt(filename, dtype=int).tolist()
-    if not isinstance(variables, list):
-        variables = [variables]
-    return variables
-
-
-def load_file(filename):
-    with open(filename, "r", encoding="latin-1") as f:
-        # Read, strip and keep only lines with content
-        _lines = [_l.strip() for _l in f if _l.strip()]
-    return _lines
-
-# Hardcoded list, this should be solved
-list_of_intrinsics = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                      "isnan", "count", "abs", "mod", "reshape",
-                      "atanh", "sqrt", "log",
-                      "sum",
-                      "erfc",
-                      "dsqrt", "cmplx", "transfer"]
-
-
 def load_intrinsics():
     package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
     with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
-        return [re.search(r"(\w+)", l).groups(0)[0].lower() for l in f]
+        intrinsics = dict((intrinsic.split(',')[0].lower(), intrinsic.split(',')[1]) for intrinsic in f)
+
+    return intrinsics
+
+
+def load_variable_list(filename, vault, is_used=False, precision=False):
+    """Recreate the list of banned variables from the info in comments of banned variable list, because
+    if the AutoRPE version changed during the workflow the ids would no longer correspond to the right variables!"""
+    from numpy import genfromtxt
+    if filename is None:
+        return []
+    # Firs column will be ids of variables, second a separator. Third column: variable name
+    var_name = genfromtxt(filename, dtype='str', usecols=2)
+    # Fourth column the variable subprogram
+    var_procedure = genfromtxt(filename, dtype='str', usecols=3)
+    # Fifth column: variable module
+    var_module = genfromtxt(filename, dtype='str', usecols=4)
+
+    list_of_variables = []
+    for v_name, v_procedure, v_module in zip(var_name, var_procedure, var_module):
+        variable = vault.get_variable_by_info(v_name, v_procedure, v_module)
+        list_of_variables.append(variable)
+
+    if is_used:
+        # On the last column there can be if the variables was used or not
+        usage = genfromtxt(filename, dtype='str', usecols=5)
+        # Separate the list between used or not
+        return [[v for index, v in enumerate(list_of_variables) if usage[index] == 'T'],
+                [v for index, v in enumerate(list_of_variables) if usage[index] == 'F']]
+    elif precision:
+        precision = genfromtxt(filename, dtype='int', usecols=5)
+        # set the final precision
+        for var, prec in zip(list_of_variables, precision):
+            if prec == 10:
+                var.type = 'hp'
+            elif prec == 23:
+                var.type = 'wp'
+            else:
+                var.type = 'dp'
+        return list_of_variables
+    else:
+        # Simply return the list
+        return list_of_variables
+
+
+# Hardcoded list, this should be solved
+list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
+                           "isnan", "count", "abs", "mod", "reshape",
+                           "atanh", "sqrt", "log",
+                           "sum",
+                           "erfc",
+                           "merge",
+                           "dsqrt", "cmplx", "transfer",
+                           "matmul", "dot_product"]
+
+Fortran_builtins = ["dimension", "intent", "type",
+                    "if", "elseif", "elsewhere", "while",
+                    "allocate", "deallocate",
+                    "write", "read", "open", "inquire", "close",
+                    "where", "case", "character", "format", "flush", "rewind"]
+
+list_of_key = ["dim", "mask", "kind", "back"]
+
+comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]
+
+allowed_externals = ['histwrite',
+                     'NF90_GET_VAR',
+                     'histbeg',
+                     'xios_recv_field',
+                     'NF90_PUT_VAR',
+                     'wheneq'
+                     ]
+# List of all the intrinsic
+list_of_intrinsics = load_intrinsics()
 
 
 def load_list_of_files_to_keep_unmodified(filename=None):
@@ -66,26 +114,3 @@ def load_list_of_files_to_keep_unmodified(filename=None):
             return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
     else:
         return None
-
-
-def store_variable_list(list_of_variables, filename, vault):
-    # Save list of variables into a txt file
-    # Sort and keep only uniq values
-    list_of_variables = list(sorted(set(list_of_variables)))
-    line_format = "%5i    # %20s %25s %20s\n"
-    with open(filename, "w") as output_file:
-        # Add header
-        output_file.write("#%5s     %20s %25s %20s\n%s\n" % ("ID", "variable", "routine", "module", 100 * "#"))
-        # Add variables
-        for var_id in list_of_variables:
-            v = vault.get_variable_by_id(var_id)
-            output_file.write(line_format % (v.id, v.name, v.procedure.name, v.procedure.module.name))
-
-
-def store_lines_into_file(_lines, filename):
-    """
-       Saves a list of lines into a file with a given filename.
-       """
-    to_write = "\n".join(_lines).strip()
-    with open(filename, "w") as f:
-        f.write(to_write)

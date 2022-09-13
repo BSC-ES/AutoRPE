@@ -6,35 +6,35 @@ class TestRegexPattern(unittest.TestCase):
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
         string = ' (/ llnon, llson, llean, llwen /)'
-        array_match = re.search(RegexPattern.hardcoded_array, string)
+        array_match = re.match(RegexPattern.hardcoded_array, string)
         self.assertEqual(array_match.group(), string)
 
     def test_regex_hardcoded_array_2(self):
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
         string = ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
-        array_match = re.search(RegexPattern.hardcoded_array, string)
+        array_match = re.match(RegexPattern.hardcoded_array, string)
         self.assertEqual(array_match.group(), string)
 
     def test_regex_hardcoded_array_3(self):
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
         string = '(/sd(ju)%ln_tint/)'
-        array_match = re.search(RegexPattern.hardcoded_array, string)
+        array_match = re.match(RegexPattern.hardcoded_array, string)
         self.assertEqual(array_match.group(), string)
 
     def test_regex_hardcoded_array_4(self):
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
         string = '(/ sdjf%cltype == \'monthly\' .OR. idy == 0 /)'
-        array_match = re.search(RegexPattern.hardcoded_array, string)
+        array_match = re.match(RegexPattern.hardcoded_array, string)
         self.assertEqual(array_match.group(), string.strip())
 
     def test_regex_hardcoded_array_4(self):
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
         string = 'RESHAPE( (/pfield1d%val/), (/1,1,SIZE(pfield1d%val)/) )'
-        array_match = re.search(RegexPattern.hardcoded_array, string)
+        array_match = re.match(RegexPattern.hardcoded_array, string)
         self.assertEqual(array_match, None)
 
     def test_regex_array_in_write_statement(self):

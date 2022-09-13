@@ -1,15 +1,16 @@
-import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
+import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 
 import re
 
 
 def is_function_declaration_statement(line):
     # Remove matches inside write(*,*) statements
-    line = BasicFunctions.remove_literals(line)
-    # Matches the word functions, excluding the end word
+    line = MaskCreator.mask_literal(line)
+    # Check for function declaration syntax
     is_start = re.search(RegexPattern.function_declaration, line, re.MULTILINE | re.IGNORECASE)
     if is_start:
         return True
@@ -23,10 +24,8 @@ def is_end_function_statement(line):
     return False
 
 
-# Check if a string is a number and returns the type
 def is_a_number(string):
-    if string.count("="):
-        string = string.split("=")[1]
+    """Check if a string is a number and returns the type"""
 
     # Check if is just white spaces
     if not string.strip():
@@ -35,30 +34,26 @@ def is_a_number(string):
         string = string.lower().strip()
 
     # Remove unary operator if present
-    if string[0] == '-' or string[0] == '+':
-        string = string[1:]
+    string = BasicFunctions.remove_unary_operator(string)
 
-    name_of_intrinsic = has_intrinsics(string, True)
-    if name_of_intrinsic:
-        string = string.replace(name_of_intrinsic, "")
-        string = string.strip()
-        string = string[1:-1]
-        string = string.strip()
+    if has_intrinsics(string):
+        return False
 
     # Checks for number in exponential notation
-    exp = re.match("^" + RegexPattern.number_exp_DPE_notation + "$", string)
+    exp = re.match(RegexPattern.number_exp_DPE_notation, string)
     # Checks for number with precision specified
-    real_with_prec = re.match(RegexPattern.real_number_with_precision, string)
-    if exp or real_with_prec:
+    real_with_precision = re.match("^" + RegexPattern.real_number_with_precision + "$", string)
+    if real_with_precision:
         # In case the number is a hardcoded real with a type specification,
         # check the lookup table to know to which type it corresponds and return it
-        try:
-            new_type = VariablePrecision.lookup_table[string.split("_")[1]]
-        except IndexError:
-            return VariablePrecision.wp
+        new_type = VariablePrecision.lookup_table[real_with_precision.group(2)]
         return new_type
-    integer_with_prec = re.match(RegexPattern.integer_number_with_precision, string)
-    if integer_with_prec:
+
+    if exp:
+        return VariablePrecision.real_id['wp']
+
+    integer_with_precision = re.match(RegexPattern.integer_number_with_precision, string)
+    if integer_with_precision:
         return "integer"
     # Check for pure integer and real numbers
     try:
@@ -66,146 +61,142 @@ def is_a_number(string):
         if string.isdigit():
             return "integer"
         else:
-            return VariablePrecision.wp
+            return VariablePrecision.real_id['wp']
     except ValueError:
         return False
 
 
-def is_an_hardcoded_array(string):
-    match = re.search(RegexPattern.hardcoded_array, string)
+def is_hardcoded_array(string, array=None):
+    """Check if passed string is in form (/a, b/). If the array parameter is passed, fill it with [a,b]"""
+    import AutoRPE.UtilsRPE.CallManager as CallManager
+    match = re.match(RegexPattern.hardcoded_array, string)
     if match:
+        if array is not None:
+            # remove_outer_brackets will remove parenthesis just if present
+            content = "(" + BasicFunctions.remove_outer_brackets(match.group(2)) + ")"
+            array.extend(CallManager.find_call_arguments(content))
         return True
     return False
 
 
-def has_operations(string):
+def is_pointer_assignment(string):
+    pattern = ".* => .*"
+    mask = MaskCreator.mask_literal(string)
+    if re.search(pattern, mask, flags=re.I):
+        return True
+    return False
+
+
+def is_logical_comparison(string):
+    for element in SourceManager.comparison_operators:
+        if string.lower().count(element):
+            return True
+    return False
+
+
+def is_keyword_argument(argument, key_arg=None):
+    if re.search(RegexPattern.key_word_argument, argument):
+        if key_arg is not None:
+            [key, argument] = argument.split("=", 1)
+            key = key.strip()
+            argument = argument.strip()
+            key_arg.extend([key, argument])
+        return True
+    return False
+
+
+def is_array(contents, check_sliced=False):
     import AutoRPE.UtilsRPE.CallManager as CallManager
+    """
+        This function first does a first filter checking that the syntax is similar to a function call and afterwards
+        uses one of the two possible approaches, depending on having a vault available or not.
+    """
+    # The syntax is be the same for vector and function (unless vector is sliced)
+    m = re.match(RegexPattern.call_to_function, contents.strip(), re.I)
+    if not m:
+        return False
+
+    if contents == BasicFunctions.close_brackets(contents):
+        arguments = CallManager.find_call_arguments(contents)
+        # No arguments: it is a function or a single variable
+        if arguments:
+            if not check_sliced:
+                return True
+            else:
+                # check if an argument is a slice
+                for arg in arguments:
+                    if re.match(r"\w*:\w*", arg) or arg == ":":
+                        return True
+                return False
+    return False
+
+
+def has_operations(string, operand=None):
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
-    # TODO: Deal with "list comprehension" i.e. : ' (/ (zshift + REAL(ji,wp), ji = 1, jpi_crs*jpj_crs) /)'
-    # TODO: This approach does not work
-    keyword_pattern = "^ *\w+ *=.*"
-    if re.match(keyword_pattern, string, re.I):
+    if is_keyword_argument(string):
         return False
     # Check if string is just white spaces
     if not string.strip():
         return False
     else:
-        string = string.lower().replace(" ", "")
+        string = string.replace(" ", "")
 
-    if string.count("'") or string.count('"'):
+    if BasicFunctions.contain_literals(string):
         return False
-    if CallManager.is_call_to_function(string):
+
+    if is_array(string):
         return False
-    # Remove the unary operators
-    if string[0] == '-' or string[0] == '+':
-        string = string[1:]
 
-    # Replace char that can cause false positive
-    string = string.replace("=-", 'EQUAL_MIN')
-    string = string.replace("(/", "BEGIN_VEC(")
-    string = string.replace("/)", ")")
+    if operand is not None:
+        # If we want to split the argument by operand, store the masked element in a dictionary
+        dictionary_of_replacements = {}
+        string = MaskCreator.mask_string_for_check_operation(string, dictionary_of_replacements)
+    else:
+        string = MaskCreator.mask_string_for_check_operation(string)
 
-    # Substitutes arrays and structures, then deletes useless brackets
-    string = remove_arrays_and_structures(string)
-
-    # Check for exponential, regex is needed to be sure is not just one of the variables that ends with 'e'
-    exp_DPE = re.search(RegexPattern.number_exp_DPE_notation, string)
-    if exp_DPE:
-        string = string.replace(exp_DPE.group(), 'EXPONENTIAL_DPE')
-
+    # Now that all offenders have been masked, split the elements
     for op in operations:
-        if op in string:
-            return True
-    return False
+        # Substitute all operators with a placeholder
+        string = string.replace(op, "#")
+    # The string does not contains operations
+    if not string.count("#"):
+        return False
+    else:
+        # Fill the passed vector
+        if operand is not None:
+            # A  void unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
+            string = re.sub(r"#\s*#", r"#", string)
+            # Remove unary operators at the beginning of the string
+            string = re.sub(r"^\s*#", "", string)
+
+            # Split by placeholder
+            arguments = string.split("#")
+            # Strip from spaces due to substitutions
+            arguments = [a.strip() for a in arguments]
+            operand.extend(MaskCreator.unmask_from_dict(arguments, dictionary_of_replacements))
+            # Substitute back all entities that were masked
+        return True
 
 
-def has_intrinsics(string, return_intrinsic_name=False, vault=None):
-
-    for key in list_of_key:
+def has_intrinsics(string):
+    for key in SourceManager.list_of_key:
         if string.lower().count(key):
-            key_match = r",\s*[ ,(+-]%s *= *\w" % key
+            key_match = r"\s*[ ,(+-]%s *= *\w" % key
             string = re.sub(key_match, "", string, re.I)
-    # We just need to check the assignation, not the variable name
-    if string.count("="):
-        string = string.split("=")[1].strip()
 
     # Split parenthesis opening
     if not string.count("("):
         return False
-    if vault is not None:
-        list_of_intrinsics = vault.list_of_intrinsics
-    else:
-        list_of_intrinsics = SourceManager.list_of_intrinsics
 
-    intrinsic_name = ""
-    for intrinsic in list_of_intrinsics:
+    possible_intrinsics = re.findall(r'\s*\b\w+\b\s*\(', string, re.I)
+
+    for name in possible_intrinsics:
+        # Remove last parenthesis and leading spaces
+        name = name[:-1].strip()
         try:
-            intrinsic_name = re.search(r'\s*\b%s\b\s*\(' % intrinsic, string, re.I).group()
-            # Remove last parenthesis and leading spaces
-            intrinsic_name = intrinsic_name[:-1].strip()
-            break
-        except AttributeError:
+            SourceManager.list_of_intrinsics[name.lower()]
+            return name
+        except KeyError:
             continue
-    if vault:
-        try:
-            # In NEMO a variable is declared, that shadows an intrinsic (I am really disappointed)
-            vault.variables_dictionary[intrinsic_name]
-            return False
-        except KeyError:
-            pass
-    if intrinsic_name:
-        if return_intrinsic_name:
-            return intrinsic_name
-        return True
-    return False
-
-
-def strip_from_intrinsic(string, vault):
-    import AutoRPE.UtilsRPE.CallManager as CallManager
-    intrinsic = has_intrinsics(string, True, vault)
-    while intrinsic:
-        string = re.sub("\\b"+intrinsic+"\\b", "", string, re.I)
-        if BasicFunctions.is_all_inside_parenthesis(string):
-            string = BasicFunctions.remove_outer_brackets(string)
-        intrinsic = has_intrinsics(string, True)
-    called_arg = CallManager.find_call_arguments("(" + string + ")")
-    # Check if is a cast with precision
-    if len(called_arg) == 2:
-        try:
-            VariablePrecision.lookup_table[called_arg[1]]
-            return called_arg[:1]
-        except KeyError:
-            pass
-    return called_arg
-
-
-# PRIVATE
-
-# Substitutes arrays and structures, then deletes useless brackets
-# Used in has_operations
-def remove_arrays_and_structures(string, ret_rep_list=False):
-    replacement_index = 0
-    arrays = True
-    replacement_list = []
-    # Checks for all array pattern, and substitute with string
-    while arrays:
-        arrays = re.findall(RegexPattern.array, string)
-        for array in arrays:
-            string = string.replace(array, "REPLACEMENT" + str(replacement_index), 1)
-            replacement_list.append(array)
-            replacement_index += 1
-
-        # Substitute structures with string
-        structures = re.findall(r"\w+%\w+", string)
-        for struct in structures:
-            string = string.replace(struct, "REPLACEMENT" + str(replacement_index))
-            replacement_list.append(struct)
-            replacement_index += 1
-            arrays = True
-    if ret_rep_list:
-        return string, replacement_list
-    return string
-
-
-list_of_key = ["dim", "mask", "kind", "back"]
+    return None

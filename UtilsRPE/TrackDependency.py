@@ -1,4 +1,3 @@
-import AutoRPE.UtilsRPE.CurrentBlock as CurrentBlock
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import networkx as nx
@@ -7,78 +6,93 @@ import networkx as nx
 def create_nodes(variables, graph):
     for v in variables:
         try:
-            graph[var_identifier(v)]
+            graph[v.hash_id]
         except KeyError:
             dim = v.dimension if v.dimension is not None else 0
-            graph.add_node(var_identifier(v),
+            try:
+                weight = v.procedure.level
+            except AttributeError:
+                weight = 100
+            graph.add_node(v.hash_id,
                            dimension=dim,
-                           routine=str(v.procedure.name),
-                           module=str(v.procedure.module.name),
+                           name=v.name,
+                           routine=v.procedure.name,
+                           module=v.procedure.module.name,
                            intent=str(v.intent),
-                           type=str(v.type))
+                           level=weight,
+                           is_used=v.is_used,
+                           is_banned=v.is_banned,
+                           cluster_id=v.cluster_id,
+                           external=str(v.is_used_in_external),
+                           type=v.type)
 
 
 def create_edges(argument, dummy, graph):
     v1, v2 = argument, dummy
     dim = v1.dimension if v1.dimension is not None else 0
-    graph.add_edge(var_identifier(v1), var_identifier(v2),
+    try:
+        weight = v1.procedure.level
+    except AttributeError:
+        weight = 100
+    graph.add_edge(v1.hash_id, v2.hash_id,
                    routine=str(v2.procedure.name),
                    kind=str(v2.intent),
-                   weight=1 + dim / 4.
+                   weight=1 + weight
                    )
 
 
-def track_dependencies(vault, graph):
-
+def track_dependencies(vault, graph, var_type):
     total = len(vault.modules)
 
-    for index, module in enumerate(vault.modules):
-        print("\rTracing dependencies %i/%i  %20s" % (index + 1, total, module.name), end="")
+    for subprogram_name in vault.dictionary_of_calls:
+        for call in vault.dictionary_of_calls[subprogram_name]:
+            # Get arguments, that have intent out/inout and are real
+            if call.subprogram.has_mixed_interface:
+                continue
+            node = [[a.variable, d] for d, a in zip(call.dummy_arguments, call.arguments)
+                    if d.intent in ['out', 'inout'] and d.type in var_type]
+            # From the argument, get the variable that is bound
+            for arg, dummy_var in node:
+                # Create nodes
+                create_nodes([arg, dummy_var], graph)
+                # Add edges
+                create_edges(arg, dummy_var, graph)
 
-        current_block = CurrentBlock.CurrentBlock(module.main)
-
-        for line in module.lines:
-            # Returns all REAL var on the line and corresponding dummy argument
-            var, dummy_var = Getter.get_real_in_line(line, vault, current_block)
-            if [var, dummy_var] != [None, None]:
-                for v, dv in zip(var, dummy_var):
+    for module_index, module in enumerate(vault.modules):
+        print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
+        for line_info in module.line_info:
+            # Returns all var_type variables find in line and corresponding dummy argument
+            node = Getter.get_pointer_assignment(line_info.unconditional_line, vault, line_info.block, var_type)
+            if node:
+                # From the argument, get the variable that is bound
+                for ptr, target in node:
                     # Create nodes
-                    create_nodes([v, dv], graph)
+                    create_nodes([ptr, target], graph)
                     # Add edges
-                    create_edges(v, dv, graph)
-            else:
-                current_block.in_which_block(line, vault)
+                    create_edges(ptr, target, graph)
 
 
-def propagate_dependencies(vault, graph_name):
-    real_variables = [v for v in vault.variables if v.type in VariablePrecision.real_types]
-
-    # Assigning id and precision
-    for index, var in enumerate(real_variables):
-        var.id = index
-        var.precision = VariablePrecision.type2precision[var.type]
-
+def create_graph(vault, graph_name, var_type):
     # Creates a graph to be filled
     graph = nx.DiGraph()
 
-    # Track dependencies and stores the info in vault
-    track_dependencies(vault, graph)
+    # Track dependencies
+    track_dependencies(vault, graph, var_type)
 
-    nx.readwrite.gexf.write_gexf(graph,  graph_name)
-    variables_in_graph = [v for v in vault.variables if var_identifier(v) in graph.nodes]
-    var_dict = {}
+    # Change graph to undirected
+    graph = graph.to_undirected()
 
+    # If a name has been specified, save the graph to disk
+    if graph_name:
+        nx.write_graphml(graph, graph_name + '.graphml')
+    return graph
+
+
+def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.real_id):
+    # Create graph
+    graph = create_graph(vault, graph_name, var_type)
+    # Get variables in clusters
+    variables_in_graph = [v for v in vault.variables if v.hash_id in graph.nodes]
+    # Stores info about these dependencies into the vault
     for v in variables_in_graph:
-        var_dict[var_identifier(v)] = v
-    undirected_graph = graph.to_undirected()
-
-    for v in variables_in_graph:
-        cc = nx.node_connected_component(undirected_graph, var_identifier(v))
-        try:
-            v.same_as = [var_dict[n] for n in cc]
-        except KeyError:
-            raise KeyError
-
-
-def var_identifier(var):
-    return "%s#%s#%s#%s" % (var.name, var.procedure.name, var.procedure.module.name, str(var.id))
+        v.same_as = list(nx.node_connected_component(graph, v.hash_id))
