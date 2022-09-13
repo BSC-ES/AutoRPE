@@ -64,6 +64,17 @@ class SSH:
             mkdir_p(self.sftp, remote_folder_path)
         self.sftp.put(local_path, remote_path)
 
+    def write_file(self, text, remote_path):
+        if not self.sftp:
+            self.init_transport()
+        remote_folder_path = dirname(remote_path)
+        try:
+            self.sftp.chdir(remote_folder_path)  # Test if remote_path exists
+        except IOError:
+            mkdir_p(self.sftp, remote_folder_path)
+        remote_file = self.sftp.open(remote_path, "w")
+        remote_file.write(text)
+
     def connect(self):
             """
             Creates ssh connection to host

@@ -1,54 +1,90 @@
-# Stores pattern reused along the code
+# Store pattern reused along the code
 
-# Capures a real number with precision specification: 0.5_dp / 0_sp
-real_number_with_precision = r"^[0-9\.]*_[a-zA-Z]+$"
+# Captures a real number with precision specification: 0.5_dp / 0_sp
+real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
 integer_number_with_precision = r"^[0-9\.]*_\d+$"
-# Pattern for numbers in exponential form, or numbers with double precision exponent
-number_exp_DPE_notation = r'\s*\d+\.?\d*[e|d][+|-]*\d+[\w]*'
+# Pattern for numbers in exponential form: a - 1.e-20_wp + b group 2 will be 1.e-20_wp
+number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*[e|d][+|-]*\d+(_\w+)?)(\W|$)'
+# Pattern for numbers with exponentiation, var**2
+number_exponentiation = r'\*\*\s*\w+(\.\d*|_\w+)*'
 
+# Unary operator, i.e. +/- when preceding a variable
+unary_operator = r'^\s*[\+\-]'
+#### VARIABLE
+variable = r"^\w+$"
+name_occurrence = r'\b%s\b'
 #### ARRAY
 # Matches simple array, and sliced array
-array = r"\w+\s*\(\s*[\w,:\d\s+\-\*=]+\s*\)"
+array = r"\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
+match_array_brackets = r"\w*\s*(\(\s*[\w,:\d\s+\-\*=]+\s*\))"
 # array(:)%b
 array_with_member = array + r"%\w+"
 #  array(:)%b(:)
 array_with_array_member = array + "%" + array
 
+# Match with key word argument
+key_word_argument = r"^[^()'\"=]*=[^=]"
+
 ###### STRUCTURE
-# Simple strucure a%b
-structure = r"\w+%\w+"
+# Simple multilayer strucure a%b%c%...
+structure = r"\w+(?:%\w+)+"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
 
 # Matches with the (/old, style, vec /) or the new [array, style]
 # hardcoded_array = r"(\(\/|\[)(\s*[\w\s,%.()\+\-=*]*\s*)(\/\)|\])"
-hardcoded_array = r"^\s*(\(\/|\[)(.*)(\/\)|\])"
+hardcoded_array = r"\s*(\(\/|\[)(.*)(\/\)|\])"
+hardcoded_array_parenthesis = r"\s*(\(\/)(.*)(\/\))"
+hardcoded_array_brackets = r"\s*(\[)(.*)(\])"
 # In write statement there can be a statement like
 # WRITE(numout,9402) jj, (ilci(ji,jj), ilcj(ji,jj),ji=il1,il2)
 # the second argument has the type of the first el of the array
 array_in_write_statement = r"^\s*\([\s\w,\(\):]+=[\s\w,\(\):]+\)"
 
+loop = r',\s*\w+\s*=\s*\d+\s*,'
+do_loop = r'^ *do *[\w]* *='
+end_do_loop = r"^ *end\s*do"
+
 #### DECLARATION
+# Variables declaration
+variable_declaration = r"(.*)::(.*)"
 
 # TYPE
 
+# type(rpe) declaration with assignation
+rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
+
+# Given a name match the type declared with this name
+type_name_begin = r'\btype\b.*\b%s\b'
+
 # Captures simple types declaration
-simple_type_declaration = "^ *type[^()]*[ \t](\w+) *$"
-# Captures just types declaration with extended the attribute
-extended_type_declaration = "^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
-# Captures type with possible public and extended attributes
-general_type_declaration = '^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
+type_declaration = r'^\s*\btype(,|)(?!\().*(::|)\s+(\w+)'
+# simple_type_declaration = r"^ *type[^()]*[ \t](\w+) *$"
+# # Captures just types declaration with extended the attribute
+# extended_type_declaration = r"^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
+# # Captures type with possible public and extended attributes
+# general_type_declaration = r'^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
 # Captures end of groups
-end_type_statement = "^ *END TYPE"
+end_type_statement = r"^\s*END TYPE"
+# Captures the variable and value of an assignation
+assignation_val = r"^([^\!]*)=([^\!]*)"
+
+
+# Array of strings init
+# Captures strings like --> axis = [character(len=256) :: 'T', 'Z', 'Y', 'X']
+string_array_initialization = r'\s*\[character.*::.*\]'
 
 # REAL (Can be a variable declaration, or a function ret_val specification)
 
 # All the lines that declare a real
-general_real_declaration = '^\s*(real).*(::|(function))'
 # real(wp/sp/dp/[...]) :: var
-real_with_precision_declaration = '[^\!]*(real *\([\w= ]*\)).*(::|(function))'
+real_with_precision_declaration = r'(real\s*\((KIND=|)\w+\)).*(::|function)'
+# [...] :: var_name => group 1 = "::/FUNCTION"; group 2 = "var_name"
+real_with_precision_declaration_name = r'(::|FUNCTION)\s*\b(\w+)\b'
 # real :: var
-pure_real_declaration = '^\s*\w?(real).*(::|(function))'
+# REAL((kind=)dp/sp/wp) => group(3) == dp/sp/wp
+precision_of_real_declaration = r'real\s*\(\s*((kind\s*=|)\s*(\w+))\s*\)'
+
 
 # POINTER
 
@@ -56,22 +92,87 @@ pure_real_declaration = '^\s*\w?(real).*(::|(function))'
 # - group 0 => eventual ptr attributes
 # - group 2 => ptr
 # - group 3 => target
-pointers_assignation = "(.*::|)\s*(.*)=>\s*(.*)"
+pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
 
 # SUBPROGRAM
 
-function_declaration = r'function(?!(?<=\bend function)\s*)[^_]'
+function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
-subprogram_declaration = r'(subroutine|function)\s+\w+\s*\(.*\)'
+function_precision_declaration = precision_of_real_declaration + r'\s+FUNCTION'
+# - group 1 => subprogram type
+# - group 2 => subprogram name
+subprogram_declaration = r'(subroutine|function)\s+(\w+)\s*\(.*\)'
+subroutine_declaration = r'subroutine\b(?!(?<=\bend subroutine)\s*)\s+(\w+)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
+subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 
 # CALL
-call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b[a-z_]+[\d]*[a-z_]*)\s*\("
-# call_to_function = r"[-+]*\s*(\w+)\s*\("
+# (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
+call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)\w+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
+call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
+call_to_subroutine_name = r'^\s*call\s+%s\b'
 assignation_to_DT = r"(\w+) *\("
 
+# CALL to READ
+call_to_read = r'^\s*(\bread\b\s*\(.*)'
 
-### Allocation
+# Allocation
+allocation_variable_name = r"\ballocate\b\s*\(.*\b%s\b.*"
+allocation_member_name = r"\ballocate\b\s*\(.*(?<=%%)\b%s\b.*"
+general_allocation = r'\ballocate\b\s*\(.*'
 
-variable_allocation = r"allocate *\(.*[^\w]%s[^\w]"
+# PURE function
+pure_function_declaration = r"\s*(pure)\s+(function)\s*"
+
+# Reshape:
+# - group 0 => The entire call
+# - group 1 => the hardcoded array being reshaped
+reshape_function = r'RESHAPE\s*\(\s*(\(\/(.*)\/\))\s*,\s*\(\s*\/(.*)\/\)\s*\)'
+
+# Use statement
+use_statement = r'(?<!\w)use\s'
+
+# Assignation like a = b
+# - group 0 a =
+# - group 3 b
+assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
+
+# Identify the cast introduced for mixed precision purpose
+CAST = r'CAST(SP|DP)'
+
+
+def escape_string(string, strict=True):
+    import re
+    escaped_string = string
+    # In case string does start with a char we'll add the \b to indicate a word border
+    if re.match(r"\w", escaped_string.strip()[0]):
+        escaped_string = r'\b' + escaped_string.strip()
+
+    # Escape operation signs that means something in  regex patterns
+    escaped_string = escaped_string.replace("+", r"\+")
+    escaped_string = escaped_string.replace("-", r"\-")
+    escaped_string = escaped_string.replace("*", r"\*")
+    # For floating point numbers
+    escaped_string = escaped_string.replace(".", r"\.")
+    if escaped_string.count("("):
+        escaped_string = escaped_string.replace("(", r"\s*\(")
+        escaped_string = escaped_string.replace(")", r"\)")
+    # If the string is not ending with a symbol
+    if re.match(r'\w', escaped_string.strip()[-1]):
+        escaped_string += r"\b"
+    if strict:
+        # Avoid matching structures
+        escaped_string = escaped_string + r"(?!%)"
+        # Avoid substituting if name is followed by a bracket
+        escaped_string = escaped_string + r"(?!\()"
+        # Avoid bracket with space
+        escaped_string = escaped_string + r"(?! \()"
+    return escaped_string
+
+
+def escape_deindexed_structures(string):
+    arguments = string.split("%")
+    arguments[-1] = "%" + arguments[-1] + r"\b"
+    arguments[0] = arguments[0] + r"[\w\( \),\d]*"
+    return "".join(arguments)

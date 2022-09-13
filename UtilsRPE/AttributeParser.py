@@ -1,28 +1,27 @@
-import AutoRPE.UtilsRPE.PointerDealer as PointerDealer
-from AutoRPE.UtilsRPE.BasicFunctions import remove_literals
+import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.CallManager as CallManager
 import re
 
 
-# Description: Given a string with declaration attributes separates the different attributes and
-# gives back a list of attributes
-# Input:
-#       -attributes: string with attributes
-# Output:
-#       -attributes_list: list containing strings with the different attributes
-def attribute_split(attributes):
-    attributes_list = replace_comma_outside_parenthesis_by_hashtag(attributes)
-    attributes_list = [l.strip().replace("#", ",") for l in attributes_list.split(",")]
-    return attributes_list
+def parse_attributes(attributes, variables):
+    """Given the string with attributes, parse them"""
+    # Transform the string in a list of attributes
+    attributes = CallManager.find_call_arguments("(%s)" % attributes)
+    var_type = attribute_type(attributes, variables)
+    dimension = attribute_dimension(attributes, variables)
+    intent = attribute_intent(attributes)
+    optional = attribute_is_optional(attributes)
+    allocatable = attribute_is_allocatable(attributes)
+    pointer = attribute_is_pointer(attributes, variables)
+    parameter = attribute_is_parameter(attributes)
+    return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
 
-# Description: Given a list of attributes, this function returns the type of the variables
-# Input: List of attributes
-# Output: String with type
 def attribute_type(attributes, variable=None):
-    if isinstance(attributes, str):
-        attributes = attribute_split(attributes)
-    assert isinstance(attributes, list)
+    """Given a list of attributes, returns the type of the variables"""
     possible_types = ["real", "integer", "type", "class", "char", "logical", "complex", "double precision",
                       "procedure",
                       "useintrinsic",
@@ -47,34 +46,23 @@ def attribute_type(attributes, variable=None):
     elif var_type == "public":
         return None
     elif var_type == "real":
-        pattern = r"real *\(([^\)]*)\)"
-        if re.search(pattern, t0, re.I):
-            type_specifier = re.search(pattern, t0, re.I).group(1).strip()
+        type_specifier = re.search(RegexPattern.precision_of_real_declaration, t0, re.I)
+        if type_specifier:
             try:
-                return VariablePrecision.lookup_table[type_specifier]
+                return VariablePrecision.lookup_table[type_specifier.group(3).lower()]
             except KeyError:
-                print("Key %s not found in lookup table.", type_specifier)
+                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
+                                                % type_specifier)
         else:
-            if variable is not None:
-                print("Type specifier not found in real variable " + variable + " declaration")
-                return VariablePrecision.lookup_table['sp']
-            else:
-                raise AssertionError("Type specifier not found in real variable declaration")
+            print("Type specifier not found in real variable " + variable + " declaration")
+            return VariablePrecision.real_id['wp']
     else:
         pass
     return var_type.lower()
 
 
-# Description: Given a list of attributes, this function returns the dimension of the variables
-# Input: List of attributes
-# Output: Integer with the number of dimensions
 def attribute_dimension(attributes, variable):
-    if isinstance(attributes, str):
-        attributes = attribute_split(attributes)
-    elif isinstance(attributes, list):
-        pass
-    else:
-        raise AssertionError("Not a string nor a list, what it is?")
+    """Given a list of attributes, this function returns the dimension of the variables"""
     dim = 0
     for att in attributes:
         if re.search(r"dimension\s*\(\*\)", att, re.I):
@@ -94,29 +82,21 @@ def attribute_dimension(attributes, variable):
     return dim
 
 
-# Description: Given a list of attributes, this function returns the intent of the variables
-# Input: List of attributes
-# Output: String with the intent of the variable, if intent is not specified the default is inout
 def attribute_intent(attributes):
-    if isinstance(attributes, str):
-        attributes = attribute_split(attributes)
-    elif isinstance(attributes, list):
-        pass
-    intent = "inout"
+    """If intent is contained in the attribute, returns it. Default value inout"""
+    # Default value
+    intent = ""
     for att in attributes:
         if att.lower().count("intent"):
-            intent = att
+            intent = att[att.find("(") + 1:-1].strip().lower()
             break
-    if intent.count("("):
-        intent = intent[intent.find("(") + 1:-1].strip().lower()
+    if not intent:
+        intent = "inout"
     return intent
 
 
-# Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
-# Input: List of attributes
-# Output: Boolean about optionality of variable
 def attribute_is_optional(attributes):
-    attributes = attribute_split(attributes)
+    """Given a list of attributes, returns a boolean describing if the variable is optional"""
     optional = False
     for att in attributes:
         if att.lower().count("optional"):
@@ -125,67 +105,56 @@ def attribute_is_optional(attributes):
     return optional
 
 
-# Description: Given a list of attributes, this function returns a boolean describing if the variable is optional
-# Input: List of attributes
-# Output: Boolean about optionality of variable
 def attribute_is_parameter(attributes):
-    attributes = attribute_split(attributes)
+    """Given a list of attributes, returns a boolean describing if the variable is optional"""
     for att in attributes:
         if att.lower().count("parameter"):
             return True
     return False
 
 
-# Description: Given a list of attributes, this function returns a boolean describing if the variable is allocatable
-# Input: List of attributes
-# Output: Boolean about if variable is allocatable
 def attribute_is_allocatable(attributes):
-    attributes = attribute_split(attributes)
+    """Given a list of attributes, returns a boolean describing if the variable is allocatable"""
     for att in attributes:
         if att.lower().count("allocatable"):
             return True
     return False
 
 
-def parse_attributes(attributes, variables):
-    if isinstance(attributes, str):
-        attributes = attribute_split(attributes)
-    assert isinstance(attributes, list)
-    var_type = attribute_type(attributes, variables)
-    dimension = attribute_dimension(attributes, variables)
-    intent = attribute_intent(attributes)
-    optional = attribute_is_optional(attributes)
-    allocatable = attribute_is_allocatable(attributes)
-    pointer = PointerDealer.is_pointer(attributes, variables)
-    parameter = attribute_is_parameter(attributes)
-    return var_type, dimension, intent, optional, allocatable, pointer, parameter
+def attribute_is_pointer(attributes, variables):
+    """Given a list of attributes, check if pointer is among them"""
+    if "POINTER" in (a.upper() for a in attributes):
+        pointed_object = attributes[0]
+        if pointed_object.count("procedure"):
+            pointed_object = pointed_object.replace("procedure", "")
+            pointed_object = BasicFunctions.remove_outer_brackets(pointed_object)
+        return pointed_object
+    if variables.count("=>"):
+        pointed_object = variables.split("=>")[1]
+        return pointed_object.strip()
+    return False
 
 
-# Description: given a string containing arguments, return a list with arguments
-# Input: String with arguments
-# Output: List with arguments
-# TODO: If the string of arguments contains parenthesis, we should keep information about the dimensions.
-# TODO: If the argument has a value declaration, we should get rid of this.
-def get_variable_name(attributes):
-
-    attributes = remove_literals(attributes)
-    attributes = replace_comma_outside_parenthesis_by_hashtag(attributes)
-    attributes = [l.strip().replace("#", ",") for l in attributes.split(",")]
-    attributes = [el[:el.find("(")] if el.count("(") else el for el in attributes]
-    attributes = [el[:el.find("=")].strip() if el.count("=") else el for el in attributes]
-    attributes = [item.replace(" ", "") for item in attributes]
-    return attributes
+def get_variable_name_parsed(string):
+    """There can be just one declaration for line: remove possible assignment or indexing and return name"""
+    # In case is an assignment, remove the assigned value
+    name = string.split("=")[0]
+    # In case in an array, remove indexing
+    name = name.split("(")[0]
+    return name.strip()
 
 
-## PRIVATE
-def replace_comma_outside_parenthesis_by_hashtag(string):
-    op = [i for i, x in enumerate(string) if x == "("]
-    cp = [i for i, x in enumerate(string) if x == ")"]
-    line = [c for c in string]
-    for n in range(len(string)):
-        # If comma index n is outside parenthesis (number of openings equal number of closings) substitute
-        if string[n] == ",":
-            if len([x for x in op if x <= n]) != len([x for x in cp if x < n]):
-                line[n] = "#"
-    string = "".join(line)
-    return string
+def get_variable_name(string, original_file=False):
+    """If the file is not parsed there can be more than one declaration per line"""
+    if not original_file:
+        return get_variable_name_parsed(string)
+    else:
+        # Divide various declaration
+        string = BasicFunctions.remove_hardcoded_array_assign(string)
+        declarations = string.split(",")
+        name_list = []
+        for name in declarations:
+            # get the names, one by one
+            name_list.append(get_variable_name_parsed(name))
+        return name_list
+
