@@ -410,7 +410,7 @@ def get_interface_from_mandatory_arguments(interface, argument_types, argument_d
             if key in interface.agnostic_key[uniform_intent]:
                 # Return the list of names
                 key_list = interface.agnostic_key[uniform_intent][key]
-                if len(key_list) == 1:
+                if len(key_list):
                     return interface[key_list[0]]
                 else:
                     raise Error.InterfaceNotFound(

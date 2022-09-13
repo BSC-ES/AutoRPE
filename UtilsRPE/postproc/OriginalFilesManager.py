@@ -318,7 +318,9 @@ def add_include_clause(module):
 
 
 def cast_variable(var_name, precision, original_module, original_line):
-    if precision == "wp":
+    if precision == "hp":
+        cast = "CASTHP(%s)"
+    elif precision == "wp":
         cast = "CASTSP(%s)"
     elif precision == "dp":
         cast = "CASTDP(%s)"

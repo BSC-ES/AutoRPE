@@ -28,7 +28,10 @@ def add_casts(original_modules, dictionary_of_fix):
         subprogram_cast = dictionary_of_fix[subprogram_name]
 
         for key in subprogram_cast:
-            if len(subprogram_cast[key]) > 10 and not  subprogram_name == 'prt_ctl_mp_prtctl':
+            if subprogram_name.count('lbclnk'):
+                print("\n"+subprogram_name+' need fix in block '+subprogram_cast[key][0].block.name+"\n")
+                break
+            if len(subprogram_cast[key]) > 10 and not subprogram_name == 'prt_ctl_mp_prtctl':
                 module_procedure.append([subprogram_cast[key][0].subprogram, key])
                 continue
             subprogram_calls = subprogram_cast[key]
@@ -73,56 +76,67 @@ def add_casts(original_modules, dictionary_of_fix):
     return original_modules
 
 
-def fill_cast_obj(subprogram_call, vault):
-    for s_call in subprogram_call:
-        if not s_call.subprogram.is_external:
-            # Initialize cast, that maybe contains old index from previous iteration
-            s_call.cast = None
-            # The precision of the variable may have changed, update it
-            for arg in s_call.arguments:
-                if arg.variable:
-                    arg.type = arg.variable.type
-                else:
-                    arg.type = Getter.get_type_of_contents(arg.name, s_call.block, vault)
-            # Check if the interface need to be changed
-            if s_call.subprogram.interface:
-                update_interface_call(s_call, vault)
-            for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
-                # If dummy_a is of the same type of argument
-                # or one is wp and the other is dp:return True if wp=dp, False otherwise
-                if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type, working_precision="sp"):
-                    continue
-                if NatureDeterminer.is_a_number(arg.name):
-                    continue
-                # If the called arg is external and the dummy is not real, no need to check
-                if arg.type == "external" and dummy_a.type not in VariablePrecision.real_id:
-                    continue
-                # Inconsistency between used argument and what the call expects
-                if dummy_a.intent == "in":
-                    # If is wp, maintain wp
-                    # If is sp for sure there is a dp version of this, otherwise the code would not work in dp
-                    if dummy_a.type in [VariablePrecision.real_id['sp'], VariablePrecision.real_id['wp']]:
-                        cast_precision = "wp"
-                    else:
-                        # There is no sp/dp interface (otherwise we would be in the other branch of the if/else)
-                        cast_precision = "dp"
-                    # From the dummy argument name in the subprogram object get its real position in this call
-                    argument_index = [da.name for da in s_call.dummy_arguments].index(dummy_a.name)
-                    # If a call that need fix to more than one arg, don't create another object, just append the index
-                    if not s_call.cast:
-                        s_call.cast \
-                            = SubprogramCast(dummy_a.position, argument_index, cast_precision)
-                    else:
-                        if dummy_a.position not in s_call.cast.index_dummy:
-                            s_call.cast.index_dummy.append(dummy_a.position)
-                            s_call.cast.argument_index.append(argument_index)
-                            s_call.cast.precision.append(cast_precision)
+def update_call(subprogram_call, vault):
+    """Actual arguments may have change type due to previous iteration: update
+       If subprogram is an interface: need to update keys and interface
+    """
+    for s_call in subprogram_call[:]:
+        for arg in s_call.arguments:
+            if arg.variable:
+                arg.type = arg.variable.type
+            else:
+                arg.type = Getter.get_type_of_contents(arg.name, s_call.block, vault)
+        if s_call.subprogram.interface:
+            update_call_interface(s_call, vault)
 
-                # The value of the argument can be modified by the call
+
+def fill_cast_obj(subprogram_call, vault):
+    """Stores into a cast object the fixes needed for each subprogram call"""
+    # If is external, should already be ok
+    if subprogram_call[0].subprogram.is_external:
+        return
+
+    # Update actual interface called and remove call from vault dictionary ifnterface has changed
+    # (it can't be done inside the loop!!)
+    update_call(subprogram_call, vault)
+
+    for ind, s_call in enumerate(subprogram_call):
+        for arg, dummy_a in zip(s_call.arguments, s_call.dummy_arguments):
+            # If dummy_a is of the same type of actual argument
+            # or one is wp and the other is dp:return True if wp=dp, False otherwise
+            if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type, working_precision="sp"):
+                continue
+            if NatureDeterminer.is_a_number(arg.name):
+                continue
+            # If the called arg is external and the dummy is not real, no need to check
+            if arg.type == "external" and dummy_a.type not in VariablePrecision.real_id:
+                continue
+            # Inconsistency between used argument and what the call expects
+            if dummy_a.intent == "in":
+                # If is wp, maintain wp
+                # If is sp for sure there is a dp version of this, otherwise the code would not work in dp
+                if dummy_a.type in [VariablePrecision.real_id['sp'], VariablePrecision.real_id['wp']]:
+                    cast_precision = 'wp'
                 else:
-                    if not s_call.call.count('lbc_lnk'):
-                        print("This should not happen! Check the modify variable script %s" % s_call.call)
-                    # raise Error.ExceptionNotManaged("This should not happen! Check the modify variable script")
+                    # There is no sp/dp interface (otherwise we would be in the other branch of the if/else)
+                    cast_precision = dummy_a.type
+                # From the dummy argument name in the subprogram object get its real position in this call
+                argument_index = [da.name for da in s_call.dummy_arguments].index(dummy_a.name)
+                # If a call that need fix to more than one arg, don't create another object, just append the index
+                if not s_call.cast:
+                    s_call.cast \
+                        = SubprogramCast(dummy_a.position, argument_index, cast_precision)
+                else:
+                    if dummy_a.position not in s_call.cast.index_dummy:
+                        s_call.cast.index_dummy.append(dummy_a.position)
+                        s_call.cast.argument_index.append(argument_index)
+                        s_call.cast.precision.append(cast_precision)
+
+            # The value of the argument can be modified by the call
+            else:
+                if not s_call.call.count('lbc_lnk'):
+                    print("This should not happen! Check the modify variable script %s" % s_call.call)
+                # raise Error.ExceptionNotManaged("This should not happen! Check the modify variable script")
         # else:
         #     # This is only temporal, we don't need to check external calls, they should be already ok
         #     called_arguments = s_call.arguments
@@ -156,15 +170,22 @@ def get_cast_dictionary(vault):
     # All the dummy argument that need to change precision
     list_of_variables = []
 
-    dictionary_of_calls = vault.dictionary_of_calls
-
     change_dummy = True
     # When a dummy changes its precision, the key gets updated
     for interface in vault.interfaces_dictionary:
         vault.interfaces_dictionary[interface].generate_key()
-    # Update interface in dictionary of calls (len changes removing calls to dp interface, and adding sp)
-    # update_interface(vault)
 
+    # # # Estimate the initial number of casts
+    # n_cast = 0
+    # dictionary_of_calls = vault.dictionary_of_calls
+    # for call in list(dictionary_of_calls):
+    #     fill_cast_obj(dictionary_of_calls[call], vault)
+    #     try:
+    #         dictionary_of_calls[call]
+    #     except KeyError:
+    #         continue
+    #     n_cast += len([c for c in dictionary_of_calls[call] if c.cast])
+    # print("\rNcast %i " % n_cast, end="")
     while change_dummy:
         change_dummy = False
         # Update key at every cycle, since dummy keep changing
@@ -174,62 +195,61 @@ def get_cast_dictionary(vault):
         # Dictionary that will contain all the subprogram calls that need fix for each subprogram
         dictionary_of_cast = {}
         # Analyze all the call and add cast where needed
-        n_cast = 0
-        for call in dictionary_of_calls:
-            fill_cast_obj(dictionary_of_calls[call], vault)
-            n_cast += len([c for c in dictionary_of_calls[call] if c.cast])
-        print("\rNcast %i " % n_cast, end="")
-        for call in dictionary_of_calls:
+        # n_cast = 0
+        # for call in list(dictionary_of_calls):
+        #     fill_cast_obj(dictionary_of_calls[call], vault)
+        #     n_cast += len([c for c in dictionary_of_calls[call] if c.cast])
+        # print("\rNcast %i " % n_cast, end="")
+        dictionary_of_calls = vault.dictionary_of_calls
+        list_of_calls = list(dictionary_of_calls)
+        list_of_calls.sort()
+        for idx_call, call in enumerate(list_of_calls):
             if change_dummy:
+                print(call, str(idx_call) + "/" + str(len(list_of_calls)))
                 break
             # List all the call that need a cast
-            cast = [c for c in dictionary_of_calls[call] if c.cast]
+            fill_cast_obj(dictionary_of_calls[call], vault)
+            try:
+                # It can be that the call corresponds to an interface no longer exist in the dictionary
+                cast = [c for c in dictionary_of_calls[call] if c.cast]
+            except KeyError:
+                cast = []
             n_call_to_fix = len(cast)
             if not n_call_to_fix:
                 continue
 
             # Transform the list of cast in a dictionary where the key is the index of the argument to cast
             dictionary_of_cast[call] = cast_obj2dict(cast)
-
-            n_call = len(dictionary_of_calls[call])
+            if call == 'prtctl_mp_prt_ctl':
+                continue
             keys = [index for index in dictionary_of_cast[call]]
             for dict_key in keys:
                 index = _index_from_key(dict_key)
-                # All the calls need a fix: change the subprogram definition
-                if n_call_to_fix == n_call and len(dictionary_of_cast[call]) == 1:
-                    for idx in index:
-                        variable = dictionary_of_calls[call][0].subprogram.dummy_arguments[idx]
-                        if variable.type == 'dp' and not variable.intent == "in":
-                            raise Error.ExceptionNotManaged("We can not change dp to sp unless it is an interface")
-                        variable.type = 'dp' if variable.type == 'wp' else 'wp'
-                        list_of_variables.append(variable)
-                    for c in dictionary_of_cast[call][dict_key]:
-                        c.cast = None
-                    change_dummy = True
-                    break
-                # Just some index can be changed in some subprogram definition
-                call_to_nullify = []
-                for idx in index:
-                    # List of original calls that use this dummy but are not fixed on it
+                fixed_cast = []
+                for arg_idx, idx in enumerate(index):
+                    # List of original calls that use this dummy but do not cast it
                     o_c = [i for i in dictionary_of_calls[call] if [da for da in i.dummy_arguments if
                                                                     da.position == idx] and
                            (not i.cast or (i.cast and idx not in i.cast.index_dummy))]
                     # List of fix on this argument
                     f_c = [i for i in dictionary_of_calls[call] if i.cast and (idx in i.cast.index_dummy)]
-                    # If all or almost all the calls have fixes, then change the dummy
+                    # If more than half of the calls have fixes, then change the dummy
                     if not o_c or (len(o_c) < len(f_c)):
                         # Change the precision of this dummy argument
-                        variable = dictionary_of_calls[call][0].subprogram.dummy_arguments[idx]
-                        if variable.type == 'dp' and not variable.intent == "in":
+                        dummy_arg = dictionary_of_calls[call][0].subprogram.dummy_arguments[idx]
+                        # Set it to argument type
+                        argument_index = dictionary_of_cast[call][dict_key][0].cast.argument_index[arg_idx]
+                        dummy_arg.type = dictionary_of_cast[call][dict_key][0].arguments[argument_index].type
+                        list_of_variables.append(dummy_arg)
+                        if dummy_arg.type == 'dp' and not dummy_arg.intent == "in":
                             raise Error.ExceptionNotManaged("We can not change dp to sp unless it is an interface")
-                        variable.type = 'dp' if variable.type == 'wp' else 'wp'
-                        list_of_variables.append(variable)
+                        # Write a list of the call where a fix was made
                         for c in f_c:
-                            call_to_nullify.append(c)
+                            fixed_cast.append(c)
                         change_dummy = True
                 # An index was changed in subprogram, the cast dictionary has to be recreated
                 if change_dummy:
-                    for c in call_to_nullify:
+                    for c in fixed_cast:
                         c.cast = None
                     break
 
@@ -384,22 +404,9 @@ def create_unique_interface(key, fix):
     return fix
 
 
-def update_interface(vault):
-    for call_list in list(vault.dictionary_of_calls):
-        call_list = vault.dictionary_of_calls[call_list]
-        # Make a copy, since we will be removing items from the list
-        subprogram_call = call_list[:]
-        if subprogram_call[0].subprogram.interface:
-            for s_call in subprogram_call:
-                update_interface_call(s_call, vault)
+def update_call_interface(subprogram_call, vault):
+    call_name = subprogram_call.subprogram.module.name + "_mp_" + subprogram_call.subprogram.name
 
-
-def update_interface_call(subprogram_call, vault):
-    # The precision of the variable may have changed, update it
-    call = subprogram_call.subprogram.name + "_mp_" + subprogram_call.subprogram.module.name
-    for arg in subprogram_call.arguments:
-        if arg.variable:
-            arg.type = arg.variable.type
     # Get the interface subprogram now that keys have been updated
     interface = check_interface(subprogram_call, vault)
     if not interface:
@@ -409,21 +416,25 @@ def update_interface_call(subprogram_call, vault):
         if interface != subprogram_call.subprogram:
             if not interface.has_mixed_interface:
                 raise Error.ExceptionNotManaged("A mixed interface has been found, must be an error")
-            vault.dictionary_of_calls[call].remove(subprogram_call)
+            vault.dictionary_of_calls[call_name].remove(subprogram_call)
+            # Check there are still calls to this interface, otherwise delete the key
+            if not vault.dictionary_of_calls[call_name]:
+                del vault.dictionary_of_calls[call_name]
             subprogram_call.subprogram = interface
             new_da = []
             for da in subprogram_call.dummy_arguments:
                 new_da += [interface.dummy_arguments[da.position]]
             subprogram_call.dummy_arguments = new_da
+            new_call_name = interface.module.name + "_mp_" + interface.name
             try:
-                vault.dictionary_of_calls[interface.name] += [subprogram_call]
+                vault.dictionary_of_calls[new_call_name] += [subprogram_call]
             except KeyError:
-                vault.dictionary_of_calls[interface.name] = [subprogram_call]
+                vault.dictionary_of_calls[new_call_name] = [subprogram_call]
     else:
         interface = check_interface(subprogram_call, vault, uniform_intent='all')
         if interface:
-            raise Error.ExceptionNotManaged("A function of level %i need interface. Please, create and rerun"
-                                            % interface.level)
+            raise Error.ExceptionNotManaged("Function %s of level %i need interface. Please, create and rerun"
+                                            % (interface.name, interface.level))
         else:
             raise Error.InterfaceNotFound("No possible interface found for call %s. Check" % subprogram_call.call)
 

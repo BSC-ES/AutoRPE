@@ -346,7 +346,7 @@ def fill_line_info_call(vault):
                 for i_s_call, s_call in enumerate(subprogram_call):
                     # Name will be subprogram name + module name, to avoid confusion among subprograms with same name
                     if not s_call.subprogram.is_external:
-                        name = s_call.subprogram.name + "_mp_" + s_call.subprogram.module.name
+                        name = s_call.subprogram.module.name + "_mp_" + s_call.subprogram.name
                     else:
                         name = s_call.subprogram.name
                     s_call.line_info = module.line_info[line_index]
@@ -398,8 +398,10 @@ def _fill_subprogram_level(vault):
                 Error.ExceptionNotManaged("One function expected, got two")
             # Retrieve the actual name, in case it was a call to an interface
             name = c.subprogram.name
-            # If the call was not stored yet among the internal, store it
-            if name not in scope[0].internal_call:
+            # Check the call uses dummy arguments of real type (we do not care if the calls are not entangled)
+            used_da = [da for da in scope[0].dummy_arguments if da.type in VariablePrecision.real_id if
+                       da in [a.variable for a in c.arguments]]
+            if name not in scope[0].internal_call and used_da:
                 scope[0].internal_call.extend([name])
 
     # For each function in the dictionary, compute the "level" in the pipeline

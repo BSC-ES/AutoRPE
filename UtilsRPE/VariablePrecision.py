@@ -5,7 +5,8 @@
 # I'll keep double by default, so everything will work as before except in the places where we specifically change it
 # Used in track dependency
 type2precision = {"dp": 52, "sp": 23}
-real_id = {'sp': 'sp', 'dp': 'dp', 'wp': 'wp'}
+real_id = {'hp': 'hp', 'sp': 'sp', 'dp': 'dp', 'wp': 'wp'}
+reduced_precision_id = {'hp': 'hp', 'sp': 'sp', 'wp': 'wp'}
 lookup_table = {'default': 'wp',
                 'wp': 'wp',
                 'WP': 'wp',
@@ -15,7 +16,8 @@ lookup_table = {'default': 'wp',
                 '4': 'sp',
                 'sp': 'sp',
                 'fbsp': 'sp',
-                'wp_out': 'sp'
+                'wp_out': 'sp',
+                'hp': 'hp'
                 }
 
 # A string would not be updated correctly
@@ -27,25 +29,32 @@ dictionary_of_possible_combination[frozenset(["rpe_var", "complex"])] = "rpe_var
 dictionary_of_possible_combination[frozenset(["rpe_var", real_id["dp"]])] = "rpe_var"
 dictionary_of_possible_combination[frozenset(["rpe_var", real_id["sp"]])] = "rpe_var"
 dictionary_of_possible_combination[frozenset(["rpe_var", real_id["wp"]])] = "rpe_var"
+dictionary_of_possible_combination[frozenset(["rpe_var", real_id["hp"]])] = "rpe_var"
 dictionary_of_possible_combination[frozenset(["rpe_var", "integer"])] = "rpe_var"
 
 # Complex combinations
 dictionary_of_possible_combination[frozenset(["complex", real_id["dp"]])] = "complex"
 dictionary_of_possible_combination[frozenset(["complex", real_id["sp"]])] = "complex"
 dictionary_of_possible_combination[frozenset(["complex", real_id["wp"]])] = "complex"
+dictionary_of_possible_combination[frozenset(["complex", real_id["hp"]])] = "complex"
 dictionary_of_possible_combination[frozenset(["complex", "integer"])] = "complex"
 
 # Working precision combinations
 dictionary_of_possible_combination[frozenset([real_id["wp"], "integer"])] = real_id["wp"]
 dictionary_of_possible_combination[frozenset([real_id["wp"], "dp"])] = real_id["dp"]
 dictionary_of_possible_combination[frozenset([real_id["wp"], "sp"])] = real_id["wp"]
+dictionary_of_possible_combination[frozenset([real_id["wp"], "hp"])] = real_id["wp"]
 
 # Double precision combinations
 dictionary_of_possible_combination[frozenset([real_id["dp"], real_id["sp"]])] = real_id["dp"]
+dictionary_of_possible_combination[frozenset([real_id["dp"], real_id["hp"]])] = real_id["dp"]
 dictionary_of_possible_combination[frozenset([real_id["dp"], "integer"])] = real_id["dp"]
 
 # Single precision combinations
 dictionary_of_possible_combination[frozenset([real_id["sp"], "integer"])] = real_id["sp"]
+
+# Half precision combinations
+dictionary_of_possible_combination[frozenset([real_id["hp"], "integer"])] = real_id["hp"]
 
 
 def set_working_precision(working_precision):

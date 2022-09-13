@@ -60,7 +60,9 @@ def load_variable_list(filename, vault, is_used=False, precision=False):
         precision = genfromtxt(filename, dtype='int', usecols=5)
         # set the final precision
         for var, prec in zip(list_of_variables, precision):
-            if prec == 23:
+            if prec == 10:
+                var.type = 'hp'
+            elif prec == 23:
                 var.type = 'wp'
             else:
                 var.type = 'dp'
