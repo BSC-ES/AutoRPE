@@ -5,7 +5,7 @@ import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.postproc.UpdateVariablesPrecision as UpdateVariablesPrecision
 
 
-def create_output_folder(original_input_src, new_folder_name='new'):
+def create_output_folder(original_input_src, new_folder_name):
     folder_list = []
     if isdir(new_folder_name):
         rmtree(new_folder_name)
@@ -24,7 +24,9 @@ def get_command_line_arguments():
     parser.add_argument("--preprocessed-input-files", required=True, type=PathType(exists=True, type="dir"), nargs='+',
                         help="Path to the preprocessed sources")
     parser.add_argument("--original-input-files", required=True, type=PathType(exists=True, type="dir"), nargs='+',
-                        help="Path to the non preprocessed sources")
+                        help="Path to the non-preprocessed sources")
+    parser.add_argument("--output-folder", required=True,
+                        help="Path where the mixed-precision version of the src will be stored")
     parser.add_argument("--root-namelist", required=True, type=PathType(exists=True, type='file'),
                         help="Path to the configuration used to run the root node")
     parser.add_argument("--vault", default=None, type=PathType(exists=True, type="file"),
@@ -45,9 +47,10 @@ if __name__ == "__main__":
     vault_path = args.vault
     preprocessed_input_files = args.preprocessed_input_files
     original_input_files = args.original_input_files
+    output_folder = args.output_folder
     vault = args.vault
 
-    output_src = create_output_folder(original_input_files)
+    output_src = create_output_folder(original_input_files, output_folder)
 
     # Set working precision to double, since it the way the code has been compiled
     VariablePrecision.set_working_precision('dp')
