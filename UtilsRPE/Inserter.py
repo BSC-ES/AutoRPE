@@ -211,7 +211,7 @@ def insert_variable_precision_specification(variable, module_line,
     # Add sbits
     module_line += "\n" + if_condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, var_id)
     # Insert a check, that ensures that all the truncated variables have been assigned a precision
-    module_line = _insert_check(if_condition, module_line, var_id)
+#   module_line = _insert_check(if_condition, module_line, var_id)
 
     # Add apply_truncation if is variable declaration or allocation
     if apply_truncation:
