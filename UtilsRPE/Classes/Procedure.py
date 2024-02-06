@@ -7,9 +7,6 @@ class Procedure:
         self.name = _name
         self.module = module
         self.variables = []
-        self.scope = None
-        self.declares = None
-        self.use = []
         self.accessible_var = {}
         self.variables_dictionary = {}
 

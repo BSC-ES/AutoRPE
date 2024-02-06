@@ -22,7 +22,7 @@ def get_var_to_convert(root_namelist, vault):
     # Read the namelist, and set the proper precision to vault variables
     analyzed_variables = SourceManager.load_variable_list(root_namelist, vault, precision=True)
 
-    # set the final precision
+    # Set the final precision
     banned_variables = [v for v in analyzed_variables if v.type == 'dp']
 
     # Propagate dependencies of the variables using same_as property
@@ -53,6 +53,29 @@ def get_var_to_convert(root_namelist, vault):
     return banned_variables, single_precision_variables
 
 
+def update_variables_precision_preproc(vault, var_2be_changed_glo):
+    """
+    The purpose of this function is to modify the declarations of several variables in a source-code.
+
+    - source_path: Path to a folder that contains the source files
+    - var_to_be_changed: list of variables that will be modified in the code
+    """
+    for variable in var_2be_changed_glo:
+        module = vault.modules[variable.procedure.module.name]
+        procedure_name = variable.procedure.name
+        declaration_line = [l for l in module.line_info if l.block.name == procedure_name][1:]
+        for dl in declaration_line:
+            m = re.search(RegexPattern.escape_string(variable.name), dl.unconditional_line)
+            if m:
+                declaration_line_without_comments, declaration_type, real_statement = \
+                    check_declaration_precision(dl.unconditional_line)
+                target_type = variable.type
+                new_real_statement = real_statement.replace(declaration_type, target_type)
+                module.lines[dl.line_number] = dl.line.replace(real_statement, new_real_statement)
+                # Declaration has been updated, pass to next variable
+                break
+
+
 def update_variables_precision(original_modules, var_2be_changed_glo):
     """
     The purpose of this function is to modify the declarations of several variables in a source-code.
@@ -78,7 +101,7 @@ def update_variables_precision(original_modules, var_2be_changed_glo):
                 continue
             update_precision_declaration(variable, original_module, variable.type, var_2be_changed_glo,
                                          already_changed_var)
-        print("\rUpdated precision of var %i, %s " % (index, variable.name), end="")
+        # print("\rUpdated precision of var %i, %s " % (index, variable.name), end="")
 
 
 def update_precision_declaration(variable, original_module, target_precision, var_2be_changed_glo, already_changed_var):
@@ -118,9 +141,9 @@ def update_precision_declaration(variable, original_module, target_precision, va
     original_module.lines[index_to_modify] = replace_real_precision(var_2be_changed_inline,
                                                                     declared_var,
                                                                     declaration_line_without_comments,
-                                                                    comment,
                                                                     real_statement,
-                                                                    original_precision, target_precision)
+                                                                    original_precision, target_precision,
+                                                                    comment,)
     original_module.update_module_lines()
 
 
@@ -176,8 +199,8 @@ def get_list_var2change(declaration_line_without_comments, variable, var_2be_cha
     return declared_var_list, var_2be_changed_inline
 
 
-def replace_real_precision(variable_list, declared_var, declaration_line, comment, real_statement, original_precision,
-                           target_precision):
+def replace_real_precision(variable_list, declared_var, declaration_line, real_statement, original_precision,
+                           target_precision, comment=""):
     """This function takes a declaration line (string) and updates it with the new type
     If the declaration contains more variables it keeps the other variables with the original attributes"""
     old_declaration_line = ""
@@ -223,14 +246,24 @@ def find_and_merge_variable_declaration_line(variable, module):
         line = BasicFunctions.remove_comments(line)
         if not line.strip():
             continue
-        # The firs match will be declaration, since we are checking only declaration lines
-        if re.search(RegexPattern.escape_string(variable.name), line):
-            # Check declaration is on the same line of precision specification
-            declaration_index = start + index
-            if not line.count('::') or line.count("&"):
-                # It rebuilds split line inside the module object and return merged line, and updated index
-                declaration_index = OriginalFilesManager.rebuild_split_line(declaration_index, module)
-            break
+        # The first match will be declaration, since we are checking only declaration lines
+        if variable.dimension > 0:
+            if re.search(RegexPattern.escape_string(variable.name), line) or re.search(RegexPattern.escape_string(variable.name+'('), line):
+                # Check declaration is on the same line of precision specification
+                declaration_index = start + index
+                if not line.count('::') or line.count("&"):
+                    # It rebuilds split line inside the module object and return merged line, and updated index
+                    declaration_index = OriginalFilesManager.rebuild_split_line(declaration_index, module)
+                break
+        else:
+            if re.search(RegexPattern.escape_string(variable.name), line):
+                # Check declaration is on the same line of precision specification
+                declaration_index = start + index
+                if not line.count('::') or line.count("&"):
+                    # It rebuilds split line inside the module object and return merged line, and updated index
+                    declaration_index = OriginalFilesManager.rebuild_split_line(declaration_index, module)
+                break
+
 
     if declaration_index is None:
         if variable.is_retval:

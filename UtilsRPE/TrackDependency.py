@@ -44,8 +44,8 @@ def create_edges(argument, dummy, graph):
 def track_dependencies(vault, graph, var_type):
     total = len(vault.modules)
 
-    for subprogram_name in vault.dictionary_of_calls:
-        for call in vault.dictionary_of_calls[subprogram_name]:
+    for subprogram_call in vault.dictionary_of_calls.values():
+        for call in subprogram_call:
             # Get arguments, that have intent out/inout and are real
             if call.subprogram.has_mixed_interface:
                 continue
@@ -58,7 +58,7 @@ def track_dependencies(vault, graph, var_type):
                 # Add edges
                 create_edges(arg, dummy_var, graph)
 
-    for module_index, module in enumerate(vault.modules):
+    for module_index, module in enumerate(vault.modules.values()):
         print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
         for line_info in module.line_info:
             # Returns all var_type variables find in line and corresponding dummy argument

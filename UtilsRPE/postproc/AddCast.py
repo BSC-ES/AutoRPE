@@ -18,6 +18,67 @@ class SubprogramCast:
         self.precision = precision if isinstance(precision, list) else [precision]
 
 
+def new_add_casts(dictionary_of_fix):
+    import AutoRPE.UtilsRPE.postproc.AddCastUtils as AddCastUtils
+    print("\n")
+    module_procedure = []
+    len_of_fix = len(dictionary_of_fix)
+    for fix_ind, subprogram_name in enumerate(dictionary_of_fix):
+        print("\rFixing exception %i/%i subprogram %s" % (fix_ind + 1, len_of_fix, subprogram_name), end="")
+        subprogram_cast = dictionary_of_fix[subprogram_name]
+
+        for key in subprogram_cast:
+            if subprogram_name.count('lbclnk'):
+                print("\n"+subprogram_name+' need fix in block '+subprogram_cast[key][0].block.name+"\n")
+            if len(subprogram_cast[key]) > 10:
+                module_procedure.append([subprogram_cast[key][0].subprogram, key])
+            subprogram_calls = subprogram_cast[key]
+            # Remove identical calls because they could be fixed twice
+            subprogram_calls = remove_redundant_call(subprogram_calls)
+            for call in subprogram_calls:
+
+                # Find the call, if not, raise an error
+                module = call.block.module
+                lines_idx = AddCastUtils.find_subprogram_call(call, module)
+
+                fixed = False
+                for idx in lines_idx:
+                    # Fix all the argument that need cast in line
+                    for arg_ind, arg_precision in zip(call.cast.argument_index, call.cast.precision):
+                        var_to_fix = call.arguments[arg_ind].name
+                        if NatureDeterminer.is_a_number(var_to_fix):
+                            print('here')
+
+                        try:
+                            fixed_line = AddCastUtils.cast_variable(var_to_fix, arg_precision, module.lines[idx])
+                        except (Error.LineNotFound, Error.ExceptionNotManaged):
+                            break
+                        fixed = True
+                        module.lines[idx] = fixed_line
+                if not fixed:
+                    raise Error.LineNotFound("call %s not found" % call)
+    print("\n")
+    for m_p in module_procedure:
+        print("Function %s, level %i not fixed, and interface is needed on dummy %s" % (m_p[0].name,
+                                                                                        m_p[0].level,
+                                                                                        m_p[1]))
+
+
+def remove_redundant_call(subprogram_calls):
+    """When two identical call are present, they will be fixed at the same time,
+       Remove the redundant call"""
+    ret_val = []
+    # Find the block
+    block_name = list(set([c.block.name for c in subprogram_calls]))
+    for b_n in block_name:
+        # Remove the identical calls
+        unique_call = list(set([c.call for c in subprogram_calls if c.block.name == b_n]))
+        # Create a new array with just the unique
+        for u_c in unique_call:
+            ret_val.append([sc for sc in subprogram_calls if sc.block.name == b_n and sc.call == u_c][0])
+    return ret_val
+
+
 def add_casts(original_modules, dictionary_of_fix):
     import AutoRPE.UtilsRPE.postproc.OriginalFilesManager as OriginalFilesManager
     print("\n")
@@ -96,7 +157,7 @@ def fill_cast_obj(subprogram_call, vault):
     if subprogram_call[0].subprogram.is_external:
         return
 
-    # Update actual interface called and remove call from vault dictionary ifnterface has changed
+    # Update actual interface called and remove call from vault dictionary if interface has changed
     # (it can't be done inside the loop!!)
     update_call(subprogram_call, vault)
 
@@ -107,7 +168,7 @@ def fill_cast_obj(subprogram_call, vault):
             if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type, working_precision="sp"):
                 continue
             if NatureDeterminer.is_a_number(arg.name):
-                continue
+                print(arg.name)
             # If the called arg is external and the dummy is not real, no need to check
             if arg.type == "external" and dummy_a.type not in VariablePrecision.real_id:
                 continue
@@ -170,22 +231,11 @@ def get_cast_dictionary(vault):
     # All the dummy argument that need to change precision
     list_of_variables = []
 
-    change_dummy = True
     # When a dummy changes its precision, the key gets updated
     for interface in vault.interfaces_dictionary:
         vault.interfaces_dictionary[interface].generate_key()
 
-    # # # Estimate the initial number of casts
-    # n_cast = 0
-    # dictionary_of_calls = vault.dictionary_of_calls
-    # for call in list(dictionary_of_calls):
-    #     fill_cast_obj(dictionary_of_calls[call], vault)
-    #     try:
-    #         dictionary_of_calls[call]
-    #     except KeyError:
-    #         continue
-    #     n_cast += len([c for c in dictionary_of_calls[call] if c.cast])
-    # print("\rNcast %i " % n_cast, end="")
+    change_dummy = True
     while change_dummy:
         change_dummy = False
         # Update key at every cycle, since dummy keep changing
@@ -220,8 +270,6 @@ def get_cast_dictionary(vault):
 
             # Transform the list of cast in a dictionary where the key is the index of the argument to cast
             dictionary_of_cast[call] = cast_obj2dict(cast)
-            if call == 'prtctl_mp_prt_ctl':
-                continue
             keys = [index for index in dictionary_of_cast[call]]
             for dict_key in keys:
                 index = _index_from_key(dict_key)
@@ -294,7 +342,7 @@ def get_reshape_fixes(vault):
     dictionary_of_fix = {}
     n_of_modules = len(vault.modules)
     subprogram = Subprogram.Function('RESHAPE', None, is_external=True)
-    for index, module in enumerate(vault.modules):
+    for index, module in enumerate(vault.modules.values()):
         print("\rFinding reshape exception %i/%i  %20s" % (index + 1, n_of_modules, module.name), end="")
         for line_index, line in enumerate(module.lines):
             # Returns arguments of subprograms call and corresponding type and dummy

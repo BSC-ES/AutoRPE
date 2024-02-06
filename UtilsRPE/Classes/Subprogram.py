@@ -9,7 +9,7 @@ class Subprogram(Procedure):
         self.mandatory_da = []
         self.interface = None
         self.scope = None
-        self.declares = None
+        self.declares = []
         self.has_mixed_interface = False
         # External subroutine will just have this attribute to true
         self.is_external = is_external
@@ -33,7 +33,7 @@ class Subprogram(Procedure):
         for var in self.variables + self.module.variables + self.module.accessible_var:
             self.add_accessible_var(var)
 
-        if self.scope:
+        if self.scope is not None:
             for var in self.scope.variables:
                 self.add_accessible_var(var)
 

@@ -1,5 +1,6 @@
 from __future__ import print_function
 from os.path import dirname, abspath, isfile
+import numpy as np
 
 
 # Get all files contained in a source path (recursive)

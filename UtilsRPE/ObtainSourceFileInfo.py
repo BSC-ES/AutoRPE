@@ -15,6 +15,8 @@ import re
 
 
 def parse_sources(file_list, vault, extension):
+    import functools
+    import operator
     # Parsing subprograms and storing info in Module structures.
     n_of_files = len(file_list)
     print("\n")
@@ -24,43 +26,43 @@ def parse_sources(file_list, vault, extension):
         find_subroutines(module, vault)
         find_functions(module, vault)
         find_module_variables(module)
-        vault.modules.append(module)
+        vault.modules[module.name] = module
         # Add it after the main variables have been found, so as to add them to the variable dictionary as well
-        vault.add_procedure(module.main)
+        vault.add_block(module.main)
 
     # Adding info on internal declaration of subroutines
-    for procedure in vault.procedures_dictionary:
-        declares = vault.procedures_dictionary[procedure][0].declares
-        if declares:
-            for declared_sbr in declares:
-                vault.procedures_dictionary[declared_sbr][0].scope = vault.procedures_dictionary[procedure][0]
+    vault.add_scope_info()
 
     print("\nParsing Interfaces\n")
     # Parsing the interfaces and storing in Module.
     find_interfaces(vault)
 
-    # Fill vault variable list:
-    for procedures in vault.procedures_dictionary.values():
-        for proc in procedures:
-            if not isinstance(proc, Interface.Interface):
-                for var in proc.variables:
-                    vault.variables.append(var)
+    # Fill vault variable list, excluding interfaces which variables have already been added:
+    block_list = vault.get_block_list(exclude_class=['Interface'])
+    # Flatten the variable list before extending variables list
+    vault.variables.extend(functools.reduce(operator.iconcat, [b.variables for b in block_list], []))
 
     print("Parsing derived types\n")
     # Parsing the derived types
-    for module in vault.modules:
+    for module in vault.modules.values():
         find_types(module, vault)
 
     # Fill blocks, and store used modules info
-    for index, module in enumerate(vault.modules):
+    for module in vault.modules.values():
         module.create_block(vault)
         # Find used module and store
         find_used_modules(module, vault)
 
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
-    print("Expanding use statements\n")
-    vault.expand_use_statement()
+    print("Add variables and subprograms accessible through use statement\n")
+    vault.add_inheritance()
 
+    add_module_subprogram(vault)
+
+    # Add info when a Func or a Sbr is using a use statement
+    vault.fill_sbp_variables_dict()
+
+    fill_alloc_info(vault)
     # Store info of derived types in vault procedures
     for dt in vault.derived_types:
         for var in dt.members:
@@ -70,7 +72,7 @@ def parse_sources(file_list, vault, extension):
     vault.fill_hash_table()
 
     # Add to variables info about their belongings in namelist, to be used when inserting the %sbits info
-    for module in vault.modules:
+    for module in vault.modules.values():
         find_namelist_variable(module, vault)
 
     # Now that vault.derived_types is full add extension to derived types if any
@@ -82,9 +84,10 @@ def parse_sources(file_list, vault, extension):
     # Stores list of function/subroutines called on each lines, stores external procedures, add level info
     fill_line_info_call(vault)
 
+    # Check that all external procedure are not just internal mispelled procedure
+    check_external_function(vault)
     # Fill var info on used in external
-    for procedure in vault.dictionary_of_calls:
-        list_of_call = vault.dictionary_of_calls[procedure]
+    for list_of_call in vault.dictionary_of_calls.values():
         if list_of_call[0].subprogram.is_external:
             for call in list_of_call:
                 for arg in call.arguments:
@@ -94,9 +97,9 @@ def parse_sources(file_list, vault, extension):
 
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
-    n_func = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], Subprogram.Function)])
-    n_sbr = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], Subprogram.SubRoutine)])
-    n_interfaces = len([p for p in vault.procedures_dictionary.values() if isinstance(p[0], Interface.Interface)])
+    n_func = len(vault.block_dictionary['Function'])
+    n_sbr = len(vault.block_dictionary['SubRoutine'].values())
+    n_interfaces = len(vault.block_dictionary['Interface'].values())
     print("number of functions " + str(n_func) + "\n" +
           "number or subroutines " + str(n_sbr) + "\n" +
           "number or interfaces " + str(n_interfaces) + "\n" +
@@ -105,6 +108,14 @@ def parse_sources(file_list, vault, extension):
           "number or derived_types " + str(len(vault.derived_types)) + "\n")
 
     return vault
+
+
+def add_module_subprogram(vault):
+    block_list = vault.get_block_list(only_class=['Function', 'SubRoutine', 'Interface'])
+    for module in vault.modules.values():
+        module.subprogram = [b for b in block_list if b.module == module]
+        module.accessible_sbp = [b for b in block_list if b.module in module.accessible_mod]
+        module.indirect_accessible_sbp = [b for b in block_list if b.module in module.indirect_accessible_mod]
 
 
 def get_dummy_arguments(module, index):
@@ -152,7 +163,7 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end,
 
     # Lines that are variable declarations
     _all_declaration = [_l.strip() for _l in _subprogram_lines if
-                        re.search(obj_to_find, MaskCreator.mask_literal(_l), re.I) and not
+                        re.search(obj_to_find, _l, re.I) and not
                         (re.search(RegexPattern.general_allocation, _l, re.I) or
                          re.search(RegexPattern.string_array_initialization, _l, re.I))]
 
@@ -297,31 +308,29 @@ def find_subroutines(module, vault):
                 subprogram_names = [i_s.group(2) for i_s in internal_subprogram]
                 subroutine.declares = subprogram_names
 
-            vault.add_procedure(subroutine)
+            vault.add_block(subroutine)
 
 
 def add_external_subprogram(unknown_calls, vault):
     for subprogram_call in unknown_calls.args[0]:
-        try:
-            vault.procedures_dictionary[subprogram_call.subprogram.name]
-        except KeyError:
-            # Stores the external function in the database
-            vault.procedures_dictionary[subprogram_call.subprogram.name] = [subprogram_call.subprogram]
-            for arg in subprogram_call.arguments:
-                if arg.variable is not None:
-                    # When producing the final list of variable we will have to exclude these variables
-                    arg.variable.is_used_in_external = subprogram_call.name
+        # Stores the external call in the database
+        sbp_type = type(subprogram_call.subprogram).__name__
+        vault.block_dictionary[sbp_type][subprogram_call.subprogram.name] = [subprogram_call.subprogram]
+        for arg in subprogram_call.arguments:
+            if arg.variable is not None:
+                # When producing the final list of variable we will have to exclude these variables
+                arg.variable.is_used_in_external = subprogram_call.name
 
 
 def fill_line_info_call(vault):
     n_mod = len(vault.modules)
-    for index, module in enumerate(vault.modules):
+    for index, module in enumerate(vault.modules.values()):
         print("\rFill info line module %i/%i  %s" % (index + 1, n_mod, module.name), end="")
-        for line_index, line in enumerate(module.lines):
+        for line_info in module.line_info:
             # Remove if condition
-            line = module.line_info[line_index].unconditional_line
-            if_condition = module.line_info[line_index].if_condition
-            block = module.line_info[line_index].block
+            line = line_info.unconditional_line
+            if_condition = line_info.if_condition
+            block = line_info.block
             for line_part in line, if_condition:
                 # Otherwise all function call ends up duplicated
                 if not line_part.strip():
@@ -332,7 +341,6 @@ def fill_line_info_call(vault):
                 except Error.ProcedureNotFound as unknown_subroutines_calls:
                     # If unknown function was found add it to vault
                     add_external_subprogram(unknown_subroutines_calls, vault)
-                    # Store this function in the array
                     called_functions = CallManager.get_function(line_part, block, vault)
                 # Search for subroutines call ( after function, unknown function could be used as sbr argument)
                 try:
@@ -349,7 +357,7 @@ def fill_line_info_call(vault):
                         name = s_call.subprogram.module.name + "_mp_" + s_call.subprogram.name
                     else:
                         name = s_call.subprogram.name
-                    s_call.line_info = module.line_info[line_index]
+                    s_call.line_info = line_info
                     # Store the index of the call wrt the total number of this function's call on the line
                     s_call.index = len([c for c in subprogram_call[:i_s_call] if c.name == s_call.name])
                     try:
@@ -357,61 +365,73 @@ def fill_line_info_call(vault):
                     except KeyError:
                         vault.dictionary_of_calls[name] = [s_call]
     # Add level info to subprogram calls
-    _fill_subprogram_level(vault)
+    # _fill_subprogram_level(vault)
     print("\n")
 
 
-def _fill_subprogram_level(vault):
-    # Recursive function to compute the level of the function in the pipeline
-    def compute_procedure_level(p, v):
-        # If the subprogram is not calling any function its level is 0
-        if not p.internal_call:
-            p.level = 0
-            return 0
-        # If there are internal calls, compute the pipeline level
-        set_depth = [-1]*len(p.internal_call)
-        for i, p_name in enumerate(p.internal_call):
-            internal_procedure = v.procedures_dictionary[p_name][0]
-            # The level of the internal call has already been computed
-            if internal_procedure.level != -1:
-                set_depth[i] = internal_procedure.level
-            else:
-                # We hit a recursive functions
-                if p.name in internal_procedure.internal_call:
-                    internal_procedure.level = 1
-                else:
-                    # Recursively compute the internal function level
-                    internal_procedure.level = compute_procedure_level(internal_procedure, v)
-                set_depth[i] = internal_procedure.level
-        # Return the biggest among the level. the +1 accounts for this function extra-layer
-        return max(set_depth) + 1
+def check_external_function(vault):
+    """Check that the name of a subprogram identified as external is not in reality an internal procedure misspelled
+       This avoids variable being excluded from the analysis (var used in external function are kept real)
+    """
+    list_interface = [p[0].name.lower() for p in vault.block_dictionary['Interface'].values()]
+    for procedure_type in ['SubRoutine', 'Function']:
+        list_external = [p[0].name.lower() for p in vault.block_dictionary[procedure_type].values() if p[0].is_external]
+        list_internal = [p[0].name.lower() for p in vault.block_dictionary[procedure_type].values()
+                         if not p[0].is_external] + list_interface
+        common = [le for le in list_external if le in list_internal]
+        if common:
+            raise Error.ExceptionNotManaged(procedure_type+" %s has been misspelled" % common[0])
 
-    # Store subprograms called by each subprogram
-    for call_name in vault.dictionary_of_calls:
-        # Using the dictionary of calls, we look where the call happened
-        call = vault.dictionary_of_calls[call_name]
-        for c in call:
-            # Retrieve the object describing the scope
-            scope = vault.procedures_dictionary[c.block.name]
-            # To avoid this we should store block name with subprogram_name_mp_module_name
-            if len(scope) != 1:
-                Error.ExceptionNotManaged("One function expected, got two")
-            # Retrieve the actual name, in case it was a call to an interface
-            name = c.subprogram.name
-            # Check the call uses dummy arguments of real type (we do not care if the calls are not entangled)
-            used_da = [da for da in scope[0].dummy_arguments if da.type in VariablePrecision.real_id if
-                       da in [a.variable for a in c.arguments]]
-            if name not in scope[0].internal_call and used_da:
-                scope[0].internal_call.extend([name])
-
-    # For each function in the dictionary, compute the "level" in the pipeline
-    for procedure_name in vault.procedures_dictionary:
-        if procedure_name == 'main':
-            continue
-        procedure = vault.procedures_dictionary[procedure_name][0]
-        if isinstance(procedure, Subprogram.SubRoutine) or isinstance(procedure, Subprogram.Function):
-            if procedure.level == -1:
-                procedure.level = compute_procedure_level(procedure, vault)
+# def _fill_subprogram_level(vault):
+#     # Recursive function to compute the level of the function in the pipeline
+#     def compute_procedure_level(p, v):
+#         # If the subprogram is not calling any function its level is 0
+#         if not p.internal_call:
+#             p.level = 0
+#             return 0
+#         # If there are internal calls, compute the pipeline level
+#         set_depth = [-1]*len(p.internal_call)
+#         for i, p_name in enumerate(p.internal_call):
+#             internal_procedure = v.procedures_dictionary[p_name][0]
+#             # The level of the internal call has already been computed
+#             if internal_procedure.level != -1:
+#                 set_depth[i] = internal_procedure.level
+#             else:
+#                 # We hit a recursive functions
+#                 if p.name in internal_procedure.internal_call:
+#                     internal_procedure.level = 1
+#                 else:
+#                     # Recursively compute the internal function level
+#                     internal_procedure.level = compute_procedure_level(internal_procedure, v)
+#                 set_depth[i] = internal_procedure.level
+#         # Return the biggest among the level. the +1 accounts for this function extra-layer
+#         return max(set_depth) + 1
+#
+#     # Store subprograms called by each subprogram
+#     for call in vault.dictionary_of_calls.values():
+#         # Using the dictionary of calls, we look where the call happened
+#         for c in call:
+#             # Retrieve the object describing the scope
+#             scope = vault.procedures_dictionary[c.block.name]
+#             # To avoid this we should store block name with subprogram_name_mp_module_name
+#             if len(scope) != 1:
+#                 Error.ExceptionNotManaged("One function expected, got two")
+#             # Retrieve the actual name, in case it was a call to an interface
+#             name = c.subprogram.name
+#             # Check the call uses dummy arguments of real type (we do not care if the calls are not entangled)
+#             used_da = [da for da in scope[0].dummy_arguments if da.type in VariablePrecision.real_id if
+#                        da in [a.variable for a in c.arguments]]
+#             if name not in scope[0].internal_call and used_da:
+#                 scope[0].internal_call.extend([name])
+#
+#     # For each function in the dictionary, compute the "level" in the pipeline
+#     for procedure_name in vault.procedures_dictionary:
+#         if procedure_name == 'main':
+#             continue
+#         procedure = vault.procedures_dictionary[procedure_name][0]
+#         if isinstance(procedure, Subprogram.SubRoutine) or isinstance(procedure, Subprogram.Function):
+#             if procedure.level == -1:
+#                 procedure.level = compute_procedure_level(procedure, vault)
 
 
 def find_types(module, vault):
@@ -421,8 +441,6 @@ def find_types(module, vault):
     type_name = None
     variable_counter = None
     for _index, line in enumerate(module.lines):
-        # Avoid match with line with 'TYPE' in string
-        line = MaskCreator.mask_literal(line)
         # Look if routine starts with subroutine
         if not in_type_declaration:
             # Check if a type has been declared
@@ -466,7 +484,7 @@ def find_types(module, vault):
     # Now that also the variables have been added to data structure we can fill the dictionary
     for dt in derived_types:
         vault.derived_types.append(dt)
-        vault.add_procedure(dt)
+        vault.add_block(dt)
 
 
 def find_module_variables(module):
@@ -538,11 +556,11 @@ def find_functions(module, vault):
             header = module.lines[function_start]
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
                                          used_modules, subprogram_type=Subprogram.Function)
-            vault.add_procedure(function)
+            vault.add_block(function)
 
 
 def find_interfaces(vault):
-    for module in vault.modules:
+    for module in vault.modules.values():
         # Definition: Looks into the sourcefile for interface declarations, storing the name.
         for _index, _line in enumerate(module.lines):
             if _line.strip().lower().find("interface") == 0 or _line.strip().lower().find("abstract interface") == 0:
@@ -577,9 +595,10 @@ def find_interfaces(vault):
 
                 interface = Interface.Interface(interface_name, module, is_abstract)
                 for ip in interfaced_procedure:
-                    interface.add_procedure(vault.procedures_dictionary[ip][0])
+                    interface.add_module_procedure(vault.get_subprogram_by_name(ip, ['Function', 'SubRoutine']))
                 interface.generate_key()
-                vault.add_procedure(interface)
+                # Don't add variables, since they have already been added from module procedures
+                vault.add_block(interface, add_var=False)
                 vault.interfaces_dictionary[interface.name] = interface
 
     # Once the dictionary of interface is full, add the interface property "has mixed interface"
@@ -588,17 +607,14 @@ def find_interfaces(vault):
             # More than one subprogram correspond to the same agnostic key: is a sp/dp interface
             if len(subprograms) > 1:
                 for s in subprograms:
-                    try:
-                        s = vault.procedures_dictionary[s][0]
-                    except KeyError:
-                        raise KeyError
+                    s = interface.get_module_procedure(s)
                     s.has_mixed_interface = True
 
 
 def find_used_modules(module, vault):
     for index, line in enumerate(module.lines):
         line = line.strip().lower()
-        # First line will module name, which we want to skip
+        # First line will be the module name, skip it
         if line.lower().find("module ") == 0 or line.lower().find("program ") == 0:
             continue
         # No need to parse the entire file
@@ -613,34 +629,72 @@ def find_used_modules(module, vault):
             use_only = use_only.lower().replace(":", "").strip()
             use_only = [u.strip() for u in use_only.split(",")]
         if module_name.count(","):
-            # Remove the only information
+            # Remove the "only" information
             module_name = module_name.split(",")[0].strip()
 
-        # Sometimes use statement are repeated
         # Add to the module the used modules
-        used_module = vault[module_name]
-        # If the module is None it means it is an external import
-        if used_module is not None and used_module not in module.use:
+        try:
+            used_module = vault.modules[module_name]
+        except KeyError:
+            # It was an external import
+            continue
+
+        # Sometimes use statement are repeated
+        if used_module not in module.accessible_mod:
             if use_only:
                 for var in use_only:
                     try:
-                        var = vault[module_name].get_variable(var, 'main')
+                        var = vault.modules[module_name].get_variable(var, 'main')
                     except Error.VariableNotFound:
                         # It means a subprogram has been imported
                         continue
                     module.use_only.append(var)
             else:
-                module.use.append(used_module)
-        # Look for ?
-        pattern = "(\w+) *=> *(\w+)"
-        matches = re.findall(pattern, line)
-        if matches:
-            for match in matches:
-                pointer, target = match
-                target_var = vault.module.use[-1].main().get_variable_by_name(target)
-                new_var = Variable.Variable(module.line_info[index].block, pointer, target_var.type,
-                                                   target_var.dimension)
-                module.line_info[index].block.add_variable(new_var)
+                module.accessible_mod.append(used_module)
+
+
+def fill_alloc_info(vault):
+    """Search for variable allocation"""
+
+    def find_mem_statement(var, l_i, pattern):
+        # Remove conditional part, where variables can't be allocated
+        line = l_i.unconditional_line
+        if re.search(pattern % var.name, line, re.I):
+            # Check that we did not match a member with the same name: a_i will also match %a_i
+            if not re.search(RegexPattern.allocation_member_name % var.name, line.replace(" ", ""), re.I):
+                return True
+        return False
+
+    alloc_list = [v for v in vault.variables if v.is_allocatable]
+    for alloc_var in alloc_list:
+        f_a = False
+        f_da = False
+        if alloc_var.is_global:
+            line_info = []
+            for m in [alloc_var.module] + alloc_var.procedure.module.used_by:
+                line_info.extend(m.line_info)
+            # Variables can be allocated just inside subprograms
+            line_info = [li for li in line_info if li.block.name == 'main']
+        else:
+            module = alloc_var.module
+            procedure = alloc_var.procedure.name
+            line_info = [li for li in module.line_info if li.block.name == procedure]
+
+        # Search in all possible lines
+        for l_info in line_info:
+            if not f_a:
+                if find_mem_statement(alloc_var, l_info, pattern=RegexPattern.allocation_variable_name):
+                    f_a = True
+                    alloc_var.allocate_info.line_info = l_info
+            if not f_da:
+                if find_mem_statement(alloc_var, l_info, pattern=RegexPattern.deallocation_variable_name):
+                    f_da = True
+                    alloc_var.allocate_info.is_deallocated = True
+            if f_a and f_da:
+                break
+    return [[v.type, v.dimension, v.name, v.allocate_info.line_info.block.name, v.module.name] for v in vault.variables
+            if
+            v.is_allocatable and v.allocate_info.line_info is not None and not v.allocate_info.is_deallocated]
 
 
 def find_function_type_from_header(header, var_declaration):

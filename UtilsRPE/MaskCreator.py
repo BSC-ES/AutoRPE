@@ -20,18 +20,53 @@ def mask_literal(string, dict_of_substitutions=None):
     # Before checking for apex, check for apex with escapes
     escaped_string = re.finditer(r'\bb\'.*\'', string)
     for e_s in escaped_string:
-        dict_key = randStr(len(e_s.group()))
-        dict_of_substitutions[dict_key] = string[e_s.start():e_s.start() + len(dict_key)]
-        string = string[:e_s.start()] + dict_key + string[e_s.start() + len(dict_key):]
+        string = _mask(string, e_s.start(),  e_s.start() + len(e_s.group()), dict_of_substitutions)
 
-    for i in [r"\"", r"\\'", r"\'"]:
+    apex = [i for i in ["\"", "\\'", "\'"] if string.count(i)]
+    # Need to check for the fist that appears to avoid masking things already masked '(A,".nc")'
+    apex.sort(key=lambda x: string.index(x))
+    for i in apex:
         apex = re.finditer(i, string)
         apex = [a.start() for a in apex]
         for i_open, i_close in zip(apex[0::2], apex[1::2]):
-            dict_key = randStr((i_close - i_open + 1))
-            dict_of_substitutions[dict_key] = string[i_open:i_close + 1]
-            string = string[:i_open] + dict_key + string[i_close + 1:]
+            string = _mask(string, i_open, i_close + 1, dict_of_substitutions)
     return string
+
+
+def _mask(string, start, end, dict_of_sbs, placeholder=False):
+    """ Generate hash and substitutes them in the specified place"""
+    if not placeholder:
+        # Generate a unique hash
+        dict_key = _key_gen(end-start, dict_of_sbs)
+
+        # Add the entry in the dictionary with hash as key and literal as value
+        dict_of_sbs[dict_key] = string[start: end]
+        # Substitute the hash into the original string
+        string = string[:start] + dict_key + string[end:]
+    else:
+        # Here we just substitute with a safe string, the string will never be unmasked
+        # Generate a unique hash
+        dict_key = "A" * (end - start)
+
+        # Add the entry in the dictionary with hash as key and literal as value
+        dict_of_sbs[dict_key] = string[start: end]
+        # Substitute the hash into the original string
+        string = string[:start] + dict_key + string[end:]
+    return string
+
+
+def _key_gen(len_string, dict_of_sbs):
+    """The hash can't be confused with name of function or var since they always contain a @"""
+    # Generate an hash as long as the literal -1 to leave space for the "@"
+    dict_key = randStr(len_string - 1)
+    # Insert "@" as second char so we can still use the \bkey_dict\b regex
+    dict_key = dict_key[:1] + '@' + dict_key[1:]
+
+    # When key is short (3 char) it is possible that already exists, recreate until a new key is generated
+    if dict_key in dict_of_sbs:
+        return _key_gen(len_string, dict_of_sbs)
+    else:
+        return dict_key
 
 
 def mask_keyword(line, key, dictionary_of_substitutions):
@@ -41,9 +76,8 @@ def mask_keyword(line, key, dictionary_of_substitutions):
     match = re.finditer(r'(%s)\s*=\s*%s' % (key, key), line, re.I)
     match = [[m.start(1), m.end(1)] for m in match]
     for start, end in match:
-        dict_key = randStr((end - start + 1))
-        dictionary_of_substitutions[dict_key] = line[start:end]
-        line = line[:start] + dict_key + line[end:]
+        # Substitute the match with the unique placeholder
+        line = _mask(line,  start, end, dictionary_of_substitutions)
     return line
 
 
@@ -80,47 +114,45 @@ def mask_string_for_check_operation(string, dictionary_of_replacements=None):
     return string
 
 
-def mask_arrays_and_structures(string, only_array=False, only_structures=False, dictionary_of_replacements=None):
+def mask_arrays_and_structures(string, only_structures=False, dictionary_of_replacements=None):
     """ Replace all array and structures-like patter, creating a dictionary with the substitutions"""
-    import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+
+    placeholder = False
+    # In case we do not want to store the replacement: create a tmp dict
+    if dictionary_of_replacements is None:
+        dictionary_of_replacements = {}
+        # In this case the masking can be done in a simpler way
+        placeholder = True
+
     # Check if the entire string is an array
     if NatureDeterminer.is_array(string) and not only_structures:
         dict_key = randStr(len(string))
         dictionary_of_replacements[dict_key] = string
         return dict_key
-    # Start masking
-    start = True
+
     array_replacement = {}
-    if dictionary_of_replacements is None:
-        # In case we do not want to store the replacement: create a tmp dict
-        dictionary_of_replacements = {}
     # Checks for all array pattern, and substitute with randomly generated string of the same length
+    start = True
     while start:
+        start = False
         array_match = re.finditer(RegexPattern.array, string)
-        start = [a.start() for a in array_match]
-        for match_start in start[::-1]:
-            array = BasicFunctions.close_brackets(string[match_start:])
-            # Generate a placeholder with specified length
-            dict_key = randStr(len(array))
-            if not only_structures:
-                dictionary_of_replacements[dict_key] = array
-            array_replacement[dict_key] = array
-            string = string[:match_start] + dict_key + string[match_start + len(array):]
+        for a_m in array_match:
+            start = True
+            string = _mask(string, a_m.start(), a_m.end(), array_replacement)
 
         # Substitute structures with string
-        if not only_array:
-            struct_match = re.finditer(RegexPattern.structure, string)
-            start_end = [[a.start(), a.end()] for a in struct_match]
-            for match_start, match_end in start_end[::-1]:
-                struct = string[match_start:match_end]
-                dict_key = randStr(len(struct))
-                dictionary_of_replacements[dict_key] = struct
-                string = string[:match_start] + dict_key + string[match_start + len(struct):]
-                # Cycle once more to check for arrays/functions after removing structures
-                start = True
+        struct_match = re.finditer(RegexPattern.structure, string)
+        for s_m in struct_match:
+            start = True
+            string = _mask(string, s_m.start(), s_m.end(), dictionary_of_replacements, placeholder)
+
     if only_structures:
+        # Keep structure masked
         string = unmask_from_dict(string, array_replacement)
+    else:
+        # Save array dictionary for further use
+        dictionary_of_replacements.update(array_replacement)
     return string
 
 
@@ -147,14 +179,16 @@ def mask_functions(string, dictionary_of_replacements=None):
     if dictionary_of_replacements is None:
         dictionary_of_replacements = {}
 
-    functions = re.finditer(RegexPattern.call_to_function, string)
-    start = [a.start(1) for a in functions]
-    for match_start in start[::-1]:
-        function_call = BasicFunctions.close_brackets(string[match_start:])
+    # Transform the (eventual) callable iterator into a list to iterate backward
+    functions = [f for f in re.finditer(RegexPattern.call_to_function, string)]
+
+    for f in functions[::-1]:
+        # Find call
+        function_call = BasicFunctions.close_brackets(string[f.start(1):])
+        # Compute exact end of the function call
+        f_end = f.start(1) + len(function_call)
         # Generate a placeholder with specified length
-        dict_key = randStr(len(function_call))
-        dictionary_of_replacements[dict_key] = function_call
-        string = string[:match_start] + dict_key + string[match_start + len(function_call):]
+        string = _mask(string, f.start(1), f_end, dictionary_of_replacements)
     return string
 
 
@@ -168,10 +202,8 @@ def mask_exponential(string, dictionary_of_replacements=None):
     # Substitute match with string, group 1, which correspond to the actual exponential
     start_end = [[a.start(2), a.end(2)] for a in exponentials_DPE]
     for match_start, match_end in start_end[::-1]:
-        exp_DPE = string[match_start:match_end]
-        dict_key = randStr(len(exp_DPE))
-        dictionary_of_replacements[dict_key] = exp_DPE
-        string = string[:match_start] + dict_key + string[match_start + len(exp_DPE):]
+        # Generate a placeholder with specified length
+        string = _mask(string, match_start, match_end, dictionary_of_replacements)
     return string
 
 
@@ -219,21 +251,29 @@ def mask_intrinsics(string):
 
 def unmask_from_dict(string, dictionary_of_replacements):
     if not (isinstance(string, list)):
-        arguments = [string]
+        str_list = [string]
     else:
-        arguments = string
-    replacement = True
-    while replacement:
-        replacement = []
-        for k in dictionary_of_replacements.keys():
-            for a in arguments:
-                if re.search(RegexPattern.name_occurrence % k, a):
-                    replacement.append(a)
-        for key, val in dictionary_of_replacements.items():
-            for arg_index, arg in enumerate(arguments):
-                if re.search(RegexPattern.name_occurrence % key.strip(), arg):
-                    arguments[arg_index] = re.sub(RegexPattern.escape_string(key, strict=False), val, arguments[arg_index])
+        str_list = string
+    for _index, _s in enumerate(str_list):
+        keys = re.findall(r'\b\w*@\w*', _s)
+        # Check that there is at least on element to substitute
+        keys = [k for k in keys if k in dictionary_of_replacements.keys()]
+        substitute = len(keys)
+        while substitute:
+            for k in keys:
+                try:
+                    val = dictionary_of_replacements[k]
+                except KeyError:
+                    # We hit a key from a different dictionary, avoid infinite loop
+                    substitute = False
+                    continue
+                str_list[_index] = re.sub(RegexPattern.escape_string(k, strict=False), val, str_list[_index])
+            # Update the matches
+            keys = re.findall(r'\b\w*@\w*', str_list[_index])
+            # Re-check if they are among dictionary keys
+            substitute = any(k in keys for k in dictionary_of_replacements.keys())
+
     if not (isinstance(string, list)):
-        return arguments[0]
+        return str_list[0]
     else:
-        return arguments
+        return str_list

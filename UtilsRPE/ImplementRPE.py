@@ -22,9 +22,10 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "matmul", "dot_product"]
 
 
-def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
+def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
     # Changes all the real declaration for RPE declaration
-    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist, extension=".f90")
+    implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
+                               extension=".f90")
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -45,8 +46,7 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist=[]):
 
 
 class ImplementRPE:
-    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist=[], extension=".f90"):
-        self.file_list = BasicFunctions.load_sources(path_to_input_sources, extension)
+    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist, extension=".f90"):
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources
@@ -55,7 +55,7 @@ class ImplementRPE:
         self.replace_real_with_RPE_declaration()
 
     def save_files(self):
-        for module in self.vault.modules:
+        for module in self.vault.modules.values():
             module.save_file(self.output_path)
 
     def replace_real_with_RPE_declaration(self):
@@ -95,7 +95,7 @@ class ImplementRPE:
                 if additional_var_hash not in unchanged_variables_hash:
                     unchanged_variables_hash.append(additional_var_hash)
 
-        for index, module in enumerate(self.vault.modules):
+        for module in self.vault.modules.values():
             if module.filename in self.blacklist:
                 continue
             # print("\rReplacing real variables %i/%i  %20s" % (index + 1, n_of_file, source_file.filename), end="")
@@ -128,7 +128,7 @@ class ImplementRPE:
         # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
         self.fix_interfaces()
 
-        for index, module in enumerate(self.vault.modules):
+        for index, module in enumerate(self.vault.modules.values()):
             print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
 
             # Fix all RPE variables declared with assignation
@@ -217,8 +217,8 @@ class ImplementRPE:
                         match = re.search(r'MODULE PROCEDURE .*(\b%s\b)' % interface_name, line)
                         if match:
                             # Remove the offending module procedure, keeps the rest
-                            interface.module.lines[index] = "MODULE PROCEDURE" + \
-                                                            ",".join([i for i in
+                            interface.module.lines[index] = "MODULE PROCEDURE " + \
+                                                            ",".join([i.strip() for i in
                                                                       line.split("MODULE PROCEDURE")[1].split(",")
                                                                       if not i.strip() == interface_name])
                             if interface.module.lines[index].strip() == "MODULE PROCEDURE":
@@ -304,34 +304,25 @@ class ImplementRPE:
                 if not arguments.strip():
                     # There is no argument to fix
                     continue
-                # Transform the string in a list of arguments, masking literals beforehand
-                dict_of_literals = {}
-                arguments = MaskCreator.mask_literal(arguments, dict_of_literals)
+                # Transform the string in a list of arguments
                 arguments = CallManager.find_call_arguments("(" + arguments + ")")
 
                 for argument_index, argument in enumerate(arguments):
                     # Prepare array for possible match
                     hardcoded_array = []
-                    # If argument contains literals, substitute back the literal value and go to next
-                    if [k for k in list(dict_of_literals.keys()) if argument.count(k)]:
-                        arguments[argument_index] = MaskCreator.unmask_from_dict(argument, dict_of_literals)
-                        continue
-                    elif NatureDeterminer.is_hardcoded_array(argument, hardcoded_array):
+                    if NatureDeterminer.is_hardcoded_array(argument, hardcoded_array):
+                        subst = False
                         for el_index, el in enumerate(hardcoded_array):
-                            if el in list(dict_of_literals.keys()):
-                                hardcoded_array[el_index] = dict_of_literals[el]
-                                continue
                             argument_type = Getter.get_type_of_contents(el, module.line_info[l_index].block, self.vault)
                             if argument_type == "rpe_var":
+                                subst = True
                                 hardcoded_array[el_index] = "real( %s )" % el
-                        arguments[argument_index] = "(/ " + ", ".join(hardcoded_array) + " /)"
+                        if subst:
+                            arguments[argument_index] = "(/ " + ", ".join(hardcoded_array) + " /)"
                     elif re.match(r"\(", argument):
                         # For calls like  WRITE(numout,9402) (ilci(ji,jj),ilcj(ji,jj),ji=il1,il2)
                         array_elements = CallManager.find_call_arguments(argument)
                         for el_index, el in enumerate(array_elements):
-                            if el in list(dict_of_literals.keys()):
-                                array_elements[el_index] = dict_of_literals[el]
-                                continue
                             argument_type = Getter.get_type_of_contents(el, module.line_info[l_index].block, self.vault)
                             if argument_type == "rpe_var":
                                 array_elements[el_index] = "real( %s )" % el
@@ -444,9 +435,15 @@ class ImplementRPE:
         called_arguments = CallManager.find_call_arguments(subprogram_call.call)
         if not subprogram_call.subprogram.is_external:
             for index, (called_arg, arg, dummy_a) in enumerate(zip(called_arguments, subprogram_call.arguments, subprogram_call.dummy_arguments)):
+
+                # This argument is not a real, don't need to check
+                if arg.type not in list(VariablePrecision.real_id.values()) + ['rpe_var']:
+                    continue
+
                 # This argument is coherent
                 if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type):
                     continue
+
                 # Inconsistency between used argument and what the call expects
                 if dummy_a.intent == "in":
                     if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
@@ -482,8 +479,8 @@ class ImplementRPE:
 
     def fix_subprogram_calls(self):
         # Check if call and arguments are coherent, fix where not
-        for subprogram_name in self.vault.dictionary_of_calls:
-            for call in self.vault.dictionary_of_calls[subprogram_name]:
+        for subprogram_calls in self.vault.dictionary_of_calls.values():
+            for call in subprogram_calls:
                 # Refresh arguments, that may have changed type due to previous fixes
                 call.update_actual_arguments(self.vault)
                 self._fix_arguments(call)

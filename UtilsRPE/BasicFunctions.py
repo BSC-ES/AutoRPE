@@ -81,9 +81,6 @@ def remove_unary_operator(string):
 
 
 def close_brackets(string):
-    # Mask to avoid matching commas inside characters arguments
-    dictionary_of_substitution = {}
-    string = MaskCreator.mask_literal(string, dictionary_of_substitution)
 
     # Check is a call with arguments
     first_parenthesis = re.search(r'\(', string)
@@ -107,9 +104,6 @@ def close_brackets(string):
             continue
     if bracket_balance != 0:
         raise Error.ExceptionNotManaged("This should not happen, check arguments %s" % string)
-    # Unmask character arguments
-    if dictionary_of_substitution:
-        string = MaskCreator.unmask_from_dict(string, dictionary_of_substitution)
     return string
 
 
@@ -193,9 +187,14 @@ def find_next_end(lines, _index, end_statement):
     return len(lines)
 
 
-def contain_literals(string):
-    for i in ["'", "//", '"']:
-        if string.lower().count(i):
+def contain_literals(string, sting_dictionary=None):
+    if sting_dictionary is None:
+        for i in ["'", "//", '"']:
+            if string.lower().count(i):
+                return True
+    else:
+        # Check if the string is a masked string
+        if string.count('@') or string in sting_dictionary.keys():
             return True
     if re.search(RegexPattern.name_occurrence % "trim", string, re.I):
         return True

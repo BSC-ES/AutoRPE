@@ -2,7 +2,7 @@ import AutoRPE.UtilsRPE.Error as Error
 
 
 class SourceFile:
-    def __init__(self, _filename, extension, lines=[]):
+    def __init__(self, _filename, extension, lines=[], dictionary_of_masked_string=None):
         self.path = _filename
         self.filename = self.path.split("/")[-1]
         self.module_name = self.filename.replace(extension, "")
@@ -10,6 +10,7 @@ class SourceFile:
         # h90 files included through #include clause
         self.header_files = []
         self.dictionary_of_definition = {}
+        self.dictionary_of_masked_string = {} if dictionary_of_masked_string is None else dictionary_of_masked_string
 
     def read_file(self, _filename, no_strip):
         try:
@@ -36,6 +37,18 @@ class SourceFile:
         """Create a single string to be dumped to file"""
         return "\n".join(l for l in self.lines).strip()
 
+    def unmaks_string(self):
+        import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
+        import re
+        # Start from first key stored (From python3.6 dictionaries are ordered items)
+        for _index, _line in enumerate(self.lines):
+            # Once a key is hit substitutes it
+            if _line.count("@"):
+                keys = re.findall(r'\b\w*@\w*', _line)
+                for k in keys:
+                    val = self.dictionary_of_masked_string[k]
+                    self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], {k: val})
+
     def save_file(self, file_path=None):
         if file_path:
             path = file_path + "/" + self.filename
@@ -43,6 +56,7 @@ class SourceFile:
             path = self.path
         # Update text so as to save to disk the most updated version
         self.update_module_lines()
+        self.unmaks_string()
         with open(path, "w") as output_file:
             output_file.write(self.get_text())
 

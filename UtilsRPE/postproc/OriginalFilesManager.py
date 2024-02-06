@@ -59,7 +59,7 @@ def rebuild_split_line(line_index, original_module):
 def find_subprogram_declarations_index(subprogram, module):
     """Find start and end indexes of variables declaration in subprogram code """
     # Find start and end of subprogram declaration, can change module going to a header file
-    module, indices = Inserter.find_subprogram_lines(subprogram, module)
+    module, indices = Inserter.find_subprogram_lines(subprogram)
 
     start = -1
     end = 0
@@ -136,7 +136,7 @@ def find_structure_declarations_index(structure, module):
 
 
 def find_function_type_specification(subprogram, module):
-    module, indices = Inserter.find_subprogram_lines(subprogram, module)
+    module, indices = Inserter.find_subprogram_lines(subprogram)
     declaration_line = module.lines[indices[0]]
     if re.search(RegexPattern.function_precision_declaration, declaration_line, re.I):
         return module, indices[0]

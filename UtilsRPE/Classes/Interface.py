@@ -1,6 +1,3 @@
-import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
-
-
 def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform_intent=None):
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
     import hashlib
@@ -78,8 +75,7 @@ class Interface:
             except KeyError:
                 self.agnostic_key['in'][agnostic_key_in] = [module_procedure.name]
 
-    def add_procedure(self, subprogram):
-        assert isinstance(subprogram, Subprogram.SubRoutine) or isinstance(subprogram, Subprogram.Function)
+    def add_module_procedure(self, subprogram):
 
         self.subprogram.append(subprogram)
         # Don't know it will be useful yet
@@ -89,3 +85,6 @@ class Interface:
             subprogram.interface.append(self)
         else:
             subprogram.interface = [subprogram.interface, self]
+
+    def get_module_procedure(self, mp_name):
+        return [mp for mp in self.subprogram if mp.name == mp_name][0]

@@ -26,8 +26,9 @@ array_with_array_member = array + "%" + array
 key_word_argument = r"^[^()'\"=]*=[^=]"
 
 ###### STRUCTURE
-# Simple multilayer strucure a%b%c%...
-structure = r"\w+(?:%\w+)+"
+# Simple multilayer strucure a%b%c%... keeping into account that @ can be present due to masking of arrays
+# structure = r"\w+(?:%\w+)+"
+structure = r"[\w|@]+(?:%[\w|@]+)+"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
 
@@ -49,6 +50,8 @@ end_do_loop = r"^ *end\s*do"
 # Variables declaration
 variable_declaration = r"(.*)::(.*)"
 
+# Old parameter declaration that need to be changed to f90
+parameter_77style_declaration = '^\s*PARAMETER\s*\(\s*[\w+=\s*]'
 # TYPE
 
 # type(rpe) declaration with assignation
@@ -120,6 +123,8 @@ call_to_read = r'^\s*(\bread\b\s*\(.*)'
 # Allocation
 allocation_variable_name = r"\ballocate\b\s*\(.*\b%s\b.*"
 allocation_member_name = r"\ballocate\b\s*\(.*(?<=%%)\b%s\b.*"
+deallocation_variable_name = r"\bdeallocate\b\s*\(.*\b%s\b.*"
+deallocation_member_name = r"\bdeallocate\b\s*\(.*(?<=%%)\b%s\b.*"
 general_allocation = r'\ballocate\b\s*\(.*'
 
 # PURE function

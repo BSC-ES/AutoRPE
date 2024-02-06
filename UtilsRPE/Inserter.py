@@ -24,7 +24,7 @@ def insert_use_rp_emulator_in_function(func_name, module):
 def insert_use_statement(vault):
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
     # but theory fails and compiler complains so I'll add it everywhere
-    for module in vault.modules:
+    for module in vault.modules.values():
         module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
         module.update_module_lines()
 
@@ -70,6 +70,7 @@ def add_sbits_to_rpe_variables(vault):
 
     def condition(v):
         return v.type == "rpe_var" and not v.is_parameter
+
     # List rpe variables
     rpe_variables = [var for var in vault.variables if condition(var)]
     # Split between allocatable and non allocatable, since they have to be truncate in different places
@@ -156,20 +157,17 @@ def _add_argument_truncation(subprogram_call):
     # Check the intent and type of the arguments
     variables_to_truncate = []
     for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
-        if dummy_a.intent in ["out", "inout"]:
-            # The var can not be None: since the intent is out, must be a single var
-            if arg.variable is None:
-                # Char type are not variable, still they can be used as intent out
-                if arg.type == "char":
-                    continue
-                else:
-                    raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used"
-                                               "like %s "
-                                               % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
-            if arg.variable.type == "rpe_var":
-                # If id is not yet assigned at this point, it means it does not enter the analysis, skip
-                if arg.variable.id is not None:
-                    variables_to_truncate.append([arg.variable, arg.variable.is_pointer])
+        # Do not check non real variables or var that correspond to an intent in dummy
+        if arg.type != 'rpe_var' or dummy_a.intent == 'in':
+            continue
+        # The var can not be None: since the intent is out, must be a single var
+        # TODO remove this check, it has been substituted by the check_argument_consistency
+        if arg.variable is None:
+            raise Error.IntentOutError("The dummy argument %s of procedure %s has intent %s but is used"
+                                       "like %s " % (dummy_a.name, dummy_a.procedure.name, dummy_a.intent, arg.name))
+        # If id is not yet assigned at this point, it means it does not enter the analysis, skip
+        if arg.variable.id is not None:
+            variables_to_truncate.append([arg.variable, arg.variable.is_pointer])
 
     call_to_subroutine = subprogram_call.line_info.line
     for var, is_pointer in variables_to_truncate:
@@ -182,7 +180,7 @@ def _add_argument_truncation(subprogram_call):
         #         deindexed_var = var.replace(indexed_member, member_name)
         #     else:
         #         deindexed_var = BasicFunctions.remove_indexing(var)
-            # call_to_subroutine += "if(associated(%s)) then\n" % deindexed_var
+        # call_to_subroutine += "if(associated(%s)) then\n" % deindexed_var
         call_to_subroutine = insert_variable_precision_specification(var,
                                                                      call_to_subroutine,
                                                                      subprogram_call.line_info.if_condition,
@@ -211,7 +209,7 @@ def insert_variable_precision_specification(variable, module_line,
     # Add sbits
     module_line += "\n" + if_condition + "    %s%%sbits = emulator_variable_precisions(%i)" % (var_name, var_id)
     # Insert a check, that ensures that all the truncated variables have been assigned a precision
-#   module_line = _insert_check(if_condition, module_line, var_id)
+    # module_line = _insert_check(if_condition, module_line, var_id)
 
     # Add apply_truncation if is variable declaration or allocation
     if apply_truncation:
@@ -245,6 +243,7 @@ def _get_member_name(arg, module, line_index, vault, variable):
 
 def insert_variable_precision_specification_to_allocatable(variable):
     """Search for variable allocation and truncate afterward"""
+
     def find_variable(var, li, l, m):
         if re.search(RegexPattern.allocation_variable_name % var.name, l, re.I):
             # Check that we did not match a member with the same name: a_i will also match %a_i
@@ -313,7 +312,7 @@ def insert_variable_precision_specification_to_allocatable_member(variable, coun
 
 
 def insert_variable_precision_specification_to_namelist_parameter(variable, vault):
-    module = vault[variable.appears_in_namelist[0]]
+    module = vault.modules[variable.appears_in_namelist[0]]
     for index, line in enumerate(module.lines):
         pattern3 = r"read *\(.*\b%s\b" % variable.appears_in_namelist[1]
         if re.search(pattern3, line, re.I):
@@ -368,12 +367,11 @@ def insert_variable_precision_to_output_dummy_with_rpe_member(variable, counter_
 
 def insert_variable_precision_after_subroutine_call(vault):
     """Insert truncate statement after each subroutine call, for intent out variables"""
-    for subprogram in vault.dictionary_of_calls:
-        subprograms = vault.dictionary_of_calls[subprogram]
+    for subprogram_call in vault.dictionary_of_calls.values():
         # No need to check function, inputs are ~copied, and sbits member will stay constant
-        if isinstance(subprograms[0].subprogram, Subprogram.Function):
+        if isinstance(subprogram_call[0].subprogram, Subprogram.Function):
             continue
-        for call in subprograms:
+        for call in subprogram_call:
             module = call.block.module
             line_number = call.line_info.line_number
             # Update calls
@@ -493,9 +491,11 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
     return string
 
 
-def find_subprogram_lines(subprogram, module):
+def find_subprogram_lines(subprogram, module=None):
     indices = []
 
+    if module is None:
+        module = subprogram.module
     begin_pattern = RegexPattern.subprogram_name_declaration % subprogram.name
     end_pattern = RegexPattern.subprogram_name_end_declaration % subprogram.name
     # First find the subprogram body inside the module
@@ -534,7 +534,7 @@ def insert_variable_precision_to_main_variable(in_main, vault):
     """Insert truncation for all global variables we have no way of finding first use"""
     subroutine_calls = ""
     used_module = ""
-    for module in vault.modules:
+    for module in vault.modules.values():
         module_variables = [v for v in in_main if v.module == module]
         # There are no rpe global variable in this module: skip
         if not module_variables:
@@ -549,26 +549,26 @@ def insert_variable_precision_to_main_variable(in_main, vault):
             subroutine_text += insert_variable_precision_specification(var, "", apply_truncation=True)
 
         subroutine = "SUBROUTINE " + subroutine_name + "".join(subroutine_text) + "\nEND SUBROUTINE " + subroutine_name
+        contain_index = len(module.lines)
         for line_index, line in enumerate(module.lines):
-            # The first subroutine or function declaration has been found
-            if re.search(RegexPattern.name_occurrence % "subroutine", line, re.I) or \
-                    re.search(RegexPattern.name_occurrence % 'function', line, re.I):
-                module.lines[line_index] = subroutine + "\n" + module.lines[line_index]
+            # Insert the subroutine as first subprogram of the module
+            if re.search(RegexPattern.name_occurrence % "contains", line, re.I):
+                contain_index = line_index
+                module.lines[contain_index+1] = subroutine + "\n" + module.lines[contain_index+1]
                 break
-        if line_index + 1 == len(module.lines):
-            # The module just contains variables declaration, go back one line and insert befor the module ends
-            insert_index = [i for i, l in enumerate(module.lines) if re.search(r'end\s+module\s+\w+', l, re.I)][0]
-            module.lines[insert_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[insert_index]
+        # If the module just contains variables declaration add contain statement before the module ends
+        if contain_index == len(module.lines):
+            contain_index = -1
+            module.lines[contain_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[contain_index]
 
-        # Add the function as public to the module
-        contains_statement = [i for i, l in enumerate(module.lines) if l.lower().count("public")][0]
-        module.lines[contains_statement] = "PUBLIC " + subroutine_name + "\n" + module.lines[contains_statement]
+        # Just before the contains statement include the declaration of function as public
+        module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
         module.update_module_lines()
         # Store all subroutine names that will be call in nemogcm
         subroutine_calls += "CALL " + subroutine_name + "\n"
         # Store modules names, they will be added to the use statement of nemogcm
         used_module += "USE " + module.name + "\n"
-    insert_module = vault['nemogcm']
+    insert_module = vault.modules['nemogcm']
     line_index = [i for i, l in enumerate(insert_module.lines) if l.count("CALL mpp_init")][0]
     insert_module.lines[line_index] += "\n" + subroutine_calls
     # Find first use statement (no need to rebuild text, this is before all the calls)
@@ -608,7 +608,7 @@ def find_first_use_of_member(variable, member):
     where_statement_start = None
 
     # Find start and end of subprogram declaration
-    module, indices = find_subprogram_lines(subprogram, module)
+    module, indices = find_subprogram_lines(subprogram)
 
     # Search for first use, avoiding subprogram declaration and end lines
     # We will need to add indices[0] - 1 to the line_index return value since that's our starting index
@@ -699,7 +699,7 @@ def _in_which_type_definition(_line, type_def):
 
 def split_vars_by_allocatable(variables):
     allocatables = [var for var in variables if (var.is_allocatable or var.is_pointer)]
-    return allocatables, list(set(variables)-set(allocatables))
+    return allocatables, list(set(variables) - set(allocatables))
 
 
 def split_by_appearance_in_namelist(variables):
@@ -722,6 +722,6 @@ def split_vars_by_main(variables, vault):
     # Remove members from non global variables
     not_in_main = [v for v in not_in_main if not v.is_member_of and
                    v.intent != "in" and
-                   not isinstance(v.procedure,  Procedure.DerivedType)]
+                   not isinstance(v.procedure, Procedure.DerivedType)]
 
     return not_in_main_rpe_member, not_in_main, in_main
