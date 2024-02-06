@@ -3,6 +3,12 @@ import AutoRPE.UtilsRPE.Classes.Vault as Vault
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.postproc.UpdateVariablesPrecision as UpdateVariablesPrecision
+from os.path import isdir, isfile
+from os import mkdir
+from shutil import rmtree
+from distutils.dir_util import copy_tree
+import pickle
+import sys
 
 
 def create_output_folder(original_input_src, new_folder_name):
@@ -31,11 +37,15 @@ def get_command_line_arguments():
                         help="Path to the configuration used to run the root node")
     parser.add_argument("--vault", default=None, type=PathType(exists=True, type="file"),
                         help="For debug purposes, once it is created, it can be recycled for further runs")
+    parser.add_argument("--database-name", default="vault.pkl",
+                        help="Filename of the output database")
+    parser.add_argument("--dictionary_of_casts", default=None,
+                        help="dictionary containing all the necessary casts, it only needs to be created once")
 
     return parser.parse_args()
 
 
-if __name__ == "__main__":
+def main():
     from os.path import isdir
     from os import mkdir
     from shutil import rmtree
@@ -49,13 +59,16 @@ if __name__ == "__main__":
     original_input_files = args.original_input_files
     output_folder = args.output_folder
     vault = args.vault
+    database_name = args.database_name
+    dictionary_exists = args.dictionary_of_casts
 
     output_src = create_output_folder(original_input_files, output_folder)
 
     # Set working precision to double, since it the way the code has been compiled
     VariablePrecision.set_working_precision('dp')
-    if vault is None:
+    if not vault:
         vault = Vault.create_database(preprocessed_input_files, extension=".f90")
+        vault.save("vault.pkl")
     else:
         # This is useful when debugging and it is not needed to generate a vault at every run
         vault = Vault.load_vault(vault)
@@ -67,13 +80,25 @@ if __name__ == "__main__":
     VariablePrecision.set_working_precision('sp')
 
     # Generate a dictionary with the list of call to fix, and an additional list of variables to put to dp
-    list_of_variables, dictionary_of_cast, reshape_fix = AddCast.get_cast_dictionary(vault)
-
+    if not dictionary_exists:
+        list_of_variables, dictionary_of_cast, reshape_fix = AddCast.get_cast_dictionary(vault)
+        file = open('dictionary.pkl', 'wb')
+        sys.setrecursionlimit(10000)
+        pickle.dump(list_of_variables, file)
+        pickle.dump(dictionary_of_cast, file)
+        file.close()
+    else:
+        file = open('dictionary.pkl', 'rb')
+        list_of_variables = pickle.load(file)
+        dictionary_of_cast = pickle.load(file)
+        file.close()
     # Load files that will be modified
     original_modules = BasicFunctions.load_sources(output_src, extension=[".F90", ".h90", ".f90"])
 
-    # Update the precision of variables in original files
     list_of_variables += single_precision_variables + banned_variables
+
+
+    # Update the precision of variables in original files
     UpdateVariablesPrecision.update_variables_precision(original_modules, list_of_variables)
 
     # Remove preprocessors cast added in previous implementation
@@ -85,3 +110,7 @@ if __name__ == "__main__":
     # Save fixed sources
     for module in fixed_modules:
         module.save_file()
+
+
+if __name__ == "__main__":
+    main()

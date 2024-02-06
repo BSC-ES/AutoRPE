@@ -9,7 +9,6 @@ import re
 
 def is_function_declaration_statement(line):
     # Remove matches inside write(*,*) statements
-    line = MaskCreator.mask_literal(line)
     # Check for function declaration syntax
     is_start = re.search(RegexPattern.function_declaration, line, re.MULTILINE | re.IGNORECASE)
     if is_start:
@@ -81,8 +80,7 @@ def is_hardcoded_array(string, array=None):
 
 def is_pointer_assignment(string):
     pattern = ".* => .*"
-    mask = MaskCreator.mask_literal(string)
-    if re.search(pattern, mask, flags=re.I):
+    if re.search(pattern, string, flags=re.I):
         return True
     return False
 
@@ -141,9 +139,6 @@ def has_operations(string, operand=None):
         return False
     else:
         string = string.replace(" ", "")
-
-    if BasicFunctions.contain_literals(string):
-        return False
 
     if is_array(string):
         return False

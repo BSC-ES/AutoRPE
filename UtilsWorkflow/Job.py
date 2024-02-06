@@ -2,6 +2,7 @@
 # The extension includes several methods that are useful to do a precision analysis using a binary search algorithm.
 from AutoRPE.UtilsWorkflow.RemoteManager import RemoteManager
 import AutoRPE.UtilsRPE.Error as Error
+from numpy import var
 
 
 # Extend it
@@ -17,7 +18,8 @@ class Job(RemoteManager):
                  template,
                  local_folder,
                  result_filename,
-                 counter
+                 counter,
+                 analysis_status
                  ):
         super().__init__(id_reduced_precision,
                          forced_ids,
@@ -27,21 +29,47 @@ class Job(RemoteManager):
                          vault,
                          template,
                          result_filename,
-                         counter)
+                         counter,
+                         local_folder=local_folder,
+                         analysis_status=analysis_status)
         # This class extends the classical job putting some extra variables that define the relations
         self.parent = None
         self.child = []
+        self.child_batch_list = []
         self.child_number = None
+        self.batch_size = 4
+
         self.reshuffle = False
         self.level = None
-        self.cluster_divided = False
 
         # Other things that need to be saved
         self.banned_variables = banned_variables[:]
         self.local_folder = local_folder
         self.max_retrials = 1
-        self.retrials = 0
+        self.batch_counter = 0
         self.counter = counter
+        self.plot_id = 0
+        self.last_graph = ""
+
+    def get_variables_reduced_precision(self):
+        # Uses the vault to get variables with reduced precision being analyzed from their ids
+        return [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
+
+    def get_cluster_id(self):
+        var_reduced_precision = self.get_variables_reduced_precision()
+        cluster_id = [var.cluster_id for var in var_reduced_precision]
+        # Some variables do not belong to any cluster
+        if -1 in cluster_id:
+            return []
+        # Just clusters in this child
+        else:
+            return list(set(cluster_id))
+
+    def has_cluster(self):
+        if self.get_cluster_id():
+            return True
+        else:
+            return False
 
     def print_info_job(self, status):
         print("Job %s %s %s before computing fitness" % (self.incremental_id, self.hash, status))
@@ -53,6 +81,22 @@ class Job(RemoteManager):
             to_return.append(cv.parent)
             cv = cv.parent
         return list(to_return)
+
+    def update_parent_set(self):
+        # Root job has not parent to update
+        if self.parent is None:
+            return
+        # Propagate the bad variables to the parent
+        banned_variables = self.banned_variables[:]
+        # If the job failed, also analyzed variables are bad
+        if self.status == "FAILED":
+            banned_variables += self.id_reduced_precision[:]
+        # Get the paren job
+        parent = self.parent
+        # Banning one of the good children would add twice the banned variables
+        parent.banned_variables += [b for b in banned_variables if b not in parent.banned_variables]
+        # Remove bad variables from analyzed set
+        parent.id_reduced_precision = [i for i in parent.id_reduced_precision if i not in parent.banned_variables]
 
     def descendants(self):
         # Using a recursive approach to obtain the full list of descendants
@@ -75,7 +119,8 @@ class Job(RemoteManager):
                     template=self.template,
                     local_folder=self.local_folder,
                     result_filename=self.result_filename,
-                    counter=self.counter
+                    counter=self.counter,
+                    analysis_status=self.analysis_status
                     )
 
         child.parent = self
@@ -91,13 +136,56 @@ class Job(RemoteManager):
             child = self.create_child(id_subset, index)
             self.child.append(child)
 
-    def run_children(self, _id_subset, _banned_variables, children_index):
-        self.child = []
-        for id_subset, banned_variables, child_index in (zip(_id_subset, _banned_variables, children_index)):
-            child = self.create_child(id_subset, child_index)
+    def fail_child(self, bad_child):
+        if not self.child:
+            return
+        else:
+            for child in self.child:
+                if child == bad_child or child == bad_child.parent:
+                    return
+                else:
+                    bad_var = bad_child.banned_variables + bad_child.id_reduced_precision
+                    common_id = [i for i in bad_var if i in child.id_reduced_precision]
+                    if common_id:
+                        child.id_reduced_precision = [i for i in child.id_reduced_precision if i not in common_id]
+                        child.banned_variables += common_id
+                        child.fail_child(bad_child)
+
+    def find_child_set(self, analysis_set_dict):
+        for child in self.child:
+            if child.status != 'FAILED' and child.id_reduced_precision:
+                analysis_set_dict[child.hash] = child
+                child.find_child_set(analysis_set_dict)
+
+    def create_children_batch(self):
+        """Divide the children in batch of size #batch_size for submission,
+        ordering them by number of banned variables"""
+        # Save old child structure, that will be destroyed in creating new children
+        self.reshuffle = self.child[:]
+
+        # Get the list of all children nodes
+        child_analysis_set_dict = {}
+        self.find_child_set(child_analysis_set_dict)
+
+        # Sort the dictionary in order of length of variables analyzed
+        child_analysis_set_list = sorted(child_analysis_set_dict.values(), key=lambda x: len(x.id_reduced_precision))
+
+        # Compute number of batches needed
+        n_batches = len(child_analysis_set_list) // self.batch_size
+        if len(child_analysis_set_list) % self.batch_size:
+            n_batches += 1
+        # Create the structure with right size
+        self.child_batch_list = [[] for i in range(n_batches)]
+
+        # Fill the structure
+        for idx, child in enumerate(child_analysis_set_list):
+            batch_index = idx // self.batch_size
+            id_subset = [i for i in self.id_reduced_precision if i not in child.id_reduced_precision]
+            banned_variables = self.banned_variables + child.id_reduced_precision
+            child = self.create_child(id_subset, child)
             child.banned_variables = banned_variables
             child.reshuffle = True
-            self.child.append(child)
+            self.child_batch_list[batch_index].append(child)
 
     def divide_set_module(self, variables):
         import AutoRPE.UtilsRPE.Error as Error
@@ -156,18 +244,25 @@ class Job(RemoteManager):
                 return set1, set2
 
     def divide_set_cluster(self):
-        """Divide the set of variables to analyze taking into account """
+        """ Divide the variables in the analysis set (not in the variable_set, where also forced can be found) """
+
         # Just one variable left, no possibility to further subdivide: fail
         if len(self.id_reduced_precision) == 1:
             raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
 
-        # Divide the variables in the analysis set (not in the variable_set, where also forced can be found)
-        variables = [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
+        # Retrieve variables being analyzed using the id_reduced_precision
+        var_reduced_precision = self.get_variables_reduced_precision()
 
-        # Get cluster ids
-        cluster_id = [var.cluster_id for var in variables]
+        # Get their cluster ids
+        cluster_id = [var.cluster_id for var in var_reduced_precision]
+
+        # Separate clusters from the rest of the variables (only applies in the first iteration of the tree)
+        if -1 in cluster_id and len(set(cluster_id)) > 1:
+            set1 = [var.id for var in var_reduced_precision if var.cluster_id == -1]
+            set2 = [var.id for var in var_reduced_precision if var.cluster_id != -1]
+
         # We are dealing with clusters
-        if -1 not in cluster_id:
+        elif -1 not in cluster_id:
             # It is necessary to sort the clusters otherwise the order can be different in different runs
             # leading to different groups with different hashes, which prevents reproducibility
             cluster_id = list(set(cluster_id))
@@ -178,21 +273,27 @@ class Job(RemoteManager):
                 raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
             # Two cluster left: divide into two branches
             elif len(cluster_id) == 2:
-                set1 = [var.id for var in variables if var.cluster_id == cluster_id[0]]
-                set2 = [var.id for var in variables if var.cluster_id == cluster_id[1]]
+                set1 = [var.id for var in var_reduced_precision if var.cluster_id == cluster_id[0]]
+                set2 = [var.id for var in var_reduced_precision if var.cluster_id == cluster_id[1]]
             # Various clusters: distribute the clusters on the branches in a balanced way
             else:
                 set1 = []
-                set2 = [var for var in variables if var.cluster_id != cluster_id[-1]]
+                set2 = [var for var in var_reduced_precision if var.cluster_id != cluster_id[-1]]
                 while len(cluster_id) > 0 and len(set1) < len(set2):
                     c_id = cluster_id.pop()
-                    set1.extend([v for v in variables if v.cluster_id == c_id])
+                    set1.extend([v for v in var_reduced_precision if v.cluster_id == c_id])
                     set2 = [v for v in set2 if v.cluster_id != c_id]
                 set1 = [v.id for v in set1]
                 set2 = [v.id for v in set2]
         # 4 - Just independent variables, either global or local: divide by module/subroutine
         else:
-            set1, set2 = self.divide_set_module(variables)
+            n_main = len([v for v in var_reduced_precision if v.procedure.name == "main"])
+            if n_main != 0 and n_main != len(var_reduced_precision):
+                set1 = [v.id for v in var_reduced_precision if v.procedure.name == "main"]
+                set2 = [v.id for v in var_reduced_precision if v.procedure.name != "main"]
+            else:
+
+                set1, set2 = self.divide_set_module(var_reduced_precision)
 
         return set1, set2
 
@@ -253,6 +354,7 @@ class Job(RemoteManager):
 
         graph = "graph TD\n"
         graph += style(self.status, self.incremental_id)
+        max_else_status = 0
         for member in members:
             len_id_reduced_precision = len(member.id_reduced_precision)
             len_banned_var = len(member.banned_variables)
@@ -266,20 +368,31 @@ class Job(RemoteManager):
                     node = "%s --> %s[*]\n"
             else:
                 if len_banned_var:
-                    node = "%s --> %s[ " + str(ID) + " : " + str(len_id_reduced_precision) + "+" + str(len_banned_var) + "]\n"
+                    node = "%s --> %s[ " + str(ID) + " : " + str(len_id_reduced_precision) + "+" + str(
+                        len_banned_var) + "]\n"
                 elif len_forced_var:
-                    node = "%s --> %s[ " + str(ID) + " : " + str(len_id_reduced_precision) + "+ _" + str(len_forced_var) + "]\n"
+                    node = "%s --> %s[ " + str(ID) + " : " + str(len_id_reduced_precision) + "+ _" + str(
+                        len_forced_var) + "]\n"
                 else:
                     node = "%s --> %s[" + str(ID) + " : " + str(len_id_reduced_precision) + "]\n"
 
             graph += node % (member.parent.incremental_id, member.incremental_id)
 
             graph += style(member.status, member.incremental_id)
+            if member.status != "SUCCESS" and member.status != "FAILED" and member.status != "SUSPENDED" \
+                    and member.incremental_id >= max_else_status:
+                max_else_status = member.incremental_id
         import calendar
         import time
-        ts = calendar.timegm(time.gmtime())
+        # ts = calendar.timegm(time.gmtime())
+        # print(self.plot_id)
 
-        mermaid_graph_file = open(self.local_folder + "/mermaid/mermaid_chart_" + str(ts) + ".txt", "w")
-        mermaid_graph_file.write(graph)
-        mermaid_graph_file.close()
-        return graph
+        # mermaid_graph_file = open(
+        #     self.local_folder + "/mermaid/plot_" + str(ts) + "last_run_id_" + str(max_else_status) + ".txt", "w")
+        if graph != self.last_graph:
+            mermaid_graph_file = open(
+                self.local_folder + "/mermaid/"+str(self.incremental_id)+"/plot_" + '{:0>4}'.format(self.plot_id) + ".txt", "w")
+            mermaid_graph_file.write(graph)
+            mermaid_graph_file.close()
+            self.plot_id += 1
+            self.last_graph = graph

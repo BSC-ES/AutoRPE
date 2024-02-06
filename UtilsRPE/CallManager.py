@@ -16,10 +16,6 @@ def find_called_function(string):
 def find_call_arguments(string):
     """Given a line with a call to a function, return different arguments, splitting by commas"""
 
-    # Mask to avoid matching commas inside characters arguments
-    dictionary_of_substitution = {}
-    string = MaskCreator.mask_literal(string, dictionary_of_substitution)
-
     # Check contains a call
     first_parenthesis = re.search(r'\(', string)
     if not first_parenthesis:
@@ -46,16 +42,13 @@ def find_call_arguments(string):
             string = string[:char_index] + "#" + string[char_index+1:]
         else:
             continue
-    # Unmask character arguments
-    if dictionary_of_substitution:
-        string = MaskCreator.unmask_from_dict(string, dictionary_of_substitution)
     if string.count("#"):
         return [a.strip() for a in string.split("#")]
     else:
         return [string.strip()]
 
 
-def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False, called_function=[]):
+def is_call_to_function(contents, procedure, vault, called_function=[]):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_array
     """
     Identify if a certain string is a call to a function or it's an array.
@@ -82,22 +75,18 @@ def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False, ca
 
     # If is call to intrinsic
     if function_name.lower() in list(SourceManager.list_of_intrinsics):
-        if exclude_intrinsics:
-            return False
-        else:
-            called_function.append(function_name.lower())
-            return True
+        called_function.append(function_name.lower())
+        return True
     try:
-        called_function.append(vault.procedures_dictionary[function_name])
-    except KeyError:
+        function = vault.get_subprogram_by_name(function_name, block_type=['Function', 'Interface'])
+        called_function.append(function)
+    except Error.ProcedureNotFound:
         # Must be a variable
         try:
             var = vault.variables_dictionary[function_name]
             # Match variables ensuring that it is not the ret_val of a function with the same name
             if var[0].procedure.name != var[0].name:
                 return False
-            else:
-                print("Ma che")
         except KeyError:
             # External function, if vault externals have not yet been filled
             raise Error.ProcedureNotFound
@@ -106,38 +95,47 @@ def is_call_to_function(contents, procedure, vault, exclude_intrinsics=False, ca
     return True
 
 
-def get_procedure_inline(line, vault, procedure, only_subroutine=False, only_function=False):
-
-    called_subroutines = []
-    called_functions = []
-
-    if not only_subroutine:
-        called_functions = get_function(line, procedure, vault)
-
-    # Search for calls to subprograms
-    if not only_function:
-        called_subroutines = get_subroutine(line, procedure, vault)
-
-    return called_subroutines + called_functions
-
-
 def get_function(string, procedure, vault):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_function_declaration_statement
+    not_found = []
+    ret_val = []
     if string.count("::") or is_function_declaration_statement(string):
         return []
     # This will avoid error with regex for functions that has a look ahead with exactly one space
-    return _get_subprogram(re.sub(r'\s\s+', ' ', string), procedure, vault, RegexPattern.call_to_function,
-                           Subprogram.Function)
+    # TODO check this is still needed
+    new_string = re.sub(r'\s\s+', ' ', string)
+    # If it's a call to sbr search for function as arguments
+    if re.match(RegexPattern.name_occurrence % 'call', string, re.I):
+        arguments = find_call_arguments(new_string)
+        for arg in arguments:
+            try:
+                func = _get_subprogram(arg, procedure, vault, RegexPattern.call_to_function,
+                                       Subprogram.Function)
+            except Error.ProcedureNotFound as func_not_found:
+                not_found.append(func_not_found.args[0][0])
+                continue
+            ret_val.extend(func)
+    else:
+
+        ret_val = _get_subprogram(new_string, procedure, vault, RegexPattern.call_to_function,
+                                  Subprogram.Function)
+
+    if len(not_found):
+        raise Error.ProcedureNotFound(not_found)
+    return ret_val
 
 
 def get_subroutine(string, procedure, vault):
-    return _get_subprogram(string, procedure, vault, RegexPattern.call_to_subroutine, Subprogram.SubRoutine)
+    if not re.search(RegexPattern.name_occurrence % 'call', string, re.I):
+        return []
+    else:
+        return _get_subprogram(string, procedure, vault, RegexPattern.call_to_subroutine, Subprogram.SubRoutine)
 
 
 def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     import AutoRPE.UtilsRPE.Getter as Getter
     string = string.strip()
-    string = MaskCreator.remove_literals(string)
+    # string = MaskCreator.remove_literals(string)
     to_return = []
     external_subprogram = []
     is_unknown_external = False
@@ -152,35 +150,39 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
         for m in matches:
             subprogram_name = m.group(1)
 
+            # Exclude intrinsics functions or subroutines
+            if subprogram_name.lower() in SourceManager.list_of_intrinsics:
+                continue
+
+            # Exclude derived types constructors
+            if subprogram_name in vault.block_dictionary['DerivedType']:
+                continue
+
             # Get the actual call
             call = re.sub(r'\bcall\b', '', BasicFunctions.close_brackets(string[m.start():]), flags=re.I)
 
-            # Check is not a variable, a builtin function or an intrinsic
             if procedure_type == Subprogram.Function:
                 try:
-                    if not is_call_to_function(call, procedure, vault, exclude_intrinsics=True):
+                    # Check is not a variable or a builtin function
+                    if not is_call_to_function(call, procedure, vault):
                         continue
                 except Error.ProcedureNotFound:
                     # An external function was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
-                    subprogram = [procedure_type(subprogram_name, module=None, is_external=True)]
+                    subprogram = procedure_type(subprogram_name, module=None, is_external=True)
 
             if not is_unknown_external:
                 # We ruled out the possibility of variables or intrinsics: must be a subprogram
                 try:
-                    subprogram = vault.procedures_dictionary[subprogram_name]
-                except KeyError:
+                    subprogram = vault.get_subprogram_by_name(subprogram_name,
+                                                              module=procedure.module)
+                except Error.ProcedureNotFound:
                     # An external subroutine was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
-                    subprogram = [procedure_type(subprogram_name, module=None, is_external=True)]
+                    subprogram = procedure_type(subprogram_name, module=None, is_external=True)
 
             # Find called arguments
             called_arguments = find_call_arguments(call)
-
-            if len(subprogram) > 1:
-                subprogram = [s for s in subprogram if s.module.name == procedure.module.name]
-
-            subprogram = subprogram[0]
 
             if not isinstance(subprogram, procedure_type):
                 # Search for the correct subprogram
@@ -192,10 +194,11 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                     # If the subprogram is not of the correct type, skip the occurrence
                     if not isinstance(subprogram, procedure_type):
                         continue
+                # TODO remove?
                 elif isinstance(subprogram, Procedure.DerivedType):
                     continue
                 else:
-                    raise Error.ProcedureNotFound("The subprogram %s could not be found", subprogram_name)
+                    raise Error.ProcedureNotFound(subprogram)
 
             subprogram_call = create_SubprogramCall(call, subprogram, procedure, vault)
             if is_unknown_external:
@@ -219,6 +222,7 @@ def create_SubprogramCall(call, subprogram, procedure, vault):
     # Line_info may not be filled yet, pass the call and fill dummy and dummy arguments
     subprogram_call.fill_dummy_arg(call)
     subprogram_call.update_actual_arguments(call=call, vault=vault)
+    subprogram_call.check_argument_consistency()
     return subprogram_call
 
 
@@ -226,6 +230,7 @@ class SubprogramCall:
     def __init__(self, name, subprogram, block):
         self.name = name
         self.subprogram = subprogram
+        self.is_external = subprogram.is_external
         self.block = block
         self.arguments = []
         self.dummy_arguments = []
@@ -260,6 +265,10 @@ class SubprogramCall:
         line = line[:start] + updated_call
         module.lines[line_number] = line
 
+    def check_argument_consistency(self):
+        for du, aa in zip(self.dummy_arguments, self.arguments):
+            if du.intent in ['out', 'inout'] and aa.variable is None and aa.type != "external":
+                print("Variable %s should have intent in %s " % (du.name, self.subprogram.name))
 
     def fill_dummy_arg(self, call=None):
         import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -300,14 +309,11 @@ class SubprogramCall:
                 var_type = "external"
 
             if not var_type == "external":
-                if not var_type == "char":
-                    try:
-                        var = Getter.get_variable(argument, procedure=self.block, vault=vault)
-                    except Error.VariableNotFound:
-                        var = None
-                    var_type = var_type if var_type is not None else var.type
-                else:
+                try:
+                    var = Getter.get_variable(argument, procedure=self.block, vault=vault)
+                except Error.VariableNotFound:
                     var = None
+                var_type = var_type if var_type is not None else var.type
                 arg = Subprogram.Argument(argument, key, var_type, var)
             else:
                 arg = Subprogram.Argument(argument, _type="external", var=None)

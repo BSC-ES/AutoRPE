@@ -103,9 +103,10 @@ def _get_pointer_target(line, procedure, vault):
     else:
         ptr = get_variable(pointer, procedure, vault)
         # Is a pointer to procedure
+        # TODO this try except is outdated
         if ptr.type == 'procedure':
             try:
-                target = vault.get_procedure_by_name(target.strip(), procedure.module.name)
+                target = vault.get_block_by_name(target.strip(), procedure.module.name)
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target
             except Error.ProcedureNotFound:
@@ -177,7 +178,7 @@ def get_type_of_contents(contents, procedure, vault):
     if CallManager.is_call_to_function(contents, procedure, vault):
         return get_function_type(contents, procedure, vault)
 
-    if BasicFunctions.contain_literals(contents):
+    if BasicFunctions.contain_literals(contents, procedure.module.dictionary_of_masked_string):
         return "char"
 
     if NatureDeterminer.is_logical_comparison(contents):
@@ -286,7 +287,7 @@ def get_function_type(function_call, procedure, vault):
     else:
         # Must be a function stored in vault
         function_name = CallManager.find_called_function(function_call)
-        function = vault.get_procedure_by_name(function_name)
+        function = vault.get_subprogram_by_name(function_name, block_type=['Function', 'Interface'])
         if isinstance(function, Interface.Interface):
             called_arguments = CallManager.find_call_arguments(function_call)
             function = get_interface(called_arguments, function, procedure, vault)
@@ -296,7 +297,7 @@ def get_function_type(function_call, procedure, vault):
 def get_dimension_of_contents(contents, block, vault):
     """Given an argument, return the dimension, taking into account type, intrinsics applied, or presence of slices"""
     # Its a Char
-    if BasicFunctions.contain_literals(contents):
+    if BasicFunctions.contain_literals(contents, block.module.dictionary_of_masked_string):
         return 0
     # Its a Bool
     if contents.lower().count(".false.") or contents.lower().count(".true."):
@@ -319,7 +320,7 @@ def get_dimension_of_contents(contents, block, vault):
         if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs", "log"]:
             return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], block, vault)
         # For these check if the dim keyword is passed
-        elif fun.lower() == "sum" or fun.lower() == "maxval":
+        elif fun.lower() in ['sum', 'maxval']:
             if contents.lower().count("dim="):
                 dim = get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], block, vault)
                 if dim:
@@ -329,7 +330,7 @@ def get_dimension_of_contents(contents, block, vault):
             else:
                 contents = CallManager.find_call_arguments(contents)[0]
         # COUNT returns a number
-        elif fun.lower() == "count":
+        elif fun.lower() in ["count", 'size']:
             return 0
         else:
             raise Error.ExceptionNotManaged("Something went wrong finding the dimension of %s" % contents)

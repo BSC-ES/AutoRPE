@@ -17,7 +17,9 @@ lookup_table = {'default': 'wp',
                 'sp': 'sp',
                 'fbsp': 'sp',
                 'wp_out': 'sp',
-                'hp': 'hp'
+                'hp': 'hp',
+                'jphook': 'dp',
+                'scripdp': 'dp'
                 }
 
 # A string would not be updated correctly

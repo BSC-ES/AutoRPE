@@ -10,7 +10,7 @@ class RemoteManager:
                  vault,
                  template,
                  result_filename,
-                 counter):
+                 counter, local_folder, analysis_status):
         self.vault = vault
         self.id_reduced_precision = id_reduced_precision
         self.forced_ids = [] if not forced_ids else forced_ids[:]
@@ -24,6 +24,8 @@ class RemoteManager:
         self.remote_logdir = "%s/analysis/LOGS" % self.remote_scratch
         self.remote_namelist_dir = "%s/Namelists" % self.remote_logdir
         self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
+        self.job_id_filename = "%s/job_id.txt" % self.remote_rundir
+        self.local_folder = local_folder
 
         self.remote_jobscript_path = "%s/%s.cmd" % (self.remote_logdir, self.hash)
         self.remote_namelist = "%s/%s" % (self.remote_namelist_dir, self.hash)
@@ -35,7 +37,9 @@ class RemoteManager:
 
         self.elapsed_time = None
         self.job_id = None
+        self.retrials = 0
         self._result = None
+        self.analysis_status = analysis_status
 
         # The default status is PENDING
         self._status = "PENDING"
@@ -66,8 +70,7 @@ class RemoteManager:
 
     @property
     def remote_status(self):
-        _status, _time = self.job_status()
-        _status = _status.strip()
+        _status = self.job_status()
         return _status
 
     @property
@@ -96,6 +99,7 @@ class RemoteManager:
             raise AssertionError("Unknown status")
 
     def generate_jobscript(self):
+        from os import path
         """
         Replaces a list of parameters from a provided dictionary in a job template.
         Inputs:
@@ -113,35 +117,48 @@ class RemoteManager:
             job = job.replace("%NAMELIST%", self.remote_namelist)
         return job
 
-    def check_if_result_already_exists(self):
-        self.update_parameters()
-        job_id_filename = "%s/job_id.txt" % self.remote_rundir
+    def check_submitted(self):
+
+        command = 'squeue --format="%i %j"'
+        stdin, stdout, stderr = self.communicator.execute(command)
+
+        output = stdout.read().decode()
+        lines = output.split("\n")
+        if len(lines) > 1:
+            jobs_in_remote_queue = lines[1:]
+            for line in jobs_in_remote_queue:
+                if line.strip():
+                    job_id, job_name = line.split()
+                    # Remove node id that can differ from one run to the next
+                    if job_name.split("-")[1] == self.job_name.split("-")[1]:
+                        self.job_id = job_id
+                        return "PENDING"
+
+        return "TO_SUBMIT"
+
+    def check_running(self):
+        # TODO: To use this tool with other schedulers, it might be convenient to define it somewhere else.
+        scheduler_status_command = 'sacct  --format="State,Elapsed"'
+
+        # Defining the command that will be sent to the remote machine
+        command = '%s --job %s' % (scheduler_status_command, self.job_id)
+
+        # Executing the command using the communicator
+        stdin, stdout, stderr = self.communicator.execute(command)
+
+        # Read status and time in the output received.
+        output = stdout.read().decode()
         try:
-            # Recovering job_id to later check its status
-            self.job_id = self.communicator.sftp.open(job_id_filename).read().decode().strip()
-        except IOError:
-            return False
-        return True
-
-    def check_if_already_submitted(self):
-        self.update_parameters()
-        try:
-            command = 'squeue --format="%i %j"'
-            stdin, stdout, stderr = self.communicator.execute(command)
-
-            output = stdout.read().decode()
-            lines = output.split("\n")
-            if len(lines) > 1:
-                jobs_in_remote_queue = lines[1:]
-                for line in jobs_in_remote_queue:
-                    if line.strip():
-                        job_id, job_name = line.split()
-                        if job_name == self.job_name:
-                            return job_id
-
-        except IOError:
-            return None
-        return None
+            split_output = output.split("\n")[2].split()
+            status = split_output[0]
+        except IndexError:
+            # Workaround for jobs run by other users on MN4 (sacct on MN4 won't allow reading others users job status)
+            if output == '     State    Elapsed \n---------- ---------- \n':
+                print("reading job from others users!")
+                status = "COMPLETED"
+            else:
+                status = "PENDING"
+        return status
 
     def generate_namelist(self):
         """
@@ -158,7 +175,7 @@ class RemoteManager:
         # Fill namelist
         for v in self.analysis_variables:
             # Reduce precision if variable is being analyzed otherwise keep original
-            v_precision =  self.reduced_precision_level if v.id in self.variable_set else v.precision
+            v_precision = self.reduced_precision_level if v.id in self.variable_set else v.precision
             namelist.append(
                 line_text % (v.id, v_precision, v.name, v.procedure.name, v.procedure.module.name))
 
@@ -166,30 +183,38 @@ class RemoteManager:
         return "".join(namelist)
 
     def run_job(self, force=False):
+        import AutoRPE.UtilsRPE.Error as Error
         # Submit the job if force is true or the results are not present yet
-        if force or not self.check_if_result_already_exists():
-            # Generate namelist
-
-            # Check if the job is already in the queue
-            job_id = self.check_if_already_submitted()
-            if job_id:
-                # Set the got from the remote
-                self.job_id = job_id
-                print("Job %s was already in queue with job_id %s" % (self.incremental_id, self.job_id))
-            else:
-                # The job has not been submitted yet
-                self.job_id = self.submit_job()
-                print("Job %s successfully submitted with job_id %s" % (self.incremental_id, self.job_id))
-
+        job_status = self.remote_status
+        if force or job_status == "TO_SUBMIT":
+            # The job has not been submitted yet
+            print("Submitting job with incremental id  %s " % self.incremental_id)
+            self.job_id = self.submit_job()
+            print("Job %s successfully submitted with job_id %s" % (self.incremental_id, self.job_id))
         else:
-            return
+            if job_status in ["COMPLETED", "TIMEOUT", "FAILED", "NODE_FAIL", "CANCELLED+"]:
+                return job_status
+            elif job_status == "RUNNING":
+                # Set the got from the remote
+                print("Job %s with job_id %s is running" % (self.incremental_id, self.job_id))
+            elif job_status == "PENDING":
+                print("Job %s was already in queue with job_id %s" % (self.incremental_id, self.job_id))
+                return "RUNNING"
+            else:
+                raise Error.ExceptionNotManaged("Unknown job status")
 
-    def submit_job(self):
+    def submit_job(self, check_low=True):
         """
         Saves a job (text) to a file in the remote machine and submits it to the scheduler.
         """
         import re
         # Write the namelist to remote file
+        # try:
+        #     job_result = self.communicator.sftp.open(self.remote_rundir+"/time.step").read().decode()
+        #     if job_result.split()[-1] == "152":
+        #         print("AHHHHHHH")
+        # except IOError:
+        #     pass
         self.communicator.write_file(self.generate_namelist(), self.remote_namelist)
         # Write job to remote file
         self.communicator.write_file(self.jobscript, self.remote_jobscript_path)
@@ -207,46 +232,84 @@ class RemoteManager:
         stdin, stdout, stderr = self.communicator.execute(command)
         output = str(stdout.read())
 
+
+
         # Read the job id of the submitted job
         job_id_pattern = "Submitted batch job +([0-9]+)"
         job_id = re.search(job_id_pattern, output).group(1)
         # Return job id
+
+        if (check_low):
+            # After MN4 update, jobs are failing due to slowliness of SLURM: add a sleep if job is not yet in queue
+            import time
+            status = self.check_running()
+            while status == "COMPLETED":
+                time.sleep(5)
+                status = self.check_running()
+
         return job_id
 
     def job_status(self):
         """
         Given a job id, it returns the status of the job in the remote machine.
         """
-        # Defining the scheduler status command
-        # TODO: To use this tool with other schedulers, it might be convenient to define it somewhere else.
-        scheduler_status_command = 'sacct  --format="State,Elapsed"'
-
-        # Defining the command that will be sent to the remote machine
-        command = '%s --job %s' % (scheduler_status_command, self.job_id)
-
-        # Executing the command using the communicator
-        stdin, stdout, stderr = self.communicator.execute(command)
-
-        # Read status and time in the output received.
-        output = stdout.read().decode()
+        self.update_parameters()
         try:
-            split_output = output.split("\n")[2].split()
-            status = split_output[0]
-            time = split_output[1]
-        except IndexError:
-            status = "PENDING"
-            time = "00:00"
-        # Return status and time
-        return status, time
+            self.job_id , job_status, _, self.retrials = self.analysis_status[self.hash]
+            if job_status == "COMPLETED":
+                return job_status
+        except KeyError:
+            pass
+        if self.job_id is None:
+            return self.check_submitted()
+        else:
+            return self.check_running()
+
+    def evaluate_simulation(self, accuracy_test):
+        try:
+            return accuracy_test.evaluate_success(remote_rundir=self.remote_rundir)
+        except IOError:
+            self.remote_scratch = '/gpfs/scratch/bsc32/bsc32402/a5x6/'
+            self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
+            return accuracy_test.evaluate_success(remote_rundir=self.remote_rundir)
+
+    def get_result(self, accuracy_test):
+        """Get the outcome of the simulation, either from the dictionary or from the remote"""
+        if self.incremental_id > 1000 and self.parent.incremental_id == 1:
+            return self.evaluate_simulation(accuracy_test)
+        filename_to_evaluate = self.job_id + '_RESULT.txt'
+        try:
+            _, _, job_result, _ = self.analysis_status[self.hash]
+        except KeyError:
+            # The result is not cached yet, open the results remote file, load the contents and return it
+            job_result = self.communicator.sftp.open(self.remote_rundir + "/" + filename_to_evaluate).read().decode()
+            # Add the result to the dictionary for future quest
+            self.analysis_status[self.hash] = [self.job_id, self.status, job_result, self.retrials]
+
+        # # The simulation was running when the analysis status dict was created
+        if job_result == "UNKNOWN":
+            job_result = self.evaluate_simulation(accuracy_test)
+
+        return job_result
 
     def update_parameters(self):
-        from os.path import isdir
-        from os import mkdir
+        remote_rundir = self.remote_rundir
         job_hash = self.hash
-        self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, job_hash)
-        self.job_name = "%i-%s" % (self.incremental_id, job_hash)
+        rundir = "%s/analysis/%s" % (self.remote_scratch, job_hash)
+        if rundir != remote_rundir:
+            self.remote_rundir = rundir
+            self.job_name = "%i-%s" % (self.incremental_id, job_hash)
 
-        self.remote_jobscript_path = "%s/%s.cmd" % (self.remote_logdir, job_hash)
-        self.remote_namelist = "%s/%s" % (self.remote_namelist_dir, job_hash)
+            self.remote_jobscript_path = "%s/%s.cmd" % (self.remote_logdir, job_hash)
+            self.remote_namelist = "%s/%s" % (self.remote_namelist_dir, job_hash)
 
-        self.jobscript = self.generate_jobscript()
+            self.jobscript = self.generate_jobscript()
+
+            self.job_id_filename = "%s/job_id.txt" % self.remote_rundir
+            # Reset job_id
+            self.job_id = None
+
+    # def get_checkpoint_name(self):
+    #     self.name=self.incremental_id
+    #     print(self.name)
+    #     return self.name

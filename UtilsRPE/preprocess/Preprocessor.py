@@ -19,23 +19,34 @@ def clean(file):
 
     # Remove \n char (can be found inside strings) to avoid problem with split lines function
     remove_newline_character(file)
+
     # Merges commands split on multiples lines
     merge_lines(file)
 
-    # Multi command lines are split into multiple lines
+    # Split multi command lines into multiple lines
     split_lines(file)
+
+    # Mask all the string with hashes
+    mask_string(file)
 
     # Split lines with more than one declaration
     split_declarations(file)
 
+    # Add dimension attribute if has been specified with variable name
+    add_dimension_attribute(file)
+
     # Remove parameter assignation F77 style
-    _remove_F77_parameter_declaration(file)
+    # _remove_F77_parameter_declaration(file)
 
     # Substitutes all multiple spaces with single spaces ( for some regex to work)
     remove_multiple_space(file)
 
+    # # Split lbc_lnk function, with one variable for line, so to avoid cast and incompatibility
+    # split_lbc_lnk_call(file)
+
     # Deletes all the empty lines
     remove_empty_lines(file)
+
 
     # Put text back together
     file.update_module_lines()
@@ -62,14 +73,11 @@ def split_lines(file):
 def remove_multiple_space(file):
     """Remove multiple spaces inside string, keeping indentation"""
     for index, line in enumerate(file.lines):
-        dict_literal_sub = {}
-        mask_line = MaskCreator.mask_literal(line, dict_literal_sub)
-        n_of_spaces = BasicFunctions.count_initial_spaces(mask_line)
-        mask_line = re.sub(r'\s\s+', ' ', mask_line)
-        if dict_literal_sub:
-            file.lines[index] = MaskCreator.unmask_from_dict(mask_line, dict_literal_sub)
-        else:
-            file.lines[index] = mask_line
+        # Count initial spaces
+        n_of_spaces = BasicFunctions.count_initial_spaces(line)
+        # Transform multiple spaces to single ones
+        file.lines[index] = re.sub(r'\s\s+', ' ', line)
+        # Try to keep original indentation
         file.lines[index] = " " * n_of_spaces + file.lines[index]
 
 
@@ -88,6 +96,56 @@ def split_declarations(file):
     file.update_module_lines()
 
 
+def add_dimension_attribute(file):
+    import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+    # check the array has dimension specified after the name
+    for _index, _line in enumerate(file.lines):
+        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line) and not \
+                re.search(RegexPattern.general_allocation, _line, re.I):
+            attributes, argument = _line.split("::")
+            if argument.count("(") and not argument.count("="):
+                var_name, dimension = argument.split("(", 1)
+                # if dimension.count("*"):
+                #     dimension = dimension.replace("*", ":")
+                file.lines[_index] = attributes.replace("::", "") + ", DIMENSION(" + dimension + " :: " + var_name
+
+
+# Split lbc_lnk function calls, with one variable for line, so to avoid cast and incompatibility
+def split_lbc_lnk_call(file):
+    import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+    from AutoRPE.UtilsRPE.NatureDeterminer import is_keyword_argument
+    # Split declarations of variables putting a single variable in each line
+    for _index, _line in enumerate(file.lines):
+        if re.search(RegexPattern.call_to_function_name % 'lbc_lnk', _line):
+
+            call, arguments = _line.split("CALL")
+            arguments = CallManager.find_call_arguments(arguments)
+            # Function name is the first argument
+            function_name = arguments.pop(0)
+            true_arg = []
+            keyword_arg = []
+            for a in arguments:
+                if is_keyword_argument(a):
+                    keyword_arg.append(a)
+                else:
+                    true_arg.append(a)
+            n_calls = len(true_arg) / 3
+            if int(n_calls) != n_calls:
+                raise ValueError("Unexpected number of arguments found")
+            new_line = ""
+            for i in range(int(n_calls)):
+                # Put a call for each line, adding function name, and keyword arguments
+                new_line += call + \
+                            "CALL lbc_lnk(" + function_name + ", " + \
+                            ", ".join(arguments[i * 3: i * 3 + 3])
+                if len(keyword_arg):
+                    new_line += ", " + ", ".join(keyword_arg)
+
+                new_line += ")\n"
+            file.lines[_index] = new_line
+    file.update_module_lines()
+
+
 def remove_all_comments(file):
     # Remove comments from a file
     for _index, _line in enumerate(file.lines):
@@ -95,14 +153,15 @@ def remove_all_comments(file):
 
 
 def _remove_F77_parameter_declaration(file):
+    import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
     # If parameter declaration is made in Fortran 77 style
-    pattern = '^\s*PARAMETER\s*\(\s*[\w+=\s*]'
 
     for line_index, line in enumerate(file.lines):
 
         # Search for lines with the 'PARAMETER' statement
-        match = re.match(pattern, line, re.I)
+        match = re.match(RegexPattern.parameter_77style_declaration, line, re.I)
         if match:
+            # Remove last bracket so it does no enter in parameters val
             param_line = line.replace(")", "")
 
             # Store parameter names
@@ -117,12 +176,13 @@ def _remove_F77_parameter_declaration(file):
 
                 # Search for each parameter declaration backward in the file
                 for dec_line_index, dec_line in enumerate(reversed((file.lines[:line_index]))):
-                    parameter_pattern = '.*::\s*' + parameter_name + '$'
-                    param_declaration = re.match(parameter_pattern, dec_line, re.I)
-                    if (line_index - dec_line_index - 1) == 0:
+                    # parameter_pattern = '.*::\s*' + parameter_name + '$'
+                    # parameter_pattern = RegexPattern.name_occurrence%s
+                    param_declaration = re.search(RegexPattern.name_occurrence % parameter_name, dec_line, re.I)
+                    if line_index == dec_line + 1:
                         raise AssertionError("declaration of parameter %s not found in file %s" % (
                             parameter_name, file.filename))
-                    # Put back in place the parameter attribute and assign the parameter vale
+                    # Put back in place the parameter attribute and assign the parameter value
                     if param_declaration:
                         # Add param statement
                         piece_to_replace = dec_line.split('::')[0]
@@ -166,3 +226,8 @@ def remove_empty_lines(file):
       Remove empty strings from list of strings
     """
     file.lines = [_l for _l in file.lines if _l.strip()]
+
+
+def mask_string(file):
+    for line_index, line in enumerate(file.lines):
+        file.lines[line_index] = MaskCreator.mask_literal(line, dict_of_substitutions=file.dictionary_of_masked_string)

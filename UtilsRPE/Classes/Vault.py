@@ -31,38 +31,64 @@ def create_database(path_to_sources, extension=".f90"):
     ObtainSourceFileInfo.parse_sources(file_list, vault, extension)
     # Fill "same_as" properties of variables, i.e. the list of variables that are not independent
     TrackDependency.propagate_dependencies(vault, "var_dependency")
+
     return vault
 
 
 class Vault:
     def __init__(self):
-        self.modules = []
+        self.modules = {}
         self.variables = []
         self.variables_dictionary = {}
-        self.procedures_dictionary = {}
+        self.block_dictionary = {}
         self.interfaces_dictionary = {}
         self.dictionary_of_calls = {}
         self.derived_types = []
         self.variables_hash_table = {}
         self.indexed_variables = {}
 
-    def __getitem__(self, item):
-        for module in self.modules:
-            if module.name == item:
-                return module
-
-    def add_procedure(self, procedure):
+    def add_block(self, block, add_var=True):
+        block_name_type = type(block).__name__
+        if block_name_type not in self.block_dictionary.keys():
+            self.block_dictionary[block_name_type] = {}
         try:
-            self.procedures_dictionary[procedure.name] += [procedure]
+            self.block_dictionary[type(block).__name__][block.name] += [block]
         except KeyError:
-            self.procedures_dictionary[procedure.name] = [procedure]
+            self.block_dictionary[type(block).__name__][block.name] = [block]
 
-        if not isinstance(procedure, Interface.Interface):
-            for variable in procedure.variables:
+        # Interface's  variables have already been added
+        if add_var:
+            for variable in block.variables:
                 try:
                     self.variables_dictionary[variable.name] += [variable]
                 except KeyError:
                     self.variables_dictionary[variable.name] = [variable]
+
+    def get_block_list(self, only_class=None, exclude_class=[]):
+        import functools
+        import operator
+        ret_val = []
+        if only_class is None:
+            only_class = [v for v in self.block_dictionary.keys() if v not in exclude_class]
+        for block_type in self.block_dictionary.keys():
+            if block_type in only_class:
+                # Convert dict_values obj to list
+                ret_val.extend(list(self.block_dictionary[block_type].values()))
+
+        # Return a flattened list
+        return functools.reduce(operator.iconcat, ret_val, [])
+
+    def add_scope_info(self):
+        # Only functions and Subroutines have the scope for the moment
+        only_class = ['Function', 'SubRoutine']
+        block_list = self.get_block_list(only_class=only_class)
+        # Cycle on the list and check which block declares subprograms
+        for block in block_list:
+            for declared_sbp in block.declares:
+                # Retrieve the object
+                declared_sbp = self.get_subprogram_by_name(declared_sbp, only_class)
+                # Add the info about mother block to the scope
+                declared_sbp.scope = block
 
     def index_variables(self):
         for variable in self.variables:
@@ -76,7 +102,7 @@ class Vault:
 
     def get_variable_from_namelist_by_name(self, var_name, namelist):
         var = [var for var in self.variables if
-               var.name == var_name and var.appears_in_namelist and namelist in var.appears_in_namelist]
+               var.name.lower() == var_name.lower() and var.appears_in_namelist and namelist in var.appears_in_namelist]
         if len(var) > 0:
             return var[0]
         else:
@@ -130,18 +156,23 @@ class Vault:
     def get_variable_from_hash(self, var_hash):
         return self.variables_hash_table[var_hash]
 
-    def get_procedure_by_name(self, item, module_name=None):
-        # Purpose: Retrieve a procedure by name
-        # item = item.lower()
-        try:
-            procedure = self.procedures_dictionary[item]
-            if len(procedure) > 1 and module_name is not None:
-                # this is safe until they start to define functions inside functions
-                return [proc for proc in procedure if proc.module.name == module_name][0]
-
-            return self.procedures_dictionary[item][0]
-        except KeyError:
-            return None
+    def get_subprogram_by_name(self, subprogram_name,
+                               block_type=None,
+                               module=None):
+        if block_type is None:
+            block_type = self.block_dictionary.keys()
+        # Purpose: Retrieve a subprogram by name
+        for bt in block_type:
+            block_dictionary = self.block_dictionary[bt]
+            try:
+                block = block_dictionary[subprogram_name]
+                if module is not None and len(block) > 1:
+                    block = [module.get_subprogram(subprogram_name)]
+                return block[0]
+            except KeyError:
+                continue
+        # The procedure hasn't been found in the dictionary with specified types
+        raise Error.ProcedureNotFound("Procedure %s not found in procedure dictionary" % subprogram_name)
 
     def get_derived_type_constructor(self, item):
         try:
@@ -149,73 +180,87 @@ class Vault:
         except (IndexError, KeyError) as e:
             return None
 
-    def expand_use_statement(self):
-        for module in self.modules:
-            # Store use statement of my used modules
-            additional_used_modules = []
-            for um in module.use:
-                for var in um.variables:
-                    module.accessible_var.append(var)
-                if um.use:
-                    # Add module used by my use statement
-                    for umu in um.use:
-                        # Exclude modules already present
-                        if umu not in additional_used_modules + module.use:
-                            additional_used_modules.append(umu)
-            # Add variable imported with use only statement
-            for uo in module.use_only:
-                module.accessible_var.append(uo)
-            # On the first loop, used_modules will be: the use statement made by my used modules
-            # On the second loop used_modules will be: the use statement made by their used modules
-            # Until I recursively visit all the used modules
-            while not set(additional_used_modules) == set(module.use):
-                used_modules = []
-                for aum in additional_used_modules:
-                    module.use.append(aum)
-                    if aum.use:
-                        used_modules.extend(um.use)
-                additional_used_modules = set(used_modules + module.use)
+    def add_module_use(self, module, use, indirect_accessible_mod):
+        # Check this module contains "use" statement
+        for mu in module.accessible_mod:
+            # Exclude already visited nodes
+            if mu not in indirect_accessible_mod + use:
+                # Append this module to the list so it will be not visited twice
+                indirect_accessible_mod.append(mu)
+                # Recursively compute the list of accessible modules
+                self.add_module_use(mu, use, indirect_accessible_mod)
+        # return list of visited modules
+        return indirect_accessible_mod
 
-        # Add public var of used modules to available var
-        for module in self.modules:
-            for used_module in module.use:
-                module.indirect_accessible_var.extend(list(set(used_module.variables) - set(module.accessible_var)))
+    def fill_indirect_accessible_mod(self):
+        # Loop through the modules and deep search all the used modules
+        for module in self.modules.values():
+            # Store the property in the indirect_accessible_mod
+            for use in module.accessible_mod:
+                indirect_accessible_mod = []
+                module.indirect_accessible_mod.extend(self.add_module_use(use,
+                                                                          module.accessible_mod+module.indirect_accessible_mod,
+                                                                          indirect_accessible_mod))
+
+    def fill_sbp_variables_dict(self):
+        """ Fill the info about accessible variables and fill the dictionary"""
+
+        # Get list of subprograms
+        subprograms = self.get_block_list(only_class=['Function', 'SubRoutine'])
+
+        for sub in subprograms:
+            list_of_accessible_variables = []
+            if len(sub.use_only_variables):
+                # Go through all the import statement
+                for module in sub.use_only_variables:
+                    # Add to the list just the imported variables
+                    if module.count("only"):
+                        used_var = module.split("only")[1].replace(":", "").strip()
+                        used_module_name = module.split("only")[0].replace(",", "").strip()
+                        for var in used_var.split(","):
+                            used_module = self.modules[used_module_name]
+                            variable = [v for v in used_module.variables if v.name == var.strip()]
+                            if variable:
+                                list_of_accessible_variables.append(variable[0])
+                    else:
+                        # Add all the variables, if the module is not external
+                        try:
+                            used_module = self.modules[module]
+                            list_of_accessible_variables.extend(used_module.variables)
+                        except KeyError:
+                            continue
+                # Add the variables imported from that module (some are duplicated)
+                sub.use_only_variables = list(set(list_of_accessible_variables))
+
+            # The info is complete, we can build the dictionary
+            sub.fill_dictionary_of_variable()
+            sub.fill_dictionary_of_accessible_var()
+
+    def add_inheritance(self):
+        import functools
+        import operator
+
+        # Fill the list of accessible modules looking at use statements
+        self.fill_indirect_accessible_mod()
+
+        # Add objects accessible through a use statement
+        for module in self.modules.values():
+            # Add global variables of the used modules
+            accessible_variables = [um.variables for um in module.accessible_mod]
+            # Add variable imported with use only statement
+            accessible_variables.append([uo for uo in module.use_only])
+            # Generate a single list and initialize the corresponding module property
+            module.accessible_var = functools.reduce(operator.iconcat, accessible_variables, [])
+            # Add public var of used modules to indirectly accessible var
+            for indirect_accessible_mod in module.indirect_accessible_mod:
+                if indirect_accessible_mod not in module.accessible_mod:
+                    module.indirect_accessible_var.extend(indirect_accessible_mod.variables)
 
         # Loop through the list to see which modules use mine
-        for module in self.modules:
-            for mu in module.use:
+        for module in self.modules.values():
+            for mu in module.accessible_mod+module.indirect_accessible_mod:
                 if module not in mu.used_by:
                     mu.used_by.append(module)
-
-        # Add info when a Func or a Sbr is using a use statement:
-        subprograms = [p for p in self.procedures_dictionary.values() if
-                       isinstance(p[0], Subprogram.SubRoutine) or
-                       isinstance(p[0], Subprogram.Function)]
-
-        for subprogram in subprograms:
-            # Subprograms with the same name are stored in a list associated with the same key
-            for sub in subprogram:
-                list_of_accessible_variables = []
-                if len(sub.use_only_variables):
-                    for index, module in enumerate(sub.use_only_variables):
-                        if module.count("only"):
-                            used_var = module.split("only")[1].replace(":", "").strip()
-                            module = module.split("only")[0].replace(",", "").strip()
-                            for var in used_var.split(","):
-                                used_module = [m for m in self.modules if m.name == module][0]
-                                variable = [v for v in used_module.variables if v.name == var.strip()]
-                                if variable:
-                                    list_of_accessible_variables.append(variable[0])
-                        else:
-                            used_module = [m for m in self.modules if m.name == module]
-                            if used_module:
-                                list_of_accessible_variables.extend(used_module[0].variables)
-                    if list_of_accessible_variables:
-                        sub.use_only_variables = list_of_accessible_variables
-                    else:
-                        sub.use_only_variables = []
-                sub.fill_dictionary_of_variable()
-                sub.fill_dictionary_of_accessible_var()
 
     def expand_derived_types(self):
         for derived_type in self.derived_types:
