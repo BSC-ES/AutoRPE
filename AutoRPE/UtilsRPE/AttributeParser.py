@@ -1,3 +1,5 @@
+
+from AutoRPE.UtilsRPE.logger import logger, clean_line
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -54,7 +56,10 @@ def attribute_type(attributes, variable=None):
                 raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
                                                 % type_specifier)
         else:
-            print("Type specifier not found in real variable " + variable + " declaration")
+            # Delete current output line for a clean output
+            clean_line()
+            # Use logging
+            logger.warn("Type specifier not found in real variable " + variable + " declaration")
             return VariablePrecision.real_id['wp']
     else:
         pass

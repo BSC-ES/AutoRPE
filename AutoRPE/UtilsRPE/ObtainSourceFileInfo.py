@@ -1,3 +1,4 @@
+from tqdm import tqdm
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.Module as Module
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
@@ -11,6 +12,7 @@ import AutoRPE.UtilsRPE.AttributeParser as AttributeParser
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
+from AutoRPE.UtilsRPE.logger import clean_line, logger
 import re
 
 
@@ -20,8 +22,7 @@ def parse_sources(file_list, vault, extension):
     # Parsing subprograms and storing info in Module structures.
     n_of_files = len(file_list)
     print("\n")
-    for index, file in enumerate(file_list):
-        print("\rParsing subprograms and variables %i/%i " % (index + 1, n_of_files), end="")
+    for file in tqdm(file_list, desc="Parsing subprograms and variables"):
         module = Module.Module(file, extension)
         find_subroutines(module, vault)
         find_functions(module, vault)
@@ -324,8 +325,7 @@ def add_external_subprogram(unknown_calls, vault):
 
 def fill_line_info_call(vault):
     n_mod = len(vault.modules)
-    for index, module in enumerate(vault.modules.values()):
-        print("\rFill info line module %i/%i  %s" % (index + 1, n_mod, module.name), end="")
+    for module in tqdm(vault.modules.values(), desc="Fill info line module"):
         for line_info in module.line_info:
             # Remove if condition
             line = line_info.unconditional_line
@@ -380,7 +380,10 @@ def check_external_function(vault):
                          if not p[0].is_external] + list_interface
         common = [le for le in list_external if le in list_internal]
         if common:
-            raise Error.ExceptionNotManaged(procedure_type+" %s has been misspelled" % common[0])
+            message = f"{procedure_type} {common[0]} has been misspelled"
+            clean_line()
+            logger.warn(message)
+            # raise Error.ExceptionNotManaged(message)
 
 # def _fill_subprogram_level(vault):
 #     # Recursive function to compute the level of the function in the pipeline

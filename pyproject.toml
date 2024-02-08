@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+
+[tool.setuptools]
+packages = ["AutoRPE"]
+
+[project]
+name = "AutoRPE"
+version = "0.1.0"
+authors = [
+    {name = "Oriol Tintó Prims", email = "oriol.tinto@bsc.es"},
+]
+
+description = "AutoRPE is a tool designed to help with the optimization of numerical precision of Computational Science models writen in FORTRAN."
+readme = "README.md"
+license = {file = "LICENSE"}
+keywords = ["mixed precision", "HPC"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+  "numpy",
+  "networkx",
+  "tqdm",
+
+]
+
+
+[project.urls]
+homepage = "https://earth.bsc.es/gitlab/ces/hpc-for-es-team/AutoRPE"
+repository = "https://earth.bsc.es/gitlab/ces/hpc-for-es-team/AutoRPE"
+documentation = "https://earth.bsc.es/gitlab/ces/hpc-for-es-team/AutoRPE"
+
+[project.scripts]
+AutoRPE-AdaptNamelists = "AutoRPE.Scripts.AdaptNamelists:main"
+AutoRPE-CastFix = "AutoRPE.Scripts.CastFix:main"
+AutoRPE-ImplementMixedtoSources = "AutoRPE.Scripts.ImplementMixedtoSources:main"
+AutoRPE-ImplementRPEtoSource = "AutoRPE.Scripts.ImplementRPEtoSource:main"
+AutoRPE-MergeUsedVariables = "AutoRPE.Scripts.MergeUsedVariables:main"
+
+
+
+[tool.black]
+line-length = 119

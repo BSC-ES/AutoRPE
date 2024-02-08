@@ -65,8 +65,7 @@ def get_command_line_arguments():
     return args
 
 
-if __name__ == "__main__":
-
+def main():
     args = get_command_line_arguments()
     vault_path = args.database
     namelists = args.namelist
@@ -115,3 +114,6 @@ if __name__ == "__main__":
         # Overwrite the namelist with the fixes
         with open(namelist, "w") as f:
             f.write(text)
+
+if __name__ == "__main__":
+    main()

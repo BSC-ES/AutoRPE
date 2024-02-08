@@ -1,3 +1,4 @@
+from AutoRPE.UtilsRPE.logger import logger, clean_line
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
@@ -8,7 +9,6 @@ import AutoRPE.UtilsRPE.preprocess.Preprocessor as Preprocessor
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
-import warnings
 
 
 def load_vault(path):
@@ -128,7 +128,9 @@ class Vault:
                             shadow_var = [v for v in private_variables if v in procedure.module.accessible_var][0]
                         except IndexError:
                             raise Error.VariableNotFound
-                warnings.warn("A global variable %s has been shadowed " % private_variables[0].name)
+                
+                clean_line()
+                logger.warn("A global variable %s has been shadowed " % private_variables[0].name)
                 return shadow_var
         except KeyError:
             try:

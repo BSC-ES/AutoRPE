@@ -8,6 +8,8 @@ import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 import re
 
+from AutoRPE.UtilsRPE.logger import clean_line, logger
+
 
 def find_called_function(string):
     return re.match(RegexPattern.call_to_function, string.strip(), re.I).group(1)
@@ -268,7 +270,8 @@ class SubprogramCall:
     def check_argument_consistency(self):
         for du, aa in zip(self.dummy_arguments, self.arguments):
             if du.intent in ['out', 'inout'] and aa.variable is None and aa.type != "external":
-                print("Variable %s should have intent in %s " % (du.name, self.subprogram.name))
+                clean_line()
+                logger.warn(f"Variable {du.name!r} should have intent in {self.subprogram.name}")
 
     def fill_dummy_arg(self, call=None):
         import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
