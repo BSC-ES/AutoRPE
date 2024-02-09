@@ -112,7 +112,6 @@ class Vault:
     def get_variable_by_name(self, var_name, procedure):
         # Search just among the accessible variables
         try:
-            # private_variables = procedure.accessible_var[var_name]
             private_variables = procedure.get_accessible_variable_by_name(var_name)
 
             if len(private_variables) == 1:
