@@ -1,3 +1,4 @@
+from tqdm import tqdm
 from AutoRPE.UtilsRPE.logger import logger, clean_line
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
@@ -111,7 +112,8 @@ class Vault:
     def get_variable_by_name(self, var_name, procedure):
         # Search just among the accessible variables
         try:
-            private_variables = procedure.accessible_var[var_name]
+            # private_variables = procedure.accessible_var[var_name]
+            private_variables = procedure.get_accessible_variable_by_name(var_name)
 
             if len(private_variables) == 1:
                 return private_variables[0]
@@ -145,6 +147,8 @@ class Vault:
                 # A variable is used from a module indirectly imported
 
                 var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
+                if len(var) == 0:
+                    raise AssertionError(f"Variable {var_name} couldn't be found in {procedure.name}.")
                 return var[0]
 
     def get_variable_by_id(self, var_id):

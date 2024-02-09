@@ -1,3 +1,4 @@
+from typing import List
 from tqdm import tqdm
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.Module as Module
@@ -20,7 +21,6 @@ def parse_sources(file_list, vault, extension):
     import functools
     import operator
     # Parsing subprograms and storing info in Module structures.
-    n_of_files = len(file_list)
     print("\n")
     for file in tqdm(file_list, desc="Parsing subprograms and variables"):
         module = Module.Module(file, extension)
@@ -209,6 +209,8 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         subprogram.use_only_variables = [m.lower().split("use")[1].strip() for m in used_modules]
     # Reverse approach
     dummy_arguments = [x for x in dummy_arguments]
+    # Create a lowercase set
+    dummy_arguments_lowercase_set = {arg.lower() for arg in dummy_arguments}
 
     for declaration in var_declarations:
         m = re.search(RegexPattern.variable_declaration, declaration)
@@ -233,7 +235,9 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
             subprogram.return_value = _v
             subprogram.type = _v.type
         _v.is_pointer = is_pointer
-        if variable_name in dummy_arguments:
+        
+        # Check if the variable is a dummy argument in a case insensitive way.
+        if variable_name.lower() in dummy_arguments_lowercase_set:
             _v.intent = _intent
             _v.is_optional = _optional
             _v.is_dummy_argument = True
@@ -245,10 +249,12 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
 
     # Add position to dummy arguments
     for index, dummy_argument in enumerate(dummy_arguments):
-        # Check that the dummy are all correctly spelled, otherwise a variable will be duplicated
+        # Check that the dummy are all correctly spelled, otherwise match the proper variable in a case insensitive way.
         if dummy_argument not in found_vars:
-            raise Error.VariableNotFound("The variable %s is misspelled in subprogram %s declaration in module %s "
-                                         % (dummy_argument, routine_name, module.name))
+            try:
+                dummy_argument = handle_misspelled_variable(dummy_argument, found_vars)
+            except Error.VariableNotFound:
+                raise Error.VariableNotFound(f"The variable {dummy_argument} is misspelled in subprogram {routine_name} declaration in module {module.name} ")
         dummy_argument = subprogram.get_variable_by_name(dummy_argument)
         dummy_argument.position = index
         if not dummy_argument.is_optional:
@@ -780,3 +786,13 @@ def process_pointers(vault):
             else:
                 var.is_pointer = pointed_obj
             continue
+
+
+def handle_misspelled_variable(dummy_argument: str, variables: List[str]):
+    """
+    Check if the dummy argument its in the variables list in a case insensitive way.
+    """
+    for variable in variables:
+        if dummy_argument.lower() == variable.lower():
+            return variable
+    raise Error.VariableNotFound(f"The variable {dummy_argument} is misspelled.")
