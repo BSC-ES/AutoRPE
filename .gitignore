@@ -5,6 +5,7 @@ Scripts/tmp_processedsources/*
 
 ## PyCharm .gitignore
 .idea/*
+.vscode/*
 __pycache__/*
 venv/*
 **.pyc
