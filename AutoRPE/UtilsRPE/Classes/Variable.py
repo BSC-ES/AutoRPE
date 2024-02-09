@@ -44,6 +44,8 @@ class Variable:
                self.dimension == other.dimension and \
                self.is_pointer == other.is_pointer
 
+    def __repr__(self) -> str:
+        return f"Variable(name={self.name})"
 
 class AllocateInfo:
     def __init__(self, _line_info, _is_deallocated):
