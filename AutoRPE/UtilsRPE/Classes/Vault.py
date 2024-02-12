@@ -147,7 +147,7 @@ class Vault:
 
                 var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
                 if len(var) == 0:
-                    raise AssertionError(f"Variable {var_name} couldn't be found in {procedure.name}.")
+                    raise Error.VariableNotFound(f"Variable {var_name} couldn't be found in {procedure.name}.")
                 return var[0]
 
     def get_variable_by_id(self, var_id):
@@ -358,3 +358,6 @@ class Vault:
         sys.setrecursionlimit(10000)
         print("\nVault successfully dumped to ", abspath(path))
         pickle.dump(self, open(path, "wb"))
+
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}()"

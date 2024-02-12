@@ -44,6 +44,9 @@ class Subprogram(Procedure):
         except AttributeError:
             pass
 
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}(name={self.name})"
+
 
 class SubRoutine(Subprogram):
     def __init__(self, _name, module, is_external=False):

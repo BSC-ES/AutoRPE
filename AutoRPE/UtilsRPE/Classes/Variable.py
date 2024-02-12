@@ -45,10 +45,46 @@ class Variable:
                self.is_pointer == other.is_pointer
 
     def __repr__(self) -> str:
-        return f"Variable(name={self.name})"
+        return f"{self.__class__.__name__}(name={self.name} parent={self.procedure})"
+    
+    def description(self):
+        description_str = f"""
+        Name: {self.name}
+        Procedure: {self.procedure}
+        Module: {self.module}
+        Type: {self.type}
+        ID: {self.id}
+        Incremental Number: {self.incremental_number}
+        Original Type: {self.original_type}
+        Dimension: {self.dimension}
+        Is Dummy Argument: {self.is_dummy_argument}
+        Intent: {self.intent}
+        Is Global: {self.is_global}
+        Is Optional: {self.is_optional}
+        Is Retval: {self.is_retval}
+        Is Pointer: {self.is_pointer}
+        Position: {self.position}
+        Mandatory Position: {self.mandatory_position}
+        Is Allocatable: {self.is_allocatable}
+        Allocate Info: {self.allocate_info}
+        Appears in Namelist: {self.appears_in_namelist}
+        Is Used in External: {self.is_used_in_external}
+        Precision: {self.precision}
+        Is Parameter: {self.is_parameter}
+        Is Member Of: {self.is_member_of}
+        Same As: {self.same_as}
+        Hash ID: {self.hash_id}
+        Is Used: {self.is_used}
+        Cluster ID: {self.cluster_id}
+        Is Banned: {self.is_banned}
+        """
+        return description_str.strip()
+
 
 class AllocateInfo:
     def __init__(self, _line_info, _is_deallocated):
         self.line_info = _line_info
         self.is_deallocated = _is_deallocated
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}(line_info={self.line_info} is_deallocated={self.is_deallocated})"
 
