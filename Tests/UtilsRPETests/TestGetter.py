@@ -46,9 +46,9 @@ class TestGetter(unittest.TestCase):
 
     def test_set_working_precision(self):
         VariablePrecision.set_working_precision("sp")
-        self.assertEqual(VariablePrecision.real_id['wp'], VariablePrecision.real_id['sp'])
+        self.assertEqual(VariablePrecision.value_of_working_precision["wp"], VariablePrecision.real_id['sp'])
         VariablePrecision.set_working_precision("dp")
-        self.assertEqual(VariablePrecision.real_id['wp'], VariablePrecision.real_id['dp'])
+        self.assertEqual(VariablePrecision.value_of_working_precision["wp"], VariablePrecision.real_id['dp'])
 
     def test_dimension_of_contents_1(self):
         from AutoRPE.UtilsRPE.Classes.Vault import Vault

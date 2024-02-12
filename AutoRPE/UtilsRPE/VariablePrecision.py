@@ -62,9 +62,6 @@ dictionary_of_possible_combination[frozenset([real_id["hp"], "integer"])] = real
 def set_working_precision(working_precision):
     # Set the value of the working precision
     value_of_working_precision['wp'] = working_precision
-    # According to the old tests, we should do this change as well.
-    real_id['wp'] = working_precision
-
 
 def type_are_equivalent(type1, type2, working_precision=None):
     if working_precision is None:
