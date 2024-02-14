@@ -112,3 +112,13 @@ class SSH:
     def list_dir(self, dir_path):
         return self.sftp.listdir(dir_path)
 
+    def is_remote_file(self, path):
+        """Check if the path on the remote server is a file."""
+        try:
+            file_attr = self.sftp.stat(path)
+            # Check if the path is a regular file
+            return stat.S_ISREG(file_attr.st_mode)
+        except IOError as e:
+            # If an IOError occurs, the file does not exist or there's an error accessing it
+            return False
+
