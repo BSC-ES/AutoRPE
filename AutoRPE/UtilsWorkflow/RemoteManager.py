@@ -281,14 +281,22 @@ class RemoteManager:
         try:
             _, _, job_result, _ = self.analysis_status[self.hash]
         except KeyError:
-            # The result is not cached yet, open the results remote file, load the contents and return it
-            job_result = self.communicator.sftp.open(self.remote_rundir + "/" + filename_to_evaluate).read().decode()
-            # Add the result to the dictionary for future quest
-            self.analysis_status[self.hash] = [self.job_id, self.status, job_result, self.retrials]
-
-        # # The simulation was running when the analysis status dict was created
+            try:
+                # Attempt to open and read the remote results file  
+                with self.communicator.sftp.open(self.remote_rundir + "/" + filename_to_evaluate, "r") as file:
+                    job_result = file.read().decode()
+                # Add the result to the dictionary for future queries                self.analysis_status[self.hash] = [self.job_id, self.status, job_result, self.retrials]
+            except IOError as e:
+                # Handle file not found, permissions, or other IO errors
+                job_result = "ERROR: Could not read result file - " + str(e)
+            except Exception as e:
+                # Handle other unforeseen errors
+                job_result = "ERROR: An unexpected error occurred - " + str(e)        # If the simulation was running when the analysis status dict was created
         if job_result == "UNKNOWN":
             job_result = self.evaluate_simulation(accuracy_test)
+        elif "ERROR" in job_result:
+            # Optionally handle or log the error before moving on
+            pass
 
         return job_result
 
