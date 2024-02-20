@@ -88,3 +88,6 @@ class Interface:
 
     def get_module_procedure(self, mp_name):
         return [mp for mp in self.subprogram if mp.name == mp_name][0]
+    
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}(name={self.name})"

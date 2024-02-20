@@ -63,7 +63,6 @@ def set_working_precision(working_precision):
     # Set the value of the working precision
     value_of_working_precision['wp'] = working_precision
 
-
 def type_are_equivalent(type1, type2, working_precision=None):
     if working_precision is None:
         working_precision = value_of_working_precision['wp']

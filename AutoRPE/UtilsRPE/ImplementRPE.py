@@ -1,3 +1,4 @@
+from tqdm import tqdm
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
@@ -128,9 +129,7 @@ class ImplementRPE:
         # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
         self.fix_interfaces()
 
-        for index, module in enumerate(self.vault.modules.values()):
-            print("\rFixing modules %i/%i  %20s" % (index + 1, n_of_modules, module.module_name), end="")
-
+        for module in tqdm(self.vault.modules.values(), desc="Fixing modules"):
             # Fix all RPE variables declared with assignation
             self.fix_parameter_declaration(module)
 

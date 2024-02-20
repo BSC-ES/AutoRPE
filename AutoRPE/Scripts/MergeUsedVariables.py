@@ -16,7 +16,7 @@ def get_command_line_arguments():
     return args
 
 
-if __name__ == "__main__":
+def main():
     # TODO move this script to the workflow of panther
     args = get_command_line_arguments()
     output_file = args.output
@@ -36,3 +36,7 @@ if __name__ == "__main__":
     # Write out the results
     with open(output_file, "w") as output:
         output.writelines(output_lines)
+
+
+if __name__ == "__main__":
+    main()

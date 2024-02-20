@@ -36,6 +36,20 @@ class Procedure:
         except KeyError:
             self.accessible_var[var.name] = [var]
 
+    def get_accessible_variable_by_name(self, name):
+        # In the pre-processing phase this dictionary is empty
+        try:
+            return self.accessible_var[name]
+        except KeyError as err:
+            for key, variable in self.accessible_var.items():
+                if name.lower() == key.lower():
+                    return variable
+            raise err
+            raise AssertionError(f"{name} in {self.name}")
+            for variable in self.variables:
+                if variable.name.lower() == name.lower():
+                    return variable
+
 
 class DerivedType(Procedure):
     def __init__(self, _name, module, _extended_structure=None, is_external=False):

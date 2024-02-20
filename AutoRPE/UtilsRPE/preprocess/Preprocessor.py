@@ -1,3 +1,4 @@
+from tqdm import tqdm
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -6,9 +7,7 @@ import re
 
 def clean_sources(input_file_list):
     """  Remove comments, empty lines and old style declaration"""
-    n_of_file = len(input_file_list)
-    for index, file in enumerate(input_file_list):
-        print("\rFormatting file %i/%i  %20s" % (index + 1, n_of_file, file.filename), end="")
+    for file in tqdm(input_file_list,  desc="Formatting file"):
         clean(file)
 
 

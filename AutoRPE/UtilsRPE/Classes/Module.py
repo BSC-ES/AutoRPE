@@ -157,6 +157,9 @@ class Module(SourceFile.SourceFile):
 
         raise Error.ProcedureNotFound
 
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}(name={self.name})"
+
 
 class LineInfo:
     def __init__(self, index, loop_index, block):
