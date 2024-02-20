@@ -4,7 +4,16 @@ build-backend = "setuptools.build_meta"
 
 
 [tool.setuptools]
-packages = ["AutoRPE"]
+packages = [
+   "AutoRPE",
+   "AutoRPE.Scripts",
+   "AutoRPE.AdditionalFiles",
+   "AutoRPE.UtilsRPE",
+   "AutoRPE.UtilsRPE.Classes",
+   "AutoRPE.UtilsWorkflow",
+   "AutoRPE.UtilsRPE.postproc",
+   "AutoRPE.UtilsRPE.preprocess",
+]
 
 [project]
 name = "AutoRPE"
