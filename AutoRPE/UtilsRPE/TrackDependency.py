@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+from AutoRPE.UtilsRPE.Error import VariableNotFound
 import networkx as nx
 
 
@@ -62,7 +63,12 @@ def track_dependencies(vault, graph, var_type):
         print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
         for line_info in module.line_info:
             # Returns all var_type variables find in line and corresponding dummy argument
-            node = Getter.get_pointer_assignment(line_info.unconditional_line, vault, line_info.block, var_type)
+            # TODO: Added the  try/except
+            try:
+                node = Getter.get_pointer_assignment(line_info.unconditional_line, vault, line_info.block, var_type)
+            except VariableNotFound as err:
+                print(err)
+                node = None
             if node:
                 # From the argument, get the variable that is bound
                 for ptr, target in node:
