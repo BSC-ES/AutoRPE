@@ -2,6 +2,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import re
 
 
@@ -388,4 +389,17 @@ def merge_line_in_file(line_index, module):
         module.lines[line_index + j] = ""
 
 
-
+def split_comparison(content: str) -> tuple[str, str]:
+    """
+    Function to split a string according to a comparison operator
+    """
+    # Iterate through the string to find the first occurrence of any operator
+    for operator in SourceManager.comparison_operators:
+        if operator in content:
+            # Split the string at the first occurrence of the operator
+            parts = content.split(operator, 1)
+            # Return the two parts as a tuple, stripping any leading or trailing whitespace
+            return parts[0].strip(), parts[1].strip()
+    
+    # If no operator is found, return the original string as the first element and an empty string as the second element
+    return content, ""
