@@ -319,7 +319,7 @@ def get_dimension_of_contents(contents, block, vault):
     if CallManager.is_call_to_function(contents, block, vault):
         fun = CallManager.find_called_function(contents)
         # These intrinsic ret val dimension, depends on the argument
-        if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs", "log"]:
+        if fun.lower() in ["real", "rpe", "sqrt", "min", "max", "abs", "log", "aimag"]:
             return get_dimension_of_contents(CallManager.find_call_arguments(contents)[0], block, vault)
         # For these check if the dim keyword is passed
         elif fun.lower() in ['sum', 'maxval']:
