@@ -152,6 +152,11 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
         for m in matches:
             subprogram_name = m.group(1)
 
+            # Try to look for a reachable variable with the same name
+            var = procedure.get_variable_by_name(subprogram_name)
+            if var is not None:
+                continue
+
             # Exclude intrinsics functions or subroutines
             if subprogram_name.lower() in SourceManager.list_of_intrinsics:
                 continue
