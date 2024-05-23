@@ -66,19 +66,51 @@ def attribute_type(attributes, variable=None):
     return var_type.lower()
 
 
+
+def parse_dimension_attribute(dimension_attribute: str) -> int:
+    """ The function recieves the dimension attribute and returns the corresponding number of dimensions"""
+    # Remove leading and trailing whitespaces
+    declaration = dimension_attribute.replace(" ", "").strip()
+
+    # Check if it starts with 'DIMENSION(' and ends with ')'
+    if declaration.startswith('DIMENSION(') and declaration.endswith(')'):
+        # Extract the part inside the parentheses
+        inside = declaration[len('DIMENSION('):-1].strip()
+    else:
+        # Not a valid DIMENSION declaration
+        return 0
+
+    # Initialize counters
+    paren_count = 0
+    dimension_count = 1  # Start with 1 dimension by default
+
+    for char in inside:
+        if char == '(':
+            paren_count += 1
+        elif char == ')':
+            paren_count -= 1
+        elif char == ',' and paren_count == 0:
+            dimension_count += 1
+
+    return dimension_count
+
+
 def attribute_dimension(attributes, variable):
     """Given a list of attributes, this function returns the dimension of the variables"""
     dim = 0
     for att in attributes:
+        # In case the dimension is defined as a * set dim=None
         if re.search(r"dimension\s*\(\*\)", att, re.I):
             dim = None
             break
+        # In case it is a dimension attribute parse it
         if att.lower().count("dimension"):
-            dim = 1 + att.count(",")
+            dim = parse_dimension_attribute(att)
             break
     if dim == 0:
         dim = variable.count(":")
-        # TODO: Probably not the most robust solution to find the dimension
+    
+    # TODO: Probably not the most robust solution to find the dimension
     if variable.count("="):
         variable = variable.split("=")[0].strip()
     if dim == 0 and variable.count("("):
