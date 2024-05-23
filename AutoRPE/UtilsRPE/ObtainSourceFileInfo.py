@@ -291,10 +291,17 @@ def find_subroutines(module, vault):
             try:
                 subroutine_end = [index for index, l in enumerate(module.lines)
                                   if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
-            except IndexError:
-                raise Error.SubprogramNotFound(
-                    'The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(
-                        subname=sbr_name, module=module.name))
+            except IndexError:    
+                try:
+                    message = f'The subprogram "end subroutine {sbr_name}" statement from the module "{module.name}" has not been found.'
+                    logger.error(message)
+                    # Trying to find the corresponding end_subroutine
+                    subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
+                    if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
+                except IndexError as err:
+                    raise Error.SubprogramNotFound(
+                        'The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(
+                            subname=sbr_name, module=module.name))
 
             # Find name and dummy arguments
             subroutine_name, dummy_arguments = get_dummy_arguments(module, _index)
@@ -330,7 +337,6 @@ def add_external_subprogram(unknown_calls, vault):
 
 
 def fill_line_info_call(vault):
-    n_mod = len(vault.modules)
     for module in tqdm(vault.modules.values(), desc="Fill info line module"):
         for line_info in module.line_info:
             # Remove if condition
@@ -588,9 +594,15 @@ def find_interfaces(vault):
                     continue
                 interfaced_procedure = []
                 for interface_line in module.lines[interface_start:interface_end + 1]:
-                    if interface_line.strip().lower().find("module procedure") == 0:
+                    # if interface_line.strip().lower().startswith("module procedure") == 0:
+                    if interface_line.strip().lower().startswith("module procedure"):
                         line_procedure = interface_line.replace("module procedure", "")
                         line_procedure = line_procedure.replace("MODULE PROCEDURE", "")
+                        line_procedure = [_r.strip() for _r in line_procedure.split(",")]
+                        interfaced_procedure += line_procedure
+                    elif interface_line.strip().lower().startswith("procedure"):
+                        line_procedure = interface_line.replace("procedure", "")
+                        line_procedure = line_procedure.replace("PROCEDURE", "")
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
                     elif interface_line.strip().lower().strip().find("subroutine") == 0 \
