@@ -304,7 +304,9 @@ def get_dimension_of_contents(contents, block, vault):
         return 0
 
     if NatureDeterminer.is_keyword_argument(contents):
-        return get_dimension_of_contents(contents.split("=")[1], block, vault)
+        # Split using only the  first equal
+        _, argument = contents.split("=", 1)
+        return get_dimension_of_contents(argument, block, vault)
 
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     if NatureDeterminer.is_hardcoded_array(contents):
