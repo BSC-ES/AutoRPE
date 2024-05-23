@@ -195,3 +195,9 @@ def has_intrinsics(string):
         except KeyError:
             continue
     return None
+
+def is_struct_element(contents: str) -> bool:
+    if contents.count("%"):
+        return True
+    return False
+    ...
