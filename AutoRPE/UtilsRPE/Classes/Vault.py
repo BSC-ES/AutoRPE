@@ -10,7 +10,7 @@ import AutoRPE.UtilsRPE.preprocess.Preprocessor as Preprocessor
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
-
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary, CaseInsensitiveList
 
 def load_vault(path):
     import pickle
@@ -39,19 +39,19 @@ def create_database(path_to_sources, extension=".f90"):
 class Vault:
     def __init__(self):
         self.modules = {}
-        self.variables = []
+        self.variables = CaseInsensitiveList()
         self.variables_dictionary = {}
         self.block_dictionary = {}
         self.interfaces_dictionary = {}
         self.dictionary_of_calls = {}
-        self.derived_types = []
+        self.derived_types = CaseInsensitiveList()
         self.variables_hash_table = {}
         self.indexed_variables = {}
 
     def add_block(self, block, add_var=True):
         block_name_type = type(block).__name__
         if block_name_type not in self.block_dictionary.keys():
-            self.block_dictionary[block_name_type] = {}
+            self.block_dictionary[block_name_type] = CaseInsensitiveDictionary()
         try:
             self.block_dictionary[type(block).__name__][block.name] += [block]
         except KeyError:

@@ -2,6 +2,7 @@ from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
 import AutoRPE.UtilsRPE.Error as Error
+from AutoRPE.AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
 
 
 class Module(SourceFile.SourceFile):
@@ -19,7 +20,7 @@ class Module(SourceFile.SourceFile):
         self.used_by = []
         self.accessible_var = []
         self.accessible_sbp = []
-        self.indirect_accessible_var = []
+        self.indirect_accessible_var = CaseInsensitiveList()
         self.indirect_accessible_sbp = []
 
     def add_variable(self, _variable):
