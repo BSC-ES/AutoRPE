@@ -10,6 +10,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
+from AutoRPE.UtilsRPE.logger import clean_line, logger
 import re
 
 # Hardcoded list, this should be solved
@@ -340,10 +341,12 @@ class ImplementRPE:
     def fix_pointer_assignations(self, module):
 
         for line_index, line in enumerate(module.lines):
+            #TODO: The new timing function uses some pointing structures that are difficult to handle. For now we will just ignore it.
+            # However this error clause is probably too broad.
             try:
                 assignation = Getter.get_pointer_assignment(line, self.vault, module.line_info[line_index].block)
             except Error.VariableNotFound as err:
-                print(err)
+                logger.error(err)
                 assignation = None
             if assignation:
                 ptr, target = assignation[0]
