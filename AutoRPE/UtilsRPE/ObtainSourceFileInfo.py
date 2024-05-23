@@ -372,12 +372,8 @@ def fill_line_info_call(vault):
                     s_call.line_info = line_info
                     # Store the index of the call wrt the total number of this function's call on the line
                     s_call.index = len([c for c in subprogram_call[:i_s_call] if c.name == s_call.name])
-                    try:
-                        vault.dictionary_of_calls[name] += [s_call]
-                    except KeyError:
-                        vault.dictionary_of_calls[name] = [s_call]
-    # Add level info to subprogram calls
-    # _fill_subprogram_level(vault)
+                    vault.dictionary_of_calls[name].append(s_call)
+
     print("\n")
 
 
