@@ -59,6 +59,10 @@ dictionary_of_possible_combination[frozenset([real_id["sp"], "integer"])] = real
 dictionary_of_possible_combination[frozenset([real_id["hp"], "integer"])] = real_id["hp"]
 
 
+# Char combinations used to modify strings:
+dictionary_of_possible_combination[frozenset(["char", "integer"])] = "char"
+
+
 def set_working_precision(working_precision):
     # Set the value of the working precision
     value_of_working_precision['wp'] = working_precision
