@@ -296,6 +296,8 @@ def get_function_type(function_call, procedure, vault):
 
 def get_dimension_of_contents(contents, block, vault):
     """Given an argument, return the dimension, taking into account type, intrinsics applied, or presence of slices"""
+    # Remove outer brackets
+    contents = BasicFunctions.remove_outer_brackets(contents)
     # Its a Char
     if BasicFunctions.contain_literals(contents, block.module.dictionary_of_masked_string):
         return 0
