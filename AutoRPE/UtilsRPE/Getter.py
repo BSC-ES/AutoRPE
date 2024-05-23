@@ -348,6 +348,11 @@ def get_dimension_of_contents(contents, block, vault):
     if NatureDeterminer.is_a_number(contents):
         return 0
 
+    if NatureDeterminer.is_logical_comparison(contents):
+        # Split the logical comparison and keep only the first element
+        contents, _ = BasicFunctions.split_comparison(contents)
+        return get_dimension_of_contents(contents=contents, block=block, vault=vault)
+
     # Must be a single variable
     var = get_variable(contents, procedure=block, vault=vault)
 
