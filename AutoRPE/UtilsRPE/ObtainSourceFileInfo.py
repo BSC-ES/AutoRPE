@@ -293,7 +293,7 @@ def find_subroutines(module, vault):
                                   if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
             except IndexError:    
                 try:
-                    message = f'The subprogram "end subroutine {sbr_name}" statement from the module "{module.name}" has not been found.'
+                    message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' doesn't have the subroutine name."
                     logger.error(message)
                     # Trying to find the corresponding end_subroutine
                     subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
