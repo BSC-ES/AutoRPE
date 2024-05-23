@@ -253,9 +253,22 @@ class SubprogramCall:
             raise Error.ExceptionNotManaged("Line info has not been filled yet")
         line = self.line_info.line
         # Get the correct call based on the index (in case there is more than one occurrence)
+        
+        # Search with the subprogram name
         match = re.finditer(RegexPattern.name_occurrence % self.name, line, re.I)
-        start = [m.start() for m in match][self.index]
+        starts = [m.start() for m in match]
+
+        # Search with the interface name
+        if not starts:
+            match = re.finditer(RegexPattern.name_occurrence % self.subprogram.interface.name, line, re.I)
+            starts = [m.start() for m in match]
+        if not starts:
+                raise Error.ExceptionNotManaged(f"Couldn't find call to {self.name!r} in line {line!r}")
+
+        start = starts[self.index]
         return BasicFunctions.close_brackets(line[start:])
+    
+    
 
     @call.setter
     def call(self, updated_call):
