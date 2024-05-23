@@ -340,7 +340,11 @@ class ImplementRPE:
     def fix_pointer_assignations(self, module):
 
         for line_index, line in enumerate(module.lines):
-            assignation = Getter.get_pointer_assignment(line, self.vault, module.line_info[line_index].block)
+            try:
+                assignation = Getter.get_pointer_assignment(line, self.vault, module.line_info[line_index].block)
+            except Error.VariableNotFound as err:
+                print(err)
+                assignation = None
             if assignation:
                 ptr, target = assignation[0]
                 if 'rpe_var' in [ptr.type, target.type] and ptr.type != target.type:
