@@ -7,14 +7,14 @@ ACOSD,None,Arccosine function, degrees
 ACOSH,None,Inverse hyperbolic cosine function
 ADJUSTL,char,Left adjust a string
 ADJUSTR,None,Right adjust a string
-AIMAG,None,Imaginary part of complex number
+AIMAG,wp,Imaginary part of complex number
 AINT,None,Truncate to a whole number
 ALARM,None,Set an alarm clock
 ALL,None,Determine if all values are true
 ALLOCATED,None,Status of allocatable entity
 AND,None,Bitwise logical AND
 ANINT,None,Nearest whole number
-ANY,None,Determine if any values are true
+ANY,logical,Determine if any values are true
 ASIN,None,Arcsine function
 ASIND,None,Arcsine function, degrees
 ASINH,None,Inverse hyperbolic sine function
@@ -54,7 +54,7 @@ C_F_PROCPOINTER,None,Convert C into Fortran procedure pointer
 C_FUNLOC,None,Obtain the C address of a procedure
 C_LOC,pointer,Obtain the C address of an object
 C_SIZEOF,None,Size in bytes of an expression
-CEILING,None,Integer ceiling function
+CEILING,integer,Integer ceiling function
 CHAR,None,Integer-to-character conversion function
 CHDIR,None,Change working directory
 CHMOD,None,Change access permissions of files
@@ -144,11 +144,11 @@ IDATE,None,Current local time (day/month/year)
 IEOR,None,Bitwise logical exclusive or
 IERRNO,None,Function to get the last system error number
 IMAGE_INDEX,None,Cosubscript to image index conversion
-INDEX,None,Position of a substring within a string
+INDEX,integer,Position of a substring within a string
 INT,integer,Convert to integer type
 INT2,None,Convert to 16-bit integer type
 INT8,None,Convert to 64-bit integer type
-IOR,None,Bitwise logical or
+IOR,content_type,Bitwise logical or
 IPARITY,None,Bitwise XOR of array elements
 IRAND,None,Integer pseudo-random number
 IS_IOSTAT_END,None,Test for end-of-file value
@@ -238,7 +238,7 @@ SELECTED_CHAR_KIND,None,Choose character kind
 SELECTED_INT_KIND,None,Choose integer kind
 SELECTED_REAL_KIND,None,Choose real kind
 SET_EXPONENT,None,Set the exponent of the model
-SHAPE,None,Determine the shape of an array
+SHAPE,integer,Determine the shape of an array
 SHIFTA,None,Right shift with fill
 SHIFTL,None,Left shift
 SHIFTR,None,Right shift
