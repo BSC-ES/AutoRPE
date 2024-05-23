@@ -1,4 +1,4 @@
-from tqdm import tqdm
+from collections import defaultdict
 from AutoRPE.UtilsRPE.logger import logger, clean_line
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
@@ -43,7 +43,7 @@ class Vault:
         self.variables_dictionary = {}
         self.block_dictionary = {}
         self.interfaces_dictionary = {}
-        self.dictionary_of_calls = {}
+        self.dictionary_of_calls = defaultdict(list)
         self.derived_types = CaseInsensitiveList()
         self.variables_hash_table = {}
         self.indexed_variables = {}
