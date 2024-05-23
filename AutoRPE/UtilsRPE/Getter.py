@@ -237,7 +237,7 @@ def get_type_of_contents(contents, procedure, vault):
         return var.type
 
     # Check if is a derived data type
-    if clean_contents.count("%"):
+    if NatureDeterminer.is_struct_element(clean_contents):
         if clean_contents.split("%")[-1] == "val":
             return VariablePrecision.real_id['dp']
         member = get_structure_member(clean_contents, procedure, vault)
