@@ -2,7 +2,7 @@ from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
 import AutoRPE.UtilsRPE.Error as Error
-from AutoRPE.AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
 
 
 class Module(SourceFile.SourceFile):
