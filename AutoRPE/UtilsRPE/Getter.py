@@ -1,4 +1,7 @@
+from typing import List
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
+from AutoRPE.UtilsRPE.Classes.Vault import Vault
+from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -11,7 +14,7 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import re
 
 
-def get_variable(contents, procedure=None, vault=None, clean=False):
+def get_variable(contents: str, procedure: Procedure=None, vault: Vault=None, clean:bool =False):
     contents = contents.replace(" ", "").strip()
 
     contents = MaskCreator.remove_literals(contents)
@@ -74,7 +77,7 @@ def get_variable(contents, procedure=None, vault=None, clean=False):
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_pointer_assignment(line, vault, procedure, var_type=VariablePrecision.real_id):
+def get_pointer_assignment(line: str, vault: Vault, procedure: Procedure, var_type=VariablePrecision.real_id):
     """
     Find all pointer assignation, and return ptr variable + its target if is not assigned to None
     """
@@ -85,7 +88,7 @@ def get_pointer_assignment(line, vault, procedure, var_type=VariablePrecision.re
             return [[ptr, target]]
 
 
-def _get_pointer_target(line, procedure, vault):
+def _get_pointer_target(line: str, procedure: Procedure, vault: Vault):
     # Ignore the if condition. This is not an ideal solution, but the easier for the moment
     line = BasicFunctions.remove_if_condition(line)
     if line.count("::"):
@@ -117,7 +120,7 @@ def _get_pointer_target(line, procedure, vault):
     return ptr, target
 
 
-def get_structure_member(contents, procedure, vault):
+def get_structure_member(contents: str, procedure: Procedure, vault: Vault):
     """Retrieve variable corresponding to last member of a structure"""
     # The first part will be the root
     split_contents = contents.split("%", 1)
@@ -165,7 +168,10 @@ def get_structure_member(contents, procedure, vault):
     return layer
 
 
-def get_type_of_contents(contents, procedure, vault):
+def get_type_of_contents(contents: str, procedure: Procedure, vault: Vault):
+    """
+    Determines the type of the contents provided as a string of code.
+    """
     contents = contents.replace(" ", "").strip()
 
     # Try to facilitate checks
@@ -257,7 +263,7 @@ def get_type_of_contents(contents, procedure, vault):
         else:
             # Case of an external data type
             return None
-    raise Error.TypeOfContent("Type of content for the argument %s: not found", contents)
+    raise Error.TypeOfContent(f"Type of content for the argument {contents!r}: not found")
 
 
 def get_intrinsic_type(function_call, procedure, vault):
@@ -278,7 +284,7 @@ def get_intrinsic_type(function_call, procedure, vault):
         return intrinsic_type
 
 
-def get_function_type(function_call, procedure, vault):
+def get_function_type(function_call, procedure: Procedure, vault: Vault):
     # Check if is an intrinsic
     intrinsic = NatureDeterminer.has_intrinsics(function_call)
     # Avoid to match with function  that has intrinsic as argument: iom_axis(size(rd3,3)) is NOT an intrinsic
@@ -294,8 +300,11 @@ def get_function_type(function_call, procedure, vault):
         return function.type
 
 
-def get_dimension_of_contents(contents, block, vault):
+def get_dimension_of_contents(contents: str, block: Procedure, vault: Vault):
     """Given an argument, return the dimension, taking into account type, intrinsics applied, or presence of slices"""
+    # Matches arrays in the form of (/a,b,c/) or [a,b,c]
+    if NatureDeterminer.is_hardcoded_array(contents):
+        return 1
     # Remove outer brackets
     contents = BasicFunctions.remove_outer_brackets(contents)
     # Its a Char
@@ -310,9 +319,7 @@ def get_dimension_of_contents(contents, block, vault):
         _, argument = contents.split("=", 1)
         return get_dimension_of_contents(argument, block, vault)
 
-    # Matches arrays in the form of (/a,b,c/) or [a,b,c]
-    if NatureDeterminer.is_hardcoded_array(contents):
-        return 1
+
 
     # Remove possible +/- before variables
     contents = BasicFunctions.remove_unary_operator(contents)
@@ -370,7 +377,7 @@ def get_dimension_of_contents(contents, block, vault):
     return var.dimension
 
 
-def get_interface(arguments, interface, block, vault, uniform_intent=None):
+def get_interface(arguments: List[str], interface: Interface, block: Vault, vault: Vault, uniform_intent=None):
     optional_da = []
     for subprogram in interface.subprogram:
         for da in subprogram.dummy_arguments:
@@ -398,7 +405,7 @@ def get_interface(arguments, interface, block, vault, uniform_intent=None):
                                                   uniform_intent)
 
 
-def get_interface_from_mandatory_arguments(interface, argument_types, argument_dimensions, uniform_intent):
+def get_interface_from_mandatory_arguments(interface: Interface, argument_types: List[str], argument_dimensions: List[int], uniform_intent):
     """Based on mandatory argument types and dimension, see which interface subroutine matches"""
     # Sort the interface by number of mandatory arguments
     interface.subprogram.sort(key=lambda x: len(x.mandatory_da), reverse=True)
@@ -435,13 +442,17 @@ def get_interface_from_mandatory_arguments(interface, argument_types, argument_d
     raise Error.InterfaceNotFound("No matching routine found for interface : %s" % interface.name)
 
 
-def get_type_of_real_cast(string):
+def get_type_of_real_cast(string: str):
     # Leave only the arguments
     arguments = CallManager.find_call_arguments(string)
     if len(arguments) == 1:
         return VariablePrecision.real_id['wp']
     elif len(arguments) == 2:
-        argument, arg_type = arguments
+        _, arg_type = arguments
         # In case the type is specified along with keyword
         arg_type = re.sub(r'kind=', '', arg_type, flags=re.I)
+        # TODO: Handling an edge case in NEMO 4.2.0 that was not present anymore in NEMO 4.2.2 or NEMO 5.
+        # Must find a better solution but might be that is not necessary
+        if arg_type == "2*wp":
+            arg_type = "dp"
         return VariablePrecision.lookup_table[arg_type.lower()]
