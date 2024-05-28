@@ -340,4 +340,6 @@ class SubprogramCall:
                 arg = Subprogram.Argument(argument, _type="external", var=None)
 
             self.arguments.append(arg)
-
+    
+    def __repr__(self):
+        return f"SubprogramCall(name={self.name!r}, subprogram={self.subprogram!r})"
