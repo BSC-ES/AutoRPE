@@ -44,7 +44,7 @@ def load_sources(input_path, extension=[".f90"]):
                     file_list.append(load_source_file(join(dir_path, f_name), file_extension, no_strip=True))
 
     if not len(file_list):
-        raise ValueError("No files found in %s folder", abspath(input_path))
+        raise ValueError(f"No files found in {abspath(input_path[0])} folder")
     # If h90 extension was specified then append included files to including modules
     if ".h90" in extension:
         for file in file_list:
