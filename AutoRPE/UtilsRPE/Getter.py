@@ -1,6 +1,5 @@
-from typing import List
+from typing import List, TYPE_CHECKING
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
-from AutoRPE.UtilsRPE.Classes.Vault import Vault
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
@@ -13,8 +12,12 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 
 import re
 
+# Add line to facilitate type checking without causing circular import
+if TYPE_CHECKING:
+    from AutoRPE.UtilsRPE.Classes.Vault import Vault
 
-def get_variable(contents: str, procedure: Procedure=None, vault: Vault=None, clean:bool =False):
+
+def get_variable(contents: str, procedure: Procedure=None, vault: 'Vault'=None, clean:bool =False):
     contents = contents.replace(" ", "").strip()
 
     contents = MaskCreator.remove_literals(contents)
@@ -77,7 +80,7 @@ def get_variable(contents: str, procedure: Procedure=None, vault: Vault=None, cl
     raise Error.VariableNotFound("Variable %s: not found" % contents)
 
 
-def get_pointer_assignment(line: str, vault: Vault, procedure: Procedure, var_type=VariablePrecision.real_id):
+def get_pointer_assignment(line: str, vault: 'Vault', procedure: Procedure, var_type=VariablePrecision.real_id):
     """
     Find all pointer assignation, and return ptr variable + its target if is not assigned to None
     """
@@ -88,7 +91,7 @@ def get_pointer_assignment(line: str, vault: Vault, procedure: Procedure, var_ty
             return [[ptr, target]]
 
 
-def _get_pointer_target(line: str, procedure: Procedure, vault: Vault):
+def _get_pointer_target(line: str, procedure: Procedure, vault: 'Vault'):
     # Ignore the if condition. This is not an ideal solution, but the easier for the moment
     line = BasicFunctions.remove_if_condition(line)
     if line.count("::"):
@@ -120,7 +123,7 @@ def _get_pointer_target(line: str, procedure: Procedure, vault: Vault):
     return ptr, target
 
 
-def get_structure_member(contents: str, procedure: Procedure, vault: Vault):
+def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
     """Retrieve variable corresponding to last member of a structure"""
     # The first part will be the root
     split_contents = contents.split("%", 1)
@@ -168,7 +171,7 @@ def get_structure_member(contents: str, procedure: Procedure, vault: Vault):
     return layer
 
 
-def get_type_of_contents(contents: str, procedure: Procedure, vault: Vault):
+def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     """
     Determines the type of the contents provided as a string of code.
     """
@@ -284,7 +287,7 @@ def get_intrinsic_type(function_call, procedure, vault):
         return intrinsic_type
 
 
-def get_function_type(function_call, procedure: Procedure, vault: Vault):
+def get_function_type(function_call, procedure: Procedure, vault: 'Vault'):
     # Check if is an intrinsic
     intrinsic = NatureDeterminer.has_intrinsics(function_call)
     # Avoid to match with function  that has intrinsic as argument: iom_axis(size(rd3,3)) is NOT an intrinsic
@@ -300,7 +303,7 @@ def get_function_type(function_call, procedure: Procedure, vault: Vault):
         return function.type
 
 
-def get_dimension_of_contents(contents: str, block: Procedure, vault: Vault):
+def get_dimension_of_contents(contents: str, block: Procedure, vault: 'Vault'):
     """Given an argument, return the dimension, taking into account type, intrinsics applied, or presence of slices"""
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     if NatureDeterminer.is_hardcoded_array(contents):
@@ -377,7 +380,7 @@ def get_dimension_of_contents(contents: str, block: Procedure, vault: Vault):
     return var.dimension
 
 
-def get_interface(arguments: List[str], interface: Interface, block: Vault, vault: Vault, uniform_intent=None):
+def get_interface(arguments: List[str], interface: Interface, block: Procedure, vault: 'Vault', uniform_intent=None):
     optional_da = []
     for subprogram in interface.subprogram:
         for da in subprogram.dummy_arguments:
