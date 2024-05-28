@@ -472,7 +472,29 @@ class ImplementRPE:
                     else:
                         raise Error.ExceptionNotManaged("Here we should use temporal variables")
             # Create the new call
-            fixed_call = subprogram_call.name + "(%s)" % ", ".join(called_arguments)
+
+            
+            
+            # Initialize fixed_call_name with the default value
+            fixed_call_name = subprogram_call.name
+
+            # TODO: The following section was only needed to fix a bug with a subprogram_call with a function glob_sum
+            # which was replacing the interface call with the call to the matching function instead.
+            # Handle the edge case in which the call used the interface name and it differs from the subprogram_call
+            # Check if the subprogram has an interface and if the interface name is different from the subprogram call name
+            has_interface = subprogram_call.subprogram.interface is not None
+            interface_name_differs = has_interface and subprogram_call.subprogram.interface.name != subprogram_call.name
+
+            if has_interface:
+                interface_name = subprogram_call.subprogram.interface.name
+                if interface_name_differs:
+                    # Check if the interface name is present in the original line (case insensitive)
+                    interface_in_line = re.search(r'\b' + re.escape(interface_name) + r'\b', original_line, re.IGNORECASE) is not None
+                    if interface_in_line:
+                        fixed_call_name = interface_name
+
+            
+            fixed_call = fixed_call_name + "(%s)" % ", ".join(called_arguments)
         else:
             fixed_call = self._fix_external_call(subprogram_call, subprogram_call.call)
 
