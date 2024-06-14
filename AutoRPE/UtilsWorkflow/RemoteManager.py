@@ -129,6 +129,9 @@ class RemoteManager:
             for line in jobs_in_remote_queue:
                 if line.strip():
                     job_id, job_name = line.split()
+                    # Take into account just the jobs related to the analysis
+                    if '-' not in job_name:
+                        continue
                     # Remove node id that can differ from one run to the next
                     if job_name.split("-")[1] == self.job_name.split("-")[1]:
                         self.job_id = job_id
