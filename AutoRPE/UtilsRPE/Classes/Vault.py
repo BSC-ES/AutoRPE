@@ -355,7 +355,7 @@ class Vault:
         from os.path import abspath
         import pickle
         # This workaround is needed to allow pickle to write the file, don't know yet about its risks
-        sys.setrecursionlimit(20000)
+        sys.setrecursionlimit(10000)
         print("\nVault successfully dumped to ", abspath(path))
         pickle.dump(self, open(path, "wb"))
 
