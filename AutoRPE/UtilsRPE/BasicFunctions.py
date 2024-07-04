@@ -175,7 +175,7 @@ def find_next_end(lines, _index, end_statement):
     nested_declaration = 0
     while _i < len(lines):
         _l = lines[_i]
-        if re.match('^\s*(' + begin_statement + ')', _l, re.I):
+        if re.match(r'^\s*(' + begin_statement + ')', _l, re.I):
             nested_declaration += 1
         if _l.lower().count(end_statement):
             if nested_declaration == 0:

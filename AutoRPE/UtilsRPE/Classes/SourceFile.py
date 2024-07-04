@@ -72,7 +72,7 @@ class SourceFile:
         for file in self.header_files:
             for line in file.lines:
                 line = BasicFunctions.remove_comments(line)
-                if re.search("#\s*define", line):
+                if re.search(r"#\s*define", line):
                     line = line.split("define")[1]
                     defined_function = re.search(r'\w+\(', line, re.I)
                     if defined_function:

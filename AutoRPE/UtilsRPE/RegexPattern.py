@@ -51,7 +51,7 @@ end_do_loop = r"^ *end\s*do"
 variable_declaration = r"(.*)::(.*)"
 
 # Old parameter declaration that need to be changed to f90
-parameter_77style_declaration = '^\s*PARAMETER\s*\(\s*[\w+=\s*]'
+parameter_77style_declaration = r'^\s*PARAMETER\s*\(\s*[\w+=\s*]'
 # TYPE
 
 # type(rpe) declaration with assignation

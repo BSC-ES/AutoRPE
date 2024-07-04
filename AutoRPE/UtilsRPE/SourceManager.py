@@ -8,7 +8,7 @@ def expand_sources(source_path):
     from os import walk
     from os.path import join
     import re
-    pattern = ".*\.[fFh90]"
+    pattern = r".*\.[fFh90]"
     files = [join(dp, f) for dp, dn, fn in walk(source_path) for f in fn]
     files = [f for f in files if re.search(pattern, f)]
     # Sorting the list to solve the random-like behaviour of walk
@@ -19,7 +19,7 @@ def expand_sources(source_path):
 # Gets the file path of the corresponding module
 def match_module_and_filename(module, filenames):
     import re
-    pattern = ".*/%s\.[fFh90]" % module
+    pattern = r".*/%s\.[fFh90]" % module
     matches = [fn for fn in filenames if re.match(pattern, fn)]
     return matches
 
