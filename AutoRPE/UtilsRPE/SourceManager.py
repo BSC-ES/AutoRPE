@@ -46,6 +46,12 @@ def load_variable_list(filename, vault, is_used=False, precision=False):
     # Fifth column: variable module
     var_module = genfromtxt(filename, dtype='str', usecols=4)
 
+    # If there is just one banned variable in the file, we need to convert these to 1d arrays:
+    if var_name.ndim == 0:
+        var_name = np.atleast_1d(var_name)
+        var_procedure = np.atleast_1d(var_procedure)
+        var_module = np.atleast_1d(var_module)
+
     list_of_variables = []
     for v_name, v_procedure, v_module in zip(var_name, var_procedure, var_module):
         variable = vault.get_variable_by_info(v_name, v_procedure, v_module)
