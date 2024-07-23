@@ -396,3 +396,90 @@ class Job(RemoteManager):
             mermaid_graph_file.close()
             self.plot_id += 1
             self.last_graph = graph
+
+
+    def plot_variables(self, var_name):
+        """
+        Creates a plot of a variable over time and compares it to the error-limits set in the limit-file.
+        """
+        import matplotlib.pyplot as plt
+        import pickle as pkl
+        import numpy as np
+
+        hash_folder_name = self.hash
+
+        limit_file_path = f'{self.local_folder}/analysis_configuration_files/limit_file.pkl'
+        simulation_rmse_path = f'{self.remote_rundir}/simulation_RMSE.pkl'
+
+        # Open limit file from local folder
+        try:
+            with open(limit_file_path, 'rb') as file:
+                limit_file_data = pkl.load(file)
+        except FileNotFoundError:
+            print(f'File in {limit_file_path} does not exist.')
+            return None
+        except Exception as e:
+            print(f'An error occurred while opening the file: {e}')
+            return None
+
+        # Open simulation result from remote folder:
+        buffer_size = 3 * 1024 * 1024
+        try:
+            with self.communicator.sftp.open(simulation_rmse_path, 'rb', bufsize=buffer_size) as f:
+                simulation_rmse_data = pkl.load(f)
+        except FileNotFoundError:
+            print(f'File in {simulation_rmse_path} does not exist.')
+            return None
+        except Exception as e:
+            print(f'An error occurred while opening the file: {e}')
+            return None
+
+        # Limit-file values:
+        values_limitfile = None
+        for grid_name in limit_file_data.keys():
+            if var_name in limit_file_data[grid_name].keys():
+                values_limitfile = limit_file_data[grid_name][var_name]
+                break
+ 
+        if values_limitfile is None:
+            print(f'variable "{var_name}" could not be found in file "{limit_file_path}"')
+            return None
+ 
+        bottom, top, mean = values_limitfile[0], values_limitfile[1], values_limitfile[2]
+ 
+        # Simulation RMSE values:
+        values_simulation = None
+        for grid_name in simulation_rmse_data.keys():
+            if var_name in simulation_rmse_data[grid_name].keys():
+                values_simulation = simulation_rmse_data[grid_name][var_name]
+                break
+
+        if values_simulation is None:
+            print(f'variable "{var_name}" could not be found in file "{simulation_rmse_path}"')
+            return None
+
+        # Start plotting
+        fig, ax = plt.subplots()
+
+        # TODO
+        time = np.linspace(0, 1, len(mean))
+
+        # Plotting the mean values
+        ax.plot(time, mean, label='Ensemble mean error', color='lightblue', linestyle='dashed')
+
+        # Plotting the error spread
+        ax.fill_between(time, bottom, top, color='lightblue', edgecolor='none', alpha=0.5, label='Ensemble error spread')
+
+        # Plotting the simulation values
+        ax.plot(time, values_simulation, label='Simulation RMSE', color='brown')
+
+        # Adding labels, legend and title
+        title = f'RMSE of variable {var_name} over time vs the limits set by the limit-file.'
+        ax.set_xlabel('time axis')
+        ax.set_ylabel(f'{var_name}')
+        ax.set_title(title)
+        ax.legend(loc='best')
+
+        # Save the plot
+        image_name = f'var_{var_name}_job_{self.hash}.png'
+        plt.savefig(image_name, bbox_inches='tight', pad_inches=0.25)
