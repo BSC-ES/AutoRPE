@@ -144,7 +144,7 @@ class RemoteManager:
         scheduler_status_command = 'sacct  --format="State,Elapsed"'
 
         # Defining the command that will be sent to the remote machine
-        command = '%s --job %s' % (scheduler_status_command, self.job_id)
+        command = '%s --job %s --user=$USER' % (scheduler_status_command, self.job_id)
 
         # Executing the command using the communicator
         stdin, stdout, stderr = self.communicator.execute(command)
@@ -157,11 +157,11 @@ class RemoteManager:
         except IndexError:
             # Workaround for jobs run by other users on MN4 (sacct on MN4 won't allow reading others users job status)
             if output == '     State    Elapsed \n---------- ---------- \n':
-                print("reading job from others users!")
                 status = "COMPLETED"
             else:
                 status = "PENDING"
         return status
+
 
     def generate_namelist(self):
         """
@@ -288,7 +288,8 @@ class RemoteManager:
                 # Attempt to open and read the remote results file  
                 with self.communicator.sftp.open(self.remote_rundir + "/" + filename_to_evaluate, "r") as file:
                     job_result = file.read().decode()
-                # Add the result to the dictionary for future queries                self.analysis_status[self.hash] = [self.job_id, self.status, job_result, self.retrials]
+                # Add the result to the dictionary for future queries                
+                    self.analysis_status[self.hash] = [self.job_id, self.status, job_result, self.retrials]
             except IOError as e:
                 # Handle file not found, permissions, or other IO errors
                 job_result = "ERROR: Could not read result file - " + str(e)
