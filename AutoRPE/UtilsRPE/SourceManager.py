@@ -8,7 +8,7 @@ def expand_sources(source_path):
     from os import walk
     from os.path import join
     import re
-    pattern = ".*\.[fFh90]"
+    pattern = r".*\.[fFh90]"
     files = [join(dp, f) for dp, dn, fn in walk(source_path) for f in fn]
     files = [f for f in files if re.search(pattern, f)]
     # Sorting the list to solve the random-like behaviour of walk
@@ -19,7 +19,7 @@ def expand_sources(source_path):
 # Gets the file path of the corresponding module
 def match_module_and_filename(module, filenames):
     import re
-    pattern = ".*/%s\.[fFh90]" % module
+    pattern = r".*/%s\.[fFh90]" % module
     matches = [fn for fn in filenames if re.match(pattern, fn)]
     return matches
 
@@ -45,6 +45,12 @@ def load_variable_list(filename, vault, is_used=False, precision=False):
     var_procedure = genfromtxt(filename, dtype='str', usecols=3)
     # Fifth column: variable module
     var_module = genfromtxt(filename, dtype='str', usecols=4)
+
+    # If there is just one banned variable in the file, we need to convert these to 1d arrays:
+    if var_name.ndim == 0:
+        var_name = np.atleast_1d(var_name)
+        var_procedure = np.atleast_1d(var_procedure)
+        var_module = np.atleast_1d(var_module)
 
     list_of_variables = []
     for v_name, v_procedure, v_module in zip(var_name, var_procedure, var_module):

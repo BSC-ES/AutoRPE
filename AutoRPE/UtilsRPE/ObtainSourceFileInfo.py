@@ -562,7 +562,7 @@ def find_functions(module, vault):
             function_name, dummy_arguments = get_dummy_arguments(module, _index)
             # Find declarations
             variables_declarations = find_subprogram_declaration(module, function_start, function_end, obj_to_find="::")
-            used_modules = find_subprogram_declaration(module, function_start, function_end, obj_to_find="^use\s")
+            used_modules = find_subprogram_declaration(module, function_start, function_end, obj_to_find=r"^use\s")
             # Parse everything and store
             header = module.lines[function_start]
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
