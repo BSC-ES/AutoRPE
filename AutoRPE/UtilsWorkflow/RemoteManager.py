@@ -19,7 +19,7 @@ class RemoteManager:
         self.communicator = communicator
         self.reduced_precision_level = reduced_precision_level
         self.job_name = "%i-%s" % (self.incremental_id, self.hash)
-        self.num_proc = 48
+        self.num_proc = 56
         self.remote_scratch = self.communicator.remote_scratch
         self.remote_logdir = "%s/analysis/LOGS" % self.remote_scratch
         self.remote_namelist_dir = "%s/Namelists" % self.remote_logdir
@@ -206,6 +206,12 @@ class RemoteManager:
             else:
                 raise Error.ExceptionNotManaged("Unknown job status")
 
+
+    def rerun_job(self, force=False):
+        import AutoRPE.UtilsRPE.Error as Error
+        #TODO: write code
+
+
     def submit_job(self, check_low=True):
         """
         Saves a job (text) to a file in the remote machine and submits it to the scheduler.
@@ -270,16 +276,18 @@ class RemoteManager:
 
     def evaluate_simulation(self, accuracy_test):
         try:
-            return accuracy_test.evaluate_success(remote_rundir=self.remote_rundir)
+            return accuracy_test.evaluate_results(remote_rundir=self.remote_rundir)
         except IOError:
             self.remote_scratch = '/gpfs/scratch/bsc32/bsc32402/a5x6/'
             self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
-            return accuracy_test.evaluate_success(remote_rundir=self.remote_rundir)
+            return accuracy_test.evaluate_results(remote_rundir=self.remote_rundir)
 
     def get_result(self, accuracy_test):
         """Get the outcome of the simulation, either from the dictionary or from the remote"""
+
         if self.incremental_id > 1000 and self.parent.incremental_id == 1:
             return self.evaluate_simulation(accuracy_test)
+
         filename_to_evaluate = self.job_id + '_RESULT.txt'
         try:
             _, _, job_result, _ = self.analysis_status[self.hash]
@@ -296,6 +304,8 @@ class RemoteManager:
             except Exception as e:
                 # Handle other unforeseen errors
                 job_result = "ERROR: An unexpected error occurred - " + str(e)        # If the simulation was running when the analysis status dict was created
+
+
         if job_result == "UNKNOWN":
             job_result = self.evaluate_simulation(accuracy_test)
         elif "ERROR" in job_result:
