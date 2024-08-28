@@ -128,13 +128,24 @@ class BinaryTree:
             # Passes on the remote directory and the communicator so as to retrieve pkl result file
             # Create plots
             # self.create_plots()
+            # TODO: update method 'get_result' and 'accuracy_test' to include 'UNCLEAR' results
             result = job.get_result(self.accuracy_test)
-            if result == "SUCCESS" :
+            if result == "SUCCESS":
+                # Accuracy test was successful: rmse of simulation falls within the ranges set by the limitfile
                 self.move_to_success(job)
                 print("Job %s %s terminated with success" % (job.incremental_id, job.hash))
+            #############################
+            elif result == "UNCLEAR":
+                # Accuracy test was NOT successful, but the distance from the simulation RMSE to the ensemble mean is
+                # 'small', so we resubmit the simulation to obtain clearer results
+                # TODO: create 'rerun_job' method in RemoteManager.py
+                job.rerun_job()
+                # Should we leave as with job.status = RUNNING?
+            #############################
             elif result == "FAIL":
                 self.fail(job)
             else:
+                # TODO: konpondu hau, ikusi ze kasutan pasatzen dan esaktamente
                 print("WHATTHEHELL")
                 # self.create_plots()
                 # plot_result.plot_result(
