@@ -147,13 +147,21 @@ class BinaryTreeSearch:
             job_status = check_job.remote_status
 
         # Check that the job ran successfully. If the results are unclear, we re-run the simulation
-        # untill we get either SUCCES or FAIL
+        # until we get either SUCCES or FAIL
         result = check_job.get_result(self.accuracy_test)
         if result == 'UNCLEAR':
             while result not in ["SUCCESS", "FAIL"]:
-                print("Results were unclear. Re-running simulation.")
-                check_job.rerun_job()
-                job_status = check_job.remote_status
+                if check_job.rerun_id >= check_job.max_rerun_retrials:
+                    result = "FAIL"
+                    break
+                # Update re-run id
+                check_job.rerun_id += 1
+                job_status = "TO_SUBMIT"
+                job_status = check_job.rerun_job()
+                while job_status not in ["COMPLETED", "FAILED"]:
+                    time.sleep(5)
+                    job_status = check_job.remote_status
+
                 result = check_job.get_result(self.accuracy_test)
 
         if result == 'SUCCESS':

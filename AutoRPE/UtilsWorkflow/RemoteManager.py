@@ -158,11 +158,8 @@ class RemoteManager:
             split_output = output.split("\n")[2].split()
             status = split_output[0]
         except IndexError:
-            # Workaround for jobs run by other users on MN4 (sacct on MN4 won't allow reading others users job status)
-            if output == '     State    Elapsed \n---------- ---------- \n':
-                status = "COMPLETED"
-            else:
-                status = "PENDING"
+            status = "PENDING"
+
         return status
 
 
@@ -214,26 +211,26 @@ class RemoteManager:
         # Submit the job if force is true or the results are not present yet
         job_status = self.remote_status
 
+        if job_status == "PENDING":
+            print("Job %s was already in queue with job_id %s, re-run retrial %i" % (self.incremental_id, self.job_id, self.rerun_id))
+            return None
+        elif job_status == "RUNNING":
+            print("Job %s with job_id %s is running, re-run retrial %i" % (self.incremental_id, self.job_id, self.rerun_id))
+            return None
+        elif job_status in ["TIMEOUT", "FAILED", "NODE_FAIL", "CANCELLED+"]:
+            return job_status
+        elif job_status != "COMPLETED":
+            raise Error.ExceptionNotManaged("Unknown job status")
+
         # We re-run the simulation if self.rerun_id <= max_rerun_retrials.
-        if self.rerun_id <= self.max_rerun_retrials:
-            # Update rerun id
-            self.rerun_id += 1
-            # Update jobscript and submit
-            self.jobscript = self.generate_jobscript()
-            print(f"Re-running job. Rerun trial = {self.rerun_id}")
-            self.job_id = self.submit_job(check_low=True)
-            job_status = self.job_status()
-            job_status = self.job_status()
+        # Update jobscript with new re-run id and submit
+        self.jobscript = self.generate_jobscript()
+        print(f"Re-running job with incremental id {self.incremental_id}. Rerun trial = {self.rerun_id}")
+        self.job_id = self.submit_job(check_low=False)
+        print("Job %s successfully submitted with job_id %s, re-run retrial %i" % (self.incremental_id, self.job_id, self.rerun_id))
 
-            # Now we check when the job finishes.
-            while job_status != "COMPLETED":
-                time.sleep(5)
-                job_status = self.job_status()
-
-        # If num retrial > max_retrials, we consider this simulation as failed.
-        else:
-            return 'FAIL'
-
+        job_status = self.job_status()
+        return job_status
 
     def submit_job(self, check_low=True):
         """
@@ -264,22 +261,17 @@ class RemoteManager:
         stdin, stdout, stderr = self.communicator.execute(command)
         output = str(stdout.read())
 
-
-
         # Read the job id of the submitted job
         job_id_pattern = "Submitted batch job +([0-9]+)"
         job_id = re.search(job_id_pattern, output).group(1)
         # Return job id
 
         if (check_low):
-            # After MN4 update, jobs are failing due to slowliness of SLURM: add a sleep if job is not yet in queue
             import time
-            self.job_id = job_id
-            status = self.job_status()
+            status = self.check_running()
             while status in ["COMPLETED"]:
-                status = self.job_status()
+                status = self.check_running()
                 time.sleep(5)
-
         return job_id
 
     def job_status(self):
