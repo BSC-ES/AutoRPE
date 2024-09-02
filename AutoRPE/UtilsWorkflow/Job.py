@@ -45,11 +45,13 @@ class Job(RemoteManager):
         # Other things that need to be saved
         self.banned_variables = banned_variables[:]
         self.local_folder = local_folder
-        self.max_retrials = 1
+        self.max_retrials = 3
         self.batch_counter = 0
         self.counter = counter
         self.plot_id = 0
         self.last_graph = ""
+
+        self.max_rerun_retrials = 1
 
     def get_variables_reduced_precision(self):
         # Uses the vault to get variables with reduced precision being analyzed from their ids

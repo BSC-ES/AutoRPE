@@ -146,13 +146,23 @@ class BinaryTreeSearch:
             time.sleep(5)
             job_status = check_job.remote_status
 
-        # Check that the job ran successfully
-        # if self.accuracy_test.evaluate_success(remote_rundir=check_job.remote_rundir):
+        # Check that the job ran successfully. If the results are unclear, we re-run the simulation
+        # untill we get either SUCCES or FAIL
         result = check_job.get_result(self.accuracy_test)
+        if result == 'UNCLEAR':
+            while result not in ["SUCCESS", "FAIL"]:
+                print("Results were unclear. Re-running simulation.")
+                check_job.rerun_job()
+                job_status = check_job.remote_status
+                result = check_job.get_result(self.accuracy_test)
+
         if result == 'SUCCESS':
             print("Basic test was successful, continuing with the analysis")
-        else:
+        elif result == 'FAIL':
             raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")
+        else:
+            raise AssertionError("Couldn't find needed files. An error occurred.")
+
 
     def binary_tree_search(self, id_forced_var=[], id_banned_var=[]):
         # ID of variables to analyze

@@ -1,5 +1,5 @@
 # Python structure to control the submission and status of a remote job with few other capabilities.
-
+import time
 
 class RemoteManager:
     def __init__(self, id_reduced_precision,
@@ -18,7 +18,7 @@ class RemoteManager:
         self.incremental_id = counter.up() if counter else 0
         self.communicator = communicator
         self.reduced_precision_level = reduced_precision_level
-        self.job_name = "%i-%s" % (self.incremental_id, self.hash)
+        self.job_name = "%i-%s" % (self.incremental_id, self.hash) #TODO: maybe we could add the exp id to avoid issues if we are running two analysis at the same time
         self.num_proc = 56
         self.remote_scratch = self.communicator.remote_scratch
         self.remote_logdir = "%s/analysis/LOGS" % self.remote_scratch
@@ -33,6 +33,7 @@ class RemoteManager:
         self.template = template
         self.result_filename = result_filename
 
+        self.rerun_id = 0  # Iteration for re-running jobs when results are unclear
         self.jobscript = self.generate_jobscript()
 
         self.elapsed_time = None
@@ -115,6 +116,8 @@ class RemoteManager:
             job = job.replace("%JOBNAME%", self.job_name)
             job = job.replace("%LOGDIR%", self.remote_logdir)
             job = job.replace("%NAMELIST%", self.remote_namelist)
+
+            job = job.replace("%RERUN_ID%", str(self.rerun_id))
         return job
 
     def check_submitted(self):
@@ -206,10 +209,30 @@ class RemoteManager:
             else:
                 raise Error.ExceptionNotManaged("Unknown job status")
 
-
     def rerun_job(self, force=False):
         import AutoRPE.UtilsRPE.Error as Error
-        #TODO: write code
+        # Submit the job if force is true or the results are not present yet
+        job_status = self.remote_status
+
+        # We re-run the simulation if self.rerun_id <= max_rerun_retrials.
+        if self.rerun_id <= self.max_rerun_retrials:
+            # Update rerun id
+            self.rerun_id += 1
+            # Update jobscript and submit
+            self.jobscript = self.generate_jobscript()
+            print(f"Re-running job. Rerun trial = {self.rerun_id}")
+            self.job_id = self.submit_job(check_low=True)
+            job_status = self.job_status()
+            job_status = self.job_status()
+
+            # Now we check when the job finishes.
+            while job_status != "COMPLETED":
+                time.sleep(5)
+                job_status = self.job_status()
+
+        # If num retrial > max_retrials, we consider this simulation as failed.
+        else:
+            return 'FAIL'
 
 
     def submit_job(self, check_low=True):
@@ -251,10 +274,11 @@ class RemoteManager:
         if (check_low):
             # After MN4 update, jobs are failing due to slowliness of SLURM: add a sleep if job is not yet in queue
             import time
-            status = self.check_running()
-            while status == "COMPLETED":
+            self.job_id = job_id
+            status = self.job_status()
+            while status in ["COMPLETED"]:
+                status = self.job_status()
                 time.sleep(5)
-                status = self.check_running()
 
         return job_id
 
@@ -277,14 +301,13 @@ class RemoteManager:
     def evaluate_simulation(self, accuracy_test):
         try:
             return accuracy_test.evaluate_results(remote_rundir=self.remote_rundir)
-        except IOError:
+        except IOError: # TODO: modify this??
             self.remote_scratch = '/gpfs/scratch/bsc32/bsc32402/a5x6/'
             self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
             return accuracy_test.evaluate_results(remote_rundir=self.remote_rundir)
 
     def get_result(self, accuracy_test):
         """Get the outcome of the simulation, either from the dictionary or from the remote"""
-
         if self.incremental_id > 1000 and self.parent.incremental_id == 1:
             return self.evaluate_simulation(accuracy_test)
 
@@ -296,15 +319,16 @@ class RemoteManager:
                 # Attempt to open and read the remote results file  
                 with self.communicator.sftp.open(self.remote_rundir + "/" + filename_to_evaluate, "r") as file:
                     job_result = file.read().decode()
-                # Add the result to the dictionary for future queries                
-                    self.analysis_status[self.hash] = [self.job_id, self.status, job_result, self.retrials]
+                    # Add the result to the dictionary for future queries
+                    #if job_result in
+                    if job_result in ['FAIL', 'SUCCESS']:
+                        self.analysis_status[self.hash] = [self.job_id, self.status, job_result, self.retrials]
             except IOError as e:
                 # Handle file not found, permissions, or other IO errors
                 job_result = "ERROR: Could not read result file - " + str(e)
             except Exception as e:
                 # Handle other unforeseen errors
                 job_result = "ERROR: An unexpected error occurred - " + str(e)        # If the simulation was running when the analysis status dict was created
-
 
         if job_result == "UNKNOWN":
             job_result = self.evaluate_simulation(accuracy_test)
