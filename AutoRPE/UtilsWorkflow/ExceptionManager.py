@@ -39,7 +39,7 @@ def resolve_exception(analyzed_job, binary_tree):
     elif len(analyzed_job.id_reduced_precision) == 2:
         binary_tree.move_to_failed(analyzed_job)
     else:
-        print("Job failed while kids were ok, reanalyzing")
+        print(f"Job {analyzed_job.incremental_id} failed while kids were ok, reanalyzing")
         analyzed_job.print_info_job("suspended")
 
         # Exception handling
