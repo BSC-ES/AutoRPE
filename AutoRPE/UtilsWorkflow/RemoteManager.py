@@ -222,10 +222,9 @@ class RemoteManager:
         elif job_status != "COMPLETED":
             raise Error.ExceptionNotManaged("Unknown job status")
 
-        # We re-run the simulation if self.rerun_id <= max_rerun_retrials.
         # Update jobscript with new re-run id and submit
         self.jobscript = self.generate_jobscript()
-        print(f"Re-running job with incremental id {self.incremental_id}. Rerun trial = {self.rerun_id}")
+        print(f"Job {self.incremental_id} - Results were unclear")
         self.job_id = self.submit_job(check_low=False)
         print("Job %s successfully submitted with job_id %s, re-run retrial %i" % (self.incremental_id, self.job_id, self.rerun_id))
 
