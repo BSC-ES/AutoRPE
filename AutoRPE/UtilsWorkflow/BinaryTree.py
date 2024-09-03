@@ -136,6 +136,10 @@ class BinaryTree:
             elif result == "UNCLEAR":
                 # Accuracy test was NOT successful, but the distance from the simulation RMSE to the ensemble mean is
                 # 'small', so we resubmit the simulation to obtain clearer results
+                # We only re-run if the number of retrials is smaller than the maximum value:
+                if job.rerun_id >= job.max_rerun_retrials:
+                    self.fail(job)
+                job.rerun_id += 1
                 job.rerun_job()
             elif result == "FAIL":
                 self.fail(job)
