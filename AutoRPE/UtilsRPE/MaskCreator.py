@@ -37,7 +37,7 @@ def _mask(string, start, end, dict_of_sbs, placeholder=False):
     """ Generate hash and substitutes them in the specified place"""
     if not placeholder:
         # Generate a unique hash
-        dict_key = _key_gen(end-start, dict_of_sbs)
+        dict_key = _key_gen(string[start:end], dict_of_sbs=dict_of_sbs)
 
         # Add the entry in the dictionary with hash as key and literal as value
         dict_of_sbs[dict_key] = string[start: end]
@@ -55,16 +55,36 @@ def _mask(string, start, end, dict_of_sbs, placeholder=False):
     return string
 
 
-def _key_gen(len_string, dict_of_sbs):
+def _get_key_from_dictionary(dictionary, string_value):
+    for key, val in dictionary.items():
+        if val == string_value:
+            return key
+    raise ValueError(f"Value '{string_value}' not found in the dictionary.")
+
+
+def _key_gen(string, dict_of_sbs):
     """The hash can't be confused with name of function or var since they always contain a @"""
-    # Generate an hash as long as the literal -1 to leave space for the "@"
-    dict_key = randStr(len_string - 1)
-    # Insert "@" as second char so we can still use the \bkey_dict\b regex
-    dict_key = dict_key[:1] + '@' + dict_key[1:]
+
+    # We first check whether this same string has already been masked, this way we have a key for
+    # each different string
+    if string in dict_of_sbs.values():
+        dict_key = _get_key_from_dictionary(dictionary=dict_of_sbs, string_value=string)
+        return dict_key
+
+    # Generate a hash as long as the literal -1 to leave space for the "@"
+    len_string = len(str(string))
+    if string == "''":
+        dict_key = "0@"
+    elif string == '""':
+        dict_key = "1@"
+    else:
+        dict_key = randStr(len_string - 1)
+        # Insert "@" as second char so we can still use the \bkey_dict\b regex
+        dict_key = dict_key[:1] + '@' + dict_key[1:]
 
     # When key is short (3 char) it is possible that already exists, recreate until a new key is generated
     if dict_key in dict_of_sbs:
-        return _key_gen(len_string, dict_of_sbs)
+        return _key_gen(string, dict_of_sbs)
     else:
         return dict_key
 
