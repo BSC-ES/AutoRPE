@@ -54,7 +54,7 @@ def load_list_of_files_to_modify(filename, extension="f90", relative_path=None):
                 directory=file
                 # We check all entries of the directory and add the entries to the list if the file exists
                 for entry in listdir(directory):
-                    if entry.split(".")[-1] != extension:
+                    if entry.split(".")[-1] not in extension:
                         continue
                     file_path = join(directory, entry)
                     if isfile(file_path):
@@ -88,7 +88,7 @@ def get_list_of_files_to_keep_unmodified(input_sources_path, files_to_modify, ex
         if any(dir in root for dir in dirs_to_ignore):
             continue
         for file in files:
-            if file.split(".")[-1] == extension:
+            if file.split(".")[-1] in extension:
                 path = join(root, file)
                 if relative_path:
                     path = relpath(path, input_sources_path)
@@ -154,10 +154,12 @@ def main():
     path_to_output_sources = args.output_sources
     output_vault = args.database_name
     namelist_path = args.namelist_path
-    extension = args.extension
-    # If 'allow-list' is provided 'block-list' will be ignored
     block_list_file = args.block_list_file
     allow_list_file = args.allow_list_file
+    extension = args.extension
+
+    if not isinstance(extension, list):
+        extension = [extension]
 
     # Set working precision
     VariablePrecision.set_working_precision('dp')

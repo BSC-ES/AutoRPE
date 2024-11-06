@@ -27,7 +27,7 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
-                               extension=".f90")
+                               extension=[".f90"])
 
     # Fix the problem the changes implied
     implementer.fix_sources()
@@ -48,7 +48,7 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
 
 
 class ImplementRPE:
-    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist, extension=".f90"):
+    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist, extension):
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources

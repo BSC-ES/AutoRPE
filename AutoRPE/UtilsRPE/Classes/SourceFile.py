@@ -5,7 +5,8 @@ class SourceFile:
     def __init__(self, _filename, extension, lines=[], dictionary_of_masked_string=None):
         self.path = _filename
         self.filename = self.path.split("/")[-1]
-        self.module_name = self.filename.replace(extension, "")
+        for ext in extension:
+            self.module_name = self.filename.replace(ext, "")
         self.lines = lines
         # h90 files included through #include clause
         self.header_files = []
