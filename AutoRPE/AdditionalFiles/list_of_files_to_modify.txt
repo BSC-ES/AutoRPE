@@ -1,0 +1,16 @@
+# List of files where the real variables WILL BE replaced with type(rpe_var).
+# Hashtag starting lines are comments that are ignored.
+
+# We only need to modify the variables in the m7 module; the rest of the files
+# must be kept unmodified.
+
+# Dirs with the files to modify (70 dp + 70 sp):
+#build/ifs_dp/CMakeFiles/arpifs.DP.dir/arpifs/m7
+#build/ifs_dp/CMakeFiles/arpifs.DP.dir/arpifs/m7_nonused (?)
+#build/ifs_sp/CMakeFiles/arpifs.SP.dir/arpifs/m7
+#build/ifs_sp/CMakeFiles/arpifs.SP.dir/arpifs/m7_nonused (?)
+
+/home/bsc/bsc032598/openIFS-sources/sources_reference/build/ifs_dp/CMakeFiles/arpifs.DP.dir/arpifs/m7
+/home/bsc/bsc032598/openIFS-sources/sources_reference/build/ifs_dp/CMakeFiles/arpifs.DP.dir/arpifs/m7/chem
+/home/bsc/bsc032598/openIFS-sources/sources_reference/build/ifs_dp/CMakeFiles/arpifs.DP.dir/arpifs/m7/module
+/home/bsc/bsc032598/openIFS-sources/sources_reference/build/ifs_dp/CMakeFiles/arpifs.DP.dir/arpifs/m7/phys_ec
