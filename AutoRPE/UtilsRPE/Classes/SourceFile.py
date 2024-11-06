@@ -12,17 +12,49 @@ class SourceFile:
         self.dictionary_of_definition = {}
         self.dictionary_of_masked_string = {} if dictionary_of_masked_string is None else dictionary_of_masked_string
 
+
+    def __repr__(self) -> str:
+        return f"SourceFile(filename={self.filename!r})"
+
+
+    def clean_file(self, _filename):
+        """
+        This function 'cleans' a module if it contains non UTF-8 characters, in order to avoid errors in the future.
+        """
+        def replace_characters(input_str):
+            """
+            Removes non UTF-8 characters from string and replaces them with UTF characters
+            """
+            import unicodedata
+            base_form = unicodedata.normalize('NFKD', input_str)
+            return ''.join([char for char in base_form if not unicodedata.combining(char)])
+
+        with open(_filename, 'r', encoding='latin-1', errors='ignore') as f:
+            text = f.read()
+
+        cleaned_text = replace_characters(text)
+
+        with open(_filename, 'w', encoding='utf-8') as f:
+            f.write(cleaned_text)
+
+
     def read_file(self, _filename, no_strip):
         try:
             with open(_filename) as f:
                 text = f.read()
-                if not no_strip:
-                    self.lines = [l.strip() for l in text.split("\n")]
-                else:
-                    self.lines = [l for l in text.split("\n")]
+
         except UnicodeDecodeError:
-            raise Error.ExceptionNotManaged("The file %s contains non UTF-8 character.\n"
-                                            " Please clean, and retry." % self.path)
+            print(f"The file {self.path} contains non UTF-8 character. Re-writing file")
+            self.clean_file(_filename)
+            with open(_filename) as f:
+                text =f.read()
+            #raise Error.ExceptionNotManaged("The file %s contains non UTF-8 character.\n" " Please clean, and retry." % self.path)
+
+        if not no_strip:
+            self.lines = [l.strip() for l in text.split("\n")]
+        else:
+            self.lines = [l for l in text.split("\n")]
+
 
     def update_module_lines(self):
         old_lines = self.lines[:]
@@ -33,9 +65,11 @@ class SourceFile:
             else:
                 self.lines.append(line)
 
+
     def get_text(self):
         """Create a single string to be dumped to file"""
         return "\n".join(l for l in self.lines).strip()
+
 
     def unmaks_string(self):
         import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
@@ -49,6 +83,7 @@ class SourceFile:
                     val = self.dictionary_of_masked_string[k]
                     self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], {k: val})
 
+
     def save_file(self, file_path=None):
         if file_path:
             path = file_path + "/" + self.filename
@@ -59,6 +94,7 @@ class SourceFile:
         self.unmaks_string()
         with open(path, "w") as output_file:
             output_file.write(self.get_text())
+
 
     def preprocess_header_file(self):
         import re
