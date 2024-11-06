@@ -51,7 +51,8 @@ def attribute_type(attributes, variable=None):
         type_specifier = re.search(RegexPattern.precision_of_real_declaration, t0, re.I)
         if type_specifier:
             try:
-                return VariablePrecision.lookup_table[type_specifier.group(3).lower()]
+                # TODO: add way of selecting model
+                return VariablePrecision.lookup_table['oifs'][type_specifier.group(3).lower()]
             except KeyError:
                 raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
                                                 % type_specifier)

@@ -45,7 +45,8 @@ def is_a_number(string):
     if real_with_precision:
         # In case the number is a hardcoded real with a type specification,
         # check the lookup table to know to which type it corresponds and return it
-        new_type = VariablePrecision.lookup_table[real_with_precision.group(2)]
+        # TODO: add way of selecting model
+        new_type = VariablePrecision.lookup_table['oifs'][real_with_precision.group(2)]
         return new_type
 
     if exp:

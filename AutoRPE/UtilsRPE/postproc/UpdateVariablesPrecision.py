@@ -169,7 +169,7 @@ def check_declaration_precision(line_to_modify):
         real_statement = "REAL(" + original_precision + ")"
     # Check the precision is correct
     try:
-        VariablePrecision.lookup_table[original_precision]
+        VariablePrecision.lookup_table['oifs'][original_precision]
     except KeyError:
         raise Error.ExceptionNotManaged("Something went wrong, %s is not a real precision" % original_precision)
     return line_to_modify, original_precision, real_statement

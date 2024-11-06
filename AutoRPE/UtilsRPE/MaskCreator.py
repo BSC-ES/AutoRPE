@@ -259,7 +259,8 @@ def mask_intrinsics(string):
     # Check if is a cast with precision and the precision was not specified via key
     called_arg = CallManager.find_call_arguments("(" + string + ")")
     if len(called_arg) == 2:
-        if called_arg[1] in VariablePrecision.lookup_table:
+        # TODO: add way of selecting model
+        if called_arg[1] in VariablePrecision.lookup_table['oifs']:
             return [called_arg[0]]
         # It is the dimension ?
         if NatureDeterminer.is_a_number(called_arg[1]):

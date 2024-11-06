@@ -744,9 +744,9 @@ def find_function_type_from_header(header, var_declaration):
         nt = re.match(RegexPattern.precision_of_real_declaration, real_declaration, re.I)
         if nt is not None:
             try:
-                fun_type = VariablePrecision.lookup_table[nt.group(3)]
+                fun_type = VariablePrecision.lookup_table['oifs'][nt.group(3)]
             except KeyError:
-                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
+                raise Error.ExceptionNotManaged("Please add this type specifier into VariablePrecision.lookup_table: %s"
                                                 % nt.group(3))
         else:
             print("Type specifier not found in real function " + header + " declaration")

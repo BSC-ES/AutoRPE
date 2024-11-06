@@ -7,20 +7,23 @@
 type2precision = {"dp": 52, "sp": 23}
 real_id = {'hp': 'hp', 'sp': 'sp', 'dp': 'dp', 'wp': 'wp'}
 reduced_precision_id = {'hp': 'hp', 'sp': 'sp', 'wp': 'wp'}
-lookup_table = {'default': 'wp',
-                'wp': 'wp',
-                'WP': 'wp',
-                '8': 'dp',
-                'dp': 'dp',
-                'fbdp': 'dp',
-                '4': 'sp',
-                'sp': 'sp',
-                'fbsp': 'sp',
-                'wp_out': 'sp',
-                'hp': 'hp',
-                'jphook': 'dp',
-                'scripdp': 'dp'
-                }
+
+# TODO not sure if this is the best way to do this but
+lookup_table_nemo = {'default': 'wp', 'wp': 'wp', 'WP': 'wp',
+                     '8': 'dp', 'dp': 'dp', 'fbdp': 'dp', 'jphook': 'dp', 'scripdp': 'dp',
+                     '4': 'sp', 'sp': 'sp', 'fbsp': 'sp', 'wp_out': 'sp',
+                     'hp': 'hp',
+                    }
+
+lookup_table_oifs = {'JPRB':'wp', 'jprb':'wp', 'JWRB':'wp', 'jwrb':'wp', 'wp':'wp', 'WP':'wp',
+                     'JPRT':'sp', 'jprt':'sp', 'JPRS':'sp', 'jprs':'sp',
+                     'JPRM':'sp', 'jprm':'sp', '4':'sp', 'sp':'sp', 'SP':'sp',
+                     'JPRD':'dp', 'jprd':'dp', '8':'dp', 'dp':'dp', 'DP':'dp' ,
+                     'JPHOOK':'dp', 'jphook':'dp', 'JWRU':'dp', 'jwru':'dp'
+                     #'JPRH':'wp2', 'jprh':'wp2'
+                     ,}
+
+lookup_table = {'nemo': lookup_table_nemo, 'oifs': lookup_table_oifs}
 
 # A string would not be updated correctly
 value_of_working_precision = {'wp': 'dp'}

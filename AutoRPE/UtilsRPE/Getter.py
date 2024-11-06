@@ -458,4 +458,5 @@ def get_type_of_real_cast(string: str):
         # Must find a better solution but might be that is not necessary
         if arg_type == "2*wp":
             arg_type = "dp"
-        return VariablePrecision.lookup_table[arg_type.lower()]
+        # TODO: add way of selecting model
+        return VariablePrecision.lookup_table['oifs'][arg_type.lower()]
