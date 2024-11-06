@@ -1,5 +1,6 @@
 from typing import List
 from tqdm import tqdm
+from os.path import splitext
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.Module as Module
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
@@ -20,10 +21,12 @@ import re
 def parse_sources(file_list, vault, extension):
     import functools
     import operator
+
     # Parsing subprograms and storing info in Module structures.
     print("\n")
     for file in tqdm(file_list, desc="Parsing subprograms and variables"):
-        module = Module.Module(file, extension)
+        file_extension = splitext(file.filename)[1]
+        module = Module.Module(file, file_extension)
         find_subroutines(module, vault)
         find_functions(module, vault)
         find_module_variables(module)
