@@ -27,14 +27,14 @@ def load_list_of_files_to_keep_unmodified(filename):
 
 
 # Allow-list
-def load_list_of_files_to_modify(filename, extension="f90", relative_path=None):
+def load_list_of_files_to_modify(filename, extension=[".f90"], relative_path=None):
     """
     This function loads the paths of those files that need to be modified (could be useful in case
     there are more files that should not be modified than files that need to be modified). It returns
     a list with the paths of those files, an 'allow-list': absolute path if no relative path is provided,
     relative path otherwise.
     """
-    from os.path import isfile, join, relpath
+    from os.path import isfile, join, relpath, splitext
     from os import listdir
     if isfile(filename):
         print("Loading list of files to modify from %s\n\n" % filename)
@@ -45,7 +45,8 @@ def load_list_of_files_to_modify(filename, extension="f90", relative_path=None):
             # We need to make sure that we save all of the paths of the files
             # and not just the path of the directory those files are in.
             # If its a file and matches the extension we simply add it to the list
-            if isfile(file) and file.split(".")[-1] == extension:
+            file_extension = splitext(file)[1]
+            if isfile(file) and file_extension in extension:
                 rel_file_path = relpath(file, relative_path)
                 if relative_path is None:
                     rel_file_path = file
@@ -54,7 +55,8 @@ def load_list_of_files_to_modify(filename, extension="f90", relative_path=None):
                 directory=file
                 # We check all entries of the directory and add the entries to the list if the file exists
                 for entry in listdir(directory):
-                    if entry.split(".")[-1] not in extension:
+                    file_extension = splitext(entry)[1]
+                    if file_extension not in extension:
                         continue
                     file_path = join(directory, entry)
                     if isfile(file_path):
@@ -71,24 +73,26 @@ def load_list_of_files_to_modify(filename, extension="f90", relative_path=None):
         return None
 
 
-def get_list_of_files_to_keep_unmodified(input_sources_path, files_to_modify, extension="f90", dirs_to_ignore=[], relative_path=True):
+def get_list_of_files_to_keep_unmodified(input_sources_path, files_to_modify, extension=[".f90"], dirs_to_ignore=[], relative_path=True):
     """
     In the case we are loading the paths of the files that need to be modifed, we then
     need to create a block-list takin into account all files except for those in the
     allow-list, as this tool is thought to work this way.
     """
     from os import walk
-    from os.path import join, relpath
+    from os.path import join, relpath, splitext
 
     file_list = []
     if not isinstance(dirs_to_ignore, list):
         dirs_to_ignore = [dirs_to_ignore]
-    for root, dirs, files in walk(input_sources_path):
-        # Ignore roots that contain directories from the dirs_to_ignore path
+    for root, _, files in walk(input_sources_path):
+        # Ignore roots that contain directories from the dirs_to_ignore path by checking if
+        # any directory in dirst_to_ignore is a substring of root
         if any(dir in root for dir in dirs_to_ignore):
             continue
         for file in files:
-            if file.split(".")[-1] in extension:
+            file_extension = splitext(file)[1]
+            if file_extension in extension:
                 path = join(root, file)
                 if relative_path:
                     path = relpath(path, input_sources_path)
@@ -96,8 +100,10 @@ def get_list_of_files_to_keep_unmodified(input_sources_path, files_to_modify, ex
 
     # Now we need to remove the files that need to be modified from the total list
     # to obtain the list of files that must be kept unmodified
-    file_list = list(set(file_list) - set(files_to_modify))
+    if files_to_modify is None:
+        return file_list
 
+    file_list = list(set(file_list) - set(files_to_modify))
     return file_list
 
 
@@ -141,7 +147,7 @@ def get_command_line_arguments():
                         help="Name of files that we need to modify.")
     parser.add_argument("--namelist-path", default="namelist_precisions",
                         help="Path to the output  Namelist that will specify all variable's precision")
-    parser.add_argument("--extension", default="f90",
+    parser.add_argument("--extension", nargs="+", default=".f90",
                         help="Extension of the pre-processed sources")
 
     return parser.parse_args()
@@ -158,8 +164,10 @@ def main():
     allow_list_file = args.allow_list_file
     extension = args.extension
 
+    # Make extension variable a list
     if not isinstance(extension, list):
         extension = [extension]
+    extension = [f".{ext}" if not ext.startswith(".") else ext for ext in extension]
 
     # Set working precision
     VariablePrecision.set_working_precision('dp')
@@ -173,6 +181,8 @@ def main():
     # If a list of files that NEED TO BE PROCESSED is provided, the one with files not to be processed will be ignored
     if allow_list_file is not None:
         preprocess_files_allowlist = load_list_of_files_to_modify(allow_list_file, extension)
+        if preprocess_files_allowlist is None:
+            raise Exception(f"Couldn't find files to modify from {allow_list_file} file.")
         preprocess_files_blocklist = get_list_of_files_to_keep_unmodified(path_to_input_sources, preprocess_files_allowlist,
                                                                           extension=extension, dirs_to_ignore="ifs_sp")
     else:
