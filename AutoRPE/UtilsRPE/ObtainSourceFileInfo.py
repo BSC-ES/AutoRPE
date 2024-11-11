@@ -291,20 +291,22 @@ def find_subroutines(module, vault):
             sbr_name = sbr_name.group(1)
             subroutine_start = _index
             # Look for end subroutine statements
-            try:
-                subroutine_end = [index for index, l in enumerate(module.lines)
-                                  if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
-            except IndexError:    
-                try:
-                    message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' doesn't have the subroutine name."
-                    logger.warn(message)
-                    # Trying to find the corresponding end_subroutine
-                    subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
-                    if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
-                except IndexError as err:
-                    raise Error.SubprogramNotFound(
+            subroutine_end = [index for index, l in enumerate(module.lines)
+                                  if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)]
+            if len(subroutine_end) == 0:
+                message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' doesn't have the subroutine name."
+                logger.warn(message)
+                subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
+                    if re.search(r'\bend\s+subroutine\s*$', l, re.I)]
+            if len(subroutine_end) == 0:
+                subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
+                    if re.search(r'\bend$', l, re.I)]
+            if len(subroutine_end) == 0:
+                raise Error.SubprogramNotFound(
                         'The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(
                             subname=sbr_name, module=module.name))
+
+            subroutine_end = subroutine_end[0]
 
             # Find name and dummy arguments
             subroutine_name, dummy_arguments = get_dummy_arguments(module, _index)
