@@ -387,7 +387,7 @@ class ImplementRPE:
                 arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
                 for arg in arguments:
                     if arg.count("ALREADY_FIXED_"):
-                        if re.match("ALREADY_FIXED_\d+", arg):
+                        if re.match(r"ALREADY_FIXED_\d+", arg):
                             continue
                         split_elements = []
                         if NatureDeterminer.has_operations(arg, split_elements):
