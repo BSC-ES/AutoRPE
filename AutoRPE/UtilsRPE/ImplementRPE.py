@@ -21,7 +21,8 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "erfc",
                            "merge",
                            "dsqrt", "cmplx", "transfer",
-                           "matmul", "dot_product"]
+                           "matmul", "dot_product",
+                           "huge"]
 
 
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
