@@ -180,6 +180,20 @@ class ImplementRPE:
 
                 # Add the rpe constructor to assignation in line
                 module.lines[_index] = Inserter.add_rpe_type_constructor(assignation, line)
+            # There are some variables that are assigned values via the 'data' statement, for which we need a
+            # different pattern:
+            elif re.search(RegexPattern.data_statement_assignation, line, flags=re.I):
+                arguments = re.search(RegexPattern.data_statement_assignation, line, flags=re.I).group(1)
+                # assignation = line.split(arguments)[1].strip()  # This is commented because we do not need it for now
+                # Assignation via `data`` declaration only accepts numbers (no operations, no using other variables),
+                # so we can assume that the assignation part will be a number. We only need to check if the variable
+                # is a `rpe_var` type variable or not. First, we get the index of this var in vault.variables:
+                indx = next((indx_ for indx_, var_ in enumerate(self.vault.variables) if var_.name == arguments), None)
+                if indx is None:
+                    raise Exception(f"Could not found var {arguments}.")
+                # Then, by accessing to vault.variables[index] we get the type of variable:
+                if self.vault.variables[indx].type == 'rpe_var':
+                    module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
 
     def get_assignation_real_part(self, procedure, argument, line, type_of_exception):
         """Return the real part of the rpe expression passed"""
