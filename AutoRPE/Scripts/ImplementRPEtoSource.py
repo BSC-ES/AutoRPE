@@ -9,6 +9,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from os import mkdir
 from os.path import isdir
 from shutil import rmtree
+import random
 
 
 def load_list_of_files_to_keep_unmodified(filename):
@@ -63,6 +64,9 @@ def get_command_line_arguments():
 
 
 def main():
+    seed_value = 0
+    print(f"Set seed to {seed_value}.\n")
+    random.seed(seed_value)
     args = get_command_line_arguments()
 
     path_to_input_sources = args.input_sources
