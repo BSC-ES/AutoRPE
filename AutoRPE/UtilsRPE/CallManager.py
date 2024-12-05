@@ -103,12 +103,13 @@ def get_function(string, procedure, vault):
     ret_val = []
     if string.count("::") or is_function_declaration_statement(string):
         return []
-    # This will avoid error with regex for functions that has a look ahead with exactly one space
-    # TODO check this is still needed
-    new_string = re.sub(r'\s\s+', ' ', string)
-    # If it's a call to sbr search for function as arguments
-    if re.match(RegexPattern.name_occurrence % 'call', string, re.I):
-        arguments = find_call_arguments(new_string)
+    # If it's a call to sbr search for function as arguments. Here we look for 'call' statements
+    # anywhere in the line, not just in the beginning of the line (it can go aftern an 'if' statement)
+    _match = re.search(RegexPattern.name_occurrence % 'call', string, re.I)
+    if _match:
+        # We only need to focus on the part of the line that corresponds to the subroutine call:
+        call_string = string[_match.start():]
+        arguments = find_call_arguments(call_string)
         for arg in arguments:
             try:
                 func = _get_subprogram(arg, procedure, vault, RegexPattern.call_to_function,
@@ -118,8 +119,7 @@ def get_function(string, procedure, vault):
                 continue
             ret_val.extend(func)
     else:
-
-        ret_val = _get_subprogram(new_string, procedure, vault, RegexPattern.call_to_function,
+        ret_val = _get_subprogram(string, procedure, vault, RegexPattern.call_to_function,
                                   Subprogram.Function)
 
     if len(not_found):
