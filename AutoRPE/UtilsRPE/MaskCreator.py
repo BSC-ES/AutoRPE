@@ -181,6 +181,15 @@ def mask_functions(string, dictionary_of_replacements=None):
 
     # Transform the (eventual) callable iterator into a list to iterate backward
     functions = [f for f in re.finditer(RegexPattern.call_to_function, string)]
+    # The regular pattern used for finding function calls does not identify
+    # functions/calls correctly when the name of the call is masked and the first
+    # symbol(s) after the @ are numbers, so we add a second search for these cases:
+    if "@" in string:
+        # We use a different Regex pattern to identify these calls
+        found_matches = [f.group(1) for f in functions]
+        masked_functions = [f for f in re.finditer(RegexPattern.call_to_function_masked, string)
+                            if f.group(1) not in found_matches]
+        functions += masked_functions
 
     for f in functions[::-1]:
         # Find call
