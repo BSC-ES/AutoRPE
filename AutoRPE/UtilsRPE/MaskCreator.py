@@ -278,15 +278,38 @@ def mask_intrinsics(string):
     return called_arg
 
 
+def find_keys(string, dictionary_of_replacements=None):
+    # all matches with double masks (both group 0 and 1)
+    double_mask_pattern = r"\b\w@(\w@\w*\b)"
+    double_mask = [match.group(1) for match in re.finditer(string=string, pattern=double_mask_pattern)]              # group 1
+    double_mask_match_group0 = [match.group(0) for match in re.finditer(string=string, pattern=double_mask_pattern)] # group 0
+
+    # all strings that match single masks (even those that are part of the double masks)
+    single_mask_pattern = r"\b\w*@\w*"
+    single_mask_match = re.findall(string=string, pattern=single_mask_pattern)
+    # now we exclude those that are substrings of double masks
+    single_mask = [match for match in single_mask_match if not any(match in str_ for str_ in double_mask_match_group0)]
+
+    # Finally, we only take into account those that are found inside the dictionart of replacements, if provided
+    full_list = double_mask+single_mask
+    if dictionary_of_replacements:
+        full_list = [key for key in full_list if key in dictionary_of_replacements.keys()]
+    return full_list
+
 def unmask_from_dict(string, dictionary_of_replacements):
+    """
+    Given a masked string and the dictionary that contains the replacements, it returns the unmasked
+    string. To correctly unmask strings with double-maskes (ex: "A@B@CDEF..."), the string is unmasked
+    in reverse. This works for every case except for the strings with length 2 (ex. "A@"); in these
+    cases the Regex pattern does not read it because it doesn't contain any [A-Z] symbol 'before' the @.
+    """
     if not (isinstance(string, list)):
         str_list = [string]
     else:
         str_list = string
     for _index, _s in enumerate(str_list):
-        keys = re.findall(r'\b\w*@\w*', _s)
         # Check that there is at least on element to substitute
-        keys = [k for k in keys if k in dictionary_of_replacements.keys()]
+        keys = find_keys(_s, dictionary_of_replacements)
         substitute = len(keys)
         while substitute:
             for k in keys:
@@ -298,7 +321,7 @@ def unmask_from_dict(string, dictionary_of_replacements):
                     continue
                 str_list[_index] = re.sub(RegexPattern.escape_string(k, strict=False), val, str_list[_index])
             # Update the matches
-            keys = re.findall(r'\b\w*@\w*', str_list[_index])
+            keys = find_keys(str_list[_index])
             # Re-check if they are among dictionary keys
             substitute = any(k in keys for k in dictionary_of_replacements.keys())
 
