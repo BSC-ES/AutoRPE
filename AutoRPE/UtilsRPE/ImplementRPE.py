@@ -11,6 +11,7 @@ import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
 from AutoRPE.UtilsRPE.logger import clean_line, logger
+from AutoRPE.UtilsRPE.Classes.Subprogram import SubRoutine
 import re
 
 # Hardcoded list, this should be solved
@@ -452,7 +453,6 @@ class ImplementRPE:
 
     def _fix_arguments(self, subprogram_call):
         original_line = subprogram_call.line_info.line
-
         called_arguments = CallManager.find_call_arguments(subprogram_call.call)
         if not subprogram_call.subprogram.is_external:
             for index, (called_arg, arg, dummy_a) in enumerate(zip(called_arguments, subprogram_call.arguments, subprogram_call.dummy_arguments)):
@@ -488,8 +488,6 @@ class ImplementRPE:
                         raise Error.ExceptionNotManaged("Here we should use temporal variables")
             # Create the new call
 
-            
-            
             # Initialize fixed_call_name with the default value
             fixed_call_name = subprogram_call.name
 
@@ -508,10 +506,11 @@ class ImplementRPE:
                     if interface_in_line:
                         fixed_call_name = interface_name
 
-            
-            fixed_call = fixed_call_name + "(%s)" % ", ".join(called_arguments)
+            fixed_call = f"{fixed_call_name}({", ".join(called_arguments)})"
         else:
             fixed_call = self._fix_external_call(subprogram_call, subprogram_call.call)
+
+        if isinstance(subprogram_call.subprogram, SubRoutine): fixed_call = f" {fixed_call}"
 
         # Nothing needed to be fixed
         if subprogram_call.call == fixed_call:
