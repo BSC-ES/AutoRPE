@@ -50,9 +50,12 @@ def attribute_type(attributes, variable=None):
     elif var_type == "real":
         type_specifier = re.search(RegexPattern.precision_of_real_declaration, t0, re.I)
         if type_specifier:
+            specifier_name = type_specifier.group(3).lower()
             try:
                 return VariablePrecision.lookup_table[type_specifier.group(3).lower()]
             except KeyError:
+                VariablePrecision.lookup_table[specifier_name] = VariablePrecision.UndefinedPrecision(specifier_name)
+                return VariablePrecision.UndefinedPrecision(specifier_name)
                 raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
                                                 % type_specifier)
         else:

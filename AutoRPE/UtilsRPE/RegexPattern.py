@@ -88,12 +88,27 @@ string_array_initialization = r'\s*\[character.*::.*\]'
 
 # All the lines that declare a real
 # real(wp/sp/dp/[...]) :: var
-real_with_precision_declaration = r'(real\s*\((KIND=|)\w+\)).*(::|function)'
+# real_with_precision_declaration = r'(real\s*\(\s*(KIND\s*=\s*|)\w+\s*\))\s*(,\s*\w+\s*\([^)]*\)\s*)*(::|function)'
+real_with_precision_declaration = (
+    r'(real\s*'  # Match the keyword 'real'
+    r'(?:\(\s*(?:KIND\s*=\s*|)(\w+)\s*\))?)'  # Match and capture KIND or precision
+    r'\s*(?:,\s*\w+\s*(?:\((?:[^\(\)]|\([^)]*\))*\))?\s*)*'  # Match optional attributes with nested parentheses
+    r'::'  # Match ::
+)
+
 # [...] :: var_name => group 1 = "::/FUNCTION"; group 2 = "var_name"
 real_with_precision_declaration_name = r'(::|FUNCTION)\s*\b(\w+)\b'
 # real :: var
 # REAL((kind=)dp/sp/wp) => group(3) == dp/sp/wp
 precision_of_real_declaration = r'real\s*\(\s*((kind\s*=|)\s*(\w+))\s*\)'
+
+# Variables declared with traditional style without ::
+traditional_declaration_pattern = (
+    r'^\s*\b(real|integer|logical|character)\b\s*'  # Match the data type with word boundaries
+    r'(\(.*?\))?\s*'                               # Match optional kind or len (e.g., "(kind=8)", "(len=255)")
+    r'(,\s*dimension\(.*?\))?\s*'                  # Match optional dimension attribute
+    r'(\w.*)$'                                     # Match variable names (with optional parentheses for indexing)
+)
 
 
 # POINTER

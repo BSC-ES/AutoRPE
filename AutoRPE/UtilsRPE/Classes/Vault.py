@@ -41,7 +41,7 @@ class Vault:
         self.modules = {}
         self.variables = CaseInsensitiveList()
         self.variables_dictionary = {}
-        self.block_dictionary = {}
+        self.block_dictionary = defaultdict(dict)
         self.interfaces_dictionary = {}
         self.dictionary_of_calls = defaultdict(list)
         self.derived_types = CaseInsensitiveList()
@@ -287,6 +287,7 @@ class Vault:
         # Stores names of external data type used in declarations
         # Use set() to avoid duplicates
         external_types = set(v.type for v in self.variables if v.type.lower() not in avoid_types)
+        external_types = set(v.type for v in self.variables if v.type is not None and v.type.lower() not in avoid_types)
 
         # Store the external derived type along with the others
         for external_t in external_types:

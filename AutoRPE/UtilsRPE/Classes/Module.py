@@ -80,7 +80,7 @@ class Module(SourceFile.SourceFile):
             elif re.search(RegexPattern.end_do_loop, _line, re.I):
                 loop_depth -= 1
 
-            # Store the line, line_index, loop_depth and block stack into an obj
+            # Store the line, line_index, loop_depth and block stack into an obj     
             self.line_info.append(LineInfo(_index, loop_depth, block_stack[-1]))
 
     def update_block_stack(self, block_stack, _line, vault):
@@ -90,10 +90,11 @@ class Module(SourceFile.SourceFile):
 
         _pattern = None
         # Declaration lines
-        if _line.lower().count("subroutine"):
+        # Match standalone 'subroutine' or 'function'
+        if re.search(r'\bsubroutine\b', _line, re.IGNORECASE):
             _pattern = RegexPattern.subroutine_declaration
             _group_idx = 1
-        elif _line.lower().count("function"):
+        elif re.search(r'\bfunction\b', _line, re.IGNORECASE):
             _pattern = RegexPattern.function_declaration
             _group_idx = 1
         # Regex is needed here to avoid match like "END MODULE obs_types", and pop on an empty stack
