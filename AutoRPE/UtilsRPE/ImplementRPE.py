@@ -31,6 +31,8 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
                                extension=".f90")
 
+    # Replaces real declaration with RPE declaration and save files to output sources
+    implementer.replace_real_with_RPE_declaration()
     # Fix the problem the changes implied
     implementer.fix_sources()
 
@@ -54,9 +56,7 @@ class ImplementRPE:
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources
-        self.vault = Vault.create_database(path_to_input_sources, extension)
-        # Replaces real declaration with RPE declaration and save files to output sources
-        self.replace_real_with_RPE_declaration()
+        self.vault = Vault.create_database(path_to_input_sources, extension)  
 
     def save_files(self):
         for module in self.vault.modules.values():
@@ -506,7 +506,7 @@ class ImplementRPE:
                     if interface_in_line:
                         fixed_call_name = interface_name
 
-            fixed_call = f"{fixed_call_name}({", ".join(called_arguments)})"
+            fixed_call = f"{fixed_call_name}({', '.join(called_arguments)})"
         else:
             fixed_call = self._fix_external_call(subprogram_call, subprogram_call.call)
 
@@ -529,6 +529,7 @@ class ImplementRPE:
 
     def _find_kind_of_parameter_declaration(self, argument, procedure):
         """Return the nature of the parameter declaration. Depending on the type, the fix will be different"""
+        type_of_exception = None
         # These are real, but need some manipulation before adding the RPE constructor
         if argument.count(","):
             if argument.count("(/") or argument.count("RESHAPE([") or re.search(r"= *\[.*\]", argument):
@@ -553,7 +554,9 @@ class ImplementRPE:
                 type_of_exception = "rpe_var"
 
         if not type_of_exception:
-            raise Error.ExceptionNotManaged("Unknown type of parameter declaration")
+            print(argument)
+            pass
+            # raise Error.ExceptionNotManaged("Unknown type of parameter declaration")
         return type_of_exception
 
     def get_operation_real_part(self, argument, procedure):

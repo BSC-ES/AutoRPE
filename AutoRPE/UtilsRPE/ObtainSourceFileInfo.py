@@ -43,6 +43,9 @@ def parse_sources(file_list, vault, extension):
     # Flatten the variable list before extending variables list
     vault.variables.extend(functools.reduce(operator.iconcat, [b.variables for b in block_list], []))
 
+    # Trying to fix the types of real variables with custom types.
+    find_undefined_type_parameters(vault)
+
     print("Parsing derived types\n")
     # Parsing the derived types
     for module in vault.modules.values():
@@ -225,7 +228,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
 
         variable_name = AttributeParser.get_variable_name(variable)
 
-        _v = Variable.Variable(subprogram, variable_name, _var_type, _dimension, module)
+        _v = Variable.Variable(subprogram, variable_name, _var_type, _dimension, module, declaration)
         _v.is_allocatable = _allocatable
         _v.is_parameter = is_parameter
 
@@ -804,3 +807,66 @@ def handle_misspelled_variable(dummy_argument: str, variables: List[str]):
         if dummy_argument.lower() == variable.lower():
             return variable
     raise Error.VariableNotFound(f"The variable {dummy_argument} is misspelled.")
+
+
+
+def find_undefined_type_parameters(vault):
+    """
+    The purpose of this routine is to find what type corresponds to kind parameters that have been used in the code
+    but were not present in the original hardcoded lookup table.
+    """
+
+    import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
+    lookup_table = VariablePrecision.lookup_table
+    variables = vault.variables
+    for key, value in lookup_table.items():
+        if isinstance(value, VariablePrecision.UndefinedPrecision):
+            potential_canditates = [v for v in variables if v.name == value.name]
+            potential_types = [get_type_from_declaration(v.declaration) for v in potential_canditates if v.declaration]
+            if len(set(potential_types)) == 1:
+                new_type = potential_types[0]
+                VariablePrecision.lookup_table[key] = new_type
+                for variable in variables:
+                    if isinstance (variable.type, VariablePrecision.UndefinedPrecision):
+                        if variable.type.name == value.name:
+                            variable.type = new_type
+            else:
+                raise NotImplementedError("More than one potential type found? Please report since it neved happened with our tested codes.")
+
+
+def get_type_from_declaration(declaration):
+    type_definition = declaration.split("=")[1].strip()
+    return deduce_precision(type_definition)
+
+
+def deduce_precision(fortran_kind: str) -> str:
+    """
+    Determines if the Fortran kind specifier corresponds to single or double precision.
+    
+    Args:
+        fortran_kind (str): The Fortran kind specification as a string (e.g., 'kind ( 1.0D+00 )').
+    
+    Returns:
+        str: 'single' if the specifier corresponds to single precision,
+             'double' if it corresponds to double precision.
+    
+    Raises:
+        ValueError: If the input string does not contain a valid precision specifier.
+    """
+    # Normalize and extract the kind argument
+    fortran_kind = fortran_kind.strip().lower()
+    
+    if "kind" in fortran_kind and "(" in fortran_kind and ")" in fortran_kind:
+        # Extract the value inside the parentheses
+        precision_value = fortran_kind.split("kind")[1].strip(" ()")
+        
+        # Check for 'd' indicating double precision
+        if "d" in precision_value:
+            return "dp"
+        # Check for 'e' indicating single precision
+        elif "e" in precision_value or precision_value.isdigit():
+            return "sp"
+        else:
+            raise ValueError(f"Unrecognized kind specifier: {fortran_kind}")
+    else:
+        raise ValueError(f"Invalid Fortran kind string: {fortran_kind}")

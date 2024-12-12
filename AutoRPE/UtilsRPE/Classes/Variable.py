@@ -5,7 +5,7 @@ class Variable:
     # Increment the var number automatically every time a variable is created
     incremental_number = itertools.count().__next__
 
-    def __init__(self, procedure, _name, _type, _dimension, _module):
+    def __init__(self, procedure, _name, _type, _dimension, _module, _declaration=None):
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
         self.id = None
         self.incremental_number = Variable.incremental_number()
@@ -36,6 +36,17 @@ class Variable:
         self.is_used = False
         self.cluster_id = -1
         self.is_banned = False
+        self.declaration = _declaration
+
+        self.check_type()
+
+    def check_type(self):
+        if self.type is None:
+            if self.declaration and self.declaration.count("external"):
+                self.type = "external"
+            else:
+                raise AssertionError(f"Type of {self} is None")
+
 
     def is_equal_to(self, other):
         return self.name == other.name and \

@@ -28,6 +28,9 @@ def clean(file):
     # Mask all the string with hashes
     mask_string(file)
 
+    # Replace variable declarations that used the traditional style for declarations with ::
+    replace_traditional_declaration(file)
+
     # Split lines with more than one declaration
     split_declarations(file)
 
@@ -154,6 +157,43 @@ def remove_all_comments(file):
     for _index, _line in enumerate(file.lines):
         file.lines[_index] = BasicFunctions.remove_comments(_line)
 
+def replace_traditional_declaration(file):
+    import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+        # Define a regex to match traditional declarations
+    traditional_declaration_pattern = RegexPattern.traditional_declaration_pattern
+    traditional_declaration_pattern = re.compile(traditional_declaration_pattern)
+
+    def is_traditional_declaration(line: str) -> bool:
+        """
+        Determines if a line is a traditional Fortran declaration.
+
+        Args:
+            line (str): A single line of Fortran code.
+
+        Returns:
+            bool: True if the line is a traditional declaration, False otherwise.
+        """
+        # Ensure the line contains a type declaration and does NOT include "::"
+        return traditional_declaration_pattern.match(line) and '::' not in line
+    
+    for _index, _line in enumerate(file.lines):
+        match = traditional_declaration_pattern.match(_line)
+        if match and is_traditional_declaration(_line):
+            dtype = match.group(1)  # Data type (real, integer, etc.)
+            kind_len = match.group(2) if match.group(2) else ''  # Kind or length specifier
+            dimension = match.group(3) if match.group(3) else ''  # Dimension attribute
+            variables = match.group(4)
+            try:
+                variables = variables.strip() # Variable names
+            except Exception:
+                print(variables)
+
+            # Construct the modern declaration
+            modern_declaration = f"{dtype}{kind_len}"
+            if dimension:
+                modern_declaration += f", {dimension}"
+            modern_declaration += f" :: {variables}"
+            file.lines[_index] = modern_declaration
 
 def _remove_F77_parameter_declaration(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern

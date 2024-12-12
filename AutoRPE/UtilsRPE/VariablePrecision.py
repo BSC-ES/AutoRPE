@@ -2,6 +2,11 @@
 # The working precision might differ in different scenarios:
 # i.e. double precision when implementing the emulator, single precision when modifying the code.
 
+class UndefinedPrecision:
+    def __init__(self, name) -> None:
+        self.name = name
+    ...
+
 # I'll keep double by default, so everything will work as before except in the places where we specifically change it
 # Used in track dependency
 type2precision = {"dp": 52, "sp": 23}
