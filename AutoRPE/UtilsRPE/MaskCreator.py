@@ -37,7 +37,7 @@ def _mask(string, start, end, dict_of_sbs, placeholder=False):
     """ Generate hash and substitutes them in the specified place"""
     if not placeholder:
         # Generate a unique hash
-        dict_key = _key_gen(end-start, dict_of_sbs)
+        dict_key = _key_gen(string[start:end], dict_of_sbs)
 
         # Add the entry in the dictionary with hash as key and literal as value
         dict_of_sbs[dict_key] = string[start: end]
@@ -55,16 +55,36 @@ def _mask(string, start, end, dict_of_sbs, placeholder=False):
     return string
 
 
-def _key_gen(len_string, dict_of_sbs):
-    """The hash can't be confused with name of function or var since they always contain a @"""
-    # Generate an hash as long as the literal -1 to leave space for the "@"
-    dict_key = randStr(len_string - 1)
-    # Insert "@" as second char so we can still use the \bkey_dict\b regex
-    dict_key = dict_key[:1] + '@' + dict_key[1:]
+def _get_key_from_dictionary(dictionary, string_value):
+    for key, val in dictionary.items():
+        if val == string_value:
+            return key
+    raise ValueError(f"Value '{string_value}' not found in the dictionary.")
 
-    # When key is short (3 char) it is possible that already exists, recreate until a new key is generated
+
+def _key_gen(string, dict_of_sbs):
+    """The hash can't be confused with name of function or var since they always contain a @"""
+    # We first check whether this same string has already been masked, this way we have a key for
+    # each different string
+    if string in dict_of_sbs.values():
+        dict_key = _get_key_from_dictionary(dictionary=dict_of_sbs, string_value=string)
+        return dict_key
+
+    # Generate a hash as long as the literal -1 to leave space for the "@"
+    len_string = len(str(string))
+    if len_string == 2:
+        if string == "''":
+            dict_key = "0@"
+        else:
+            dict_key = "1@"
+    else:
+        dict_key = randStr(len_string - 1)
+        # Insert "@" as second char so we can still use the \bkey_dict\b regex
+        dict_key = dict_key[:1] + '@' + dict_key[1:]
+
+    # When key is short (3 or 2 char) it is possible that already exists, recreate until a new key is generated
     if dict_key in dict_of_sbs:
-        return _key_gen(len_string, dict_of_sbs)
+        return _key_gen(string, dict_of_sbs)
     else:
         return dict_key
 
@@ -181,6 +201,15 @@ def mask_functions(string, dictionary_of_replacements=None):
 
     # Transform the (eventual) callable iterator into a list to iterate backward
     functions = [f for f in re.finditer(RegexPattern.call_to_function, string)]
+    # The regular pattern used for finding function calls does not identify
+    # functions/calls correctly when the name of the call is masked and the first
+    # symbol(s) after the @ are numbers, so we add a second search for these cases:
+    if "@" in string:
+        # We use a different Regex pattern to identify these calls
+        found_matches = [f.group(1) for f in functions]
+        masked_functions = [f for f in re.finditer(RegexPattern.call_to_function_masked, string)
+                            if f.group(1) not in found_matches]
+        functions += masked_functions
 
     for f in functions[::-1]:
         # Find call
@@ -249,15 +278,38 @@ def mask_intrinsics(string):
     return called_arg
 
 
+def find_keys(string, dictionary_of_replacements=None):
+    # all matches with double masks (both group 0 and 1)
+    double_mask_pattern = r"\b\w@(\w@\w*\b)"
+    double_mask = [match.group(1) for match in re.finditer(string=string, pattern=double_mask_pattern)]              # group 1
+    double_mask_match_group0 = [match.group(0) for match in re.finditer(string=string, pattern=double_mask_pattern)] # group 0
+
+    # all strings that match single masks (even those that are part of the double masks)
+    single_mask_pattern = r"\b\w*@\w*"
+    single_mask_match = re.findall(string=string, pattern=single_mask_pattern)
+    # now we exclude those that are substrings of double masks
+    single_mask = [match for match in single_mask_match if not any(match in str_ for str_ in double_mask_match_group0)]
+
+    # Finally, we only take into account those that are found inside the dictionart of replacements, if provided
+    full_list = double_mask+single_mask
+    if dictionary_of_replacements:
+        full_list = [key for key in full_list if key in dictionary_of_replacements.keys()]
+    return full_list
+
 def unmask_from_dict(string, dictionary_of_replacements):
+    """
+    Given a masked string and the dictionary that contains the replacements, it returns the unmasked
+    string. To correctly unmask strings with double-maskes (ex: "A@B@CDEF..."), the string is unmasked
+    in reverse. This works for every case except for the strings with length 2 (ex. "A@"); in these
+    cases the Regex pattern does not read it because it doesn't contain any [A-Z] symbol 'before' the @.
+    """
     if not (isinstance(string, list)):
         str_list = [string]
     else:
         str_list = string
     for _index, _s in enumerate(str_list):
-        keys = re.findall(r'\b\w*@\w*', _s)
         # Check that there is at least on element to substitute
-        keys = [k for k in keys if k in dictionary_of_replacements.keys()]
+        keys = find_keys(_s, dictionary_of_replacements)
         substitute = len(keys)
         while substitute:
             for k in keys:
@@ -269,7 +321,7 @@ def unmask_from_dict(string, dictionary_of_replacements):
                     continue
                 str_list[_index] = re.sub(RegexPattern.escape_string(k, strict=False), val, str_list[_index])
             # Update the matches
-            keys = re.findall(r'\b\w*@\w*', str_list[_index])
+            keys = find_keys(str_list[_index])
             # Re-check if they are among dictionary keys
             substitute = any(k in keys for k in dictionary_of_replacements.keys())
 

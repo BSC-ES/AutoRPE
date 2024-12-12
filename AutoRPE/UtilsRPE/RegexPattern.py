@@ -1,5 +1,6 @@
-# Store pattern reused along the code
+# Store patterns that are used frequently along the code
 
+# REAL AND INTEGER VARIABLES
 # Captures a real number with precision specification: 0.5_dp / 0_sp
 real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
 integer_number_with_precision = r"^[0-9\.]*_\d+$"
@@ -10,9 +11,11 @@ number_exponentiation = r'\*\*\s*\w+(\.\d*|_\w+)*'
 
 # Unary operator, i.e. +/- when preceding a variable
 unary_operator = r'^\s*[\+\-]'
+
 #### VARIABLE
 variable = r"^\w+$"
-name_occurrence = r'\b%s\b'
+name_occurrence = r'\s*\b%s\b'
+
 #### ARRAY
 # Matches simple array, and sliced array
 array = r"\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
@@ -27,7 +30,6 @@ key_word_argument = r"^[^()'\"=]*=[^=]"
 
 ###### STRUCTURE
 # Simple multilayer strucure a%b%c%... keeping into account that @ can be present due to masking of arrays
-# structure = r"\w+(?:%\w+)+"
 structure = r"[\w|@]+(?:%[\w|@]+)+"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
@@ -52,8 +54,9 @@ variable_declaration = r"(.*)::(.*)"
 
 # Old parameter declaration that need to be changed to f90
 parameter_77style_declaration = r'^\s*PARAMETER\s*\(\s*[\w+=\s*]'
-# TYPE
 
+
+# TYPE
 # type(rpe) declaration with assignation
 rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
 
@@ -69,13 +72,17 @@ type_declaration = r'^\s*\btype(,|)(?!\().*(::|)\s+(\w+)'
 # general_type_declaration = r'^ *type\s*(,|)\s*(public\s*::|public|)\s*(,|)\s*(extends\((\w*)\)\s*::|) * (\w*)'
 # Captures end of groups
 end_type_statement = r"^\s*END TYPE"
+
+# ASSIGNATION
 # Captures the variable and value of an assignation
 assignation_val = r"^([^\!]*)=([^\!]*)"
-
+# Assignation via 'data' statement
+data_statement_assignation = r"^\s*data\b\s*(\b\w+\b) .*"
 
 # Array of strings init
 # Captures strings like --> axis = [character(len=256) :: 'T', 'Z', 'Y', 'X']
 string_array_initialization = r'\s*\[character.*::.*\]'
+
 
 # REAL (Can be a variable declaration, or a function ret_val specification)
 
@@ -97,6 +104,7 @@ precision_of_real_declaration = r'real\s*\(\s*((kind\s*=|)\s*(\w+))\s*\)'
 # - group 3 => target
 pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
 
+
 # SUBPROGRAM
 
 function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
@@ -112,6 +120,7 @@ subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 # CALL
 # (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)\w+)\s*\("
+call_to_function_masked = r"(?<!subroutine )(?<!call )[+-]*\b[A-Z0-9]+@([A-Z0-9]+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
 call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
 call_to_subroutine_name = r'^\s*call\s+%s\b'
@@ -128,7 +137,7 @@ deallocation_member_name = r"\bdeallocate\b\s*\(.*(?<=%%)\b%s\b.*"
 general_allocation = r'\ballocate\b\s*\(.*'
 
 # PURE function
-pure_function_declaration = r"\s*(pure)\s+(function)\s*"
+pure_function_declaration = r"\s*(\bpure)\s+(function)\s*"
 
 # Reshape:
 # - group 0 => The entire call

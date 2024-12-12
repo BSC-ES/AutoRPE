@@ -188,14 +188,14 @@ def find_next_end(lines, _index, end_statement):
     return len(lines)
 
 
-def contain_literals(string, sting_dictionary=None):
-    if sting_dictionary is None:
+def contain_literals(string, string_dictionary=None):
+    if string_dictionary is None:
         for i in ["'", "//", '"']:
             if string.lower().count(i):
                 return True
     else:
         # Check if the string is a masked string
-        if string.count('@') or string in sting_dictionary.keys():
+        if string.count('@') or string in string_dictionary.keys():
             return True
     if re.search(RegexPattern.name_occurrence % "trim", string, re.I):
         return True

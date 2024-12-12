@@ -46,6 +46,9 @@ def clean(file):
     # Deletes all the empty lines
     remove_empty_lines(file)
 
+    # Removes procedure attributes, such as 'elemental' or 'pure' (only the elemental is needed so far)
+    remove_procedure_attribute(file)
+
 
     # Put text back together
     file.update_module_lines()
@@ -85,7 +88,8 @@ def split_declarations(file):
     # Split declarations of variables putting a single variable in each line
     for _index, _line in enumerate(file.lines):
         if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line) and not \
-                re.search(RegexPattern.general_allocation, _line, re.I):
+                re.search(RegexPattern.general_allocation, _line, re.I) and \
+                len(re.findall(r"\buse\b", _line, re.I)) == 0:
             attributes, arguments = _line.split("::")
             arguments = CallManager.find_call_arguments("c(%s)" % arguments)
             if len(arguments) > 1:
@@ -230,3 +234,19 @@ def remove_empty_lines(file):
 def mask_string(file):
     for line_index, line in enumerate(file.lines):
         file.lines[line_index] = MaskCreator.mask_literal(line, dict_of_substitutions=file.dictionary_of_masked_string)
+
+
+def remove_procedure_attribute(file, attribute_list=None):
+    """
+    Removes attributes like pure or elemental, in order to allow working with 'rpe_var' variables and
+    modifying the 'variable_is_used' variable within the procedures.
+    """
+    if attribute_list is None:
+        attribute_list = ['elemental', 'pure']
+
+    pattern = r"\b(%s)\s\b"
+
+    for line_index, line in enumerate(file.lines):
+        found_matches = [f_  for attribute in attribute_list for f_ in re.findall(pattern % attribute, line, flags=re.I) ]
+        for match in found_matches:
+            file.lines[line_index] = re.sub(rf"\b{match}\s\b", "", line, flags=re.IGNORECASE)

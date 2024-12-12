@@ -11,6 +11,7 @@ import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
 from AutoRPE.UtilsRPE.logger import clean_line, logger
+from AutoRPE.UtilsRPE.Classes.Subprogram import SubRoutine
 import re
 
 # Hardcoded list, this should be solved
@@ -21,7 +22,8 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "erfc",
                            "merge",
                            "dsqrt", "cmplx", "transfer",
-                           "matmul", "dot_product"]
+                           "matmul", "dot_product",
+                           "huge"]
 
 
 def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
@@ -179,6 +181,20 @@ class ImplementRPE:
 
                 # Add the rpe constructor to assignation in line
                 module.lines[_index] = Inserter.add_rpe_type_constructor(assignation, line)
+            # There are some variables that are assigned values via the 'data' statement, for which we need a
+            # different pattern:
+            elif re.search(RegexPattern.data_statement_assignation, line, flags=re.I):
+                arguments = re.search(RegexPattern.data_statement_assignation, line, flags=re.I).group(1)
+                # assignation = line.split(arguments)[1].strip()  # This is commented because we do not need it for now
+                # Assignation via `data`` declaration only accepts numbers (no operations, no using other variables),
+                # so we can assume that the assignation part will be a number. We only need to check if the variable
+                # is a `rpe_var` type variable or not. First, we get the index of this var in vault.variables:
+                indx = next((indx_ for indx_, var_ in enumerate(self.vault.variables) if var_.name == arguments), None)
+                if indx is None:
+                    raise Exception(f"Could not found var {arguments}.")
+                # Then, by accessing to vault.variables[index] we get the type of variable:
+                if self.vault.variables[indx].type == 'rpe_var':
+                    module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
 
     def get_assignation_real_part(self, procedure, argument, line, type_of_exception):
         """Return the real part of the rpe expression passed"""
@@ -386,7 +402,7 @@ class ImplementRPE:
                 arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
                 for arg in arguments:
                     if arg.count("ALREADY_FIXED_"):
-                        if re.match("ALREADY_FIXED_\d+", arg):
+                        if re.match(r"ALREADY_FIXED_\d+", arg):
                             continue
                         split_elements = []
                         if NatureDeterminer.has_operations(arg, split_elements):
@@ -437,7 +453,6 @@ class ImplementRPE:
 
     def _fix_arguments(self, subprogram_call):
         original_line = subprogram_call.line_info.line
-
         called_arguments = CallManager.find_call_arguments(subprogram_call.call)
         if not subprogram_call.subprogram.is_external:
             for index, (called_arg, arg, dummy_a) in enumerate(zip(called_arguments, subprogram_call.arguments, subprogram_call.dummy_arguments)):
@@ -473,8 +488,6 @@ class ImplementRPE:
                         raise Error.ExceptionNotManaged("Here we should use temporal variables")
             # Create the new call
 
-            
-            
             # Initialize fixed_call_name with the default value
             fixed_call_name = subprogram_call.name
 
@@ -493,10 +506,11 @@ class ImplementRPE:
                     if interface_in_line:
                         fixed_call_name = interface_name
 
-            
-            fixed_call = fixed_call_name + "(%s)" % ", ".join(called_arguments)
+            fixed_call = f"{fixed_call_name}({", ".join(called_arguments)})"
         else:
             fixed_call = self._fix_external_call(subprogram_call, subprogram_call.call)
+
+        if isinstance(subprogram_call.subprogram, SubRoutine): fixed_call = f" {fixed_call}"
 
         # Nothing needed to be fixed
         if subprogram_call.call == fixed_call:
