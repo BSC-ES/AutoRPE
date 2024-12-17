@@ -1,19 +1,25 @@
-def get_command_line_arguments():
-    from argparse import ArgumentParser
+import argparse
+
+def get_parser() -> argparse.ArgumentParser:
+
     help_text = """
     This script takes as arguments the path to the vault (-v/--vault) 
     created by SourcesWithRPE and a flagless list (namelists) of the namelist paths.
     """
-    parser = ArgumentParser(usage=help_text)
+    #parser = argparse.ArgumentParser(usage=help_text)
+    parser = argparse.ArgumentParser()
 
-    parser.add_argument("-o", "--output", default="used_variables.txt", help="Path to the output file")
+    parser.add_argument("-o", "--output", default="used_variables.txt", help="Path to the output file.")
 
     parser.add_argument('used_variables', metavar='used_variables', type=str, nargs='+',
-                        help='list of used_variables.txt')
+                        help='List of used_variables.txt.')
 
-    args = parser.parse_args()
+    return parser
 
-    return args
+
+def get_command_line_arguments():
+    parser = get_parser()
+    return parser.parse_args()
 
 
 def main():
