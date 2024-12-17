@@ -35,7 +35,7 @@ dependencies = [
   "numpy",
   "networkx",
   "tqdm",
-
+  "fprettify",
 ]
 
 

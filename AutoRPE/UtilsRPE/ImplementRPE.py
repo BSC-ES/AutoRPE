@@ -10,9 +10,11 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
+from AutoRPE.UtilsRPE.postproc.Formatter import format_fortran_content
 from AutoRPE.UtilsRPE.logger import clean_line, logger
 from AutoRPE.UtilsRPE.Classes.Subprogram import SubRoutine
 import re
+from pathlib import Path
 
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
@@ -45,6 +47,9 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
     # Save module txt files to disk
     implementer.save_files()
 
+    # Use fortran formatter with the output files
+    implementer.format_output_files()
+
     # Create the read_precisions.f90 module
     Inserter.create_read_precisions_module(path_to_output_sources, implementer.vault)
 
@@ -61,6 +66,11 @@ class ImplementRPE:
     def save_files(self):
         for module in self.vault.modules.values():
             module.save_file(self.output_path)
+    
+    def format_output_files(self):
+        for module in self.vault.modules.values():
+            module_file_path =  Path(self.output_path) / module.filename
+            format_fortran_content(module_file_path)
 
     def replace_real_with_RPE_declaration(self):
         """Replace real variables with RPE var, checking this is allowed"""
