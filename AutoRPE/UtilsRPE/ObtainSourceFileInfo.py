@@ -486,7 +486,7 @@ def find_types(module, vault):
 
                     variable_name = AttributeParser.get_variable_name(variables)
 
-                    v = Variable.Variable(derived_type, variable_name, var_type, dimension, module)
+                    v = Variable.Variable(derived_type, variable_name, var_type, dimension, module, _declaration=line)
                     v.position = variable_counter
                     v.is_dummy_argument = True
                     v.is_allocatable = allocatable
@@ -531,7 +531,7 @@ def find_module_variables(module):
             variable_name = AttributeParser.get_variable_name(variables)
             # It means is a variable and not a public subprogram
             if var_type:
-                v = Variable.Variable(module.main, variable_name, var_type, dimension, module)
+                v = Variable.Variable(module.main, variable_name, var_type, dimension, module, _declaration=line)
                 v.is_allocatable = allocatable
                 v.is_pointer = is_pointer
                 v.is_parameter = is_parameter
