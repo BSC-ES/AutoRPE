@@ -1,6 +1,12 @@
 Welcome to AutoRPE's documentation
 ==================================
 
+.. image:: ./images/logo.png
+   :width: 50%
+   :alt: AutoRPE Logo
+   :align: center
+
+
 `AutoRPE` is a tool designed to help with the **optimization of the numerical precision** of Computational Science models written in Fortran.
 
 
