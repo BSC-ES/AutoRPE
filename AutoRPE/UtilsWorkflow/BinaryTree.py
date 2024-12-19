@@ -5,19 +5,18 @@ from os.path import join
 class BinaryTree:
     """
     The objects are initialized providing a seed job, i.e. a job that will be used to start a binary search.
-    This job needs to be a Job object.
-    Also, the maximum number of running jobs can be modified.
+    This job needs to be a Job object. The maximum number of running jobs can be modified.
 
-    # This object basically consists of several lists containing the jobs that are part of this experiment.
-    # We will have a list for each one of the possible statuses, that are the following:
-        # PENDING: The job has been created and ready to be launched.
-        # RUNNING: The job is RUNNING.
-        # SUCCESS: A job that has been completed with successful results and asserted.
-        # FAILED: A job that has been completed with unsuccessful results and that can not be split.
-        # SUSPENDED: A job that has been completed with unsuccessful results that has been split and depends on the
-        # results of descendant jobs.
+    This object basically consists of several lists containing the jobs that are part of this experiment.
+    We will have a list for each one of the possible statuses, that are the following:
+
+    - PENDING: The job has been created and is ready to be launched.
+    - RUNNING: The job is currently running.
+    - SUCCESS: A job that has been completed with successful results and asserted.
+    - FAILED: A job that has been completed with unsuccessful results and cannot be split.
+    - SUSPENDED: A job that has been completed with unsuccessful results, that has been split, and depends on
+      the results of descendant jobs.
     """
-
     def __init__(self, root, accuracy_test, local_folder, max_running_jobs=100):
 
         # Save the seed job, i.e. the seed of the father of the binary tree
