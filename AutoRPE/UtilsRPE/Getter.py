@@ -18,6 +18,21 @@ if TYPE_CHECKING:
 
 
 def get_variable(contents: str, procedure: Procedure=None, vault: 'Vault'=None, clean:bool =False):
+    """
+    Retrieves a variable based on its string representation, considering context.
+
+    Parameters:
+        contents (str): The string representation of the variable.
+        procedure (Procedure, optional): The procedure context to search within.
+        vault (Vault, optional): The vault containing metadata about the code.
+        clean (bool): Whether to clean the string of operations and intrinsics.
+
+    Returns:
+        Variable: The variable object corresponding to the input string.
+
+    Raises:
+        VariableNotFound: If the variable is not found or the string does not represent a valid variable.
+    """
     contents = contents.replace(" ", "").strip()
 
     contents = MaskCreator.remove_literals(contents)
@@ -82,7 +97,16 @@ def get_variable(contents: str, procedure: Procedure=None, vault: 'Vault'=None, 
 
 def get_pointer_assignment(line: str, vault: 'Vault', procedure: Procedure, var_type=VariablePrecision.real_id):
     """
-    Find all pointer assignation, and return ptr variable + its target if is not assigned to None
+    Finds pointer assignments in a line of code and retrieves the pointer variable and its target.
+
+    Parameters:
+        line (str): The line of code to analyze.
+        vault (Vault): The vault containing metadata about the code.
+        procedure (Procedure): The procedure context to search within.
+        var_type (dict): A dictionary of valid types for the pointer.
+
+    Returns:
+        list[list]: A list containing the pointer and its target if found, or None.
     """
 
     if NatureDeterminer.is_pointer_assignment(line):
@@ -124,7 +148,20 @@ def _get_pointer_target(line: str, procedure: Procedure, vault: 'Vault'):
 
 
 def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
-    """Retrieve variable corresponding to last member of a structure"""
+    """
+    Retrieves the last member of a structure based on its string representation.
+
+    Parameters:
+        contents (str): The string representation of the structure.
+        procedure (Procedure): The procedure context to search within.
+        vault (Vault): The vault containing metadata about the code.
+
+    Returns:
+        Variable: The variable object corresponding to the last member of the structure.
+
+    Raises:
+        MemberNotFound: If the structure member is not found.
+    """
     # The first part will be the root
     split_contents = contents.split("%", 1)
 
@@ -173,7 +210,18 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
 
 def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     """
-    Determines the type of the contents provided as a string of code.
+    Determines the type of a given string of code.
+
+    Parameters:
+        contents (str): The string representation of the code.
+        procedure (Procedure): The procedure context to analyze.
+        vault (Vault): The vault containing metadata about the code.
+
+    Returns:
+        str: The type of the contents.
+
+    Raises:
+        TypeOfContent: If the type of the contents cannot be determined.
     """
     contents = contents.replace(" ", "").strip()
 
@@ -269,7 +317,21 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     raise Error.TypeOfContent(f"Type of content for the argument {contents!r}: not found")
 
 
-def get_intrinsic_type(function_call, procedure, vault):
+def get_intrinsic_type(function_call: str, procedure: Procedure, vault: 'Vault'):
+    """
+    Determines the type of an intrinsic function call.
+
+    Parameters:
+        function_call (str): The string representation of the intrinsic function call.
+        procedure (Procedure): The procedure context to analyze.
+        vault (Vault): The vault containing metadata about the code.
+
+    Returns:
+        str: The type of the intrinsic function call.
+
+    Raises:
+        ValueError: If the intrinsic function type is not defined in the metadata.
+    """
     function_name = CallManager.find_called_function(function_call)
     try:
         intrinsic_type = SourceManager.list_of_intrinsics[function_name.lower()]
@@ -288,6 +350,17 @@ def get_intrinsic_type(function_call, procedure, vault):
 
 
 def get_function_type(function_call, procedure: Procedure, vault: 'Vault'):
+    """
+    Determines the return type of a function call.
+
+    Parameters:
+        function_call (str): The string representation of the function call.
+        procedure (Procedure): The procedure context to analyze.
+        vault (Vault): The vault containing metadata about the code.
+
+    Returns:
+        str: The return type of the function.
+    """
     # Check if is an intrinsic
     intrinsic = NatureDeterminer.has_intrinsics(function_call)
     # Avoid to match with function  that has intrinsic as argument: iom_axis(size(rd3,3)) is NOT an intrinsic
@@ -304,7 +377,17 @@ def get_function_type(function_call, procedure: Procedure, vault: 'Vault'):
 
 
 def get_dimension_of_contents(contents: str, block: Procedure, vault: 'Vault'):
-    """Given an argument, return the dimension, taking into account type, intrinsics applied, or presence of slices"""
+    """
+    Determines the dimensionality of a given variable or expression.
+
+    Parameters:
+        contents (str): The string representation of the variable or expression.
+        block (Procedure): The procedure context to analyze.
+        vault (Vault): The vault containing metadata about the code.
+
+    Returns:
+        int: The dimensionality of the contents.
+    """
     # Matches arrays in the form of (/a,b,c/) or [a,b,c]
     if NatureDeterminer.is_hardcoded_array(contents):
         return 1
@@ -381,6 +464,22 @@ def get_dimension_of_contents(contents: str, block: Procedure, vault: 'Vault'):
 
 
 def get_interface(arguments: List[str], interface: Interface, block: Procedure, vault: 'Vault', uniform_intent=None):
+    """
+    Determines the specific interface subroutine that matches the given arguments.
+
+    Parameters:
+        arguments (list[str]): A list of arguments passed to the interface.
+        interface (Interface): The interface object to search within.
+        block (Procedure): The procedure context to analyze.
+        vault (Vault): The vault containing metadata about the code.
+        uniform_intent (str, optional): An intent to filter by (e.g., 'in', 'out').
+
+    Returns:
+        Subprogram: The subprogram within the interface that matches the arguments.
+
+    Raises:
+        InterfaceNotFound: If no matching routine is found.
+    """
     optional_da = []
     for subprogram in interface.subprogram:
         for da in subprogram.dummy_arguments:
@@ -409,7 +508,21 @@ def get_interface(arguments: List[str], interface: Interface, block: Procedure, 
 
 
 def get_interface_from_mandatory_arguments(interface: Interface, argument_types: List[str], argument_dimensions: List[int], uniform_intent):
-    """Based on mandatory argument types and dimension, see which interface subroutine matches"""
+    """
+    Matches a specific subprogram in an interface based on mandatory arguments.
+
+    Parameters:
+        interface (Interface): The interface to analyze.
+        argument_types (list[str]): The types of the mandatory arguments.
+        argument_dimensions (list[int]): The dimensions of the mandatory arguments.
+        uniform_intent (str, optional): An intent to filter by.
+
+    Returns:
+        Subprogram: The matching subprogram.
+
+    Raises:
+        InterfaceNotFound: If no matching subprogram is found.
+    """
     # Sort the interface by number of mandatory arguments
     interface.subprogram.sort(key=lambda x: len(x.mandatory_da), reverse=True)
     # Search among those subroutines that have enough arguments to match
@@ -446,6 +559,15 @@ def get_interface_from_mandatory_arguments(interface: Interface, argument_types:
 
 
 def get_type_of_real_cast(string: str):
+    """
+    Determines the type of a real cast operation based on its arguments.
+
+    Parameters:
+        string (str): The string representation of the cast operation.
+
+    Returns:
+        str: The type of the real cast (e.g., 'sp', 'dp', etc.).
+    """
     # Leave only the arguments
     arguments = CallManager.find_call_arguments(string)
     if len(arguments) == 1:

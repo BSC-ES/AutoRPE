@@ -1,3 +1,5 @@
+import argparse
+
 def create_output_folder(original_input_src, new_folder_name):
     from shutil import rmtree, copytree
     from os.path import isdir
@@ -8,20 +10,25 @@ def create_output_folder(original_input_src, new_folder_name):
     return folder_list
 
 
-def get_command_line_arguments():
-    import argparse
+def get_parser() -> argparse.ArgumentParser:
     from AutoRPE.UtilsRPE.Error import PathType
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--preprocessed-input-files", required=True, type=PathType(exists=True, type="dir"),
-                        help="Path to the preprocessed sources")
+                        help="Path to the preprocessed sources.")
     parser.add_argument("--output-folder", required=True, type=PathType(exists=True, type='dir'),
-                        help="Path where the mixed-precision version of the src will be stored")
+                        help="Path where the mixed-precision version of the sources will be stored.")
     parser.add_argument("--root-namelist", required=True, type=PathType(exists=True, type='file'),
-                        help="Path to the configuration used to run the root node")
+                        help="Path to the configuration used to run the root node.")
     parser.add_argument("--vault", default=None, type=PathType(exists=True, type="file"),
-                        help="For debug purposes, once it is created, it can be recycled for further runs")
+                        help="Path to the database. For debug purposes, once it is created, it can be recycled for further runs.")
     parser.add_argument("--database-name", default="vault.pkl",
-                        help="Filename of the output database")
+                        help="Filename of the output database.")
+    return parser
+
+
+def get_command_line_arguments():
+    parser = get_parser()
     return parser.parse_args()
 
 

@@ -11,6 +11,8 @@ from os.path import isdir
 from shutil import rmtree
 import random
 
+import argparse
+
 
 def load_list_of_files_to_keep_unmodified(filename):
     from os.path import isfile
@@ -42,25 +44,30 @@ def load_list_of_real_to_keep_unmodified(filename):
         raise Error.ExceptionNotManaged("No black list file found")
 
 
-
-def get_command_line_arguments():
-    import argparse
+def get_parser() -> argparse.ArgumentParser:
     from AutoRPE.UtilsRPE.Error import PathType
     from os.path import isfile, abspath, dirname
+
     parser = argparse.ArgumentParser()
     parser.add_argument("-i", "--input-sources", required=True, type=PathType(exists=True, type='dir'),
-                        help="Path to a folder that contains the preprocessed code source")
+                        help="Path to a folder that contains the preprocessed code source.")
     parser.add_argument("-o", "--output-sources", default="SourcesWithRPE",
-                        help="Path to the folder that will contain the AutoRPE implementation ")
+                        help="Path to the folder that will contain the AutoRPE implementation.")
     parser.add_argument("--database-name", default="vault.pkl",
-                        help="Filename of the output database")
+                        help="Filename of the output database.")
     parser.add_argument("--black-list-file",
                         default=dirname(abspath(__file__)) + "/../AdditionalFiles/list_of_files_to_keep_unmodified.txt",
-                        help="Name of files that should maintain REAL variables declarations")
+                        help="Name of files that should maintain REAL variables declarations.")
     parser.add_argument("--namelist-path", default="namelist_precisions",
-                        help="Path to the output  Namelist that will specify all variable's precision")
+                        help="Path to the output namelist that will specify all variables' precision.")
 
+    return parser
+
+
+def get_command_line_arguments():
+    parser = get_parser()
     return parser.parse_args()
+
 
 
 def main():
