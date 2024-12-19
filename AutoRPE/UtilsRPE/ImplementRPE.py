@@ -1,3 +1,4 @@
+from __future__ import annotations
 from tqdm import tqdm
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
@@ -10,6 +11,9 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
+import AutoRPE.UtilsRPE.Classes.Variable as Variable
+import AutoRPE.UtilsRPE.Classes.Module as Module
+import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
 from AutoRPE.UtilsRPE.logger import clean_line, logger
 from AutoRPE.UtilsRPE.Classes.Subprogram import SubRoutine
 import re
@@ -26,7 +30,21 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "huge"]
 
 
-def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
+def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str]) -> ImplementRPE.vault:
+    """
+    Implements the Reduced Precision Emulator (RPE) for the source code located in `path_to_input_sources`
+    and stores the modified sources in `path_to_output_sources`. Additionally, a database (referred to as
+    vault) is created to store detailed information about the source code, including functions, subroutines,
+    modules, variables and their precisions, and all corresponding dependencies.
+
+    Parameters:
+        path_to_input_sources: The directory of the original pre-processed sources.
+        path_to_output_sources: The directory where modified sources will be saved.
+        blacklist: list of files that should not be modified by the tool.
+
+    Returns:
+        Vault: Database with all the information of the code.
+    """
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
                                extension=".f90")
@@ -52,18 +70,46 @@ def Implement_RPE(path_to_input_sources, path_to_output_sources, blacklist):
 
 
 class ImplementRPE:
-    def __init__(self, path_to_input_sources, path_to_output_sources, blacklist, extension=".f90"):
+    """
+    A class to implement the Reduced Precision Emulator (RPE) for Fortran source code.
+
+    This class facilitates modifying Fortran source files to use reduced precision
+    emulation, making necessary adjustments to variable declarations, function and
+    subroutine calls, interfaces, and more. It also integrates a vault for managing
+    metadata about the code, such as variables, subprograms, and modules.
+
+    Attributes:
+        output_path (str): The directory where modified sources will be saved.
+        blacklist (list): List of filenames or modules to exclude from modification.
+        vault (Vault): A database-like object containing detailed information about
+            the code structure and dependencies.
+    """
+
+    def __init__(self, path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str], extension=".f90"):
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources
         self.vault = Vault.create_database(path_to_input_sources, extension)  
 
     def save_files(self):
+        """
+        Saves all modified source files to the output directory specified during initialization.
+
+        This method iterates through all modules in the vault and writes their updated
+        content to disk.
+        """
         for module in self.vault.modules.values():
             module.save_file(self.output_path)
 
     def replace_real_with_RPE_declaration(self):
-        """Replace real variables with RPE var, checking this is allowed"""
+        """
+        Replaces declarations of real variables with RPE variables in the source files.
+
+        This method identifies real variable declarations and ensures they are
+        converted to `type(rpe_var)` where applicable. It also propagates changes
+        to dependent variables while considering constraints such as module
+        blacklists and variable usage in external subprograms.
+        """
         def ban_condition(variable):
             if variable.is_parameter:
                 return True
@@ -127,9 +173,16 @@ class ImplementRPE:
 
 
     def fix_sources(self):
+        """
+        Applies a series of fixes to the source files to integrate RPE.
+
+        This includes adjusting parameter declarations, function and subroutine calls,
+        read/write statements, interfaces, and pointer assignments to ensure compatibility
+        with RPE.
+        """
         n_of_modules = len(self.vault.modules)
 
-        # This fix all modules at a time, execute it just once: Remove indistinguishable  interfaces
+        # This fixes all modules at a time, execute it just once: Remove indistinguishable  interfaces
         self.fix_interfaces()
 
         for module in tqdm(self.vault.modules.values(), desc="Fixing modules"):
@@ -153,13 +206,28 @@ class ImplementRPE:
 
         self.fix_subprogram_calls()
 
-    def fix_pure_functions(self, module):
+    def fix_pure_functions(self, module:Module):
+        """
+        Removes the `pure` attribute from function declarations in a given module.
+
+        Parameters:
+            module (Module): The module object containing the lines of source code to modify.
+        """
         for _index, line in enumerate(module.lines):
             if re.search(RegexPattern.pure_function_declaration, line, flags=re.IGNORECASE):
                 module.lines[_index] = re.sub(RegexPattern.pure_function_declaration, "function ", line,
                                               flags=re.IGNORECASE)
 
-    def fix_parameter_declaration(self, module):
+    def fix_parameter_declaration(self, module:Module):
+        """
+        Adjusts parameter declarations in a module to comply with RPE requirements.
+
+        This includes converting parameter declarations with assignments to use
+        the RPE constructor where necessary.
+
+        Parameters:
+            module (Module): The module object containing the lines of source code to modify.
+        """
         # If there's an assignation whe have to convert everything to an rpe constructor call
         for _index, line in enumerate(module.lines):
             if re.search(RegexPattern.rpe_parameter_declaration, line, flags=re.I):
@@ -196,8 +264,20 @@ class ImplementRPE:
                 if self.vault.variables[indx].type == 'rpe_var':
                     module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
 
-    def get_assignation_real_part(self, procedure, argument, line, type_of_exception):
-        """Return the real part of the rpe expression passed"""
+    def get_assignation_real_part(self, procedure: Procedure, argument: str, type_of_exception: str):
+        """
+        Extracts the real part of an RPE variable or expression during an assignment.
+
+        Parameters:
+            procedure: The procedure containing the assignment.
+            argument: The argument being assigned.
+            line: The source code line containing the assignment.
+            type_of_exception: The type of special handling needed for the assignment
+                            (e.g., intrinsic, operation, etc.).
+
+        Returns:
+            str: The modified assignment string with the real part extracted.
+        """
         # The assignation is made with a simple RPE variable
         if type_of_exception == "rpe_var":
 
@@ -218,7 +298,11 @@ class ImplementRPE:
 
     def fix_interfaces(self):
         """
-        Substituting sp/dp real with RPE var, some interfaces are become indistinguishable
+        Fixes indistinguishable interfaces by resolving conflicts caused by
+        substituting `sp/dp` real types with `rpe_var`.
+
+        This ensures that module procedures are properly updated to match
+        the expected interfaces.
         """
         all_interfaces = self.vault.interfaces_dictionary
         interfaces_to_fix = [interface for interface in all_interfaces
@@ -244,6 +328,15 @@ class ImplementRPE:
                         raise Error.ExceptionNotManaged("An indistinguishable interface was not fixed!")
 
     def fix_derived_type_constructor(self, module):
+        """
+        Adjusts calls to derived type constructors in the given module to be compatible with RPE.
+
+        This method ensures that arguments passed to derived type constructors
+        match the expected type, performing conversions if necessary.
+
+        Parameters:
+            module: The module object containing the lines of source code to modify.
+        """
         for line_index, line in enumerate(module.lines):
             called_derived_type = self._call_to_derived_type_constructor(line, module.module_name)
             if called_derived_type and not called_derived_type.is_external:
@@ -350,12 +443,26 @@ class ImplementRPE:
                             arguments[argument_index] = "real( %s )" % argument
                 module.lines[l_index] = write_statement + " " + ", ".join(arguments)
 
-    def fix_read_and_write_calls(self, module):
+    def fix_read_and_write_calls(self, module: Module):
+        """
+        Adjusts read and write calls in a module to handle RPE variables correctly.
+
+        Parameters:
+            module (Module): The module object containing the lines of source code to modify.
+        """
         self._fix_read_calls(module)
         self._fix_write_calls(module)
 
-    def fix_pointer_assignations(self, module):
+    def fix_pointer_assignations(self, module: Module):
+        """
+        Adjusts pointer assignments in the given module to be compatible with RPE variables.
 
+        This method ensures that assignments between pointers and targets of
+        different types (e.g., `rpe_var` and standard types) are handled correctly.
+
+        Parameters:
+            module (Module): The module object containing the lines of source code to modify.
+        """
         for line_index, line in enumerate(module.lines):
             #TODO: The new timing function uses some pointing structures that are difficult to handle. For now we will just ignore it.
             # However this error clause is probably too broad.
@@ -370,7 +477,17 @@ class ImplementRPE:
                     module.lines[line_index] = line.replace(target.name, "%s%%val" % target.name)
                     raise Error.ExceptionNotManaged("Why is this happening? Are dependency propagated correctly?")
 
-    def fix_intrinsic_functions(self, module):
+    def fix_intrinsic_functions(self, module: Module):
+        """
+        Adjusts calls to intrinsic functions in the given module to handle RPE variables.
+
+        This involves identifying intrinsic function calls, determining whether
+        their arguments are RPE variables, and applying the appropriate transformations
+        to ensure compatibility.
+
+        Parameters:
+            module (Module): The module object containing the lines of source code to modify.
+        """
         # Fix all the intrinsics function that are not overloaded in the RPE library
         for _index, _line in enumerate(module.lines):
 
@@ -520,6 +637,12 @@ class ImplementRPE:
         module.lines[index] = original_line.replace(subprogram_call.call, fixed_call)
 
     def fix_subprogram_calls(self):
+        """
+        Ensures consistency between subprogram calls and their arguments.
+
+        This includes adjusting arguments passed to subprograms based on their
+        expected types and modifying the calls as needed.
+        """
         # Check if call and arguments are coherent, fix where not
         for subprogram_calls in self.vault.dictionary_of_calls.values():
             for call in subprogram_calls:
@@ -559,7 +682,20 @@ class ImplementRPE:
             # raise Error.ExceptionNotManaged("Unknown type of parameter declaration")
         return type_of_exception
 
-    def get_operation_real_part(self, argument, procedure):
+    def get_operation_real_part(self, argument: str, procedure: Procedure):
+        """
+        Extracts the real parts of RPE variables involved in an operation.
+
+        This method processes operations containing RPE variables and ensures
+        that their real parts are correctly referenced.
+
+        Parameters:
+            argument (str): The expression containing the operation.
+            procedure (Procedure): The procedure where the operation is defined.
+
+        Returns:
+            str: The operation with the real parts of RPE variables substituted.
+        """
         # Get the elements in operation
         split_elements = []
         NatureDeterminer.has_operations(argument, split_elements)
@@ -579,7 +715,20 @@ class ImplementRPE:
                                                                        argument_real_part)
         return argument_real_part
 
-    def get_intrinsic_real_part(self, string, procedure):
+    def get_intrinsic_real_part(self, string: str, procedure: Procedure):
+        """
+        Adjusts the arguments of intrinsic function calls to handle RPE variables.
+
+        This method ensures that RPE variables used as arguments in intrinsic
+        functions have their real parts correctly referenced.
+
+        Parameters:
+            string: The intrinsic function call as a string.
+            procedure: The procedure where the function call is defined.
+
+        Returns:
+            str: The modified function call with the real parts of RPE variables substituted.
+        """
         # We need to fix ALL intrinsic, because their overload is not available at declaration time
         intrinsic_argument = MaskCreator.mask_intrinsics(string)
         rpe_element = []

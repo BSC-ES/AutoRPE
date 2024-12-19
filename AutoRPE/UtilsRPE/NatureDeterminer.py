@@ -7,7 +7,16 @@ import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import re
 
 
-def is_function_declaration_statement(line):
+def is_function_declaration_statement(line: str):
+    """
+    Checks if the line contains a function declaration statement.
+    
+    Parameters:
+        line (str): A line of source code to check for a function declaration.
+
+    Returns:
+        bool: True if the line matches the syntax of a function declaration, False otherwise.
+    """
     # Remove matches inside write(*,*) statements
     # Check for function declaration syntax
     is_start = re.search(RegexPattern.function_declaration, line, re.MULTILINE | re.IGNORECASE)
@@ -16,7 +25,16 @@ def is_function_declaration_statement(line):
     return False
 
 
-def is_end_function_statement(line):
+def is_end_function_statement(line: str):
+    """
+    Checks if the line contains an 'end function' statement.
+    
+    Parameters:
+        line (str): A line of source code to check for an 'end function' statement.
+
+    Returns:
+    -   bool: True if the line matches the syntax of an 'end function' statement, False otherwise.
+    """
     is_end = re.match(RegexPattern.end_function_declaration, line, re.I)
     if is_end:
         return True
@@ -24,7 +42,18 @@ def is_end_function_statement(line):
 
 
 def is_a_number(string):
-    """Check if a string is a number and returns the type"""
+    """
+    Checks if a string is a valid number and return its type if applicable.
+
+    Parameters:
+        string (str): The string to be checked.
+
+    Returns:
+        str or bool: The type of the number (e.g., 'integer' or 'real'), or False if it's not a number.
+    
+    Raises:
+        ValueError: If the string cannot be converted to a number and does not match valid formats.
+    """
 
     # Check if is just white spaces
     if not string.strip():
@@ -66,7 +95,17 @@ def is_a_number(string):
 
 
 def is_hardcoded_array(string, array=None):
-    """Check if passed string is in form (/a, b/). If the array parameter is passed, fill it with [a,b]"""
+    """
+    Checks if the string represents a hardcoded array [form (/a, b/)] and optionally populate the
+    array parameter.
+
+    Parameters:
+        string (str): The string to check if it represents a hardcoded array.
+        array (list, optional): If provided, the array will be populated with the elements found in the array.
+
+    Returns:
+        bool: True if the string represents a hardcoded array, False otherwise.
+    """
     import AutoRPE.UtilsRPE.CallManager as CallManager
     match = re.match(RegexPattern.hardcoded_array, string)
     if match:
@@ -78,21 +117,49 @@ def is_hardcoded_array(string, array=None):
     return False
 
 
-def is_pointer_assignment(string):
+def is_pointer_assignment(string: str):
+    """
+    Checks if the string represents a pointer assignment.
+
+    Parameters:
+        string (str): The string to check if it contains a pointer assignment.
+
+    Returns:
+        bool: True if the string represents a pointer assignment, False otherwise.
+    """
     pattern = ".* => .*"
     if re.search(pattern, string, flags=re.I):
         return True
     return False
 
 
-def is_logical_comparison(string):
+def is_logical_comparison(string: str):
+    """
+    Checks if the string contains a logical comparison operator.
+
+    Parameters:
+        string (str): The string to check for logical comparison operators.
+
+    Returns:
+        bool: True if the string contains a logical comparison operator, False otherwise.
+    """
     for element in SourceManager.comparison_operators:
         if string.lower().count(element):
             return True
     return False
 
 
-def is_keyword_argument(argument, key_arg=None):
+def is_keyword_argument(argument: str, key_arg=None):
+    """
+    Checks if the argument is a keyword argument and optionally store the key-value pair.
+
+    Parameters:
+        argument (str): The argument string to check.
+        key_arg (list, optional): If provided, the list will be populated with the key and argument value.
+
+    Returns:
+        bool: True if the argument is a keyword argument, False otherwise.
+    """
     if re.search(RegexPattern.key_word_argument, argument):
         if key_arg is not None:
             [key, argument] = argument.split("=", 1)
@@ -103,12 +170,21 @@ def is_keyword_argument(argument, key_arg=None):
     return False
 
 
-def is_array(contents, check_sliced=False):
+def is_array(contents: str, check_sliced: bool=False):
+    """
+    Checks if the contents represent an array, optionally checking for slicing.
+
+    Parameters:
+        contents (str): The contents to check if they represent an array.
+        check_sliced (bool, optional): If True, the function checks if the array is sliced.
+
+    Returns:
+        bool: True if the contents represent an array, False otherwise.
+    """
     import AutoRPE.UtilsRPE.CallManager as CallManager
-    """
-        This function first does a first filter checking that the syntax is similar to a function call and afterwards
-        uses one of the two possible approaches, depending on having a vault available or not.
-    """
+    # First does a first filter checking that the syntax is similar to a function call and afterwards
+    # uses one of the two possible approaches, depending on having a vault available or not.
+
     # The syntax is be the same for vector and function (unless vector is sliced)
     m = re.match(RegexPattern.call_to_function, contents.strip(), re.I)
     if not m:
@@ -129,7 +205,17 @@ def is_array(contents, check_sliced=False):
     return False
 
 
-def has_operations(string, operand=None):
+def has_operations(string: str, operand=None):
+    """
+    Checks if the string contains mathematical operations and optionally splits the operands.
+
+    Parameters:
+        string (str): The string to check for operations.
+        operand (list, optional): If provided, the operands will be split and stored in the list.
+
+    Returns:
+        bool: True if the string contains mathematical operations, False otherwise.
+    """
     operations = ["+", "-", "*", "/"]
     # Exclude key arguments
     if is_keyword_argument(string):
@@ -174,7 +260,16 @@ def has_operations(string, operand=None):
         return True
 
 
-def has_intrinsics(string):
+def has_intrinsics(string: str):
+    """
+    Checks if the string contains any intrinsic function calls.
+
+    Parameters:
+        string (str): The string to check for intrinsic function calls.
+
+    Returns:
+        str or None: The name of the intrinsic function if found, None otherwise.
+    """
     for key in SourceManager.list_of_key:
         if string.lower().count(key):
             key_match = r"\s*[ ,(+-]%s *= *\w" % key
@@ -197,6 +292,15 @@ def has_intrinsics(string):
     return None
 
 def is_struct_element(contents: str) -> bool:
+    """
+    Checks if the contents represent a structure element (derived type).
+
+    Parameters:
+        contents (str): The contents to check for structure element notation (e.g., 'struct%element').
+
+    Returns:
+        bool: True if the contents represent a structure element, False otherwise.
+    """
     if contents.count("%"):
         return True
     return False

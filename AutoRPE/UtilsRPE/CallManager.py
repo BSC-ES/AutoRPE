@@ -1,6 +1,7 @@
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
+import AutoRPE.UtilsRPE.Classes.Vault as Vault
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
@@ -11,12 +12,29 @@ import re
 from AutoRPE.UtilsRPE.logger import clean_line, logger
 
 
-def find_called_function(string):
+def find_called_function(string: str):
+    """
+    Identifies the name of a function being called in a given string.
+
+    Parameters:
+        string (str): The input string containing the function call.
+
+    Returns:
+        str: The name of the called function.
+    """
     return re.match(RegexPattern.call_to_function, string.strip(), re.I).group(1)
 
 
-def find_call_arguments(string):
-    """Given a line with a call to a function, return different arguments, splitting by commas"""
+def find_call_arguments(string: str):
+    """
+    Extracts the arguments of a function call from a given string.
+
+    Parameters:
+        string (str): The input string containing the function call.
+
+    Returns:
+        list[str]: A list of arguments as strings.
+    """
 
     # Check contains a call
     first_parenthesis = re.search(r'\(', string)
@@ -50,7 +68,19 @@ def find_call_arguments(string):
         return [string.strip()]
 
 
-def is_call_to_function(contents, procedure, vault, called_function=[]):
+def is_call_to_function(contents: str, procedure: Procedure, vault: Vault, called_function=[]):
+    """
+    Determines if a string represents a function call.
+
+    Parameters:
+        contents (str): The input string to check.
+        procedure (Procedure): Procedure object where the call is made.
+        vault (Vault): The database containing metadata about the code.
+        called_function (list, optional): A list to store details about the called function.
+
+    Returns:
+        bool: True if the string represents a function call, False otherwise.
+    """
     from AutoRPE.UtilsRPE.NatureDeterminer import is_array
     """
     Identify if a certain string is a call to a function or it's an array.
@@ -97,7 +127,18 @@ def is_call_to_function(contents, procedure, vault, called_function=[]):
     return True
 
 
-def get_function(string, procedure, vault):
+def get_function(string: str, procedure: Procedure, vault: Vault):
+    """
+    Retrieves the function(s) being called in a given string.
+
+    Parameters:
+        string (str): The input string.
+        procedure (Procedure): The procedure where the call is made.
+        vault (Vault): The database containing metadata about the code.
+
+    Returns:
+        list: A list of function objects being called.
+    """
     from AutoRPE.UtilsRPE.NatureDeterminer import is_function_declaration_statement
     not_found = []
     ret_val = []
@@ -127,7 +168,18 @@ def get_function(string, procedure, vault):
     return ret_val
 
 
-def get_subroutine(string, procedure, vault):
+def get_subroutine(string: str, procedure: Procedure, vault: Vault):
+    """
+    Retrieves the subroutine(s) being called in a given string.
+
+    Parameters:
+        string (str): The input string.
+        procedure (Procedure): The procedure where the call is made.
+        vault (Vault): The database containing metadata about the code.
+
+    Returns:
+        list: A list of subroutine objects being called.
+    """
     if not re.search(RegexPattern.name_occurrence % 'call', string, re.I):
         return []
     else:
@@ -218,7 +270,19 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     return to_return
 
 
-def create_SubprogramCall(call, subprogram, procedure, vault):
+def create_SubprogramCall(call: str, subprogram: Subprogram, procedure: Procedure, vault: Vault):
+    """
+    Creates a `SubprogramCall` object for a given subprogram call.
+
+    Parameters:
+        call (str): The string representation of the subprogram call.
+        subprogram (Suborogram): The subprogram being called.
+        procedure (Procedure): The procedure where the call is made.
+        vault (Vault): The database containing metadata about the code.
+
+    Returns:
+        SubprogramCall: The created `SubprogramCall` object.
+    """
     # Interfaces can be called both with function name or the interface name
     subprogram_name = subprogram.name
     if subprogram.interface:
@@ -234,6 +298,20 @@ def create_SubprogramCall(call, subprogram, procedure, vault):
 
 
 class SubprogramCall:
+    """
+    Represents a call to a subprogram (function or subroutine) in the source code.
+
+    Attributes:
+        name (str): The name of the subprogram being called.
+        subprogram (Subprogram): The subprogram object representing the called subprogram.
+        is_external (bool): Whether the subprogram is external.
+        block: The block in which the call is made.
+        arguments (list): The actual arguments passed to the subprogram.
+        dummy_arguments (list): The expected dummy arguments for the subprogram.
+        cast: The type cast applied to the arguments, if any.
+        line_info: Information about the line in which the call occurs.
+        index (int): The index of the call in the source line.
+    """
     def __init__(self, name, subprogram, block):
         self.name = name
         self.subprogram = subprogram
@@ -247,7 +325,15 @@ class SubprogramCall:
 
     @property
     def call(self):
-        """Search for subprogram self.name on given line number, and return the call"""
+        """
+        Retrieves the string representation of the subprogram call.
+
+        Returns:
+            str: The subprogram call as a string.
+
+        Raises:
+            ExceptionNotManaged: If the line information is not filled or the call cannot be located.
+        """
         import re
         if self.line_info is None:
             raise Error.ExceptionNotManaged("Line info has not been filled yet")
@@ -272,7 +358,15 @@ class SubprogramCall:
 
     @call.setter
     def call(self, updated_call):
-        """Update the call by updating the proper module line"""
+        """
+        Updates the subprogram call in the source code.
+
+        Parameters:
+            updated_call (str): The updated string representation of the call.
+
+        Raises:
+            ExceptionNotManaged: If the line information is not filled.
+        """
         import re
         if self.line_info is None:
             raise Error.ExceptionNotManaged("Line info has not been filled yet")
@@ -286,12 +380,23 @@ class SubprogramCall:
         module.lines[line_number] = line
 
     def check_argument_consistency(self):
+        """
+        Verifies the consistency between the arguments passed to the subprogram
+        and the expected dummy arguments.
+        """
         for du, aa in zip(self.dummy_arguments, self.arguments):
             if du.intent in ['out', 'inout'] and aa.variable is None and aa.type != "external":
                 clean_line()
                 logger.warn(f"Variable {du.name!r} should have intent in {self.subprogram.name}")
 
     def fill_dummy_arg(self, call=None):
+        """
+        Populates the list of dummy arguments for the subprogram call.
+
+        Parameters:
+            call (str, optional): The string representation of the call. If not provided,
+                                  the existing call in the object is used.
+        """
         import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
         if call is None:
             call = self.call
@@ -309,6 +414,14 @@ class SubprogramCall:
                 self.dummy_arguments.append(dummy_var)
 
     def update_actual_arguments(self, vault, call=None):
+        """
+        Updates the list of actual arguments for the subprogram call.
+
+        Parameters:
+            vault: The vault object containing metadata about the code.
+            call (str, optional): The string representation of the call. If not provided,
+                                the existing call in the object is used.
+        """
         import AutoRPE.UtilsRPE.Getter as Getter
         import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 
