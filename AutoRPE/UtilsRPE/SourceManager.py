@@ -4,7 +4,20 @@ import numpy as np
 
 
 # Get all files contained in a source path (recursive)
-def expand_sources(source_path):
+def expand_sources(source_path: str):
+    """
+    Recursively gets all source files with a Fortran extension (.f, .F, .f90, .F90)
+    from the specified directory.
+
+    Parameters:
+        source_path (str): The directory to search for source files.
+
+    Returns:
+        list: A sorted list of file paths matching the Fortran source file pattern.
+
+    Raises:
+        OSError: If there is an issue accessing the directory.
+    """
     from os import walk
     from os.path import join
     import re
@@ -17,7 +30,17 @@ def expand_sources(source_path):
 
 
 # Gets the file path of the corresponding module
-def match_module_and_filename(module, filenames):
+def match_module_and_filename(module: str, filenames: list[str]):
+    """
+    Returns a list of filenames matching the module name with a Fortran extension.
+
+    Parameters:
+        module (str): The module name to search for.
+        filenames (list[str]): A list of filenames to search through.
+
+    Returns:
+        list: A list of filenames that match the module name and Fortran extension.
+    """
     import re
     pattern = r".*/%s\.[fFh90]" % module
     matches = [fn for fn in filenames if re.match(pattern, fn)]
@@ -25,6 +48,12 @@ def match_module_and_filename(module, filenames):
 
 
 def load_intrinsics():
+    """
+    Loads the list of Fortran intrinsics from a hardcoded file.
+
+    Returns:
+        dict: A dictionary mapping the lowercase name of each intrinsic to its corresponding name.
+    """
     package_directory = dirname(abspath(__file__))
     # Hardcoded path to file.
     with open(package_directory + "/../AdditionalFiles/fortran_intrinsics") as f:
@@ -33,9 +62,20 @@ def load_intrinsics():
     return intrinsics
 
 
-def load_variable_list(filename, vault, is_used=False, precision=False):
-    """Recreate the list of banned variables from the info in comments of banned variable list, because
-    if the AutoRPE version changed during the workflow the ids would no longer correspond to the right variables!"""
+def load_variable_list(filename: str, vault: 'Vault', is_used: bool=False, precision: bool=False):
+    """
+    Loads and processes a list of banned variables from a file, with options to
+    separate by usage or apply precision settings.
+
+    Parameters:
+        filename (str): The path to the file containing variable data.
+        vault (object): The vault containing variable data to be matched.
+        is_used (bool): If True, separates variables by whether they are used or not.
+        precision (bool): If True, applies precision settings to variables.
+
+    Returns:
+        list: A list of variables (or two lists if `is_used` is True).
+    """
     from numpy import genfromtxt
     if filename is None:
         return []
@@ -110,7 +150,18 @@ allowed_externals = ['histwrite',
 list_of_intrinsics = load_intrinsics()
 
 
-def load_list_of_files_to_keep_unmodified(filename=None):
+def load_list_of_files_to_keep_unmodified(filename: str=None):
+    """
+    Loads a list of files to keep unmodified from a specified file (defaults to a hardcoded path).
+    Returns a list of file paths, excluding comments.
+
+    Parameters:
+        filename (str, optional): The path to the file containing the list of files. 
+            Defaults to a hardcoded path.
+
+    Returns:
+        list: A list of file paths to keep unmodified.
+    """
     if filename is None:
         package_directory = dirname(abspath(__file__))
         filename = package_directory + "/../AdditionalFiles/list_of_files_to_keep_unmodified.txt"

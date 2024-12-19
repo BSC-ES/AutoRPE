@@ -171,7 +171,21 @@ assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 CAST = r'CAST(SP|DP)'
 
 
-def escape_string(string, strict=True):
+def escape_string(string: str, strict: bool=True):
+    """
+    Escapes a given string to make it compatible with regular expressions.
+    The function ensures that special characters like "+", "-", "*", and "."
+    are escaped, and that word boundaries are added where appropriate.
+    Additionally, it can apply stricter conditions to avoid matching certain
+    structures or patterns (like names followed by parentheses or arrays).
+
+    Parameters:
+        string (str): The string to escape.
+        strict (bool): Whether to apply strict escaping (default is True).
+
+    Returns:
+        str: The escaped string suitable for use in regular expressions.
+    """
     import re
     escaped_string = string
     # In case string does start with a char we'll add the \b to indicate a word border
@@ -200,7 +214,20 @@ def escape_string(string, strict=True):
     return escaped_string
 
 
-def escape_deindexed_structures(string):
+def escape_deindexed_structures(string: str):
+    """
+    Modifies the provided string to handle structures with indexed members
+    (i.e., using "%").
+    The function adds the appropriate regular expression format for structures
+    to ensure proper matching, including handling nested structures.
+
+    Parameters:
+        string (str): The string representing the structure to escape.
+
+    Returns:
+        str: The modified string suitable for use in regular expressions,
+             accounting for structure members and indexing.
+    """
     arguments = string.split("%")
     arguments[-1] = "%" + arguments[-1] + r"\b"
     arguments[0] = arguments[0] + r"[\w\( \),\d]*"

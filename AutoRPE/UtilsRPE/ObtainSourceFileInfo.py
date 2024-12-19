@@ -17,7 +17,21 @@ from AutoRPE.UtilsRPE.logger import clean_line, logger
 import re
 
 
-def parse_sources(file_list, vault, extension):
+def parse_sources(file_list: list, vault: 'Vault', extension: str):
+    """
+    Parses a list of source files and extracts relevant information into a vault structure.
+
+    This function processes subprograms, variables, derived types, and more from the given source files.
+    It identifies subroutines, functions, and module variables, then stores them in the vault.
+
+    Parameters:
+        file_list (list): List of source files to be parsed.
+        vault (Vault): The database to store extracted information from the code.
+        extension (str): The file extension to be used during parsing.
+
+    Returns:
+        Vault: The updated vault containing parsed information.
+    """
     import functools
     import operator
     # Parsing subprograms and storing info in Module structures.
@@ -114,7 +128,16 @@ def parse_sources(file_list, vault, extension):
     return vault
 
 
-def add_module_subprogram(vault):
+def add_module_subprogram(vault: 'Vault'):
+    """
+    Adds subprograms and associated information to each module in the vault.
+
+    This function assigns subprograms (functions, subroutines, interfaces) to each module and
+    stores information about accessible and indirectly accessible subprograms.
+
+    Parameters:
+        vault (Vault): The database containing modules and related information.
+    """
     block_list = vault.get_block_list(only_class=['Function', 'SubRoutine', 'Interface'])
     for module in vault.modules.values():
         module.subprogram = [b for b in block_list if b.module == module]
@@ -122,7 +145,21 @@ def add_module_subprogram(vault):
         module.indirect_accessible_sbp = [b for b in block_list if b.module in module.indirect_accessible_mod]
 
 
-def get_dummy_arguments(module, index):
+def get_dummy_arguments(module: Module, index: int):
+    """
+    Retrieves the subroutine name and its dummy arguments from a specific line in the module.
+
+    Given the line number in the module, this function extracts the subroutine name and any associated
+    dummy arguments, handling special cases like function declarations with kind attributes.
+
+    Parameters:
+        module (Module): The module containing the source code.
+        index (int): The line number to examine in the module.
+
+    Returns:
+        tuple: A tuple where the first element is the subroutine name (str) and the second element is
+               a list of dummy arguments (list of str).
+    """
     # Definition: Given a line number, returns the subroutine name and the dummy arguments (in case they exist)
     # Input: integer with line number
     # Output: tuple with routine name and list of dummy arguments
@@ -148,8 +185,20 @@ def get_dummy_arguments(module, index):
     return name, dummy_arguments
 
 
-def find_subprogram_declaration(module, _subprogram_start, _subprogram_end,
-                                obj_to_find=RegexPattern.variable_declaration):
+def find_subprogram_declaration(module: Module, _subprogram_start: int, _subprogram_end: int,
+                                obj_to_find: str=RegexPattern.variable_declaration):
+    """
+    Finds and returns a list of variable declarations within a subprogram, given its start and end lines.
+
+    Parameters:
+        module (Module): The module containing the subprogram's source code.
+        _subprogram_start (int): The starting line number of the subprogram.
+        _subprogram_end (int): The ending line number of the subprogram.
+        obj_to_find (Pattern): A regular expression pattern for identifying variable declarations..
+
+    Returns:
+        list: A list of strings containing variable declarations within the subprogram.
+    """
     # Definition: Given the line numbers where a routine starts and ends,
     # return list of strings containing declarations
     # TODO: manage cases in which a routine contains other functions declarations.
@@ -175,6 +224,20 @@ def find_subprogram_declaration(module, _subprogram_start, _subprogram_end,
 
 
 def add_struct_members(file, structure):
+    """
+    Adds members of a structure to the main routine of the file. Given a structure, this method
+    finds its members and adds them as variables to the 'main' routine of the provided file, if available.
+
+    Parameters:
+        file (File): The file object containing the structure and routines.
+        structure (Structure): The structure object containing variables to be added to the main routine.
+
+    Returns:
+        None
+
+    Raises:
+        UnboundLocalError: If the 'main' routine is not found in the file.
+    """
     # Definition: Given the routine name, the name of the dummy arguments and the lines containing declarations,
     # this method finds the attributes of each dummy arguments and adds all the information
     # into the object variable "routines".
@@ -196,6 +259,28 @@ def add_struct_members(file, structure):
 
 def create_subprogram(module, header, routine_name, dummy_arguments, var_declarations, used_modules,
                       subprogram_type):
+    """
+    Creates a subprogram (function or subroutine) with its associated variables and attributes.
+
+    This function creates a subprogram object (function or subroutine) by processing its header, dummy arguments,
+    variable declarations, and used modules. It determines the return value for functions and assigns appropriate
+    attributes to the variables, including type, dimension, intent, and optional status.
+
+    Parameters:
+        module (Module): The module containing the subprogram.
+        header (str): The header string of the subprogram.
+        routine_name (str): The name of the subprogram.
+        dummy_arguments (list): A list of dummy arguments for the subprogram.
+        var_declarations (list): A list of variable declarations within the subprogram.
+        used_modules (list): A list of modules used by the subprogram.
+        subprogram_type (Subprogram): The type of the subprogram (Function or SubRoutine).
+
+    Returns:
+        Subprogram: The created subprogram object with associated variables and attributes.
+
+    Raises:
+        ValueError: If the subprogram type is not recognized (i.e., not a Function or SubRoutine).
+    """
     if subprogram_type == Subprogram.Function:
         # Retrieve the ret_val name
         ret_type, ret_val = find_function_type_from_header(header, var_declarations)
@@ -281,6 +366,23 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
 
 
 def find_subroutines(module, vault):
+    """
+    Finds subroutine declarations within a module, extracts their attributes, and stores them in the vault.
+
+    This function scans the module's source code for subroutine declarations, identifies their names, dummy arguments,
+    variable declarations, and used modules. It creates subroutine objects with appropriate attributes and adds them
+    to the vault. It also identifies any internal subroutines declared within the subroutine's scope.
+
+    Parameters:
+        module (Module): The module containing the source code to scan for subroutine declarations.
+        vault (Vault): The vault object where subroutines and their associated information are stored.
+
+    Returns:
+        None
+
+    Raises:
+        Error.SubprogramNotFound: If the corresponding `end subroutine` statement for a subroutine cannot be found.
+    """
     #  Looks into the sourcefile for routine declarations, storing
     #  name, type, dimensions and optionality of the arguments.
 
@@ -328,7 +430,20 @@ def find_subroutines(module, vault):
             vault.add_block(subroutine)
 
 
-def add_external_subprogram(unknown_calls, vault):
+def add_external_subprogram(unknown_calls, vault: 'Vault'):
+    """
+    Adds external subprogram calls to the vault, marking variables used in external subprograms.
+
+    This function stores external subprogram calls in the vault's block dictionary and marks variables used in
+    these calls as involved in external subprograms.
+
+    Parameters:
+        unknown_calls (UnknownCalls): The object containing subprogram calls that are not yet recognized.
+        vault (Vault): The vault object where subprogram call information and associated variables are stored.
+
+    Returns:
+        None
+    """
     for subprogram_call in unknown_calls.args[0]:
         # Stores the external call in the database
         sbp_type = type(subprogram_call.subprogram).__name__
@@ -339,7 +454,20 @@ def add_external_subprogram(unknown_calls, vault):
                 arg.variable.is_used_in_external = subprogram_call.name
 
 
-def fill_line_info_call(vault):
+def fill_line_info_call(vault: 'Vault'):
+    """
+    Populates the line information in the vault by processing function and subroutine calls in each module's line info.
+
+    Iterates through each module and its line information, identifying function and subroutine calls. If a call
+    corresponds to an unknown subprogram, it adds the external subprogram to the vault. The information is stored
+    in the vault's dictionary of calls, with the key being the subprogram's name (or module name for non-external calls).
+
+    Parameters:
+        vault (Vault): The vault object containing the modules and their associated data.
+
+    Returns:
+        None
+    """
     for module in tqdm(vault.modules.values(), desc="Fill info line module"):
         for line_info in module.line_info:
             # Remove if condition
@@ -380,9 +508,16 @@ def fill_line_info_call(vault):
     print("\n")
 
 
-def check_external_function(vault):
-    """Check that the name of a subprogram identified as external is not in reality an internal procedure misspelled
-       This avoids variable being excluded from the analysis (var used in external function are kept real)
+def check_external_function(vault: 'Vault'):
+    """
+    Verifies that external subprograms are not mistakenly identified as internal due to misspelling,
+    ensuring that variables used in external functions are properly analyzed.
+
+    Parameters:
+        vault (Vault): The vault object containing information about subprograms and interfaces.
+
+    Returns:
+        None
     """
     list_interface = [p[0].name.lower() for p in vault.block_dictionary['Interface'].values()]
     for procedure_type in ['SubRoutine', 'Function']:
@@ -448,7 +583,20 @@ def check_external_function(vault):
 #                 procedure.level = compute_procedure_level(procedure, vault)
 
 
-def find_types(module, vault):
+def find_types(module: Module, vault: 'Vault'):
+    """
+    Scans the module for type declarations and extracts information about derived types and their members.
+
+    This function looks for type declarations, including any type extensions, and parses the variables
+    associated with each type. It then adds the derived types and their variables to the vault.
+
+    Parameters:
+        module (Module): The module containing lines of code to be analyzed for type declarations.
+        vault (Vault): The database where derived types and their variables are stored.
+
+    Returns:
+        None
+    """
     # Looks into the module lines for type declaration
     in_type_declaration = False
     derived_types = []
@@ -501,7 +649,17 @@ def find_types(module, vault):
         vault.add_block(dt)
 
 
-def find_module_variables(module):
+def find_module_variables(module: Module):
+    """
+    Extracts and processes variable declarations from a module, excluding variables within type and function
+    declaration zones.
+
+    Parameters:
+        module (Module): The module to analyze for variable declarations.
+
+    Returns:
+        None
+    """
     line_to_check = True
 
     for line in module.lines:
@@ -540,7 +698,18 @@ def find_module_variables(module):
                 module.variables.append(v)
 
 
-def find_namelist_variable(module, vault):
+def find_namelist_variable(module: Module, vault: 'Vault'):
+    """
+    Identifies variables in a namelist declaration, associates them with the module and namelist, and
+    updates their metadata.
+
+    Parameters:
+        module (Module): The module containing the namelist declarations.
+        vault (Vault): The database storing variables and their associated metadata.
+
+    Returns:
+        None
+    """
     if module.get_text().lower().count('namelist'):
         for index, line in enumerate(module.lines):
             if line.lower().strip().find("namelist") == 0:
@@ -552,7 +721,18 @@ def find_namelist_variable(module, vault):
                     var.appears_in_namelist = [module.module_name, namelist_name]
 
 
-def find_functions(module, vault):
+def find_functions(module: Module, vault: 'Vault'):
+    """
+    Extracts function declarations from a module, including their names, arguments, and attributes, and stores
+    them in the vault.
+
+    Parameters:
+        module (Module): The module containing the function declarations.
+        vault (Vault): The vault object where function metadata is stored.
+
+    Returns:
+        None
+    """
     # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
     for _index, line in enumerate(module.lines):
@@ -573,7 +753,17 @@ def find_functions(module, vault):
             vault.add_block(function)
 
 
-def find_interfaces(vault):
+def find_interfaces(vault: 'Vault'):
+    """
+    Extracts interface declarations from all modules in the vault, identifies their associated procedures,
+    and stores them as interface objects.
+
+    Parameters:
+        vault (Vault): The vault containing modules and their metadata.
+
+    Returns:
+        None
+    """
     for module in vault.modules.values():
         # Definition: Looks into the sourcefile for interface declarations, storing the name.
         for _index, _line in enumerate(module.lines):
@@ -631,7 +821,17 @@ def find_interfaces(vault):
                     s.has_mixed_interface = True
 
 
-def find_used_modules(module, vault):
+def find_used_modules(module: Module, vault: 'Vault'):
+    """
+    Parses the 'use' statements in a module to identify dependencies and imports variables or subprograms into the module.
+
+    Parameters:
+        module (Module): The module to analyze.
+        vault (Vault): The vault containing all module definitions and metadata.
+
+    Returns:
+        None
+    """
     for index, line in enumerate(module.lines):
         line = line.strip().lower()
         # First line will be the module name, skip it
@@ -673,8 +873,16 @@ def find_used_modules(module, vault):
                 module.accessible_mod.append(used_module)
 
 
-def fill_alloc_info(vault):
-    """Search for variable allocation"""
+def fill_alloc_info(vault: 'Vault'):
+    """
+    Identifies allocation and deallocation of allocatable variables and updates their metadata.
+
+    Parameters:
+        vault (Vault): The vault containing all modules, variables, and metadata.
+
+    Returns:
+        list: A list of allocatable variables with their type, dimensions, name, allocation block, and module.
+    """
 
     def find_mem_statement(var, l_i, pattern):
         # Remove conditional part, where variables can't be allocated
@@ -717,7 +925,18 @@ def fill_alloc_info(vault):
             v.is_allocatable and v.allocate_info.line_info is not None and not v.allocate_info.is_deallocated]
 
 
-def find_function_type_from_header(header, var_declaration):
+def find_function_type_from_header(header: str, var_declaration: list[str]):
+    """
+    Extracts the return type and name of a function from its header and variable declarations.
+
+    Parameters:
+        header (str): The function declaration line.
+        var_declaration (list): A list of variable declarations within the function.
+
+    Returns:
+        tuple: A pair containing the function's return type and name.
+    """
+
     # Get the function name
     fun_name = header.lower().split('function')[1]
     fun_name = fun_name.split("(")[0]
@@ -760,7 +979,16 @@ def find_function_type_from_header(header, var_declaration):
         return fun_type, fun_name
 
 
-def remove_brackets_content(string):
+def remove_brackets_content(string: str):
+    """
+    Removes the content inside parentheses, including the parentheses themselves.
+
+    Parameters:
+        string (str): The input string.
+
+    Returns:
+        str: The string with parentheses and their content removed.
+    """
     op = [i for i, x in enumerate(string) if x == "("]
     cp = [i for i, x in enumerate(string) if x == ")"]
     _new_line = []
@@ -771,7 +999,16 @@ def remove_brackets_content(string):
     return "".join(_new_line)
 
 
-def process_pointers(vault):
+def process_pointers(vault: 'Vault'):
+    """
+    Processes pointer variables in the vault, resolving their types and ensuring there are no duplicates.
+
+    Parameters:
+        vault (Vault): The vault containing the variables and types to process.
+
+    Returns:
+        None
+    """
     for var in vault.variables:
         if var.is_pointer:
             if var.is_pointer.count("type"):
@@ -801,7 +1038,17 @@ def process_pointers(vault):
 
 def handle_misspelled_variable(dummy_argument: str, variables: List[str]):
     """
-    Check if the dummy argument its in the variables list in a case insensitive way.
+    Checks if a dummy argument is in the variables list, case insensitively.
+
+    Parameters:
+        dummy_argument (str): The dummy argument to check.
+        variables (List[str]): The list of variables to search.
+
+    Returns:
+        str: The matching variable if found.
+
+    Raises:
+        Error.VariableNotFound: If no matching variable is found.
     """
     for variable in variables:
         if dummy_argument.lower() == variable.lower():
@@ -810,10 +1057,18 @@ def handle_misspelled_variable(dummy_argument: str, variables: List[str]):
 
 
 
-def find_undefined_type_parameters(vault):
+def find_undefined_type_parameters(vault: 'Vault'):
     """
-    The purpose of this routine is to find what type corresponds to kind parameters that have been used in the code
-    but were not present in the original hardcoded lookup table.
+    Finds and assigns types to undefined kind parameters used in the code, based on the declaration.
+
+    Parameters:
+        vault: The vault containing variables and their metadata.
+
+    Returns:
+        None
+
+    Raises:
+        NotImplementedError: If multiple potential types are found for the same kind parameter.
     """
 
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
@@ -834,7 +1089,16 @@ def find_undefined_type_parameters(vault):
                 raise NotImplementedError("More than one potential type found? Please report since it neved happened with our tested codes.")
 
 
-def get_type_from_declaration(declaration):
+def get_type_from_declaration(declaration: str) -> str:
+    """
+    Extracts and deduces the type from a variable declaration.
+
+    Parameters:
+        declaration (str): The variable declaration, e.g., 'real :: var = kind_parameter'
+
+    Returns:
+        str: The deduced type based on the declaration.
+    """
     type_definition = declaration.split("=")[1].strip()
     return deduce_precision(type_definition)
 
@@ -843,7 +1107,7 @@ def deduce_precision(fortran_kind: str) -> str:
     """
     Determines if the Fortran kind specifier corresponds to single or double precision.
     
-    Args:
+    Parameters:
         fortran_kind (str): The Fortran kind specification as a string (e.g., 'kind ( 1.0D+00 )').
     
     Returns:

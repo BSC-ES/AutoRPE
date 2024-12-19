@@ -14,14 +14,28 @@ import re
 from os.path import join, isfile
 
 
-def insert_use_rp_emulator_in_function(func_name, module):
+def insert_use_rp_emulator_in_function(func_name: str, module: 'Module'):
+    """
+    Inserts a 'USE rp_emulator' statement after the function declaration in the module.
+
+    Parameters:
+        func_name (str): The name of the function to search for.
+        module (Module): The module to modify.
+    """
     for idx, line in enumerate(module.lines):
         if re.search(RegexPattern.subprogram_name_declaration % func_name, line, flags=re.IGNORECASE):
             module.lines.insert(idx + 1, "USE rp_emulator")
             return
 
 
-def insert_use_statement(vault):
+def insert_use_statement(vault: 'Vault'):
+    """
+    Adds 'USE rp_emulator' and 'USE read_precisions' to all modules and abstract interfaces
+    that contain a variable of type 'rpe_var'.
+
+    Parameters:
+        vault (Vault): The vault containing the modules and interfaces to modify.
+    """
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
     # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules.values():
@@ -41,7 +55,14 @@ def insert_use_statement(vault):
                         break
 
 
-def create_read_precisions_module(path_to_sources, vault):
+def create_read_precisions_module(path_to_sources: str, vault: 'Vault'):
+    """
+    Generates a Fortran module to read precision namelist and writes it to a file.
+
+    Parameters:
+        path_to_sources (str): The directory path where the module should be saved.
+        vault (Vault): The vault containing the variables to be processed.
+    """
     from os.path import dirname, abspath
     print("\n\nCreating module to read precision namelist...")
 
@@ -65,7 +86,13 @@ def create_read_precisions_module(path_to_sources, vault):
         output_file.write(module)
 
 
-def add_sbits_to_rpe_variables(vault):
+def add_sbits_to_rpe_variables(vault: 'Vault'):
+    """
+    Assigns significant bits to RPE variables, truncating them based on their attributes.
+
+    Parameters:
+        vault (Vault): The vault containing the variables to be processed and truncated.
+    """
     print("\n\nAssigning significant bits...")
 
     def condition(v):
@@ -191,10 +218,23 @@ def _add_argument_truncation(subprogram_call):
     return call_to_subroutine
 
 
-def insert_variable_precision_specification(variable, module_line,
-                                            if_condition="",
-                                            member_name=None,
-                                            apply_truncation=False):
+def insert_variable_precision_specification(variable: 'Variable', module_line: str,
+                                            if_condition: str="",
+                                            member_name: str=None,
+                                            apply_truncation: bool=False):
+    """
+    Adds variable precision specification to a module line, with optional truncation and condition checks.
+
+    Parameters:
+        variable (Variable): The variable whose precision is to be specified.
+        module_line (str): The module line to which the specification is added.
+        if_condition (str, optional): A condition to be applied before the specification (default is "").
+        member_name (str, optional): The name of the member to use, if the variable is part of a structure (default is None).
+        apply_truncation (bool, optional): Whether to apply truncation to the variable (default is False).
+
+    Returns:
+        str: The updated module line with the precision specification.
+    """
     # Set the variable to mutable
     variable.is_mutable = True
     # Get name of variable, or of member if specified
@@ -241,8 +281,16 @@ def _get_member_name(arg, module, line_index, vault, variable):
     return arg.split(variable.name)[0] + variable.name
 
 
-def insert_variable_precision_specification_to_allocatable(variable):
-    """Search for variable allocation and truncate afterward"""
+def insert_variable_precision_specification_to_allocatable(variable: 'Variable'):
+    """
+    Searches for the allocation of a variable and applies truncation afterward.
+
+    Parameters:
+        variable (Variable): The allocatable variable for which precision specification is to be inserted.
+
+    Returns:
+        None
+    """
 
     def find_variable(var, li, l, m):
         if re.search(RegexPattern.allocation_variable_name % var.name, l, re.I):
@@ -285,7 +333,18 @@ def _find_member_allocation(_module_lines, _var_name, _member_name):
     return None, None
 
 
-def insert_variable_precision_specification_to_allocatable_member(variable, counter_object, vault):
+def insert_variable_precision_specification_to_allocatable_member(variable: 'Variable', counter_object, vault: 'Vault'):
+    """
+    Searches for allocatable members of a variable's type and applies precision truncation to them.
+
+    Parameters:
+        variable (Variable): The variable whose allocatable members will be processed.
+        counter_object: The counter for assigning unique IDs to members.
+        vault (Vault): The vault containing the variables and modules.
+
+    Returns:
+        None
+    """
     def _condition(var, structure):
         # Is an rpe member of the encompassing structure with the pointer or allocatable attribute
         if var.type == 'rpe_var':
@@ -311,7 +370,17 @@ def insert_variable_precision_specification_to_allocatable_member(variable, coun
                 break
 
 
-def insert_variable_precision_specification_to_namelist_parameter(variable, vault):
+def insert_variable_precision_specification_to_namelist_parameter(variable: 'Variable', vault: 'Vault'):
+    """
+    Inserts variable precision specification to a namelist parameter in the corresponding module.
+
+    Parameters:
+        variable (Variable): The variable to be processed.
+        vault (Vault): The vault containing the modules and variables.
+
+    Returns:
+        None
+    """
     module = vault.modules[variable.appears_in_namelist[0]]
     for index, line in enumerate(module.lines):
         pattern3 = r"read *\(.*\b%s\b" % variable.appears_in_namelist[1]
@@ -337,6 +406,17 @@ def _find_name_to_cut(line, variable, member):
 
 
 def insert_variable_precision_to_output_dummy_with_rpe_member(variable, counter_object, vault):
+    """
+    Inserts variable precision specification for an rpe member in the output dummy.
+
+    Parameters:
+        variable (Variable): The variable to be processed.
+        counter_object: The counter for assigning ids.
+        vault (Vault): The vault containing the variables and modules.
+
+    Returns:
+        None
+    """
     def _condition(var, struct):
         # Is an rpe member of the encompassing struct with the pointer or allocatable attribute
         if var.type == 'rpe_var':
@@ -365,8 +445,16 @@ def insert_variable_precision_to_output_dummy_with_rpe_member(variable, counter_
                 variable.name, variable.procedure.module.name, variable.procedure.name))
 
 
-def insert_variable_precision_after_subroutine_call(vault):
-    """Insert truncate statement after each subroutine call, for intent out variables"""
+def insert_variable_precision_after_subroutine_call(vault: 'Vault'):
+    """
+    Inserts truncation statements after each subroutine call for variables with intent 'out'.
+
+    Parameters:
+        vault (Vault): The vault containing the subprogram calls.
+
+    Returns:
+        None
+    """
     for subprogram_call in vault.dictionary_of_calls.values():
         # No need to check function, inputs are ~copied, and sbits member will stay constant
         if isinstance(subprogram_call[0].subprogram, Subprogram.Function):
@@ -380,12 +468,32 @@ def insert_variable_precision_after_subroutine_call(vault):
                 module.lines[line_number] = line_plus_truncation
 
 
-def add_val_to_argument(argument, string):
+def add_val_to_argument(argument: str, string: str):
+    """
+    Replaces occurrences of the argument with its '%val' version in the string.
+
+    Parameters:
+        argument (str): The argument to be replaced.
+        string (str): The string where the replacement occurs.
+
+    Returns:
+        str: The string with the replaced argument.
+    """
     string = replace_variable_exact_match(argument, argument + "%val", string)
     return string
 
 
-def add_rpe_real_member_to_argument(argument, string):
+def add_rpe_real_member_to_argument(argument: str, string: str):
+    """
+    Replaces occurrences of the argument with its '%val' version in the string, handling hardcoded arrays.
+
+    Parameters:
+        argument (str): The argument to be replaced.
+        string (str): The string where the replacement occurs.
+
+    Returns:
+        str: The string with the replaced argument.
+    """
     hardcoded_array = []
     if NatureDeterminer.is_hardcoded_array(argument, hardcoded_array):
         for arg in hardcoded_array:
@@ -394,7 +502,18 @@ def add_rpe_real_member_to_argument(argument, string):
     return replace_variable_exact_match(argument, argument + "%val", string)
 
 
-def add_rpe_to_argument(argument, string, is_pointer=False):
+def add_rpe_to_argument(argument: str, string: str, is_pointer: bool=False):
+    """
+    Adds an 'rpe' or 'rpe_ptr' cast to the argument in the string if not already cast.
+
+    Parameters:
+        argument (str): The argument to be cast.
+        string (str): The string where the replacement occurs.
+        is_pointer (bool, optional): Whether to use 'rpe_ptr' for pointer types. Defaults to False.
+
+    Returns:
+        str: The string with the casted argument.
+    """
     if is_pointer:
         cast_rpe = 'rpe_ptr(%s)'
     else:
@@ -409,7 +528,17 @@ def add_rpe_to_argument(argument, string, is_pointer=False):
 
 
 # Transforms a number in an rpe variables =>  1.0 in rpe( 52, 1.0). Used to fix parameters assignation
-def add_rpe_type_constructor(argument, string):
+def add_rpe_type_constructor(argument: str, string: str):
+    """
+    Adds an 'rpe' constructor to the argument in the string, handling reshapes and arrays.
+
+    Parameters:
+        argument (str): The argument to be cast.
+        string (str): The string where the replacement occurs.
+
+    Returns:
+        str: The string with the rpe constructor applied.
+    """
     # Deal with cases of array or reshape functions
     if argument.count("RESHAPE") or re.search(r"= *\[.*\]", argument):
         # List the arguments inside the RESHAPE function and avoid adding the cast to dimensions
@@ -422,7 +551,18 @@ def add_rpe_type_constructor(argument, string):
     return replace_variable_exact_match(argument, "rpe_var( 52, " + argument + ")", string)
 
 
-def add_real_to_argument(argument, string, precision=VariablePrecision.real_id["wp"]):
+def add_real_to_argument(argument: str, string: str, precision: str=VariablePrecision.real_id["wp"]):
+    """
+    Adds 'real' type casting with specified precision to the argument in the string if not already cast.
+
+    Parameters:
+        argument (str): The argument to be cast.
+        string (str): The string where the replacement occurs.
+        precision (str, optional): The precision to apply. Defaults to VariablePrecision.real_id["wp"].
+
+    Returns:
+        str: The string with the real-cast argument.
+    """
     # Check we are not casting more than once or fixing an arg already fixed
     precision = ", " + precision
     if string.count("real(" + argument + precision + ")") == string.count(argument):
@@ -440,7 +580,16 @@ def add_real_to_argument(argument, string, precision=VariablePrecision.real_id["
     return string
 
 
-def add_real_to_array_arguments(argument):
+def add_real_to_array_arguments(argument: str):
+    """
+    Casts each element of the array argument to 'real' with 'wp' precision.
+
+    Parameters:
+        argument (str): The array argument to be cast.
+
+    Returns:
+        str: The array argument with each element cast to 'real(wp)'.
+    """
     simple_array = argument.replace("(/", "")
     simple_array = simple_array.replace("/)", "")
     clean_numbers = CallManager.find_call_arguments("(" + simple_array + ")")
@@ -454,7 +603,16 @@ def add_real_to_array_arguments(argument):
     return ret_val
 
 
-def add_rpe_to_array_arguments(argument):
+def add_rpe_to_array_arguments(argument: str):
+    """
+    Casts each element of the array argument to 'rpe_var( 52, ... )'.
+
+    Parameters:
+        argument (str): The array argument to be cast.
+
+    Returns:
+        str: The array argument with each element cast to 'rpe_var( 52, ... )'.
+    """
     if re.search(RegexPattern.hardcoded_array_parenthesis, argument): arg1, arg2 = "(/", "/)"
     if re.search(RegexPattern.hardcoded_array_brackets, argument): arg1, arg2 = "[", "]"
 
@@ -471,8 +629,18 @@ def add_rpe_to_array_arguments(argument):
     return ret_val
 
 
-def replace_variable_exact_match(piece_to_replace, replacement, string):
-    """Add a series of check to ensure just the substitution is performed in the right place"""
+def replace_variable_exact_match(piece_to_replace: str, replacement: str, string: str):
+    """
+    Replaces exact occurrences of a variable in the string, ensuring no internal replacements occur.
+
+    Parameters:
+        piece_to_replace (str): The variable to be replaced.
+        replacement (str): The replacement for the variable.
+        string (str): The string where the substitution occurs.
+
+    Returns:
+        str: The string with the exact replacement applied.
+    """
     # Before performing the substitution mask strings to avoid substitution inside them
     dict_of_substitutions = {}
     string = MaskCreator.mask_literal(string, dict_of_substitutions)
@@ -491,7 +659,20 @@ def replace_variable_exact_match(piece_to_replace, replacement, string):
     return string
 
 
-def find_subprogram_lines(subprogram, module=None):
+def find_subprogram_lines(subprogram: Subprogram, module: 'Module'=None):
+    """
+    Finds the lines in a module corresponding to the start and end of a subprogram.
+
+    Parameters:
+        subprogram (Subprogram): The subprogram whose lines are to be found.
+        module (Module, optional): The module to search in. Defaults to None, in which case the subprogram's module is used.
+
+    Returns:
+        tuple: A tuple containing the module and a list with the start and end line indices of the subprogram.
+
+    Raises:
+        Error.ProcedureNotFound: If the subprogram is not found in the module or its header files.
+    """
     indices = []
 
     if module is None:
@@ -530,8 +711,25 @@ def find_subprogram_lines(subprogram, module=None):
 
 ## PRIVATE
 
-def insert_variable_precision_to_main_variable(in_main, vault):
-    """Insert truncation for all global variables we have no way of finding first use"""
+def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault: 'Vault'):
+    """
+    Inserts truncation for all global variables with no first use tracking.
+
+    For each module that contains global variables, it creates a subroutine to assign 
+    precision truncation and adds a call to this subroutine in the main program.
+
+    Parameters:
+        in_main (list): List of global variables in the main program.
+        vault (Vault): The vault containing all modules and variables.
+    
+    Updates:
+        Modifies the lines of relevant modules to include truncation subroutines 
+        and appropriate calls to these subroutines in the main program.
+
+    Note:
+        This function handles the insertion of the `assign_sbits` subroutine and 
+        ensures that necessary `USE` statements and `CALL` statements are added.
+    """
     subroutine_calls = ""
     used_module = ""
     for module in vault.modules.values():
@@ -617,8 +815,18 @@ def insert_variable_precision_to_main_variable(in_main, vault):
     insert_module.update_module_lines()
 
 
-def insert_variable_precision_to_output_dummy(variable):
-    """Insert truncation to dummy arguments, searching first line of code where no var are declared"""
+def insert_variable_precision_to_output_dummy(variable: 'Variable'):
+    """
+    Inserts truncation for dummy arguments in the output, searching for the first line of code after variable declarations.
+    Adds truncation logic to the first line of code in the subprogram where no variables are declared, handling optional variables
+    with a conditional check for their presence.
+
+    Parameters:
+        variable (Variable): The variable for which truncation is to be added.
+
+    Returns:
+        None
+    """
     module = variable.procedure.module
     lines = [[i, l.unconditional_line] for i, l in enumerate(module.line_info)
              if l.block.name == variable.procedure.name]
@@ -633,7 +841,20 @@ def insert_variable_precision_to_output_dummy(variable):
     module.update_lineinfo()
 
 
-def find_first_use_of_member(variable, member):
+def find_first_use_of_member(variable: 'Variable', member: 'Variable'):
+    """
+    Finds the first use of a member variable in a subprogram, skipping declarations, implicit statements, and use statements.
+
+    Searches through the subprogram lines after the declaration to find the first occurrence of the member variable,
+    considering loops and where statements to avoid incorrect matches.
+
+    Parameters:
+        variable (Variable): The parent variable whose member's usage is being tracked.
+        member (Variable): The member variable to search for.
+
+    Returns:
+        tuple: The module and line index where the member is first used, along with any condition string if present.
+    """
     # Is it possible that var.module != subprogram.module?!
     subprogram = variable.procedure
     module = subprogram.module
@@ -734,18 +955,50 @@ def _in_which_type_definition(_line, type_def):
     return type_def
 
 
-def split_vars_by_allocatable(variables):
+def split_vars_by_allocatable(variables: list['Variable']):
+    """
+    Splits the variables into two lists: one with allocatable or pointer variables, and the other
+    with the remaining variables.
+
+    Parameters:
+        variables (list[Variable]): List of variables to split.
+
+    Returns:
+        tuple: Two lists, the first containing allocatable or pointer variables, and the second containing the rest.
+    """
     allocatables = [var for var in variables if (var.is_allocatable or var.is_pointer)]
     return allocatables, list(set(variables) - set(allocatables))
 
 
-def split_by_appearance_in_namelist(variables):
+def split_by_appearance_in_namelist(variables: list['Variable']):
+    """
+    Splits the variables into two lists: one with variables that appear in a namelist and the other with those that do not.
+
+    Parameters:
+        variables (list[Variable]): List of variables to split.
+
+    Returns:
+        tuple: Two lists, the first containing variables in a namelist, and the second containing those not in a namelist.
+    """
     in_namelist = [var for var in variables if var.appears_in_namelist]
     not_in_namelist = [var for var in variables if not var.appears_in_namelist]
     return in_namelist, not_in_namelist
 
 
-def split_vars_by_main(variables, vault):
+def split_vars_by_main(variables: list['Variable'], vault: 'Vault'):
+    """
+    Splits variables based on whether they are in the 'main' procedure or not, and further categorizes non-main variables by 
+    their association with derived types that contain RPE members.
+
+    Parameters:
+        variables (list[Variable]): List of variables to split.
+        vault (Vault): Object containing the global variables.
+
+    Returns:
+        tuple: Three lists, the first containing non-main variables with RPE members, 
+               the second containing non-main variables without RPE members, 
+               and the third containing variables in the main procedure.
+    """
     import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
     # Get all variables not declared global
     not_in_main = [var for var in variables if var.procedure.name != "main"]

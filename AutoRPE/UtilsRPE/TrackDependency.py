@@ -4,7 +4,18 @@ from AutoRPE.UtilsRPE.Error import VariableNotFound
 import networkx as nx
 
 
-def create_nodes(variables, graph):
+def create_nodes(variables: list['Variable'], graph:nx.Graph):
+    """
+    Creates nodes in the graph for each variable in the given list.
+
+    Parameters:
+        variables (list): A list of variables to create nodes for.
+        graph (networkx.Graph): The graph in which nodes will be created.
+
+    Raises:
+        KeyError: If a variable's `hash_id` is not found in the graph.
+        AttributeError: If the `procedure.level` attribute is missing for a variable.
+    """
     for v in variables:
         try:
             graph[v.hash_id]
@@ -28,7 +39,15 @@ def create_nodes(variables, graph):
                            type=v.type)
 
 
-def create_edges(argument, dummy, graph):
+def create_edges(argument: 'Variable', dummy: 'Variable', graph: nx.Graph):
+    """
+    Creates an edge in the graph between two variables based on their relationship.
+
+    Parameters:
+        argument (Variable): The first variable.
+        dummy (Variable): The second variable.
+        graph (networkx.Graph): The graph in which the edge will be created.
+    """
     v1, v2 = argument, dummy
     dim = v1.dimension if v1.dimension is not None else 0
     try:
@@ -42,7 +61,21 @@ def create_edges(argument, dummy, graph):
                    )
 
 
-def track_dependencies(vault, graph, var_type):
+def track_dependencies(vault: 'Vault', graph: nx.Graph, var_type: str):
+    """
+    Tracks dependencies between variables in the vault and updates the graph with nodes and edges.
+
+    Parameters:
+        vault (Vault): The vault containing variables and subprogram calls.
+        graph (networkx.Graph): The graph to update with dependency information.
+        var_type (str): The type of variables to track.
+
+    Returns:
+        None
+
+    Raises:
+        VariableNotFound: If a variable is not found in the vault while processing pointer assignments.
+    """
     total = len(vault.modules)
 
     for subprogram_call in vault.dictionary_of_calls.values():
@@ -78,7 +111,21 @@ def track_dependencies(vault, graph, var_type):
                     create_edges(ptr, target, graph)
 
 
-def create_graph(vault, graph_name, var_type):
+def create_graph(vault: 'Vault', graph_name: str, var_type: str):
+    """
+    Creates a directed graph to represent dependencies, then converts it to an undirected graph.
+
+    Parameters:
+        vault (Vault): The vault containing variables and subprogram calls.
+        graph_name (str): The name to save the graph to (optional).
+        var_type (str): The type of variables to track in the graph.
+
+    Returns:
+        networkx.Graph: The undirected graph representing dependencies.
+
+    Raises:
+        FileNotFoundError: If saving the graph to disk fails due to an invalid path.
+    """
     # Creates a graph to be filled
     graph = nx.DiGraph()
 
@@ -94,7 +141,21 @@ def create_graph(vault, graph_name, var_type):
     return graph
 
 
-def propagate_dependencies(vault, graph_name=None, var_type=VariablePrecision.real_id):
+def propagate_dependencies(vault: 'Vault', graph_name: str=None, var_type: dict=VariablePrecision.real_id):
+    """
+    Propagates dependencies by creating a graph and storing dependency information into the vault.
+
+    Parameters:
+        vault (Vault): The vault containing variables.
+        graph_name (str, optional): The name of the graph file to save (defaults to None).
+        var_type (dict, optional): The type of variables to track in the graph (defaults to `VariablePrecision.real_id`).
+
+    Returns:
+        None
+
+    Raises:
+        FileNotFoundError: If saving the graph to disk fails due to an invalid path.
+    """
     # Create graph
     graph = create_graph(vault, graph_name, var_type)
     # Get variables in clusters

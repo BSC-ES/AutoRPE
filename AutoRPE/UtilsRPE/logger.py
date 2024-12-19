@@ -18,7 +18,10 @@ logger.addHandler(ch)
 
 def clean_line():
     """
-    Function to clean the current line.
+    Clears the current line in the terminal using ANSI escape codes.
+
+    Returns:
+        None
     """
     # ANSI escape code to clear the line and move cursor to the beginning
     print("\r\033[K", end="")
