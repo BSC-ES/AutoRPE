@@ -5,7 +5,7 @@ import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
-def randStr(N):
+def _randStr(N):
     """Generates a random string with specified length"""
     import string
     import random
@@ -14,7 +14,16 @@ def randStr(N):
 
 
 def mask_literal(string, dict_of_substitutions=None):
-    """ Search for open and close of different apex and mask what's in between"""
+    """
+    Looks for open and close of different apex and mask what is in between.
+
+    Parameters:
+        string (str): String to be masked.
+        dict_of_substitutions (dict): Dictionary that contains the masked-unmasked strings to substitute.
+
+    Returns:
+        str: Masked string.
+    """
     if dict_of_substitutions is None:
         dict_of_substitutions = {}
     # Before checking for apex, check for apex with escapes
@@ -78,7 +87,7 @@ def _key_gen(string, dict_of_sbs):
         else:
             dict_key = "1@"
     else:
-        dict_key = randStr(len_string - 1)
+        dict_key = _randStr(len_string - 1)
         # Insert "@" as second char so we can still use the \bkey_dict\b regex
         dict_key = dict_key[:1] + '@' + dict_key[1:]
 
@@ -89,8 +98,21 @@ def _key_gen(string, dict_of_sbs):
         return dict_key
 
 
-def mask_keyword(line, key, dictionary_of_substitutions):
-    """Check if a variables is called following a keyword with the same name"""
+def mask_keyword(line: str, key: str, dictionary_of_substitutions: dict):
+    """
+    Masks occurrences of a specific keyword in a line by replacing them with unique placeholders.
+
+    This function identifies occurrences of a keyword assignment (e.g., `key = value`) and substitutes
+    the keyword with a placeholder, while updating a dictionary to store the original values.
+
+    Parameters:
+        line (str): The line of code in which to mask the keyword.
+        key (str): The keyword to search for and mask.
+        dictionary_of_substitutions (dict): A dictionary to store mappings between placeholders and the original values.
+
+    Returns:
+        str: The line with the specified keyword occurrences masked.
+    """
     import re
     key = RegexPattern.escape_string(key)
     match = re.finditer(r'(%s)\s*=\s*%s' % (key, key), line, re.I)
@@ -101,7 +123,21 @@ def mask_keyword(line, key, dictionary_of_substitutions):
     return line
 
 
-def remove_literals(string, dict_of_literal_sub=None):
+def remove_literals(string: str, dict_of_literal_sub: dict=None):
+    """
+    Removes literal values from a string, replacing them with spaces while maintaining the original string length.
+
+    This function masks literal values (e.g., strings in quotes) using `mask_literal`, then substitutes
+    the masked literals with spaces while preserving the length of the original string.
+
+    Parameters:
+        string (str): The input string from which literals should be removed.
+        dict_of_literal_sub (dict, optional): A dictionary to store mappings of masked literals and their original values.
+                                              If not provided, a new dictionary will be created.
+
+    Returns:
+        str: The modified string with literals replaced by spaces.
+    """
     if dict_of_literal_sub is None:
         dict_of_literal_sub = {}
     string = mask_literal(string, dict_of_literal_sub)
@@ -111,7 +147,23 @@ def remove_literals(string, dict_of_literal_sub=None):
     return string
 
 
-def mask_string_for_check_operation(string, dictionary_of_replacements=None):
+def mask_string_for_check_operation(string: str, dictionary_of_replacements: dict=None):
+    """
+    Masks various components of a string to prepare it for safe operation checks.
+
+    This function applies several masking steps to handle components like exponents, arrays, structures,
+    and function calls. It replaces these components with placeholders, allowing for safe processing of 
+    operations without interference from complex structures.
+
+    Parameters:
+        string (str): The input string to be masked.
+        dictionary_of_replacements (dict, optional): A dictionary to store mappings between placeholders 
+                                                     and the original components. If not provided, a new
+                                                     dictionary will be created.
+
+    Returns:
+        str: The masked string with brackets removed and placeholders for complex components.
+    """
     import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
     # Remove exponent in the form of d**N: it will mess up with normal operators. It will not be substituted back
     string = remove_pow(string)
@@ -134,8 +186,19 @@ def mask_string_for_check_operation(string, dictionary_of_replacements=None):
     return string
 
 
-def mask_arrays_and_structures(string, only_structures=False, dictionary_of_replacements=None):
-    """ Replace all array and structures-like patter, creating a dictionary with the substitutions"""
+def mask_arrays_and_structures(string: str, only_structures: bool=False, dictionary_of_replacements: dict=None):
+    """
+    Masks arrays and structures within a string by replacing them with randomly generated strings 
+    or placeholders, and creates a dictionary of the substitutions.
+
+    Parameters:
+        string (str): The input string containing arrays and structures to be masked.
+        only_structures (bool, optional): If True, only structure patterns are masked. Defaults to False.
+        dictionary_of_replacements (dict, optional): A dictionary to store the replacements. If None, a temporary dictionary is used.
+
+    Returns:
+        str: The modified string with arrays and structures masked.
+    """
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 
     placeholder = False
@@ -147,7 +210,7 @@ def mask_arrays_and_structures(string, only_structures=False, dictionary_of_repl
 
     # Check if the entire string is an array
     if NatureDeterminer.is_array(string) and not only_structures:
-        dict_key = randStr(len(string))
+        dict_key = _randStr(len(string))
         dictionary_of_replacements[dict_key] = string
         return dict_key
 
@@ -176,7 +239,20 @@ def mask_arrays_and_structures(string, only_structures=False, dictionary_of_repl
     return string
 
 
-def remove_pow(string):
+def remove_pow(string: str):
+    """
+    Removes exponential notation (e.g., power operations) from a string.
+
+    This function searches for instances of exponentiation (using '**' or raised powers) 
+    in the input string and removes them. It handles both simple power operations and 
+    exponentiation inside parentheses.
+
+    Parameters:
+        string (str): The input string from which exponential notations are to be removed.
+
+    Returns:
+        str: The modified string with exponential notations removed.
+    """
     import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
     exponentials_var = re.finditer(RegexPattern.number_exponentiation, string)
     # When the var is elevate to simple power, remove power
@@ -192,8 +268,18 @@ def remove_pow(string):
     return string
 
 
-def mask_functions(string, dictionary_of_replacements=None):
-    """ Once array and structures are masked, this will mask only function"""
+def mask_functions(string: str, dictionary_of_replacements: dict=None):
+    """
+    Masks function calls within the given string. Identifies and replaces all function calls in the
+    input string with a masked placeholder.
+
+    Parameters:
+        string (str): The input string containing function calls to be masked.
+        dictionary_of_replacements (dict, optional): A dictionary to store the replacements. If None, a new dictionary is created.
+
+    Returns:
+        str: The modified string with function calls masked.
+    """
     import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 
     if dictionary_of_replacements is None:
@@ -221,7 +307,18 @@ def mask_functions(string, dictionary_of_replacements=None):
     return string
 
 
-def mask_exponential(string, dictionary_of_replacements=None):
+def mask_exponential(string: str, dictionary_of_replacements: dict=None):
+    """
+    Masks exponential notations within the given string and creates a dictionary with the substitutions.
+
+    Parameters:
+        string (str): The input string containing exponential notations to be masked.
+        dictionary_of_replacements (dict, optional): A dictionary to store the replacements. 
+                                                  If None, a new dictionary is created.
+
+    Returns:
+        str: The modified string with exponential notations masked.
+    """
     """ Replace all exponential creating a dictionary with the substitutions"""
     # If no dictionary is passed, create one
     if dictionary_of_replacements is None:
@@ -236,7 +333,16 @@ def mask_exponential(string, dictionary_of_replacements=None):
     return string
 
 
-def mask_intrinsics(string):
+def mask_intrinsics(string: str):
+    """
+    Masks intrinsic function calls within the string by simplifying their arguments.
+
+    Parameters:
+        string (str): The input string containing intrinsic function calls to be masked.
+
+    Returns:
+        list: The simplified arguments or the modified string after masking.
+    """
     import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
     import AutoRPE.UtilsRPE.CallManager as CallManager
     import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
@@ -278,7 +384,17 @@ def mask_intrinsics(string):
     return called_arg
 
 
-def find_keys(string, dictionary_of_replacements=None):
+def find_keys(string: str, dictionary_of_replacements: dict=None):
+    """
+    Finds all masked keys in the given string, including those with double masks.
+
+    Parameters:
+        string (str): The input string to search for masked keys.
+        dictionary_of_replacements (dict, optional): A dictionary of replacements to filter the keys found.
+
+    Returns:
+        list: A list of masked keys found in the string, filtered by the dictionary of replacements if provided.
+    """
     # all matches with double masks (both group 0 and 1)
     double_mask_pattern = r"\b\w@(\w@\w*\b)"
     double_mask = [match.group(1) for match in re.finditer(string=string, pattern=double_mask_pattern)]              # group 1
@@ -296,13 +412,19 @@ def find_keys(string, dictionary_of_replacements=None):
         full_list = [key for key in full_list if key in dictionary_of_replacements.keys()]
     return full_list
 
-def unmask_from_dict(string, dictionary_of_replacements):
+def unmask_from_dict(string: str, dictionary_of_replacements: dict):
     """
-    Given a masked string and the dictionary that contains the replacements, it returns the unmasked
-    string. To correctly unmask strings with double-maskes (ex: "A@B@CDEF..."), the string is unmasked
-    in reverse. This works for every case except for the strings with length 2 (ex. "A@"); in these
-    cases the Regex pattern does not read it because it doesn't contain any [A-Z] symbol 'before' the @.
+    Unmasks a string using a dictionary of replacements, processing double-masked keys first (strings that
+    have been masked twice, containing two '@').
+
+    Parameters:
+        string (str or list): The masked string (or list of strings) to be unmasked.
+        dictionary_of_replacements (dict): A dictionary containing the masked keys and their replacements.
+
+    Returns:
+        str | list: The unmasked string (or list of strings) after applying the dictionary replacements.
     """
+
     if not (isinstance(string, list)):
         str_list = [string]
     else:

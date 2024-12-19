@@ -12,6 +12,7 @@ from AutoRPE.UtilsRPE.Classes.Vault import load_vault
 import re
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import argparse
 
 
 def get_namelist_name(_line):
@@ -46,23 +47,28 @@ def line_is_assignation(_line):
     return False
 
 
-def get_command_line_arguments():
-    from argparse import ArgumentParser
+def get_parser() -> argparse.ArgumentParser:
+
     help_text = """
     This script takes as arguments the path to the vault (-v/--vault) 
     created by SourcesWithRPE and a list of the namelist paths.
     """
-    parser = ArgumentParser(usage=help_text)
+    #parser = argparse.ArgumentParser(usage=help_text)
+    parser = argparse.ArgumentParser()
 
     parser.add_argument('--database', required=True, type=Error.PathType(exists=True, type='file'),
-                        help="Path to a vault generated with MakeVault")
+                        help="Path to a database (vault) generated with MakeVault.")
 
     parser.add_argument('--namelist', required=True, type=Error.PathType(exists=True, type="file"), nargs='+',
-                        help='list of namelist files')
+                        help='List of namelist files.')
 
-    args = parser.parse_args()
+    return parser
 
-    return args
+
+def get_command_line_arguments():
+    parser = get_parser()
+    return parser.parse_args()
+
 
 
 def main():

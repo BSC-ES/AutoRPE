@@ -1,6 +1,7 @@
 vault.pkl
 
 Scripts/tmp_processedsources/*
+docs/build/
 
 
 ## PyCharm .gitignore
