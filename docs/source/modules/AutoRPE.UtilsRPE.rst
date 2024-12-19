@@ -1,5 +1,5 @@
-AutoRPE.UtilsRPE
-================
+UtilsRPE
+========
 
 AutoRPE.UtilsRPE.ImplementRPE
 -----------------------------
