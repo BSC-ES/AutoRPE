@@ -561,7 +561,7 @@ def insert_variable_precision_to_main_variable(in_main, vault):
             contain_index = -1
             module.lines[contain_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[contain_index]
 
-        executable_part_index = module.main.executable_part()
+        # executable_part_index = module.main.executable_part()
         # Just before the contains statement include the declaration of function as public
         #module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
         # module.lines[executable_part_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
@@ -599,7 +599,7 @@ def insert_variable_precision_to_main_variable(in_main, vault):
     #     line_index = implicit_nones[0]
     # else:
     #     line_index = 1
-
+    subroutine_calls = "CALL read_variable_precisions\n" + subroutine_calls
     insert_module.lines[line_index] += "\n" + subroutine_calls
     # Find first use statement (no need to rebuild text, this is before all the calls)
     

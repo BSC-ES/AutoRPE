@@ -1,16 +1,44 @@
-from shutil import rmtree, copytree
-import subprocess
-from pathlib import Path
+import inspect
+import os
 import re
+import subprocess
 from collections import defaultdict
-from typing import List, Optional, Dict, Set
+from pathlib import Path
+from shutil import copytree, rmtree
+from typing import Dict, List, Optional, Set, Union
+from dataclasses import dataclass
+import logging
+
 
 import pytest
-import os
 
 
-COMPILER = "ifort"
-COMPILER = "gfortran"
+# Check for FC90 in the environment; fallback to 'gfortran' if not defined
+COMPILER = os.environ.get("FC90", "gfortran")
+
+
+def get_importing_script_path():
+    """
+    Retrieve the path of the script that imported the current module.
+
+    This function inspects the call stack, filters out internal/builtin modules,
+    removes duplicates while preserving order, and returns the directory of the 
+    first valid user-defined script that imported this module.
+
+    Returns:
+        Path: The parent directory of the script that imported the module.
+    """
+    seen = set()
+    files = [
+        Path(frame.filename).resolve()
+        for frame in inspect.stack()
+        if "importlib" not in frame.filename and "<frozen" not in frame.filename
+        and not (frame.filename in seen or seen.add(frame.filename))
+    ]
+    
+    # files[0] is this file; files[1] is the script that imported this module
+    return files[1].parent if len(files) > 1 else Path(__file__).resolve().parent
+
 
 
 class CompilationError(Exception):
@@ -39,6 +67,7 @@ def compile_fortran_sources(
         FileNotFoundError: If no Fortran source files are found in the directory.
         RuntimeError: If compilation or linking fails.
     """
+    print(f"Using compiler: {COMPILER}")
     directory = Path(directory)
     # Find all Fortran source files (*.f90) in the directory
     sources: List[Path] = sorted(directory.glob("*.f90"))
@@ -142,9 +171,12 @@ def compile_fortran_sources(
 
 
 # Define paths
-TEST_SCRIPT_PATH = Path(__file__).parent
+TEST_SCRIPT_PATH = get_importing_script_path()
+
+
 RPE_PATH = TEST_SCRIPT_PATH / "rpe"
 LOCAL_CACHE_DIR = Path.home() / ".local" / "rpe_repo_cache"
+
 
 def clone_repository(repo_url: str, cache_dir: Path, dest_path: Path):
     """
@@ -194,6 +226,7 @@ def build_tool(build_dir: Path, f90_compiler: str = "gfortran"):
         )
     print(f"Build succeeded:\n{result.stdout}")
 
+
 def cleanup_directory(path: Path):
     """
     Remove the specified directory if it exists.
@@ -201,6 +234,7 @@ def cleanup_directory(path: Path):
     if path.exists():
         rmtree(path)
         print(f"Cleaned up directory: {path}")
+
 
 # Pytest fixture
 @pytest.fixture(scope="session")
@@ -221,6 +255,89 @@ def setup_and_cleanup_rpe():
     finally:
         # Step 3: Cleanup
         cleanup_directory(RPE_PATH)
+
+
+def setup_rpe():
+    """
+    Sets up the RPE tool.
+    """
+    repo_url = "https://github.com/sparonuz/rpe.git"
+    print("Cloning repository...")
+    clone_repository(repo_url, cache_dir=LOCAL_CACHE_DIR, dest_path=RPE_PATH)
+    print("Building the tool...")
+    build_tool(RPE_PATH)
+    print("Setup completed.")
+    return RPE_PATH
+
+
+def cleanup_rpe():
+    """
+    Cleans up the RPE tool directory.
+    """
+    print("Cleaning up...")
+    cleanup_directory(RPE_PATH)
+    print("Cleanup completed.")
+
+
+# Pytest fixture
+@pytest.fixture(scope="session")
+def setup_and_cleanup_rpe():
+    """
+    Pytest fixture to set up the RPE tool and clean up after tests.
+    """
+    setup_rpe()
+    try:
+        yield  # Yield control to the tests
+    finally:
+        cleanup_rpe()
+
+
+# Some utilities to launch the compiled binaries
+@dataclass
+class Answer:
+    return_code: int
+    stdout: str
+    stderr: str
+
+
+class BinaryNotFound(Exception):
+    ...
+
+
+def launch_command(command: List[str]) -> Answer:
+    """
+    Launch a given command in bash and return an Answer object which includes the return code,
+    the stdout and the stderr.
+    :param command:
+    :return:
+    """
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    stdout, stderr = process.communicate()
+    return Answer(process.returncode, stdout.decode(), stderr.decode())
+
+
+class Executable:
+    """
+    Class to wrap a system executable and easily launch commands with it.
+    """
+    def __init__(self, binary_path: Union[Path, str]):
+        if not isinstance(binary_path, Path):
+            binary_path = Path(binary_path)
+        self.name = binary_path.name
+        self.binary_path = binary_path
+
+    def __call__(self, *args) -> Answer:
+        """
+        Calls the binary with the provided arguments and returns an Answer object
+        :param args:
+        :return:
+        """
+        command = [self.binary_path, *args]
+        answer = launch_command(command)
+        if answer.stderr.strip():
+            logging.warning(answer.stderr)
+        return answer
+
 
 
 if __name__ == "__main__":

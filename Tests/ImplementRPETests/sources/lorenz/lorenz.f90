@@ -32,7 +32,7 @@ program main
   ! Write results to CSV file
   write(10, '(a)') 'Time,X,Y,Z'
   do j = 0, n
-    write(10, '(f10.6,1x,f10.6,1x,f10.6,1x,f10.6)') t(j), x(:, j)
+    write(10, '(f10.6, ",", f10.6, ",", f10.6, ",", f10.6)') t(j), x(:, j)
   end do
 
   close(10)

@@ -4,7 +4,7 @@ from shutil import copytree, rmtree
 from tempfile import TemporaryDirectory
 from AutoRPE.UtilsRPE.ImplementRPE import Implement_RPE
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
-from utils4test import compile_fortran_sources, CompilationError, setup_and_cleanup_rpe
+from AutoRPE.Shared.common_utils import compile_fortran_sources, CompilationError, setup_and_cleanup_rpe
 
 
 # Define the base paths relative to this script

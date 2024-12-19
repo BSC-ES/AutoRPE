@@ -11,12 +11,15 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
-import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.Module as Module
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
+
+from AutoRPE.UtilsRPE.postproc.Formatter import format_fortran_content
+
 from AutoRPE.UtilsRPE.logger import clean_line, logger
 from AutoRPE.UtilsRPE.Classes.Subprogram import SubRoutine
 import re
+from pathlib import Path
 
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
@@ -63,6 +66,9 @@ def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, black
     # Save module txt files to disk
     implementer.save_files()
 
+    # Use fortran formatter with the output files
+    implementer.format_output_files()
+
     # Create the read_precisions.f90 module
     Inserter.create_read_precisions_module(path_to_output_sources, implementer.vault)
 
@@ -100,6 +106,11 @@ class ImplementRPE:
         """
         for module in self.vault.modules.values():
             module.save_file(self.output_path)
+    
+    def format_output_files(self):
+        for module in self.vault.modules.values():
+            module_file_path =  Path(self.output_path) / module.filename
+            format_fortran_content(module_file_path)
 
     def replace_real_with_RPE_declaration(self):
         """
@@ -327,7 +338,7 @@ class ImplementRPE:
                     if not match:
                         raise Error.ExceptionNotManaged("An indistinguishable interface was not fixed!")
 
-    def fix_derived_type_constructor(self, module):
+    def fix_derived_type_constructor(self, module: Module):
         """
         Adjusts calls to derived type constructors in the given module to be compatible with RPE.
 
@@ -402,7 +413,7 @@ class ImplementRPE:
                 # self.lines[line_index] = read_call + " " + read_arguments
                 module.lines[line_index] = line.replace(read_arguments, replacement)
 
-    def _fix_write_calls(self, module):
+    def _fix_write_calls(self, module: Module):
         for l_index, line in enumerate(module.lines):
             write_statement = re.search(RegexPattern.call_to_function_name % "write", line, re.I)
             if write_statement:
