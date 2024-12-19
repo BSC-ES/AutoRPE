@@ -3,6 +3,12 @@
 # i.e. double precision when implementing the emulator, single precision when modifying the code.
 
 class UndefinedPrecision:
+    """
+    A class to represent an undefined precision.
+
+    Attributes:
+        name (str): The name of the undefined precision type.
+    """
     def __init__(self, name) -> None:
         self.name = name
     ...
@@ -68,11 +74,28 @@ dictionary_of_possible_combination[frozenset([real_id["hp"], "integer"])] = real
 dictionary_of_possible_combination[frozenset(["char", "integer"])] = "char"
 
 
-def set_working_precision(working_precision):
+def set_working_precision(working_precision: str):
+    """
+    Set the value of the working precision.
+
+    Parameters:
+        working_precision (str): The precision type to set (e.g., 'sp', 'dp', 'wp').
+    """
     # Set the value of the working precision
     value_of_working_precision['wp'] = working_precision
 
-def type_are_equivalent(type1, type2, working_precision=None):
+def type_are_equivalent(type1: str, type2: str, working_precision: str=None):
+    """
+    Check if two types are equivalent, considering the working precision if needed.
+
+    Parameters:
+        type1 (str): The first type to compare.
+        type2 (str): The second type to compare.
+        working_precision (str, optional): The working precision to consider when one type is 'wp'.
+
+    Returns:
+        bool: True if the types are equivalent, False otherwise.
+    """
     if working_precision is None:
         working_precision = value_of_working_precision['wp']
     type_set = set([type1, type2])

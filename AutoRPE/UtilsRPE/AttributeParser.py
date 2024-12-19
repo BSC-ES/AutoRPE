@@ -8,8 +8,18 @@ import AutoRPE.UtilsRPE.CallManager as CallManager
 import re
 
 
-def parse_attributes(attributes, variables):
-    """Given the string with attributes, parse them"""
+def parse_attributes(attributes: str, variables: list):
+    """
+    Parses a string of attributes to extract variable characteristics.
+
+    Parameters:
+        attributes (str): The attribute string to parse.
+        variables (list): List of variables to use for parsing.
+
+    Returns:
+        tuple: A tuple containing the parsed variable type, dimension, intent, optionality, allocatable status,
+               pointer status, and parameter status.
+    """
     # Transform the string in a list of attributes
     attributes = CallManager.find_call_arguments("(%s)" % attributes)
     var_type = attribute_type(attributes, variables)
@@ -22,8 +32,17 @@ def parse_attributes(attributes, variables):
     return var_type, dimension, intent, optional, allocatable, pointer, parameter
 
 
-def attribute_type(attributes, variable=None):
-    """Given a list of attributes, returns the type of the variables"""
+def attribute_type(attributes: list[str], variable: str=None):
+    """
+    Determines the type of a variable from its attribute string.
+
+    Parameters:
+        attributes (list): A list of attributes.
+        variable (str, optional): A variable object for additional context, default is None.
+
+    Returns:
+        str | None: The variable type as a string, or None if the type cannot be determined.
+    """
     possible_types = ["real", "integer", "type", "class", "char", "logical", "complex", "double precision",
                       "procedure",
                       "useintrinsic",
@@ -71,7 +90,15 @@ def attribute_type(attributes, variable=None):
 
 
 def parse_dimension_attribute(dimension_attribute: str) -> int:
-    """ The function recieves the dimension attribute and returns the corresponding number of dimensions"""
+    """
+    Parses a dimension attribute string and returns the number of dimensions.
+
+    Parameters:
+        dimension_attribute (str): The dimension attribute string to parse.
+
+    Returns:
+        int: The number of dimensions, or 0 if invalid.
+    """
     # Remove leading and trailing whitespaces
     declaration = dimension_attribute.replace(" ", "").strip()
 
@@ -98,8 +125,17 @@ def parse_dimension_attribute(dimension_attribute: str) -> int:
     return dimension_count
 
 
-def attribute_dimension(attributes, variable):
-    """Given a list of attributes, this function returns the dimension of the variables"""
+def attribute_dimension(attributes: list[str], variable: str):
+    """
+    Returns the dimension of the variable from a list of attributes.
+
+    Parameters:
+        attributes (list[str]): A list of attribute strings.
+        variable (str): The variable string to analyze for dimensions.
+
+    Returns:
+        int: The number of dimensions of the variable.
+    """
     dim = 0
     for att in attributes:
         # In case the dimension is defined as a * set dim=None
@@ -122,8 +158,16 @@ def attribute_dimension(attributes, variable):
     return dim
 
 
-def attribute_intent(attributes):
-    """If intent is contained in the attribute, returns it. Default value inout"""
+def attribute_intent(attributes: list[str]):
+    """
+    Returns the intent of a variable from its attributes. Defaults to 'inout'.
+
+    Parameters:
+        attributes (list[str]): A list of attribute strings.
+
+    Returns:
+        str: The intent of the variable (e.g., 'in', 'out', 'inout').
+    """
     # Default value
     intent = ""
     for att in attributes:
@@ -135,8 +179,16 @@ def attribute_intent(attributes):
     return intent
 
 
-def attribute_is_optional(attributes):
-    """Given a list of attributes, returns a boolean describing if the variable is optional"""
+def attribute_is_optional(attributes: list[str]):
+    """
+    Returns whether a variable is marked as optional in its attributes.
+
+    Parameters:
+        attributes (list[str]): A list of attribute strings.
+
+    Returns:
+        bool: True if the variable is optional, False otherwise.
+    """
     optional = False
     for att in attributes:
         if att.lower().count("optional"):
@@ -145,24 +197,49 @@ def attribute_is_optional(attributes):
     return optional
 
 
-def attribute_is_parameter(attributes):
-    """Given a list of attributes, returns a boolean describing if the variable is optional"""
+def attribute_is_parameter(attributes: list[str]):
+    """
+    Returns whether a variable is a constant parameter in its attributes.
+
+    Parameters:
+        attributes (list[str]): A list of attribute strings.
+
+    Returns:
+        bool: True if the variable is a parameter, False otherwise.
+    """
     for att in attributes:
         if att.lower().count("parameter"):
             return True
     return False
 
 
-def attribute_is_allocatable(attributes):
-    """Given a list of attributes, returns a boolean describing if the variable is allocatable"""
+def attribute_is_allocatable(attributes: list[str]):
+    """
+    Returns whether a variable is allocatable in its attributes.
+
+    Parameters:
+        attributes (list[str]): A list of attribute strings.
+
+    Returns:
+        bool: True if the variable is allocatable, False otherwise.
+    """
     for att in attributes:
         if att.lower().count("allocatable"):
             return True
     return False
 
 
-def attribute_is_pointer(attributes, variables):
-    """Given a list of attributes, check if pointer is among them"""
+def attribute_is_pointer(attributes: list[str], variables: list[str]):
+    """
+    Checks if a variable is a pointer and returns the pointed object.
+
+    Parameters:
+        attributes (list[str]): A list of attribute strings.
+        variables (list[str]): A list of variable declarations.
+
+    Returns:
+        str | bool: The pointed object name if the variable is a pointer, False otherwise.
+    """
     if "POINTER" in (a.upper() for a in attributes):
         pointed_object = attributes[0]
         if pointed_object.count("procedure"):
@@ -175,8 +252,16 @@ def attribute_is_pointer(attributes, variables):
     return False
 
 
-def get_variable_name_parsed(string):
-    """There can be just one declaration for line: remove possible assignment or indexing and return name"""
+def get_variable_name_parsed(string: str):
+    """
+    Removes assignment or indexing from a variable declaration and returns the variable name.
+
+    Parameters:
+        string (str): The variable declaration string.
+
+    Returns:
+        str: The parsed variable name.
+    """
     # In case is an assignment, remove the assigned value
     name = string.split("=")[0]
     # In case in an array, remove indexing
@@ -184,8 +269,17 @@ def get_variable_name_parsed(string):
     return name.strip()
 
 
-def get_variable_name(string, original_file=False):
-    """If the file is not parsed there can be more than one declaration per line"""
+def get_variable_name(string: str, original_file=False):
+    """
+    Returns the variable name(s) from a declaration string, handling both single and multiple declarations.
+
+    Parameters:
+        string (str): The variable declaration string.
+        original_file (bool): Flag indicating whether the file is parsed (default is False).
+
+    Returns:
+        str | list[str]: The variable name(s).
+    """
     if not original_file:
         return get_variable_name_parsed(string)
     else:
