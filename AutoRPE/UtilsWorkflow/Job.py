@@ -7,20 +7,40 @@ from numpy import var
 
 # Extend it
 class Job(RemoteManager):
+    """
+    Represents a binary search job for precision analysis, extending the RemoteManager.
+    """
     def __init__(self,
-                 id_reduced_precision,
-                 forced_ids,
+                 id_reduced_precision: list,
+                 forced_ids: list,
                  banned_variables,
-                 analysis_variables,
-                 reduced_precision_level,
-                 communicator,
-                 vault,
-                 template,
-                 local_folder,
-                 result_filename,
-                 counter,
-                 analysis_status
+                 analysis_variables: list,
+                 reduced_precision_level: int,
+                 communicator: 'SSH',
+                 vault: 'Vault',
+                 template: str,
+                 local_folder: str,
+                 result_filename: str,
+                 counter: 'Counter',
+                 analysis_status: str
                  ):
+        """
+        Initializes a Job instance with analysis and precision-related parameters.
+        
+        Parameters:
+            id_reduced_precision (list): IDs of variables in reduced precision.
+            forced_ids (list): IDs of variables with forced precision.
+            banned_variables (list): Variables excluded from analysis.
+            analysis_variables (list): Variables involved in the analysis.
+            reduced_precision_level (int): Current precision level.
+            communicator (SSH): Facilitates remote communication.
+            vault (Vault): Stores and retrieves variables.
+            template (str): Job template.
+            local_folder (str): Local storage path.
+            result_filename (str): Name of the result file.
+            counter (Counter): Tracks the job count.
+            analysis_status (str): Current status of the analysis.
+        """
         super().__init__(id_reduced_precision,
                          forced_ids,
                          reduced_precision_level,
@@ -52,10 +72,22 @@ class Job(RemoteManager):
         self.last_graph = ""
 
     def get_variables_reduced_precision(self):
+        """
+        Retrieves variables under reduced precision from the vault.
+        
+        Returns:
+            list: Variables with reduced precision.
+        """
         # Uses the vault to get variables with reduced precision being analyzed from their ids
         return [self.vault.get_variable_by_id(_id) for _id in self.id_reduced_precision]
 
     def get_cluster_id(self):
+        """
+        Determines the cluster IDs of variables under reduced precision.
+        
+        Returns:
+            list: Unique cluster IDs, empty if no clusters exist.
+        """
         var_reduced_precision = self.get_variables_reduced_precision()
         cluster_id = [var.cluster_id for var in var_reduced_precision]
         # Some variables do not belong to any cluster
@@ -66,15 +98,33 @@ class Job(RemoteManager):
             return list(set(cluster_id))
 
     def has_cluster(self):
+        """
+        Checks whether the job contains clustered variables.
+        
+        Returns:
+            bool: True if clusters exist, False otherwise.
+        """
         if self.get_cluster_id():
             return True
         else:
             return False
 
-    def print_info_job(self, status):
+    def print_info_job(self, status: str):
+        """
+        Prints job details with the given status.
+        
+        Parameters:
+            status (str): Job status for logging.
+        """
         print("Job %s %s %s before computing fitness" % (self.incremental_id, self.hash, status))
 
     def ancestors(self):
+        """
+        Retrieves all ancestor jobs of the current job.
+        
+        Returns:
+            list[Job]: List of ancestor jobs.
+        """
         to_return = []
         cv = self
         while cv.parent is not None:
@@ -83,6 +133,9 @@ class Job(RemoteManager):
         return list(to_return)
 
     def update_parent_set(self):
+        """
+        Updates the parent job with banned and reduced precision variables.
+        """
         # Root job has not parent to update
         if self.parent is None:
             return
@@ -99,6 +152,12 @@ class Job(RemoteManager):
         parent.id_reduced_precision = [i for i in parent.id_reduced_precision if i not in parent.banned_variables]
 
     def descendants(self):
+        """
+        Retrieves all descendant jobs recursively.
+        
+        Returns:
+            list[Job]: Descendants of the current job.
+        """
         # Using a recursive approach to obtain the full list of descendants
         if not self.child:
             return []
@@ -109,6 +168,16 @@ class Job(RemoteManager):
             return self.child[:] + child_descendants
 
     def create_child(self, _id_subset, _index):
+        """
+        Creates a child job with a subset of variables.
+        
+        Parameters:
+            _id_subset (list): Subset of reduced precision IDs.
+            _index (int): Child index in the hierarchy.
+        
+        Returns:
+            Job: Newly created child job.
+        """
         child = Job(id_reduced_precision=_id_subset,
                     forced_ids=self.forced_ids,
                     analysis_variables=self.analysis_variables,
@@ -129,6 +198,9 @@ class Job(RemoteManager):
         return child
 
     def spawn_children(self):
+        """
+        Spawns children jobs by dividing variable clusters.
+        """
         # Creates set for the two child
         _id_subset = self.divide_set_cluster()
 
@@ -136,7 +208,13 @@ class Job(RemoteManager):
             child = self.create_child(id_subset, index)
             self.child.append(child)
 
-    def fail_child(self, bad_child):
+    def fail_child(self, bad_child: 'Job'):
+        """
+        Marks a child job as failed and propagates failure to its descendants.
+        
+        Parameters:
+            bad_child (Job): The failed child job.
+        """
         if not self.child:
             return
         else:
@@ -151,15 +229,22 @@ class Job(RemoteManager):
                         child.banned_variables += common_id
                         child.fail_child(bad_child)
 
-    def find_child_set(self, analysis_set_dict):
+    def find_child_set(self, analysis_set_dict: dict):
+        """
+        Finds and stores active children in the analysis set dictionary.
+        
+        Parameters:
+            analysis_set_dict (dict): Dictionary to store active children.
+        """
         for child in self.child:
             if child.status != 'FAILED' and child.id_reduced_precision:
                 analysis_set_dict[child.hash] = child
                 child.find_child_set(analysis_set_dict)
 
     def create_children_batch(self):
-        """Divide the children in batch of size #batch_size for submission,
-        ordering them by number of banned variables"""
+        """
+        Groups child jobs into batches for submission, ordered by banned variables.
+        """
         # Save old child structure, that will be destroyed in creating new children
         self.reshuffle = self.child[:]
 
@@ -187,7 +272,16 @@ class Job(RemoteManager):
             child.reshuffle = True
             self.child_batch_list[batch_index].append(child)
 
-    def divide_set_module(self, variables):
+    def divide_set_module(self, variables: list):
+        """
+        Divides a set of variables into two groups based on module and routine.
+        
+        Parameters:
+            variables (list): Variables to be divided.
+        
+        Returns:
+            tuple: Two subsets of variable IDs.
+        """
         import AutoRPE.UtilsRPE.Error as Error
         if len(variables) == 1:
             raise Error.ClusterCantBeDivided("This cluster can't be subdivided anymore")
@@ -244,7 +338,12 @@ class Job(RemoteManager):
                 return set1, set2
 
     def divide_set_cluster(self):
-        """ Divide the variables in the analysis set (not in the variable_set, where also forced can be found) """
+        """
+        Divides variables into subsets based on clusters and module hierarchy.
+        
+        Returns:
+            tuple: Two subsets of variable IDs.
+        """
 
         # Just one variable left, no possibility to further subdivide: fail
         if len(self.id_reduced_precision) == 1:
@@ -297,7 +396,16 @@ class Job(RemoteManager):
 
         return set1, set2
 
-    def divide_function_level(self, variables):
+    def divide_function_level(self, variables: list):
+        """
+        Divides variables into subsets based on function levels.
+        
+        Parameters:
+            variables (list): Variables to be divided.
+        
+        Returns:
+            list: List of subsets of variable IDs.
+        """
         sets = []
         levels = list(set([v.procedure.level for v in variables if v.procedure.name != 'main']))
         main_variables = [v.id for v in variables if v.procedure.name == 'main']
@@ -311,15 +419,14 @@ class Job(RemoteManager):
 
     def kind_of_exception(self):
         """
-        This method tries to categorize the kind of exception that occurs when two successful sets merge to an
-        unsuccessful one.
-
-        To start with something I propose:
-        - No exception: It isn't a failed job
-        - Intra-routine: All variables belong to same routine
-        - Intra-module: All variables belong to same module, but not routine
-        - Inter-module: The variables belong to different modules.
-        :return: kind-of-exception
+        Categorizes the exception type when merging sets fails. Types of exception:
+            - No exception: It isn't a failed job
+            - Intra-routine: All variables belong to same routine
+            - Intra-module: All variables belong to same module, but not routine
+            - Inter-module: The variables belong to different modules.
+        
+        Returns:
+            str: Type of exception ('IntraRoutine', 'IntraModule', 'InterModule', etc.).
         """
         if not self.child:
             return "TreeLeafFail"
@@ -338,6 +445,9 @@ class Job(RemoteManager):
         return "InterModule"
 
     def graph(self):
+        """
+        Generates a graph representation of the job and its descendants.
+        """
         members = self.descendants()
 
         def style(status, incremental_id):
@@ -398,9 +508,15 @@ class Job(RemoteManager):
             self.last_graph = graph
 
 
-    def plot_variables(self, var_name):
+    def plot_variables(self, var_name: str):
         """
-        Creates a plot of a variable over time and compares it to the error-limits set in the limit-file.
+        Plots a variable's values over time and compares to error limits.
+        
+        Parameters:
+            var_name (str): Name of the variable to plot.
+        
+        Returns:
+            None | Exception: Returns None if successful, otherwise raises exceptions.
         """
         import matplotlib.pyplot as plt
         import pickle as pkl
