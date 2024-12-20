@@ -19,12 +19,14 @@ master_doc = 'index'
 
 # -- Extensions and theme
 extensions = [
+    'nbsphinx',
+    'nbsphinx_link',
     'sphinx.ext.autodoc',
     'sphinx.ext.napoleon',
     'sphinx.ext.viewcode',
     'sphinx_design',
     'sphinx.ext.autosummary',
-    'sphinxcontrib.autoprogram'
+    'sphinxcontrib.autoprogram',
 ]
 html_theme = 'sphinx_rtd_theme'  # Optional theme
 
@@ -50,3 +52,4 @@ source_suffix = '.rst'  # File extension for source files
 # -- Ignore external libraries
 autodoc_mock_imports = ["numpy", "tqdm", "paramiko", "networkx"]
 
+nbsphinx_execute = 'always'

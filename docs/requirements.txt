@@ -5,6 +5,13 @@ sphinx_rtd_theme
 sphinx-copybutton
 nbsphinx
 nbsphinx-link
+ipykernel
+
+pandas
+matplotlib
+f90nml
+joblib
+pytest
 
 #numpy
 #tqdm
