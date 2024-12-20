@@ -1,2 +1,2 @@
 recursive-include AutoRPE/AdditionalFiles *
-recursive-include AutoRPE/Tests *
+recursive-include AutoRPE-Tests *

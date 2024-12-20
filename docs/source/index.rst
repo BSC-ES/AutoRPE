@@ -38,7 +38,7 @@ Welcome to AutoRPE's documentation
         
         +++
 
-        .. button-ref:: examples
+        .. button-ref:: examples/index
              :expand:
              :color: secondary
              :click-parent:
@@ -87,6 +87,6 @@ Welcome to AutoRPE's documentation
    :hidden:
 
    quick-start
-   examples
+   examples/index
    api
    command-line

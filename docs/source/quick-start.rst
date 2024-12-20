@@ -68,5 +68,5 @@ And that's it! Check out the full documentation for more details.
 What's Next?
 ------------
 
-- For more elaborate examples, see :doc:`examples`.
+- For more elaborate examples, see :doc:`examples/index`.
 - For API documentation, see :doc:`api`.
