@@ -1,7 +1,17 @@
 """"Different ways of handling exception"""
 
 
-def divide_and_force(analyzed_job, binary_tree):
+def divide_and_force(analyzed_job: 'Job', binary_tree: 'BinaryTree'):
+    """
+    Handles exceptions by dividing and forcing variables for analyzed jobs.
+
+    Parameters:
+        analyzed_job (Job): The job being analyzed.
+        binary_tree (BinaryTree): The binary tree managing the job states.
+
+    Returns:
+        None
+    """
     # Move the father to suspend queue
     # print("Exception found!", analyzed_job.kind_of_exception())
     binary_tree.move_to_suspended(analyzed_job)
@@ -30,7 +40,17 @@ def divide_and_force(analyzed_job, binary_tree):
             binary_tree.disinherited.append(job)
 
 
-def resolve_exception(analyzed_job, binary_tree):
+def resolve_exception(analyzed_job: 'Job', binary_tree: 'BinaryTree'):
+    """
+    Resolves exceptions during job analysis.
+
+    Parameters:
+        analyzed_job (Job): The job that encountered an exception.
+        binary_tree (BinaryTree): The binary tree managing job states.
+
+    Returns:
+        None
+    """
     # more than 2 children, we are in the loop of children_fail_test
     if len(analyzed_job.child) > 2:
         children_submit_batch(analyzed_job, binary_tree)
@@ -68,7 +88,16 @@ def resolve_exception(analyzed_job, binary_tree):
             return
 
 
-def choose_child(analyzed_job):
+def choose_child(analyzed_job: 'Job'):
+    """
+    Selects the child job for further analysis based on variable restrictions.
+
+    Parameters:
+        analyzed_job (Job): The parent job with children to analyze.
+
+    Returns:
+        tuple: The selected success_child and failed_child.
+    """
     # Choose one of the children
     if len(analyzed_job.child[0].banned_variables) == len(analyzed_job.child[1].banned_variables):
         # Same number of banned variables, then ban the smalled analysis set, or promote child 0 if the len is the same
@@ -88,15 +117,34 @@ def choose_child(analyzed_job):
     return success_child, failed_child
 
 
-def children_fail_test(analyzed_job, binary_tree):
+def children_fail_test(analyzed_job: 'Job', binary_tree: 'BinaryTree'):
+    """
+    Handles failure of children jobs by separating them into batches.
+
+    Parameters:
+        analyzed_job (Job): The job being analyzed.
+        binary_tree (BinaryTree): The binary tree managing the job states.
+
+    Returns:
+        None
+    """
     # Separate the descendants in batches if they haven't yet
     analyzed_job.create_children_batch()
     binary_tree.move_to_suspended(analyzed_job)
     children_submit_batch(analyzed_job, binary_tree)
 
 
-def children_submit_batch(analyzed_job, binary_tree):
-    """Submit children batch for a reshuffled job"""
+def children_submit_batch(analyzed_job: 'Job', binary_tree: 'BinaryTree'):
+    """
+    Submits a batch of children jobs for analysis.
+
+    Parameters:
+        analyzed_job (Job): The job whose children are being submitted.
+        binary_tree (BinaryTree): The binary tree managing job states.
+
+    Returns:
+        None
+    """
 
     # Update children with new batch
     analyzed_job.child = analyzed_job.child_batch_list[analyzed_job.batch_counter]

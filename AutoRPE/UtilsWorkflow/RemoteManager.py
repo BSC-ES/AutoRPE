@@ -2,15 +2,31 @@
 
 
 class RemoteManager:
-    def __init__(self, id_reduced_precision,
-                 forced_ids,
-                 reduced_precision_level,
-                 analysis_variables,
-                 communicator,
-                 vault,
-                 template,
-                 result_filename,
-                 counter, local_folder, analysis_status):
+    """
+        Initializes the RemoteManager with the given parameters.
+
+        Parameters:
+            id_reduced_precision (list): List of reduced precision variable IDs.
+            forced_ids (list): List of forced variable IDs, if any.
+            reduced_precision_level (int): Precision level for the variables.
+            analysis_variables (list): List of analysis variables.
+            communicator (SSH): The communicator object for remote operations.
+            vault (Vault): Vault containing variable data.
+            template (str): Path to the job template.
+            result_filename (str): Filename for the results.
+            counter (Counter): Counter object for incrementing job IDs.
+            local_folder (str): Local directory for storing job data.
+            analysis_status (dict): Dictionary containing the status of various analyses.
+        """
+    def __init__(self, id_reduced_precision: list,
+                 forced_ids: list,
+                 reduced_precision_level: list,
+                 analysis_variables: list,
+                 communicator: 'SSH',
+                 vault: 'Vault',
+                 template: str,
+                 result_filename: str,
+                 counter: 'Counter', local_folder: str, analysis_status: str):
         self.vault = vault
         self.id_reduced_precision = id_reduced_precision
         self.forced_ids = [] if not forced_ids else forced_ids[:]
@@ -46,6 +62,12 @@ class RemoteManager:
 
     @property
     def variable_set(self):
+        """
+        Returns the set of variable IDs, including forced IDs if provided.
+
+        Returns:
+            list: List of variable IDs, including forced IDs.
+        """
         if self.forced_ids:
             return self.id_reduced_precision + self.forced_ids
         else:
@@ -54,7 +76,10 @@ class RemoteManager:
     @property
     def hash(self):
         """
-            Given a list of integers corresponding to variable ids, it generates a unique hash that identifies it
+        Generates a unique hash based on the list of variable IDs and reduced precision level.
+
+        Returns:
+            str: A hash string representing the unique identifier.
         """
         import hashlib
         # Sort in order of raising id
@@ -66,19 +91,46 @@ class RemoteManager:
         return hash_object.hexdigest()
 
     def variables(self):
+        """
+        Retrieves the variables corresponding to the variable IDs in the variable set.
+
+        Returns:
+            list: List of variables corresponding to the IDs in the variable set.
+        """
         return [self.vault.get_variable_by_id(_x) for _x in set(self.variable_set)]
 
     @property
     def remote_status(self):
+        """
+        Retrieves the remote status of the job.
+
+        Returns:
+            str: Current job status.
+        """
         _status = self.job_status()
         return _status
 
     @property
     def status(self):
+        """
+        Retrieves the current status of the job.
+
+        Returns:
+            str: Current job status.
+        """
         return self._status
 
     @status.setter
-    def status(self, new_value):
+    def status(self, new_value: str):
+        """
+        Sets a new status for the job.
+
+        Parameters:
+            new_value (str): The new status to be set for the job.
+
+        Raises:
+            AssertionError: If the new status is not a valid job status.
+        """
         possible_status = ["PENDING", "RUNNING", "ASSERTION_PENDING", "SUCCESS", "FAILED", "SUSPENDED"]
         # The list of possible status shall cover all the possible situations in which a job can be found.
         # PENDING: The job has been created and ready to be launched.
@@ -99,15 +151,13 @@ class RemoteManager:
             raise AssertionError("Unknown status")
 
     def generate_jobscript(self):
-        from os import path
         """
-        Replaces a list of parameters from a provided dictionary in a job template.
-        Inputs:
-             - template (str): A text job with has some parameters between %% (i.e. %USERNAME%) which will be replaced.
-             - parameters (dictionary): A dictionary including keys and values.
+        Generates a job script based on the template and current job parameters.
+
         Returns:
-             - job (str): text corresponding to a job that can be submitted to the compute nodes.
+            str: A job script ready for submission to the scheduler.
         """
+        from os import path
         with open(self.template) as f:
             job = f.read()
             job = job.replace("%REMOTE_PATH%", self.remote_scratch)
@@ -118,7 +168,12 @@ class RemoteManager:
         return job
 
     def check_submitted(self):
+        """
+        Checks if the job has already been submitted to the remote scheduler.
 
+        Returns:
+            str: The job's current status (e.g., "PENDING" or "TO_SUBMIT").
+        """
         command = 'squeue --format="%i %j"'
         stdin, stdout, stderr = self.communicator.execute(command)
 
@@ -140,6 +195,12 @@ class RemoteManager:
         return "TO_SUBMIT"
 
     def check_running(self):
+        """
+        Checks if the job is currently running on the remote scheduler.
+
+        Returns:
+            str: The current status of the job (e.g., "RUNNING", "PENDING").
+        """
         # TODO: To use this tool with other schedulers, it might be convenient to define it somewhere else.
         scheduler_status_command = 'sacct  --format="State,Elapsed"'
 
@@ -165,9 +226,10 @@ class RemoteManager:
 
     def generate_namelist(self):
         """
-        It takes a list of variable ids and generates a RPE namelist which sets the variables's precision to
-        the reduced precision level provided as argument.
+        Generates a namelist for the variables being analyzed, setting their precision according to the reduced precision level.
 
+        Returns:
+            str: A string representing the generated namelist.
         """
         # Namelist blueprint
         line_text = "emulator_variable_precisions(%d) = %d\t! Variable:%24s\tRoutine:%22s\tModule:%16s\n"
@@ -185,7 +247,19 @@ class RemoteManager:
         namelist.append("/\n")
         return "".join(namelist)
 
-    def run_job(self, force=False):
+    def run_job(self, force: bool=False):
+        """
+        Submits the job to the remote scheduler if it has not been submitted or if forced.
+
+        Parameters:
+            force (bool): If True, forces the submission of the job even if it has already been submitted.
+
+        Returns:
+            str: The status of the job after attempting to run.
+        
+        Raises:
+            ExceptionNotManaged: If the job status is unknown.
+        """
         import AutoRPE.UtilsRPE.Error as Error
         # Submit the job if force is true or the results are not present yet
         job_status = self.remote_status
@@ -208,7 +282,13 @@ class RemoteManager:
 
     def submit_job(self, check_low=True):
         """
-        Saves a job (text) to a file in the remote machine and submits it to the scheduler.
+        Submits the job to the scheduler and returns the job ID.
+
+        Parameters:
+            check_low (bool): If True, checks if the job is queued and handles any low-level errors.
+
+        Returns:
+            str: The job ID assigned by the scheduler.
         """
         import re
         # Write the namelist to remote file
@@ -254,7 +334,10 @@ class RemoteManager:
 
     def job_status(self):
         """
-        Given a job id, it returns the status of the job in the remote machine.
+        Retrieves the current status of the job based on its ID.
+
+        Returns:
+            str: The current status of the job (e.g., "COMPLETED", "PENDING").
         """
         self.update_parameters()
         try:
@@ -268,7 +351,16 @@ class RemoteManager:
         else:
             return self.check_running()
 
-    def evaluate_simulation(self, accuracy_test):
+    def evaluate_simulation(self, accuracy_test: object):
+        """
+        Evaluates the accuracy of the simulation using the provided accuracy test.
+
+        Parameters:
+            accuracy_test (object): The accuracy test to evaluate the simulation.
+
+        Returns:
+            str: The result of the accuracy test evaluation.
+        """
         try:
             return accuracy_test.evaluate_success(remote_rundir=self.remote_rundir)
         except IOError:
@@ -276,8 +368,16 @@ class RemoteManager:
             self.remote_rundir = "%s/analysis/%s" % (self.remote_scratch, self.hash)
             return accuracy_test.evaluate_success(remote_rundir=self.remote_rundir)
 
-    def get_result(self, accuracy_test):
-        """Get the outcome of the simulation, either from the dictionary or from the remote"""
+    def get_result(self, accuracy_test: object):
+        """
+        Retrieves the result of the simulation, either from the dictionary or from the remote system.
+
+        Parameters:
+            accuracy_test (object): The accuracy test to evaluate the result.
+
+        Returns:
+            str: The simulation result, either from the dictionary or from a remote file.
+        """
         if self.incremental_id > 1000 and self.parent.incremental_id == 1:
             return self.evaluate_simulation(accuracy_test)
         filename_to_evaluate = self.job_id + '_RESULT.txt'
@@ -305,6 +405,9 @@ class RemoteManager:
         return job_result
 
     def update_parameters(self):
+        """
+        Updates the parameters used for remote job submission, including paths and job-related attributes.
+        """
         remote_rundir = self.remote_rundir
         job_hash = self.hash
         rundir = "%s/analysis/%s" % (self.remote_scratch, job_hash)

@@ -1,13 +1,28 @@
 from logging import root
 import signal
 import time
-
+import AutoRPE
 
 class Counter:
+    """
+    A simple counter class to track increments.
+    """
     def __init__(self):
+        """
+        Initialize the counter with a starting value of 0.
+        """
         self.count = 0
 
-    def up(self, how_much=1):
+    def up(self, how_much: str=1):
+        """
+        Increment the counter by the specified amount and return the previous count.
+        
+        Parameters:
+            how_much (int, optional): The amount by which to increment the counter (default is 1).
+        
+        Returns:
+            int: The previous value of the counter before the increment.
+        """
         self.count += how_much
         return self.count - 1
 
@@ -22,22 +37,51 @@ class GracefulKiller:
     kill_now = False
 
     def __init__(self):
+        """
+        Initialize the signal handler to catch SIGINT and SIGTERM signals.
+        """
         signal.signal(signal.SIGINT, self.exit_gracefully)
         signal.signal(signal.SIGTERM, self.exit_gracefully)
         self.filename = None
 
-    def exit_gracefully(self, signum, frame):
+    def exit_gracefully(self, signum: int, frame):
+        """
+        Handle termination signals by setting the kill flag and printing a message.
+        
+        Parameters:
+            signum (int): The signal number received.
+            frame (frame object): The current stack frame (unused in this implementation).
+        """
         print("Exit has been activated, will write the checkpoint as soon as possible and exit.")
         self.kill_now = True
 
 
 
 class BinaryTreeSearch:
-    def __init__(self, communicator, local_folder, analysis_status,
-                 job_template, vault,
-                 original_precision_level, reduced_precision_level, accuracy_test, max_running_jobs,
-                 output_filename,
-                 experiment_name="BinaryTreeSearch"):
+    """
+    Initializes the experiment with given parameters and sets up necessary components.
+
+    Parameters:
+        communicator (SSH): The communicator object used to manage communication between
+                                     remote-local machines.
+        local_folder (str): The local directory to store data.
+        analysis_status (dict): Dictionary used for tracking the experiment's progress (status of each job of
+                                the analysis).
+        job_template (str): Filename (path) of template used to generate jobs for the analysis.
+        vault (Vault): The vault containing variables used for the analysis.
+        original_precision_level (int): The precision level to use in the original run (dp=52, sp=23, hp=10).
+        reduced_precision_level (int): The precision level for the reduced precision run (dp=52, sp=23, hp=10).
+        accuracy_test (object): Object containing the accuracy test to validate results.
+        max_running_jobs (int): The maximum number of jobs that can run simultaneously.
+        output_filename (str): The name of the output file where results will be saved.
+        experiment_name (str, optional): The name of the experiment. Defaults to "BinaryTreeSearch".
+    """
+    def __init__(self, communicator: 'SSH', local_folder: str, analysis_status: dict,
+                 job_template: str, vault: 'Vault',
+                 original_precision_level: int, reduced_precision_level: int, accuracy_test: object, max_running_jobs: int,
+                 output_filename: str,
+                 experiment_name: str="BinaryTreeSearch"):
+
         # Starting SSH connection
         self.communicator = communicator
         self.max_running_jobs = max_running_jobs
@@ -66,9 +110,17 @@ class BinaryTreeSearch:
         # Used to give an incremental ID to jobs  (for visualization)
         self.counter = Counter()
 
-    def setup(self, id_reduced_precision, forced_ids, id_banned_var):
+    def setup(self, id_reduced_precision: list, forced_ids: list, id_banned_var: list):
         """
-        This method sets up the experiment driver in order to start with the experiment.
+        Sets up the experiment driver in preparation for starting the analysis.
+
+        Parameters:
+            id_reduced_precision (list): List of variable IDs to use with reduced precision.
+            forced_ids (list): List of variable IDs that must be included in the analysis.
+            id_banned_var (list): List of variable IDs that should be kept in original precision.
+
+        Returns:
+            None
         """
         from AutoRPE.UtilsWorkflow.Job import Job
         from AutoRPE.UtilsWorkflow.BinaryTree import BinaryTree
@@ -98,7 +150,15 @@ class BinaryTreeSearch:
         self.binary_tree = binary_tree
 
     def root_job_succeeded(self):
-        """Return true once the root node succeeded"""
+        """
+        Checks if the root job of the binary tree search has successfully completed.
+
+        Returns:
+            bool: True if the root job succeeded, otherwise False.
+
+        Raises:
+            AssertionError: If the root job failed, an error is raised.
+        """
         # In case the root of the tree fails, raise an error
         if self.binary_tree.root.status == "FAILED":
             raise AssertionError("Whole set job ended with a failed result. Should check what happened.")
@@ -106,6 +166,12 @@ class BinaryTreeSearch:
         return self.binary_tree.root.status == "SUCCESS"
 
     def recover_checkpoint(self):
+        """
+        Recovers the analysis state from a previously saved checkpoint.
+
+        Returns:
+            BinaryTree: The binary tree object after recovery from the checkpoint.
+        """
         import pickle as pkl
         binary_tree = pkl.load(open(self.checkpoint_name, "rb"))
         binary_tree.accuracy_test.communicator = self.communicator
@@ -120,7 +186,20 @@ class BinaryTreeSearch:
         root.vault = self.vault
         return binary_tree
 
-    def initial_check(self, forced_id=[], banned_id=[]):
+    def initial_check(self, forced_id: list=[], banned_id: list=[]):
+        """
+        Performs an initial test run with original precision to ensure the accuracy test works.
+
+        Parameters:
+            forced_id (list, optional): List of variable IDs that are forced into the test.
+            banned_id (list, optional): List of variable IDs that are excluded from the test.
+
+        Returns:
+            None
+
+        Raises:
+            AssertionError: If the basic test doesn't pass, an error is raised.
+        """
         from AutoRPE.UtilsWorkflow.Job import Job
         import time
         # Make a original-precision run to be sure that the accuracy test works as expected
@@ -154,7 +233,17 @@ class BinaryTreeSearch:
         else:
             raise AssertionError("Basic simulation to check that the accuracy test works properly didn't pass")
 
-    def binary_tree_search(self, id_forced_var=[], id_banned_var=[]):
+    def binary_tree_search(self, id_forced_var: list=[], id_banned_var: list=[]):
+        """
+        Runs the binary tree search to evaluate the precision of variables.
+
+        Parameters:
+            id_forced_var (list, optional): List of variable IDs that are forced into the analysis.
+            id_banned_var (list, optional): List of variable IDs that are excluded from the analysis.
+
+        Returns:
+            Job: The root job of the binary tree after the search is complete.
+        """
         # ID of variables to analyze
         id_reduced_precision = [v.id for v in self.analysis_variables]
 
@@ -182,6 +271,9 @@ class BinaryTreeSearch:
         return self.binary_tree.root
 
     def print_root_configuration(self):
+        """
+        Prints the configuration of the root job to the specified output file.
+        """
         # Sort and keep only unique values
         line_format = "%5i ! %20s %25s %20s %5s\n"
         # set final variable precision
@@ -207,6 +299,9 @@ class BinaryTreeSearch:
                                   (var.id, var.name, var.procedure.name, var.procedure.module.name, var.precision))
 
     def update_banned_variables(self):
+        """
+        Updates the list of banned variables (to be kept at original precision) and writes them to a new file.
+        """
         line_format = "%5i ! %20s %25s %20s %5s\n"
         with open("banned_variables_newtxt", "w") as output_file:
             # Add header

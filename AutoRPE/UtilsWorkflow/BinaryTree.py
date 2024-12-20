@@ -4,11 +4,8 @@ from os.path import join
 
 class BinaryTree:
     """
-    The objects are initialized providing a seed job, i.e. a job that will be used to start a binary search.
-    This job needs to be a Job object. The maximum number of running jobs can be modified.
-
-    This object basically consists of several lists containing the jobs that are part of this experiment.
-    We will have a list for each one of the possible statuses, that are the following:
+    Represents a binary tree of jobs for an experiment, where each job can have various statuses. 
+    Jobs are processed based on their statuses and are moved through different stages in the workflow.
 
     - PENDING: The job has been created and is ready to be launched.
     - RUNNING: The job is currently running.
@@ -16,9 +13,17 @@ class BinaryTree:
     - FAILED: A job that has been completed with unsuccessful results and cannot be split.
     - SUSPENDED: A job that has been completed with unsuccessful results, that has been split, and depends on
       the results of descendant jobs.
-    """
-    def __init__(self, root, accuracy_test, local_folder, max_running_jobs=100):
 
+    Initializes the binary tree with a root job, accuracy test, local folder, and a maximum number
+    of running jobs.
+
+    Parameters:
+        root (Job): The root job of the binary tree, which starts the experiment.
+        accuracy_test (object): The accuracy test to evaluate the job results.
+        local_folder (str): The local folder where the experiment data is stored.
+        max_running_jobs (int, optional): The maximum number of jobs allowed to run concurrently (default is 100).
+    """
+    def __init__(self, root: 'Job', accuracy_test: object, local_folder: str, max_running_jobs: int=100):
         # Save the seed job, i.e. the seed of the father of the binary tree
         self.root = root
         self.loop = 0
@@ -48,10 +53,15 @@ class BinaryTree:
         self.pending.append(self.root)
         # self.checkpoint_name = "checkpoint_%s.pkl" % self.root.hash
 
-    def sort_pending(self, lower_first=True):
+    def sort_pending(self, lower_first: bool=True):
         """
-        Depending on the situation it might be interesting to prioritize jobs of lower or higher level.
-        Not very useful right now.
+        Sorts the pending jobs based on their levels, either prioritizing lower or higher levels.
+
+        Parameters:
+            lower_first (bool, optional): If True, jobs are sorted by ascending level; otherwise, by descending level.
+
+        Returns:
+            None
         """
         if lower_first:
             self.pending.sort(key=lambda _x: _x.level)
@@ -60,22 +70,32 @@ class BinaryTree:
 
     def all(self):
         """
-        :return: Returns all the jobs contained in all the different lists (excluding disinherited)
+        Returns a list of all jobs across different statuses (excluding disinherited jobs).
+
+        Returns:
+            list: A combined list of jobs from all statuses.
         """
         self.sort_pending()
         return self.running + self.pending + self.success + self.failed + self.suspended
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: str):
         """
-        Define getitem method to enable to directly access the dictionary without having to specify it.
-        :return: A given list corresponding to the item provided
+        Allows direct access to the job lists by their status name (e.g., "PENDING", "RUNNING", etc.).
+
+        Parameters:
+            item (str): The status of the jobs to access (e.g., "PENDING").
+
+        Returns:
+            list: The list of jobs with the specified status.
         """
         return self.__dict[item]
 
     def step(self):
         """
-        The function will loop through the jobs in the queue, check their status and report the possible changes
-        :return: Number of jobs that changed status
+        Loops through all the jobs, checks their status, and updates their status accordingly.
+
+        Returns:
+            int: The number of jobs that had their status changed.
         """
 
         step_changes = 0
@@ -113,14 +133,32 @@ class BinaryTree:
             self.print_status()
         return step_changes
 
-    def check_pending(self, job):
+    def check_pending(self, job: 'Job'):
+        """
+        Checks if a job is already in the queue. If not, it is submitted for execution.
+
+        Parameters:
+            job (Job): The job to be checked and potentially started.
+
+        Returns:
+            None
+        """
         # Check the job is already in queue, if not submit the job
         job.run_job()
         job.status = "RUNNING"
         self.pending.remove(job)
         self.running.append(job)
 
-    def check_running(self, job):
+    def check_running(self, job: 'Job'):
+        """
+        Checks if a running job has finished and updates its status accordingly.
+
+        Parameters:
+            job (Job): The job to be checked.
+
+        Returns:
+            None
+        """
         remote_status = job.remote_status
         if remote_status == "COMPLETED":
             # job.retrials = 0
@@ -179,13 +217,31 @@ class BinaryTree:
         else:
             raise AssertionError("Unhandled status %s" % remote_status)
 
-    def move_to_success(self, job):
+    def move_to_success(self, job: 'Job'):
+        """
+        Moves a job to the SUCCESS list after it has completed successfully.
+
+        Parameters:
+            job (Job): The job to be moved to success.
+
+        Returns:
+            None
+        """
         self[job.status].remove(job)
         self.success.append(job)
         job.status = "SUCCESS"
         job.update_parent_set()
 
-    def move_to_failed(self, job):
+    def move_to_failed(self, job: 'Job'):
+        """
+        Moves a job to the FAILED list after it has failed.
+
+        Parameters:
+            job (Job): The job to be moved to failed.
+
+        Returns:
+            None
+        """
         self[job.status].remove(job)
         self.failed.append(job)
         job.status = "FAILED"
@@ -193,7 +249,16 @@ class BinaryTree:
             job.update_parent_set()
         job.print_info_job("failed")
 
-    def move_to_pending(self, job):
+    def move_to_pending(self, job: 'Job'):
+        """
+        Moves a job to the PENDING list, indicating it is ready to be re-executed.
+
+        Parameters:
+            job (Job): The job to be moved to pending.
+
+        Returns:
+            None
+        """
         # Case of a new job move to pending
         if job in self[job.status]:
             self[job.status].remove(job)
@@ -201,13 +266,31 @@ class BinaryTree:
         job.status = "PENDING"
         job.print_info_job("added to pending")
 
-    def move_to_suspended(self, job):
+    def move_to_suspended(self, job: 'Job'):
+        """
+        Moves a job to the SUSPENDED list, indicating it has failed and needs further evaluation.
+
+        Parameters:
+            job (Job): The job to be moved to suspended.
+
+        Returns:
+            None
+        """
         self[job.status].remove(job)
         self.suspended.append(job)
         job.status = "SUSPENDED"
         job.print_info_job("suspended")
 
-    def fail(self, job):
+    def fail(self, job: 'Job'):
+        """
+        Handles the failure of a job, either by resubmitting it, subdividing it into children, or marking it as failed.
+
+        Parameters:
+            job (Job): The job that has failed.
+
+        Returns:
+            None
+        """
         import AutoRPE.UtilsRPE.Error as Error
         import AutoRPE.UtilsWorkflow.ExceptionManager as ExceptionManager
         # The job is already a try to save some var from banned list, put it to fail
@@ -232,7 +315,16 @@ class BinaryTree:
             # exception_manager.divide_and_force(self, queue)
             # queue.root.graph(queue.disinherited)
 
-    def check_children(self, job):
+    def check_children(self, job: 'Job'):
+        """
+        Checks if all child jobs of a given job have finished. If all children are finished, updates the job status accordingly.
+
+        Parameters:
+            job (Job): The job whose children are being checked.
+
+        Returns:
+            None
+        """
         # Check if all the child jobs have finished
         all_finished = all([c.status == "FAILED" or c.status == "SUCCESS" for c in job.child])
         if all_finished:
@@ -257,7 +349,16 @@ class BinaryTree:
             else:
                 self.move_to_pending(job)
 
-    def manage_reshuffled_job(self, job):
+    def manage_reshuffled_job(self, job: 'Job'):
+        """
+        Manages a reshuffled job by determining whether it can be re-executed based on its child jobs' statuses.
+
+        Parameters:
+            job (Job): The reshuffled job to be managed.
+
+        Returns:
+            None
+        """
         import AutoRPE.UtilsWorkflow.ExceptionManager as ExceptionManager
         # The failed child must be discarded, since it contains the combination of prole that fails
         child = [c for c in job.child if not c.status == "FAILED"]
@@ -284,7 +385,17 @@ class BinaryTree:
 
                 return
 
-    def ban_variable(self, job, var_id):
+    def ban_variable(self, job: 'Job', var_id: str):
+        """
+        Bans a variable from being used in a job or its children if it is part of the reduced precision set.
+
+        Parameters:
+            job (Job): The job where the variable is banned.
+            var_id (str): The ID of the variable to be banned.
+
+        Returns:
+            None
+        """
         for c in job.child:
             if var_id in c.id_reduced_precision:
                 c.id_reduced_precision.remove(var_id)
@@ -296,15 +407,23 @@ class BinaryTree:
 
     def print_status(self):
         """
-        Small utility to print how many jobs there are in which list.
-        Useful to know the progress of the experiment.
+        Prints the current status of all jobs in the experiment, showing the number of jobs in each list.
+
+        Returns:
+            None
         """
         for key in self.__dict.keys():
             print("\t%18s: %4i" % (key, len(self[key])))
 
-    def checkpoint(self, incremental_id):
+    def checkpoint(self, incremental_id: int):
         """
-        Save checkpoint with the current status of the experiment.
+        Saves a checkpoint of the experiment at the current status.
+
+        Parameters:
+            incremental_id (int): The ID of the job at which to save the checkpoint.
+
+        Returns:
+            None
         """
         import pickle
         import sys
@@ -347,6 +466,9 @@ class BinaryTree:
 
     def __hash__(self):
         """
-        The hash of the experiment will be the same as the hash of the seed job.
+        Returns the hash of the experiment, which is the same as the hash of the root job.
+
+        Returns:
+            int: The hash of the experiment.
         """
         return self.root.hash
