@@ -275,7 +275,7 @@ class ImplementRPE:
                 if self.vault.variables[indx].type == 'rpe_var':
                     module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
 
-    def get_assignation_real_part(self, procedure: Procedure, argument: str, type_of_exception: str):
+    def get_assignation_real_part(self, procedure: Procedure, argument: str, line: str, type_of_exception: str):
         """
         Extracts the real part of an RPE variable or expression during an assignment.
 
