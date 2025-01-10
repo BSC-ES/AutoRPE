@@ -800,6 +800,8 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     subroutine_calls = "CALL read_variable_precisions\n" + subroutine_calls
     insert_module.lines[line_index] += "\n" + subroutine_calls
     # Find first use statement (no need to rebuild text, this is before all the calls)
+    line_index = [i for i, l in enumerate(insert_module.lines) if l.count("USE ")][0]
+    insert_module.lines[line_index] += "\n" + used_module
     
     # TODO: Is this necessary?
     implicit_nones = [i for i, l in enumerate(insert_module.lines) if l.lower().count("implicit none")]
