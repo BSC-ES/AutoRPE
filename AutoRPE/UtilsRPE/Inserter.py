@@ -761,7 +761,7 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
 
         # executable_part_index = module.main.executable_part()
         # Just before the contains statement include the declaration of function as public
-        #module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
+        module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
         # module.lines[executable_part_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
         module.update_module_lines()
         # Store all subroutine names that will be call in nemogcm
