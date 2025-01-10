@@ -20,7 +20,7 @@ packages = [
 
 [project]
 name = "AutoRPE"
-version = "1.0.0"
+version = "1.0.1"
 authors = [
     {name = "Oriol Tintó Prims", email = "oriol.tinto@bsc.es"},
 ]
