@@ -18,6 +18,7 @@ ANY,logical,Determine if any values are true
 ASIN,None,Arcsine function
 ASIND,None,Arcsine function, degrees
 ASINH,None,Inverse hyperbolic sine function
+ASSIGNMENT,None,Defines a generic interface for the assignment (=) operator #TODO
 ASSOCIATED,None,Status of a pointer or pointer/target pair
 ATAN,None,Arctangent function
 ATAND,None,Arctangent function, degrees
@@ -207,6 +208,7 @@ NORM2,None,Euclidean vector norm
 NOT,None,Logical negation
 NULL,pointer,Function that returns an disassociated pointer
 NUM_IMAGES,None,Number of images
+OPERATOR,None,Defines a generic interface for overloading intrinsic operators #TODO
 OR,None,Bitwise logical OR
 PACK,None,Pack an array into an array of rank one
 PARITY,None,Reduction with exclusive OR
@@ -251,7 +253,7 @@ SIZE,integer,Function to determine the size of an array
 SIZEOF,None,Determine the size in bytes of an expression
 SLEEP,None,Sleep for the specified number of seconds
 SPACING,None,Smallest distance between two numbers of a given type
-SPREAD,None,Add a dimension to an array
+SPREAD,content_type,Add a dimension to an array
 SQRT,content_type,Square-root function
 SRAND,None,Reinitialize the random number generator
 STAT,None,Get file status
@@ -271,7 +273,7 @@ TRANSFER,content_type,Transfer bit patterns
 TRANSPOSE,None,Transpose an array of rank two
 TRIM,char,Remove trailing blank characters of a string
 TTYNAM,None,Get the name of a terminal device.
-UBOUND,None,Upper dimension bounds of an array
+UBOUND,integer,Upper dimension bounds of an array
 UCOBOUND,None,Upper codimension bounds of an array
 UNLINK,None,Remove a file from the file system
 UNPACK,None,Unpack an array of rank one into an array
