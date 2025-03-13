@@ -60,6 +60,9 @@ def get_parser() -> argparse.ArgumentParser:
                         help="Name of files that should maintain REAL variables declarations.")
     parser.add_argument("--namelist-path", default="namelist_precisions",
                         help="Path to the output namelist that will specify all variables' precision.")
+    parser.add_argument("--extension", nargs='+', default=[".f90"],
+                        help="Extension of the files that will be processed.")
+    parser.add_argument("--working-precision", nargs='+', help="Name of the variables that are used as working precision specifiers (case insensitive). 'wp' is already taken into account.")
 
     return parser
 
@@ -81,6 +84,8 @@ def main():
     output_vault = args.database_name
     namelist_path = args.namelist_path
     black_list_file = args.black_list_file
+    #extension = args.extension
+    working_precision = args.working_precision
     # Set working precision
     VariablePrecision.set_working_precision('dp')
     # Paths to source folders
