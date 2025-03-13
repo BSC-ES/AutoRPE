@@ -12,6 +12,12 @@ class UndefinedPrecision:
     """
     def __init__(self, name) -> None:
         self.name = name
+    def lower(self):
+        return "undefined"
+    def __str__(self):
+        return "Undefined"
+    def __repr__(self):
+        return "Undefined"
     ...
 
 # I'll keep double by default, so everything will work as before except in the places where we specifically change it
