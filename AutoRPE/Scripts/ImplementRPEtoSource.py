@@ -86,8 +86,9 @@ def main():
     black_list_file = args.black_list_file
     #extension = args.extension
     working_precision = args.working_precision
-    # Set working precision
+    # Set working precision and add working-precision variables to the lookup table
     VariablePrecision.set_working_precision('dp')
+    VariablePrecision.add_real_precision(specifier=working_precision, precision='wp')
     # Paths to source folders
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)
