@@ -688,7 +688,7 @@ def find_module_variables(module: Module):
             # Even if we are inside or exiting a type declaration zone, we have to jump to next line
             continue
 
-        if line.lower().count("contains"):
+        if line.strip().lower() == "contains":
             break
         if line.lower().count("end program"):
             break
@@ -707,6 +707,9 @@ def find_module_variables(module: Module):
                 module.main.add_variable(v)
                 module.main.add_accessible_var(v)
                 module.variables.append(v)
+                selected_int_kind = re.search(r"(\w+)\b\s*=\s*selected_int_kind\s*\(", line, re.I)
+                if selected_int_kind:
+                    VariablePrecision.add_integer_specifier(selected_int_kind.group(1))
 
 
 def find_namelist_variable(module: Module, vault: 'Vault'):
