@@ -74,3 +74,27 @@ class CaseInsensitiveList(list):
                 if item == element:
                     return True
         return False
+
+
+class CaseInsensitiveSet:
+    def __init__(self, iterable=None):
+        self._data = {item.lower() for item in iterable} if iterable else set()
+        self._original_keys = {item: item for item in iterable} if iterable else {}
+
+    def add(self, item):
+        lower_case_item = item.lower()
+        if lower_case_item not in self._data:
+            self._data.add(lower_case_item)
+            self._original_keys[lower_case_item] = item
+    
+    def __contains__(self, item):
+        return item.lower() in self._data
+    
+    def __len__(self):
+        return len(self._data)
+    
+    def __iter__(self):
+        return iter(self._original_keys.values())
+    
+    def __repr__(self):
+        return str(set(self._original_keys.values()))
