@@ -369,7 +369,7 @@ def get_function_type(function_call, procedure: Procedure, vault: 'Vault'):
     else:
         # Must be a function stored in vault
         function_name = CallManager.find_called_function(function_call)
-        function = vault.get_subprogram_by_name(function_name, block_type=['Function', 'Interface'])
+        function = vault.get_subprogram_by_name(function_name, subprogram=procedure, block_type=['Function', 'Interface'])
         if isinstance(function, Interface.Interface):
             called_arguments = CallManager.find_call_arguments(function_call)
             function = get_interface(called_arguments, function, procedure, vault)

@@ -147,15 +147,22 @@ class Module(SourceFile.SourceFile):
         if subprogram.start_end[0] < internal_subprogram.start_end[0] and subprogram.start_end[1] > internal_subprogram.start_end[1]:
             return True
         return False
+
+    def get_subprogram(self: 'Module', block: 'Subprogram', subprogram_name: str):
         ret_val = [s for s in self.subprogram if s.name == subprogram_name]
         if ret_val:
             if len(ret_val) > 1:
-                raise Error.ExceptionNotManaged('Subprogram %s was declared twice, probably an error' % subprogram_name)
+                # There are at least two subprograms with the same name (probably internal programs of different subprograms).
+                # We select the one we need by checking the line indexes match the block we are looking for.
+                ret_val = [s for s in ret_val if self.matches_lines(block, s)]
+                # If we still cannot identify it, we raise an error:
+                if len(ret_val) > 1:
+                    raise Error.ExceptionNotManaged('Subprogram %s was declared several times, cannot identify the correct one.' % subprogram_name)
             return ret_val[0]
         else:
             for m in self.accessible_mod+self.indirect_accessible_mod:
                 try:
-                    ret_val = m.get_subprogram(subprogram_name)
+                    ret_val = m.get_subprogram(block, subprogram_name)
                 except Error.ProcedureNotFound:
                     continue
                 if ret_val:

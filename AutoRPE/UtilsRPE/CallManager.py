@@ -110,7 +110,7 @@ def is_call_to_function(contents: str, procedure: Procedure, vault: Vault, calle
         called_function.append(function_name.lower())
         return True
     try:
-        function = vault.get_subprogram_by_name(function_name, block_type=['Function', 'Interface'])
+        function = vault.get_subprogram_by_name(function_name, subprogram=procedure, block_type=['Function', 'Interface'])
         called_function.append(function)
     except Error.ProcedureNotFound:
         # Must be a variable
@@ -234,7 +234,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                 # We ruled out the possibility of variables or intrinsics: must be a subprogram
                 try:
                     subprogram = vault.get_subprogram_by_name(subprogram_name,
-                                                              module=procedure.module)
+                                                              subprogram=procedure,
                 except Error.ProcedureNotFound:
                     # An external subroutine was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
