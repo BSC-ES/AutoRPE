@@ -188,6 +188,14 @@ def get_subroutine(string: str, procedure: Procedure, vault: Vault):
 
 def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     import AutoRPE.UtilsRPE.Getter as Getter
+    # TODO: remove this function
+    def _get_procedure_type_str(procedure_type):
+        if procedure_type == Subprogram.Function:
+            return "Function"
+        elif procedure_type == Subprogram.SubRoutine:
+            return "SubRoutine"
+        else:
+            return "Subprogram"
     string = string.strip()
     # string = MaskCreator.remove_literals(string)
     to_return = []
@@ -218,7 +226,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                 continue
 
             # Get the actual call
-            call = re.sub(r'\bcall\b', '', BasicFunctions.close_brackets(string[m.start():]), flags=re.I)
+            call = re.sub(r'\bcall\b', '', BasicFunctions.close_brackets(string[m.start():]), flags=re.I).strip()
 
             if procedure_type == Subprogram.Function:
                 try:
@@ -235,6 +243,8 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                 try:
                     subprogram = vault.get_subprogram_by_name(subprogram_name,
                                                               subprogram=procedure,
+                                                              module=procedure.module,
+                                                              block_type=[_get_procedure_type_str(procedure_type)])
                 except Error.ProcedureNotFound:
                     # An external subroutine was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
