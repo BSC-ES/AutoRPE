@@ -162,8 +162,13 @@ class Vault:
         return self.variables_hash_table[var_hash]
 
     def get_subprogram_by_name(self, subprogram_name,
+                               subprogram,
                                block_type=None,
                                module=None):
+        """
+        subprogram -> where the call is found
+        subprogram_name -> name of the subprogram to be found
+        """
         if block_type is None:
             block_type = self.block_dictionary.keys()
         # Purpose: Retrieve a subprogram by name
@@ -172,7 +177,7 @@ class Vault:
             try:
                 block = block_dictionary[subprogram_name]
                 if module is not None and len(block) > 1:
-                    block = [module.get_subprogram(subprogram_name)]
+                    block = [module.get_subprogram(subprogram, subprogram_name)]
                 return block[0]
             except KeyError:
                 continue
