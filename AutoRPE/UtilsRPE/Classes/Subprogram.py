@@ -22,7 +22,7 @@ class Subprogram(Procedure):
         for variable in self.dummy_arguments:
             if variable.position == position:
                 return variable
-        raise Error.VariableNotFound(f"Variable {variable.name} in {self.name} not found in position {position}")
+        raise Error.VariableNotFound(f"Variable in {self.name} not found in position {position}")
 
     def fill_dictionary_of_variable(self):
         for var in self.variables:
