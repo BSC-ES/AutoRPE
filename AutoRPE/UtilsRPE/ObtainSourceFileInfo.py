@@ -113,6 +113,7 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
                     if variable is not None:
                         variable.is_used_in_external = call.name
 
+    vault.procedures_dictionary = vault.block_dictionary['Procedure']
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
     n_func = len(vault.block_dictionary['Function'])
