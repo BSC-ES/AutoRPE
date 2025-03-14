@@ -414,9 +414,9 @@ class SubprogramCall:
         if self.subprogram.is_external:
             return
         self.dummy_arguments = []
-        for index, argument in enumerate(called_arguments):
-            key_arg = []
-            if not self.subprogram.is_external:
+        if not self.subprogram.is_external:
+            for index, argument in enumerate(called_arguments):
+                key_arg = []
                 if NatureDeterminer.is_keyword_argument(argument, key_arg):
                     dummy_var = self.subprogram.get_variable_by_name(key_arg[0])
                 else:
@@ -445,9 +445,8 @@ class SubprogramCall:
                 key_arg = []
                 if NatureDeterminer.is_keyword_argument(argument, key_arg):
                     argument = key_arg[1]
-                    var_type = Getter.get_type_of_contents(argument, procedure=self.block, vault=vault)
-                else:
-                    var_type = Getter.get_type_of_contents(argument, procedure=self.block, vault=vault)
+
+                var_type = Getter.get_type_of_contents(argument, procedure=self.block, vault=vault)
             except Error.VariableNotFound:
                 # An external variable has been used
                 var_type = "external"
