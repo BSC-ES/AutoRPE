@@ -20,7 +20,7 @@ def load_vault(path):
         return None
 
 
-def create_database(path_to_sources, extension=".f90"):
+def create_database(path_to_sources: str, extension):
     # Initialize an empty database
     vault = Vault()
     # Load all the files in the provided path with extension
