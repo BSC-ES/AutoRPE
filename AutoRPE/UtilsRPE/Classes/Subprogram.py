@@ -45,6 +45,18 @@ class Subprogram(Procedure):
         except AttributeError:
             pass
 
+    def get_internal_subprograms(self: 'Subprogram', subprogram_lines: list[str]) -> None:
+        """
+        Looks for internal subprograms declared within the subprogram we are analyzing, and updates
+        the subprogram.declares field if any IS is found.
+        """ 
+        internal_subprograms = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subprogram_lines
+                                if re.search(RegexPattern.subprogram_declaration, l, re.I)]
+
+        if internal_subprograms:
+            subprogram_names = [i_s.group(2) for i_s in internal_subprograms]
+            self.declares = subprogram_names
+
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(name={self.name})"
 

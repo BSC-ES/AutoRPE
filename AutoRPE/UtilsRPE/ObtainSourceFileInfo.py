@@ -433,11 +433,7 @@ def find_subroutines(module, vault):
             subroutine.start_end = (subroutine_start, subroutine_end)
             # Check if subroutines are defined inside this scope
             subroutine_lines = module.lines[subroutine_start + 1:subroutine_end - 1]
-            internal_subprogram = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subroutine_lines
-                                   if re.search(RegexPattern.subprogram_declaration, l, re.I)]
-            if internal_subprogram:
-                subprogram_names = [i_s.group(2) for i_s in internal_subprogram]
-                subroutine.declares = subprogram_names
+            subroutine.get_internal_subprograms(subroutine_lines)
 
             vault.add_block(subroutine)
 
@@ -768,6 +764,8 @@ def find_functions(module: Module, vault: 'Vault'):
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
                                          used_modules, subprogram_type=Subprogram.Function)
             function.start_end = (function_start, function_end)
+            function_lines = module.lines[function_start + 1:function_end - 1]
+            function.get_internal_subprograms(function_lines)
             vault.add_block(function)
 
 def _create_interface(module: Module, interface_name: str, interfaced_procedure: list[str], vault: 'Vault', is_abstract: bool):
