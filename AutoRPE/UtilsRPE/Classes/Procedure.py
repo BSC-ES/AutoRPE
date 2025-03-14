@@ -1,6 +1,7 @@
 from typing import List
 import AutoRPE.UtilsRPE.Error as Error
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary
 
 
 class Procedure:
@@ -8,8 +9,8 @@ class Procedure:
         self.name = _name
         self.module = module
         self.variables = []
-        self.accessible_var = {}
-        self.variables_dictionary = {}
+        self.accessible_var = CaseInsensitiveDictionary()
+        self.variables_dictionary = CaseInsensitiveDictionary()
 
     def add_variable(self, _variable):
         try:
