@@ -998,8 +998,8 @@ def find_function_type_from_header(header: str, var_declaration: list[str]):
             try:
                 fun_type = VariablePrecision.lookup_table[nt.group(3)]
             except KeyError:
-                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
-                                                % nt.group(3))
+                VariablePrecision.lookup_table[nt.group(3)] = VariablePrecision.UndefinedPrecision(nt.group(3))
+                fun_type = nt.group(3)
         else:
             print("Type specifier not found in real function " + header + " declaration")
             return VariablePrecision.real_id['wp']
@@ -1104,17 +1104,23 @@ def find_undefined_type_parameters(vault: 'Vault'):
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
     lookup_table = VariablePrecision.lookup_table
     variables = vault.variables
+    functions = vault.block_dictionary["Function"]
     for key, value in lookup_table.items():
         if isinstance(value, VariablePrecision.UndefinedPrecision):
-            potential_canditates = [v for v in variables if v.name == value.name]
-            potential_types = [get_type_from_declaration(v.declaration) for v in potential_canditates if v.declaration]
-            if len(set(potential_types)) == 1:
-                new_type = potential_types[0]
-                VariablePrecision.lookup_table[key] = new_type
+            potential_candidates = [v for v in variables if v.name.upper() == value.name.upper()]
+            potential_types = {get_type_from_declaration(v.declaration) for v in potential_candidates if v.declaration}
+            if len(potential_types) == 1:
+                new_type = next(iter(potential_types))
+                VariablePrecision.add_real_precision(key, new_type)
                 for variable in variables:
-                    if isinstance (variable.type, VariablePrecision.UndefinedPrecision):
+                    if isinstance(variable.type, VariablePrecision.UndefinedPrecision):
                         if variable.type.name == value.name:
                             variable.type = new_type
+                for function_name, function_list in functions.items():
+                    for function in function_list:
+                        if isinstance(function.type, VariablePrecision.UndefinedPrecision):
+                            if function.type.name == value.name:
+                                function.type = new_type
             else:
                 raise NotImplementedError("More than one potential type found? Please report since it neved happened with our tested codes.")
 
