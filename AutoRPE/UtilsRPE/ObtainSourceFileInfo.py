@@ -430,6 +430,7 @@ def find_subroutines(module, vault):
             # Create subroutine objects, with variables and their attribute. Then add it to the module
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
                                            used_modules, subprogram_type=Subprogram.SubRoutine)
+            subroutine.start_end = (subroutine_start, subroutine_end)
             # Check if subroutines are defined inside this scope
             subroutine_lines = module.lines[subroutine_start + 1:subroutine_end - 1]
             internal_subprogram = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subroutine_lines
@@ -766,6 +767,7 @@ def find_functions(module: Module, vault: 'Vault'):
             header = module.lines[function_start]
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
                                          used_modules, subprogram_type=Subprogram.Function)
+            function.start_end = (function_start, function_end)
             vault.add_block(function)
 
 

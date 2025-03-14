@@ -142,7 +142,11 @@ class Module(SourceFile.SourceFile):
                                          (var_name, procedure_name, self.name))
         return var
 
-    def get_subprogram(self, subprogram_name):
+    def matches_lines(self: 'Module', subprogram: 'Subprogram', internal_subprogram: 'Subprogram'):
+        # Check if internal_subprogram is an internal-subprogram of subprogram (by checking line indexes)
+        if subprogram.start_end[0] < internal_subprogram.start_end[0] and subprogram.start_end[1] > internal_subprogram.start_end[1]:
+            return True
+        return False
         ret_val = [s for s in self.subprogram if s.name == subprogram_name]
         if ret_val:
             if len(ret_val) > 1:

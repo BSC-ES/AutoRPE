@@ -17,6 +17,7 @@ class Subprogram(Procedure):
         self.use_only_variables = []
         self.level = -1
         self.internal_call = []
+        self.start_end = None
 
     def get_variable_by_position(self, position):
         for variable in self.dummy_arguments:
