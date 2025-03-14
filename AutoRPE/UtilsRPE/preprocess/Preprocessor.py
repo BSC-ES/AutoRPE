@@ -90,9 +90,10 @@ def split_declarations(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
     # Split declarations of variables putting a single variable in each line
     for _index, _line in enumerate(file.lines):
-        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line) and not \
+        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line, re.I) and not \
                 re.search(RegexPattern.general_allocation, _line, re.I) and \
-                len(re.findall(r"\buse\b", _line, re.I)) == 0:
+                len(re.findall(r"\buse\b", _line, re.I)) == 0 and not \
+                re.search(RegexPattern.generic_procedure, _line, re.I):
             attributes, arguments = _line.split("::")
             arguments = CallManager.find_call_arguments("c(%s)" % arguments)
             if len(arguments) > 1:
