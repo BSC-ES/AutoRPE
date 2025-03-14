@@ -67,32 +67,33 @@ def is_a_number(string):
     if has_intrinsics(string):
         return False
 
-    # Checks for number in exponential notation
-    exp = re.match(RegexPattern.number_exp_DPE_notation, string)
-    # Checks for number with precision specified
-    real_with_precision = re.match("^" + RegexPattern.real_number_with_precision + "$", string)
-    if real_with_precision:
-        # In case the number is a hardcoded real with a type specification,
-        # check the lookup table to know to which type it corresponds and return it
-        new_type = VariablePrecision.lookup_table[real_with_precision.group(2)]
-        return new_type
-
-    if exp:
-        return VariablePrecision.real_id['wp']
-
-    integer_with_precision = re.match(RegexPattern.integer_number_with_precision, string)
-    if integer_with_precision:
-        return "integer"
-    # Check for pure integer and real numbers
-    try:
-        float(string)
-        if string.isdigit():
-            return "integer"
-        else:
+    match = re.match(RegexPattern.number_pattern, string, re.I)
+    if match:
+        value, exponent, specifier = match.groups()
+        # If it has a kind specifier, check the lookup table
+        if specifier:
+            if specifier.isdigit() and value.isdigit() and exponent is None:
+                return "integer"
+            if specifier in VariablePrecision.lookup_table:
+                return VariablePrecision.lookup_table[specifier]
+            elif specifier in VariablePrecision.integer_kinds:
+                return "integer"
+            # elif specifier.isdigit():  # Check if it's a numeric kind specifier
+            #     return "integer" if "." not in value and not exponent else lookup_table.get(specifier, False)
+            return False  # Unknown kind specifier
+        # If it has an exponent, it's a real number
+        if exponent:
+            if "d" in exponent:
+                return VariablePrecision.real_id['dp']
+            elif "e" in exponent:
+                return VariablePrecision.real_id['wp']
+        # If it has a decimal point, it's a real number
+        if "." in value:
             return VariablePrecision.real_id['wp']
-    except ValueError:
-        return False
+        # Otherwise, it's an integer
+        return "integer"
 
+    return False  # Not a valid number
 
 def is_hardcoded_array(string, array=None):
     """
