@@ -162,6 +162,40 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
     Raises:
         MemberNotFound: If the structure member is not found.
     """
+    def loop_for_searching_member(split_contents, root_dt):
+        # Iterate while it can be split by '%'
+        while len(split_contents) > 1:
+            # Check if it's a function call (procedure pointer)
+            match = re.match(RegexPattern.call_to_function, split_contents[1])
+            if match:
+                member = match.group(1)
+            else:
+                split_contents = split_contents[1].split("%", 1)
+                member = BasicFunctions.remove_indexing(split_contents[0])
+
+            try:
+                # Iterate the derived type variables and it's extension variables (type, extends(extended_t) :: my_t)
+                search_array = root_dt.members + (root_dt.extension.members if root_dt.extension is not None else [])
+                layer = [v for v in search_array if v.name.lower() == member.lower()][0]
+            except IndexError:
+                # We couldn't found the member
+                raise Error.MemberNotFound
+
+            # If type is procedure, we can return
+            if layer.type == 'procedure':
+                return layer
+
+            try:
+                # Search if the member is another dt #TODO: potential issues when only taking the first match
+                root_dt = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
+            except IndexError:
+                # If split contents it's 1, it means that it's the final layer
+                if len(split_contents) == 1 or layer.type == 'procedure':
+                    return layer
+                else:
+                    raise Error.VariableNotFound("Variable %s not found", contents)
+        return layer
+
     # The first part will be the root
     split_contents = contents.split("%", 1)
 
@@ -169,43 +203,24 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
     root_variable = vault.get_variable_by_name(split_contents[0], procedure)
 
     # Search for root derived type definition
-    root_dt = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
-    if root_dt.is_external:
-        return None
+    root_dt_list = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()]
+    #root_dt = root_dt_list[0] if root_dt_list else None
+    if len(root_dt_list) == 0:
+        # TODO
+        raise Error.DerivedTypeNotFound
 
-    # Iterate while it can be split by '%'
-    while len(split_contents) > 1:
-        # Check if it's a function call (procedure pointer)
-        match = re.match(RegexPattern.call_to_function, split_contents[1])
-        if match:
-            member = match.group(1)
-        else:
-            split_contents = split_contents[1].split("%", 1)
-            member = BasicFunctions.remove_indexing(split_contents[0])
-
+    for root_dt in root_dt_list:
+        # TODO: does this make sense? like what do we do if we find layers for more than one derived type?
+        if root_dt.is_external:
+            return None
         try:
-            # Iterate the derived type variables and it's extension variables (type, extends(extended_t) :: my_t)
-            search_array = root_dt.members + (root_dt.extension.members if root_dt.extension is not None else [])
-            layer = [v for v in search_array if v.name.lower() == member.lower()][0]
-        except IndexError:
-            # We couldn't found the member
-            raise Error.MemberNotFound
-
-        # If type is procedure, we can return
-        if layer.type == 'procedure':
+            layer = loop_for_searching_member(split_contents, root_dt)
             return layer
+        except Error.MemberNotFound or Error.VariableNotFound:
+            continue
 
-        try:
-            # Search if the member is another dt
-            root_dt = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
-        except IndexError:
-            # If split contents it's 1, it means that it's the final layer
-            if len(split_contents) == 1 or layer.type == 'procedure':
-                return layer
-            else:
-                raise Error.VariableNotFound("Variable %s not found", contents)
-
-    return layer
+    raise Error.DerivedTypeNotFound
+    #return layer
 
 
 def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
