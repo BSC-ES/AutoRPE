@@ -497,11 +497,15 @@ def get_interface(arguments: List[str], interface: Interface, block: Procedure, 
     Raises:
         InterfaceNotFound: If no matching routine is found.
     """
-    optional_da = []
-    for subprogram in interface.subprogram:
-        for da in subprogram.dummy_arguments:
-            if da.is_optional and da.name not in optional_da:
-                optional_da.append(da.name)
+    # TODO: make sure this is what we are looking for
+    optional_da = set()
+    for indx, subprogram in enumerate(interface.subprogram):
+        optional_da_for_subprogram = {da.name for da in subprogram.dummy_arguments if da.is_optional}
+        if indx == 0:
+            optional_da = optional_da_for_subprogram
+        else:
+            optional_da = optional_da.intersection(optional_da_for_subprogram)
+    
     # Remove optional parameters specified by keyword
     keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in
                          arguments]
