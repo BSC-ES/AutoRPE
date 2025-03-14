@@ -176,7 +176,7 @@ assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 CAST = r'CAST(SP|DP)'
 
 
-def escape_string(string: str, strict: bool=True):
+def escape_string(string: str, strict: bool=True, word_boundary: bool=True):
     """
     Escapes a given string to make it compatible with regular expressions.
     The function ensures that special characters like "+", "-", "*", and "."
@@ -207,7 +207,7 @@ def escape_string(string: str, strict: bool=True):
         escaped_string = escaped_string.replace("(", r"\s*\(")
         escaped_string = escaped_string.replace(")", r"\)")
     # If the string is not ending with a symbol
-    if re.match(r'\w', escaped_string.strip()[-1]):
+    if re.match(r'\w', escaped_string.strip()[-1]) and word_boundary:
         escaped_string += r"\b"
     if strict:
         # Avoid matching structures
