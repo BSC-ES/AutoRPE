@@ -770,6 +770,14 @@ def find_functions(module: Module, vault: 'Vault'):
             function.start_end = (function_start, function_end)
             vault.add_block(function)
 
+def _create_interface(module: Module, interface_name: str, interfaced_procedure: list[str], vault: 'Vault', is_abstract: bool):
+    interface = Interface.Interface(interface_name, module, is_abstract)
+    for ip in interfaced_procedure:
+        interface.add_module_procedure(vault.get_subprogram_by_name(ip, ['Function', 'SubRoutine']))
+    interface.generate_key()
+    # Don't add variables, since they have already been added from module procedures
+    vault.add_block(interface, add_var=False)
+    vault.interfaces_dictionary[interface.name] = interface
 
 def find_interfaces(vault: 'Vault'):
     """
