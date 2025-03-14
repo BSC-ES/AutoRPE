@@ -175,7 +175,7 @@ def replace_traditional_declaration(file):
             bool: True if the line is a traditional declaration, False otherwise.
         """
         # Ensure the line contains a type declaration and does NOT include "::"
-        return traditional_declaration_pattern.match(line) and '::' not in line
+        return traditional_declaration_pattern.match(line) and '::' not in line and not re.search(r"\bfunction\b", line, re.I)
     
     for _index, _line in enumerate(file.lines):
         match = traditional_declaration_pattern.match(_line)
