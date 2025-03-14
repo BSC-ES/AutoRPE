@@ -2,10 +2,12 @@
 
 # REAL AND INTEGER VARIABLES
 # Captures a real number with precision specification: 0.5_dp / 0_sp
+var_with_precision_identifier = r"([0-9\.eE\-]+)_(\w+)"
 real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
-integer_number_with_precision = r"^[0-9\.]*_\d+$"
+integer_number_with_precision = r"^[0-9]*_\d+$"
+number_pattern = r"([0-9\-\.]+)(e|d)?[0-9\-]*_?([\w]+)?$"
 # Pattern for numbers in exponential form: a - 1.e-20_wp + b group 2 will be 1.e-20_wp
-number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*[e|d][+|-]*\d+(_\w+)?)(\W|$)'
+number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*([e|d])[+|-]*\d+(_\w+)?)(\W|$)'
 # Pattern for numbers with exponentiation, var**2
 number_exponentiation = r'\*\*\s*\w+(\.\d*|_\w+)*'
 
@@ -50,7 +52,7 @@ end_do_loop = r"^ *end\s*do"
 
 #### DECLARATION
 # Variables declaration
-variable_declaration = r"(.*)::(.*)"
+variable_declaration = r"^(?!\s*USE\b|\s*generic\b|\s*final\b)(.*)::(.*)"  # Avoid matching USE and generic statements that contain "::" (testing)
 
 # Old parameter declaration that need to be changed to f90
 parameter_77style_declaration = r'^\s*PARAMETER\s*\(\s*[\w+=\s*]'
@@ -64,7 +66,7 @@ rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
 type_name_begin = r'\btype\b.*\b%s\b'
 
 # Captures simple types declaration
-type_declaration = r'^\s*\btype(,|)(?!\().*(::|)\s+(\w+)'
+type_declaration = r'^\s*\btype(,|)(?!\s*\().*(::|)\s+(\w+)'
 # simple_type_declaration = r"^ *type[^()]*[ \t](\w+) *$"
 # # Captures just types declaration with extended the attribute
 # extended_type_declaration = r"^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
@@ -117,8 +119,11 @@ traditional_declaration_pattern = (
 # - group 0 => eventual ptr attributes
 # - group 2 => ptr
 # - group 3 => target
-pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
+pointers_assignation = r"(?!(?:\s*generic\s*::))(\w+\s*::|)\s*(\w+)=>\s*(.*)"
 
+# INTERFACE (GENERIC)
+interface_declaration = r"^\s*(interface|abstract\s+interface)\b\s*(\w+)?\s*(?=\((.*)\))?"
+generic_procedure = r"^\s*(generic)\b\s*(::)\s*(\w+)\s*=>\s*([\w+,\s]+)"
 
 # SUBPROGRAM
 
@@ -127,14 +132,14 @@ end_function_declaration = r'^\s*end\s*function'
 function_precision_declaration = precision_of_real_declaration + r'\s+FUNCTION'
 # - group 1 => subprogram type
 # - group 2 => subprogram name
-subprogram_declaration = r'(subroutine|function)\s+(\w+)\s*\(.*\)'
+subprogram_declaration = r'(\bsubroutine|\bfunction)\s+(\w+)\s*\(.*\)'
 subroutine_declaration = r'subroutine\b(?!(?<=\bend subroutine)\s*)\s+(\w+)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 
 # CALL
 # (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
-call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)\w+)\s*\("
+call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)(?!\btype\b)(?!\bnull\b)\w+)\s*\("
 call_to_function_masked = r"(?<!subroutine )(?<!call )[+-]*\b[A-Z0-9]+@([A-Z0-9]+)\s*\("
 call_to_subroutine = r"^\s*call\s+(\w+)"
 call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
