@@ -436,6 +436,7 @@ def find_subroutines(module, vault):
             subroutine.get_internal_subprograms(subroutine_lines)
 
             vault.add_block(subroutine)
+            module.subprogram.append(subroutine)
 
 
 def add_external_subprogram(unknown_calls, vault: 'Vault'):
@@ -767,6 +768,7 @@ def find_functions(module: Module, vault: 'Vault'):
             function_lines = module.lines[function_start + 1:function_end - 1]
             function.get_internal_subprograms(function_lines)
             vault.add_block(function)
+            module.subprogram.append(function)
 
 def _create_interface(module: Module, interface_name: str, interfaced_procedure: list[str], vault: 'Vault', is_abstract: bool):
     interface = Interface.Interface(interface_name, module, is_abstract)
