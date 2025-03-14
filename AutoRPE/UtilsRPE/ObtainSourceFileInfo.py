@@ -186,7 +186,7 @@ def get_dummy_arguments(module: Module, index: int):
 
 
 def find_subprogram_declaration(module: Module, _subprogram_start: int, _subprogram_end: int,
-                                obj_to_find: str=RegexPattern.variable_declaration):
+                                obj_to_find: str=r"^(?!USE\b)(.*)::(.*)"):
     """
     Finds and returns a list of variable declarations within a subprogram, given its start and end lines.
 
@@ -301,7 +301,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
     dummy_arguments_lowercase_set = {arg.lower() for arg in dummy_arguments}
 
     for declaration in var_declarations:
-        m = re.search(RegexPattern.variable_declaration, declaration)
+        m = re.search(RegexPattern.variable_declaration, declaration, re.I)
         # In this case is not a variable declaration
         if declaration.count("contiguous"):
             continue
@@ -626,7 +626,7 @@ def find_types(module: Module, vault: 'Vault'):
             if m:
                 in_type_declaration = False
             else:
-                m = re.search(RegexPattern.variable_declaration, line)
+                m = re.search(RegexPattern.variable_declaration, line, re.IGNORECASE)
                 if m:
                     attributes, variables = m.groups()
                     var_type, dimension, intent, optional, \
@@ -681,7 +681,7 @@ def find_module_variables(module: Module):
             break
         if line.lower().count("end program"):
             break
-        match = re.search(RegexPattern.variable_declaration, line)
+        match = re.search(RegexPattern.variable_declaration, line, re.IGNORECASE)
         if match:
             attributes, variables = match.groups()
             var_type, dimension, intent, optional, \
@@ -710,7 +710,8 @@ def find_namelist_variable(module: Module, vault: 'Vault'):
     Returns:
         None
     """
-    if module.get_text().lower().count('namelist'):
+    text = module.get_text().lower()
+    if re.search(r"(\n*|^)[&0-9]*\s*\bnamelist\b", text, re.I):
         for index, line in enumerate(module.lines):
             if line.lower().strip().find("namelist") == 0:
                 # Retrieve all variables in the namelist and set the module and name of the namelist
@@ -744,7 +745,8 @@ def find_functions(module: Module, vault: 'Vault'):
             # Find name and dummy arguments
             function_name, dummy_arguments = get_dummy_arguments(module, _index)
             # Find declarations
-            variables_declarations = find_subprogram_declaration(module, function_start, function_end, obj_to_find="::")
+            # TODO: what is the reason to use obj_to_find="::" and not the general variable declaration?
+            variables_declarations = find_subprogram_declaration(module, function_start, function_end)
             used_modules = find_subprogram_declaration(module, function_start, function_end, obj_to_find=r"^use\s")
             # Parse everything and store
             header = module.lines[function_start]
@@ -767,49 +769,50 @@ def find_interfaces(vault: 'Vault'):
     for module in vault.modules.values():
         # Definition: Looks into the sourcefile for interface declarations, storing the name.
         for _index, _line in enumerate(module.lines):
-            if _line.strip().lower().find("interface") == 0 or _line.strip().lower().find("abstract interface") == 0:
+            interface_match = re.match(RegexPattern.interface_declaration, _line, re.I)
+            if interface_match:
+                declaration, interface_name, var = interface_match.groups()
                 interface_start = _index
                 interface_end = BasicFunctions.find_next_end(module.lines, _index, "end interface")
-                try:
-                    # Check if it is abstract or not
-                    if _line.strip().lower().find("abstract interface") == 0:
-                        interface_name = None
-                        is_abstract = True
-                    else:
-                        interface_name = _line.split()[1].strip()
-                        is_abstract = False
-                except IndexError:
+  
+                if "abstract" in declaration.lower():
+                    is_abstract = True
+                elif interface_name is not None:
+                    interface_name = interface_name.strip()
+                    is_abstract = False
+                else:
                     # interface to an external procedure or a procedure used in a procedure with the DEFERRED attribute
                     continue
                 interfaced_procedure = []
                 for interface_line in module.lines[interface_start:interface_end + 1]:
-                    # if interface_line.strip().lower().startswith("module procedure") == 0:
-                    if interface_line.strip().lower().startswith("module procedure"):
-                        line_procedure = interface_line.replace("module procedure", "")
-                        line_procedure = line_procedure.replace("MODULE PROCEDURE", "")
+                    if re.search(r"^\s*(module\s+procedure)\b", interface_line, re.I):
+                        match = re.search(r"^\s*(module\s+procedure)\b", interface_line, re.I).group()
+                        line_procedure = re.sub(rf"{match}\s*", "", interface_line, re.I)
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
-                    elif interface_line.strip().lower().startswith("procedure"):
-                        line_procedure = interface_line.replace("procedure", "")
-                        line_procedure = line_procedure.replace("PROCEDURE", "")
+                    if re.search(r"^\s*(procedure)\b", interface_line, re.I):
+                        match = re.search(r"^\s*(procedure)\b", interface_line, re.I).group(1)
+                        line_procedure = re.sub(rf"{match}\s*", "", interface_line, re.I)
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
-                    elif interface_line.strip().lower().strip().find("subroutine") == 0 \
-                            or interface_line.strip().lower().strip().find("function") == 0:
-                        subroutine_name = interface_line[:interface_line.find("(")].split()[1]
+                    elif re.search(r"^\s*(?=(subroutine|function))\b\s+(\w+)", interface_line, re.I):
+                        match, subroutine_name = re.search(r"^\s*(?=(subroutine|function))\b\s+(\w+)", interface_line, re.I)
                         interfaced_procedure += [subroutine_name]
 
                 # Create a name for the abstract interface based on the procedures names
                 if interface_name is None:
                     interface_name = "abstract_interface_" + "_".join(interfaced_procedure).replace(" ", "_")
+                elif interface_name.lower() in ["assignation", "operator"]:
+                    interface_name = f"{interface_name.lower()}_interface_"+"_".join(interfaced_procedure).replace(" ", "_")
+                
+                _create_interface(module, interface_name, interfaced_procedure, vault, is_abstract)
 
-                interface = Interface.Interface(interface_name, module, is_abstract)
-                for ip in interfaced_procedure:
-                    interface.add_module_procedure(vault.get_subprogram_by_name(ip, ['Function', 'SubRoutine']))
-                interface.generate_key()
-                # Don't add variables, since they have already been added from module procedures
-                vault.add_block(interface, add_var=False)
-                vault.interfaces_dictionary[interface.name] = interface
+            elif re.match(RegexPattern.generic_procedure, _line, re.I):
+                # We handle declarations of generic procedures
+                match = re.match(RegexPattern.generic_procedure, _line, re.I)
+                interface_name = match.group(3)
+                interfaced_procedure = [p.strip() for p in match.group(4).split(",")]
+                _create_interface(module, interface_name, interfaced_procedure, vault, is_abstract=False)
 
     # Once the dictionary of interface is full, add the interface property "has mixed interface"
     for interface in vault.interfaces_dictionary.values():
@@ -958,7 +961,7 @@ def find_function_type_from_header(header: str, var_declaration: list[str]):
     if declaration_of_retval:
         return None, declaration_of_retval[0]
     # The type is specified in front of the function
-    pattern = "(.*)function"
+    pattern = r"(.*)\s*\bfunction\s+"
     match = re.search(pattern, header.strip(), re.IGNORECASE)
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
     if fun_type == "real":

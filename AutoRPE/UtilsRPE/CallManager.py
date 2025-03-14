@@ -286,7 +286,7 @@ def create_SubprogramCall(call: str, subprogram: Subprogram, procedure: Procedur
     # Interfaces can be called both with function name or the interface name
     subprogram_name = subprogram.name
     if subprogram.interface:
-        if re.search(RegexPattern.name_occurrence % subprogram.interface.name, call):
+        if re.search(RegexPattern.name_occurrence % subprogram.interface.name, call, re.I):
             subprogram_name = subprogram.interface.name
     # Create the obj
     subprogram_call = SubprogramCall(subprogram_name, subprogram, procedure)

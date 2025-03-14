@@ -395,7 +395,7 @@ def _find_name_to_cut(line, variable, member):
     if variable.dimension == 0 or not line.count(variable.name):
         return variable.name + "%" + member.name
     # Try to find de exact variable call
-    start_of_name = re.search(RegexPattern.name_occurrence % variable.name, line)
+    start_of_name = re.search(RegexPattern.name_occurrence % variable.name, line, re.I)
     if start_of_name:
         start_of_name = start_of_name.start()
     else:

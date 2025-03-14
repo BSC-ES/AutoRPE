@@ -103,9 +103,9 @@ def parse_dimension_attribute(dimension_attribute: str) -> int:
     declaration = dimension_attribute.replace(" ", "").strip()
 
     # Check if it starts with 'DIMENSION(' and ends with ')'
-    if declaration.startswith('DIMENSION(') and declaration.endswith(')'):
+    if re.match(r"dimension\s*\(", declaration, re.I) and declaration.endswith(')'):
         # Extract the part inside the parentheses
-        inside = declaration[len('DIMENSION('):-1].strip()
+        inside = re.sub(r"^\s*dimension\s*\(\s*|\)\s*$", "", declaration, flags=re.I)
     else:
         # Not a valid DIMENSION declaration
         return 0

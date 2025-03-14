@@ -225,7 +225,7 @@ def mask_arrays_and_structures(string: str, only_structures: bool=False, diction
             string = _mask(string, a_m.start(), a_m.end(), array_replacement)
 
         # Substitute structures with string
-        struct_match = re.finditer(RegexPattern.structure, string)
+        struct_match = re.finditer(RegexPattern.structure, string, re.I)
         for s_m in struct_match:
             start = True
             string = _mask(string, s_m.start(), s_m.end(), dictionary_of_replacements, placeholder)

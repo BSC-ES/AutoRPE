@@ -71,7 +71,7 @@ def get_variable(contents: str, procedure: Procedure=None, vault: 'Vault'=None, 
     #   todelay%z1d <-- todelay(ji)%z1d(:)
     contents = BasicFunctions.remove_indexing(contents)
 
-    if re.search(RegexPattern.variable, contents):
+    if re.search(RegexPattern.variable, contents, re.I):
         try:
             return vault.get_variable_by_name(var_name=contents, procedure=procedure)
         except Error.VariableNotFound:
@@ -289,7 +289,7 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     clean_contents = MaskCreator.remove_pow(clean_contents)
 
     # Search if is a simple variable
-    if re.search(RegexPattern.variable, clean_contents):
+    if re.search(RegexPattern.variable, clean_contents, re.I):
         var = vault.get_variable_by_name(clean_contents, procedure)
         return var.type
 

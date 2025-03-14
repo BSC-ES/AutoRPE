@@ -330,7 +330,7 @@ def remove_comments(string: str, return_comment: bool=False):
     comment = ""
     if string.count("!"):
         # Preserve OMP directives
-        if string.count('$OMP'):
+        if re.match(r"^\s*\!\$OMP", string, re.I):
             return string
         # If not literal are present, it is safe to split by exclamation marks
         if not contain_literals(string):
@@ -401,7 +401,7 @@ def clean_if_else_condition(line: str, function_name: str):
     """
     line = remove_else_condition(line)
     condition, call = split_if_condition(line)
-    function_call = re.search(RegexPattern.name_occurrence % function_name, condition)
+    function_call = re.search(RegexPattern.name_occurrence % function_name, condition, re.I)
     if function_call:
         return close_brackets(condition[function_call.start():])
     else:
@@ -532,7 +532,7 @@ def remove_indexing(content: str):
     # Used to avoid recursion error
     clean_content = content
     # Replace hardcoded array
-    hard_code_array = re.search(RegexPattern.hardcoded_array, clean_content)
+    hard_code_array = re.search(RegexPattern.hardcoded_array, clean_content, re.I)
     if hard_code_array:
         clean_content = clean_content.replace(hard_code_array.group(), "")
         # Remove possible container of hardcoded array
@@ -541,7 +541,7 @@ def remove_indexing(content: str):
     for brackets in match_array_brackets:
         clean_content = clean_content.replace(brackets, "")
     # Recursively remove brackets
-    if not re.search(RegexPattern.variable, clean_content) and not re.search(RegexPattern.structure, clean_content):
+    if not re.search(RegexPattern.variable, clean_content, re.I) and not re.search(RegexPattern.structure, clean_content, re.I):
         # This check avoid infinite recursion, if the function has not changed anything returns
         if clean_content != content:
             return remove_indexing(clean_content)

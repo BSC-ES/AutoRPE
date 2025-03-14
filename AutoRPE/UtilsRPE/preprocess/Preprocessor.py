@@ -106,7 +106,7 @@ def add_dimension_attribute(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
     # check the array has dimension specified after the name
     for _index, _line in enumerate(file.lines):
-        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line) and not \
+        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line, re.I) and not \
                 re.search(RegexPattern.general_allocation, _line, re.I):
             attributes, argument = _line.split("::")
             if argument.count("(") and not argument.count("="):
@@ -122,7 +122,7 @@ def split_lbc_lnk_call(file):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_keyword_argument
     # Split declarations of variables putting a single variable in each line
     for _index, _line in enumerate(file.lines):
-        if re.search(RegexPattern.call_to_function_name % 'lbc_lnk', _line):
+        if re.search(RegexPattern.call_to_function_name % 'lbc_lnk', _line, re.I):
 
             call, arguments = _line.split("CALL")
             arguments = CallManager.find_call_arguments(arguments)
@@ -161,7 +161,7 @@ def replace_traditional_declaration(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         # Define a regex to match traditional declarations
     traditional_declaration_pattern = RegexPattern.traditional_declaration_pattern
-    traditional_declaration_pattern = re.compile(traditional_declaration_pattern)
+    traditional_declaration_pattern = re.compile(traditional_declaration_pattern, re.IGNORECASE)
 
     def is_traditional_declaration(line: str) -> bool:
         """

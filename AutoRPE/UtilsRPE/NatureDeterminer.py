@@ -160,7 +160,7 @@ def is_keyword_argument(argument: str, key_arg=None):
     Returns:
         bool: True if the argument is a keyword argument, False otherwise.
     """
-    if re.search(RegexPattern.key_word_argument, argument):
+    if re.search(RegexPattern.key_word_argument, argument, re.I):
         if key_arg is not None:
             [key, argument] = argument.split("=", 1)
             key = key.strip()
