@@ -1153,10 +1153,34 @@ def deduce_precision(fortran_kind: str) -> str:
     Raises:
         ValueError: If the input string does not contain a valid precision specifier.
     """
+    # TODO: does it make sense?
+    # Precision table
+    def get_precision(a):
+        table = {(0,5): "hp", (6,10): "sp", (11,17): "dp", (30,33): "ep"}
+        for (low, high), precision in table.items():
+            if low <= int(a) <= high:
+                return precision
+    
+    def is_number(value: str):
+        try:
+            float(value)
+            return True
+        except:
+            return False
+
     # Normalize and extract the kind argument
     fortran_kind = fortran_kind.strip().lower()
-    
-    if "kind" in fortran_kind and "(" in fortran_kind and ")" in fortran_kind:
+
+    if "selected" in fortran_kind:
+        # we need to focus on the values
+        _type, _precision = re.search(r"selected_(real|int)_kind\s*\(([0-9\s]+,[0-9\s]+|[0-9\s]+)\)(?=\s*!|$)", fortran_kind).groups()
+        if _type == "real":
+            a, b = _precision.split(",")
+            return get_precision(a)
+        elif _type == "int":
+            return "integer"
+
+    elif "kind" in fortran_kind and "(" in fortran_kind and ")" in fortran_kind:
         # Extract the value inside the parentheses
         precision_value = fortran_kind.split("kind")[1].strip(" ()")
         
@@ -1164,7 +1188,7 @@ def deduce_precision(fortran_kind: str) -> str:
         if "d" in precision_value:
             return "dp"
         # Check for 'e' indicating single precision
-        elif "e" in precision_value or precision_value.isdigit():
+        elif "e" in precision_value or is_number(precision_value):
             return "sp"
         else:
             raise ValueError(f"Unrecognized kind specifier: {fortran_kind}")
