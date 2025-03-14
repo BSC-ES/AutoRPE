@@ -1,5 +1,7 @@
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
+import re
 
 
 class Subprogram(Procedure):
