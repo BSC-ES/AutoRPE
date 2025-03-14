@@ -964,20 +964,23 @@ def find_function_type_from_header(header: str, var_declaration: list[str]):
         tuple: A pair containing the function's return type and name.
     """
 
+    def extract_function_name(header):
+        match = re.search(r'\bFUNCTION\s+(\w+)', header, re.IGNORECASE)
+        return match.group(1).lower() if match else None
+    
+    def extract_result(header, fun_name):
+    # Look for the result clause with a simple regex
+        match = re.search(r'\bresult\s*\(\s*(\w+)\s*\)', header, re.IGNORECASE)
+        if match:
+            return match.group(1).lower()
+        else:
+            return fun_name.lower()
+
     # Get the function name
-    fun_name = header.lower().split('function')[1]
-    fun_name = fun_name.split("(")[0]
-    fun_name = fun_name.replace("(", "")
-    fun_name = fun_name.strip()
+    fun_name = extract_function_name(header)
 
     # Check if a return val is declared
-    if header.lower().count("result"):
-        ret_val = header.lower().split('result')[1]
-        ret_val = ret_val.replace('results', '')
-        ret_val = ret_val.replace('(', '')
-        ret_val = ret_val.replace(')', '').strip()
-    else:
-        ret_val = fun_name
+    ret_val = extract_result(header, fun_name)
 
     # Check if the return_val typ is specified among the function variables
     declaration_of_retval = [v.split("::")[1].lower().strip() for v in var_declaration
