@@ -203,23 +203,33 @@ def find_subprogram_declaration(module: Module, _subprogram_start: int, _subprog
     # Definition: Given the line numbers where a routine starts and ends,
     # return list of strings containing declarations
     # TODO: manage cases in which a routine contains other functions declarations.
-
-    stop_index = [index
-                  for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
-                  if re.search(RegexPattern.name_occurrence % 'contains', line, re.I)
-                  or re.search(RegexPattern.name_occurrence % 'interface', line, re.I)]
-    # A declaration found stop the search there
-    if stop_index:
-        _subprogram_end = _subprogram_start - 1 + stop_index[0]
+    contains_index = [index
+                    for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
+                    if re.search(r'\s*\b%s\b' % 'contains', line, re.I)]
+    
+    if contains_index:
+        _subprogram_end = _subprogram_start - 1 + contains_index[0]
 
     # Lines inside the routine
     _subprogram_lines = module.lines[_subprogram_start:_subprogram_end + 1]
 
+    # Indexes of the lines containing the word 'interface'.
+    interface_index = [index
+                    for index, line in enumerate(_subprogram_lines)
+                    if re.search(r'\s*\b%s\b' % 'interface', line, re.I)]
+    
+    new_subprogram_lines = []
+    interface_index = [(interface_index[i],interface_index[i+1]) for i in range(0,len(interface_index),2)]
+
+    for i in range(len(_subprogram_lines)):
+        if not any([start <= i <= end for start, end in interface_index]):
+            new_subprogram_lines.append(_subprogram_lines[i])
+
     # Lines that are variable declarations
-    _all_declaration = [_l.strip() for _l in _subprogram_lines if
-                        re.search(obj_to_find, _l, re.I) and not
-                        (re.search(RegexPattern.general_allocation, _l, re.I) or
-                         re.search(RegexPattern.string_array_initialization, _l, re.I))]
+    _all_declaration = [_l.strip() for _l in new_subprogram_lines if
+                        re.search(obj_to_find, _l.strip(), re.I) and not
+                        (re.search(RegexPattern.general_allocation, _l.strip(), re.I) or
+                         re.search(RegexPattern.string_array_initialization, _l.strip(), re.I))]
 
     return _all_declaration
 
