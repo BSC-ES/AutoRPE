@@ -43,6 +43,7 @@ class Vault:
         self.variables_dictionary = {}
         self.block_dictionary = defaultdict(dict)
         self.interfaces_dictionary = {}
+        self.procedures_dictionary = {}
         self.dictionary_of_calls = defaultdict(list)
         self.derived_types = CaseInsensitiveList()
         self.variables_hash_table = {}
