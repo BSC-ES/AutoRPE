@@ -781,36 +781,30 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         insert_module = vault.modules['nemo']
     else:
         insert_module = vault.modules['dummy_module']
-    
-    
+
+
     # Here, we try to find the proper place to insert the calls to asign sbits
     # This should happen after all variable declarations
-    
     declaration_lines = [i for i, l in enumerate(insert_module.lines) if re.search(RegexPattern.variable_declaration , l, re.I)]
 
     if declaration_lines:
         line_index = declaration_lines[-1]
     else:
         line_index = 1
-    # implicit_nones = [i for i, l in enumerate(insert_module.lines) if l.lower().count("implicit none")]
-    # if implicit_nones:
-    #     line_index = implicit_nones[0]
-    # else:
-    #     line_index = 1
+
     subroutine_calls = "CALL read_variable_precisions\n" + subroutine_calls
     insert_module.lines[line_index] += "\n" + subroutine_calls
-    # Find first use statement (no need to rebuild text, this is before all the calls)
-    line_index = [i for i, l in enumerate(insert_module.lines) if l.count("USE ")][0]
-    insert_module.lines[line_index] += "\n" + used_module
-    
-    # TODO: Is this necessary?
-    implicit_nones = [i for i, l in enumerate(insert_module.lines) if l.lower().count("implicit none")]
-    if implicit_nones:
-        line_index = implicit_nones[0]
-    else:
-        line_index = 1
 
-    # insert_module.lines[line_index] += "\n" + used_module
+    # We need to insert the use statement after the last use statement, or before the implicit none statement
+    try:
+        # If there are use statements, insert after the last one (we add 1 because we subtract 1 in the next line)
+        line_index = [i for i, l in enumerate(insert_module.lines) if re.match(r"\s*use\s+", l, re.I)][0] + 1
+    except IndexError:
+        # If there are no use statements, insert before the implicit none statement
+        line_index = next((i for i, l in enumerate(insert_module.lines) if re.search(r"implicit\s+none", l, re.I)), 1)
+    # Add line before the index line we found
+    insert_module.lines[line_index-1] += "\n" + used_module
+
     # TODO: this it does not take into account the new sbr, so after this call all lineinfo will be wrong,
     # here info lines should be recreated,
     # but this is very expensive, and we are not going to use it anymore at this point
