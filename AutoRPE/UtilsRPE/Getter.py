@@ -271,8 +271,10 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
         for element in split_elements:
             types.append(get_type_of_contents(element, procedure, vault))
 
-        # Remove any possible None
-        types = set([t for t in types if (t is not None and t != "external")])
+        # Remove any possible None or external types
+        types = {t for t in types if t not in (None, "external")}
+        # Check if there are Undefined types
+        types = {VariablePrecision.lookup_table[t.name] if isinstance(t, VariablePrecision.UndefinedPrecision) else t for t in types}
         if len(types) > 1:
             # Different types were used in the operation
             return BasicFunctions.combine_types(types)
