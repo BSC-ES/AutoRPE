@@ -405,7 +405,7 @@ def find_subroutines(module, vault):
             subroutine_start = _index
             # Look for end subroutine statements
             try:
-                subroutine_end = [index for index, l in enumerate(module.lines)
+                subroutine_end = [index for index, l in enumerate(module.lines[subroutine_start:], start=subroutine_start)
                                   if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
             except IndexError:    
                 try:
