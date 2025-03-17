@@ -33,7 +33,8 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "huge"]
 
 
-def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str]) -> ImplementRPE.vault:
+def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str],
+                  extension:list[str]) -> ImplementRPE.vault:
     """
     Implements the Reduced Precision Emulator (RPE) for the source code located in `path_to_input_sources`
     and stores the modified sources in `path_to_output_sources`. Additionally, a database (referred to as
@@ -43,15 +44,16 @@ def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, black
     Parameters:
         path_to_input_sources: The directory of the original pre-processed sources.
         path_to_output_sources: The directory where modified sources will be saved.
-        blacklist: list of files that should not be modified by the tool.
+        blacklist: List of files that should not be modified by the tool.
+        extension: List of extensions of the files that should be taken into account by the tool.
 
     Returns:
         Vault: Database with all the information of the code.
     """
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
-                               extension=".f90")
-
+                               extension)
+    
     # Replaces real declaration with RPE declaration and save files to output sources
     implementer.replace_real_with_RPE_declaration()
     # Fix the problem the changes implied
@@ -91,7 +93,7 @@ class ImplementRPE:
             the code structure and dependencies.
     """
 
-    def __init__(self, path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str], extension=".f90"):
+    def __init__(self, path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str], extension):
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources

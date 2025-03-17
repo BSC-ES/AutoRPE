@@ -84,7 +84,7 @@ def main():
     output_vault = args.database_name
     namelist_path = args.namelist_path
     black_list_file = args.black_list_file
-    #extension = args.extension
+    extension = args.extension
     working_precision = args.working_precision
     # Set working precision and add working-precision variables to the lookup table
     VariablePrecision.set_working_precision('dp')
@@ -100,7 +100,7 @@ def main():
     preprocess_files_blacklist = load_list_of_files_to_keep_unmodified(black_list_file)
 
     # Format text + replace real declarations with type(rpe_var)
-    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist)
+    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist, extension=extension)
 
     # Generate the namelist
     vault.generate_namelist_precisions(namelist_path)

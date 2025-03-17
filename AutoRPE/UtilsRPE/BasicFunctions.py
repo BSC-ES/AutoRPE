@@ -16,13 +16,13 @@ import re
 #     return False
 
 
-def load_source_file(_filename: str, extension: str, no_strip: bool=False):
+def load_source_file(_filename: str, extension: str | list[str], no_strip: bool=False):
     """
     Loads a Fortran source file and creates a `SourceFile` object.
 
     Parameters:
         _filename (str): The name of the source file to load.
-        extension (str): The file extension (e.g., ".f90").
+        extension (str): The file extension (e.g., ".f90", [".f90"]).
         no_strip (bool): If True, preserves extra whitespace and comments while reading the file.
 
     Returns:
@@ -30,6 +30,8 @@ def load_source_file(_filename: str, extension: str, no_strip: bool=False):
     """
     import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
     # Create a SourceFile object
+    if not isinstance(extension, list):
+        extension = [extension]
     file = SourceFile.SourceFile(_filename, extension)
     # Load the file text into the object
     file.read_file(_filename, no_strip)
