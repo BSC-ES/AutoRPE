@@ -62,7 +62,8 @@ def get_parser() -> argparse.ArgumentParser:
                         help="Path to the output namelist that will specify all variables' precision.")
     parser.add_argument("--extension", nargs='+', default=[".f90"],
                         help="Extension of the files that will be processed.")
-    parser.add_argument("--working-precision", nargs='+', help="Name of the variables that are used as working precision specifiers (case insensitive). 'wp' is already taken into account.")
+    parser.add_argument("--working-precision", nargs='+', default=None,
+                        help="Name of the variables that are used as working precision specifiers (case insensitive). 'wp' is already taken into account.")
 
     return parser
 
@@ -88,7 +89,8 @@ def main():
     working_precision = args.working_precision
     # Set working precision and add working-precision variables to the lookup table
     VariablePrecision.set_working_precision('dp')
-    VariablePrecision.add_real_precision(specifier=working_precision, precision='wp')
+    if working_precision is not None:
+        VariablePrecision.add_real_precision(specifier=working_precision, precision='wp')
     # Paths to source folders
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)
