@@ -430,6 +430,9 @@ class ImplementRPE:
                 arguments = CallManager.find_call_arguments("(" + arguments + ")")
 
                 for argument_index, argument in enumerate(arguments):
+                    # if write statement contains unnecessary comma, an empty argument will be considered for the write statement
+                    if not argument.strip():
+                        continue
                     # Prepare array for possible match
                     hardcoded_array = []
                     if NatureDeterminer.is_hardcoded_array(argument, hardcoded_array):
