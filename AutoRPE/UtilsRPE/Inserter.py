@@ -739,8 +739,19 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             continue
         # Update line info, not updated after insert truncation to sbr
         module.update_lineinfo()
+
         # Name of the subroutine must be different for each module
         subroutine_name = "assign_sbits_" + module.name
+
+        # This is what works for the tests, still need to be tested with oifs and nemo codes
+        # Find index to add the "public <subroutine_name>" statement, which should go after the first "implicit none" statement
+        implicit_none_index = next((i for i, line in enumerate(module.lines) if re.search(r"implicit\s+none", line)), None)
+        if implicit_none_index is None:
+            raise Error.ExceptionNotManaged("No implicit none statement found in module %s" % module.name)
+        if not re.match(r"\s*program\s+", module.lines[0], re.I):
+            module.lines[implicit_none_index] += "\nPUBLIC " + subroutine_name
+
+        # Write text for the subroutine
         subroutine_text = "\n    implicit none"
         for var in module_variables:
             # Add the assignation in the subroutine call
@@ -761,7 +772,8 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
 
         # executable_part_index = module.main.executable_part()
         # Just before the contains statement include the declaration of function as public
-        module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
+        #module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
+        module.lines[contain_index] = module.lines[contain_index]
         # module.lines[executable_part_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
         module.update_module_lines()
         # Store all subroutine names that will be call in nemogcm
