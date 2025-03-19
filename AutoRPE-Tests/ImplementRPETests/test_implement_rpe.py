@@ -15,8 +15,6 @@ RPE_OBJECT_FILE = RPE_PATH / "src/rp_emulator.o"
 RPE_MODULE_PATH = RPE_PATH / "modules"  # Path to rp_emulator.mod
 
 
-
-
 # Helper function to apply the tool to a directory
 def apply_tool(input_dir, output_dir, vault_path, namelist_path):
     if output_dir.exists():
@@ -24,7 +22,7 @@ def apply_tool(input_dir, output_dir, vault_path, namelist_path):
     output_dir.mkdir(parents=True)
     VariablePrecision.set_working_precision('dp')
     preprocess_files_blacklist = []
-    vault = Implement_RPE(str(input_dir), str(output_dir), preprocess_files_blacklist)
+    vault = Implement_RPE(str(input_dir), str(output_dir), preprocess_files_blacklist, [".f90"])
     vault.generate_namelist_precisions(str(namelist_path))
     vault.save(str(vault_path))
 
@@ -69,3 +67,6 @@ def test_example_folder(example_folder):
         except CompilationError as err:
             raise CompilationError("Second compilation: "+str(err))
         
+
+# dir_path = "/gpfs/scratch/bsc32/bsc032598/AutoRPE_nemo5_rc/AutoRPE-Tests/ImplementRPETests/sources/external"
+# test_example_folder(example_folder=Path(dir_path))

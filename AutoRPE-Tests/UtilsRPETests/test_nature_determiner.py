@@ -1,4 +1,5 @@
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
+import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
 
 def test_has_operations():
@@ -23,3 +24,58 @@ def test_has_operations_2():
 def test_has_intrinsics():
     string = 'MAXVAL(zCu_cfl%val,dim=3)'
     assert NatureDeterminer.has_intrinsics(string)
+
+
+def test_is_a_number():
+    """
+    Tests the function to determine if a statement corresponds to a number.
+    """
+    from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary, CaseInsensitiveSet
+    # We first need to expand the lookpu table, since right now it is not complete
+    # (it is completed during the execution of the script).
+    lookup_table = {
+        'wp': 'wp', 'jprb': 'wp',
+        'dp': 'dp', '8': 'dp',
+        'sp': 'sp', '4': 'sp',
+        'jprd': 'dp', 'jprm': 'sp', 'jphook': 'dp', 
+    }
+    integer_kinds = {'JPIT', 'JPIM', 'JPIS', 'JPIB'}
+
+    VariablePrecision.lookup_table = CaseInsensitiveDictionary(lookup_table)
+    VariablePrecision.integer_kinds = CaseInsensitiveSet(integer_kinds)
+
+    print(VariablePrecision.lookup_table)
+    strings = {
+        # reals with kind specifier parameters
+        '0.01_jprb': 'wp',
+        '0.0_wp': 'wp',
+        '1.0_jprd': 'dp',
+        '14_jprm': 'sp',
+        '1d-10_jprd': 'dp',
+        '1e-4_dp': 'dp',
+        '9.5_4': 'sp',
+        '0.0_8': 'dp',
+        '666._jprb': 'wp',
+        '5_dp': 'dp',
+        # integers with kind specifier parameters
+        '0_jpim': 'integer',
+        # reals with precision specifiers
+        '0.0': 'wp',
+        '0.0d0': "dp",  # hau zegaitxik da wp????
+        '0.0e10': 'wp',
+        '1.6E-19': 'wp',
+        "16d0": "dp",
+        '1e2': 'wp',
+        # integers with precision specifiers
+        '0': 'integer',
+        '1_4': 'integer',
+        '5_8': 'integer',
+        # non numbers
+        'icomm': False,
+        'llabort': False,
+        'ierror': False,
+    }
+
+    for string, is_number in strings.items():
+        print(string)
+        assert NatureDeterminer.is_a_number(string) == is_number
