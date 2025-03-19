@@ -780,12 +780,17 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         subroutine_calls += "CALL " + subroutine_name + "\n"
         # Store modules names, they will be added to the use statement of nemogcm
         used_module += "USE " + module.name + "\n"
+
     # insert_module = vault.modules['nemogcm']
     #Trying to find the main module:
     unused_modules = [mod for mod in vault.modules.values() if not mod.used_by]
+    insert_module = None
     if len(unused_modules) == 1:
-        insert_module = unused_modules[0]
+        module_type = re.match(r"\s*(module|program)\s+", unused_modules[0].lines[0], re.I)
+        if module_type and module_type.group(1).lower() != "program":
+            insert_module = unused_modules[0]
     #TODO: Find a better non hardcoded way of solving this with NEMO.
+    # if insert_module is None:
     elif [m for m in unused_modules if m.name == "nemogcm"]:
         insert_module = vault.modules['nemogcm']
     # If the preprocessed files include the main program nemo, then nemogcm is not unused anymore. Adding it here just to be safe.
@@ -794,6 +799,9 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     else:
         insert_module = vault.modules['dummy_module']
 
+    # If there is no module to import, we finish here
+    if insert_module is None:
+        return None
 
     # Here, we try to find the proper place to insert the calls to asign sbits
     # This should happen after all variable declarations
