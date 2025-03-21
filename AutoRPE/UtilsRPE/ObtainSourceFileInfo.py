@@ -57,13 +57,13 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
     # Flatten the variable list before extending variables list
     vault.variables.extend(functools.reduce(operator.iconcat, [b.variables for b in block_list], []))
 
-    # Trying to fix the types of real variables with custom types.
-    find_undefined_type_parameters(vault)
-
     print("Parsing derived types\n")
     # Parsing the derived types
     for module in vault.modules.values():
         find_types(module, vault)
+
+    # Trying to fix the types of real variables with custom types.
+    find_undefined_type_parameters(vault)
 
     # Fill blocks, and store used modules info
     for module in vault.modules.values():
@@ -644,6 +644,9 @@ def find_types(module: Module, vault: 'Vault'):
                     variable_name = AttributeParser.get_variable_name(variables)
 
                     v = Variable.Variable(derived_type, variable_name, var_type, dimension, module, _declaration=line)
+                    if isinstance(v.type, VariablePrecision.UndefinedPrecision):
+                        #VariablePrecision.add_real_precision(v.type.name, VariablePrecision.UndefinedPrecision)
+                        VariablePrecision.add_real_precision(v.type.name, VariablePrecision.UndefinedPrecision(v.type.name))
                     v.position = variable_counter
                     v.is_dummy_argument = True
                     v.is_allocatable = allocatable
