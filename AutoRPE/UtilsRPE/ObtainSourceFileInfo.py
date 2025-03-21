@@ -899,8 +899,7 @@ def find_used_modules(module: Module, vault: 'Vault'):
                         # It means a subprogram has been imported
                         continue
                     module.use_only.append(var)
-            else:
-                module.accessible_mod.append(used_module)
+            module.accessible_mod.append(used_module)
 
 
 def fill_alloc_info(vault: 'Vault'):
