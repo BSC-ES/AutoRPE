@@ -865,7 +865,7 @@ def find_used_modules(module: Module, vault: 'Vault'):
     for index, line in enumerate(module.lines):
         line = line.strip().lower()
         # First line will be the module name, skip it
-        if line.lower().find("module ") == 0 or line.lower().find("program ") == 0:
+        if re.match(r"\b(module|program)\s+", line, re.I):
             continue
         # No need to parse the entire file
         if not line.find("use ") == 0:
