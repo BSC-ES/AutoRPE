@@ -62,8 +62,8 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
     for module in vault.modules.values():
         find_types(module, vault)
 
-    # Trying to fix the types of real variables with custom types.
-    find_undefined_type_parameters(vault)
+    # # Trying to fix the types of real variables with custom types.
+    # find_undefined_type_parameters(vault)
 
     # Fill blocks, and store used modules info
     for module in vault.modules.values():
@@ -85,6 +85,9 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
     for dt in vault.derived_types:
         for var in dt.members:
             vault.variables.append(var)
+
+    # Trying to fix the types of real variables with custom types.
+    find_undefined_type_parameters(vault)
 
     # Create an has table where variables identified by name + procedure + module
     vault.fill_hash_table()
