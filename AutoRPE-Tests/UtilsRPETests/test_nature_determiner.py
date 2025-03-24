@@ -57,6 +57,7 @@ def test_is_a_number():
         '0.0_8': 'dp',
         '666._jprb': 'wp',
         '5_dp': 'dp',
+        '7.e+3_wp': 'wp',
         # integers with kind specifier parameters
         '0_jpim': 'integer',
         # reals with precision specifiers

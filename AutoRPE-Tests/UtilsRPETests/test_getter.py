@@ -152,3 +152,21 @@ def test_dimension_of_contents():
     
     for string, expected in cases:
         assert Getter.get_dimension_of_contents(string, block=dummy_subroutine, vault=vault) == expected
+
+def test_get_type_of_contents():
+    from AutoRPE.UtilsRPE.Classes.Vault import Vault
+    from AutoRPE.UtilsRPE.Classes.SourceFile import SourceFile
+    from AutoRPE.UtilsRPE.Classes.Module import Module
+    from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
+    contents = {
+        '7.e' : 'wp',
+        '3_wp' : 'wp',
+        '7.e+3_wp' : 'wp'
+    }
+    test_file = "/gpfs/scratch/bsc32/bsc032598/a775/precisionoptimizationworkflow4nemo/preprocessed_sources/ldfslp.f90"
+    ext = ".f90"
+    test_procedure = Procedure('test', Module(source_file=SourceFile(_filename=test_file, extension=ext), extension=ext))
+    test_vault = Vault()
+
+    for string, content_type in contents.items():
+        assert content_type == Getter.get_type_of_contents(string, test_procedure, test_vault)
