@@ -5,7 +5,7 @@
 var_with_precision_identifier = r"([0-9\.eE\-]+)_(\w+)"
 real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
 integer_number_with_precision = r"^[0-9]*_\d+$"
-number_pattern = r"([0-9\-\.]+)(e|d)?[0-9\-]*_?([\w]+)?$"
+number_pattern = r"([0-9\-\.]+)(e|d)?[0-9\-\+]*_?([\w]+)?$"
 # Pattern for numbers in exponential form: a - 1.e-20_wp + b group 2 will be 1.e-20_wp
 number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*([e|d])[+|-]*\d+(_\w+)?)(\W|$)'
 # Pattern for numbers with exponentiation, var**2
