@@ -743,14 +743,6 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         # Name of the subroutine must be different for each module
         subroutine_name = "assign_sbits_" + module.name
 
-        # This is what works for the tests, still need to be tested with oifs and nemo codes
-        # Find index to add the "public <subroutine_name>" statement, which should go after the first "implicit none" statement
-        implicit_none_index = next((i for i, line in enumerate(module.lines) if re.search(r"implicit\s+none", line)), None)
-        if implicit_none_index is None:
-            raise Error.ExceptionNotManaged("No implicit none statement found in module %s" % module.name)
-        if not re.match(r"\s*program\s+", module.lines[0], re.I):
-            module.lines[implicit_none_index] += "\nPUBLIC " + subroutine_name
-
         # Write text for the subroutine
         subroutine_text = "\n    implicit none"
         for var in module_variables:
@@ -769,6 +761,15 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         if contain_index == len(module.lines):
             contain_index = -1
             module.lines[contain_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[contain_index]
+
+        # Find index to add the "public <subroutine_name>" statement, which should go after the first "implicit none" statement
+        implicit_none_index = next((i for i, line in enumerate(module.lines) if re.search(r"implicit\s+none", line)), None)
+        if implicit_none_index is not None:
+            if not re.match(r"\s*program\s+", module.lines[0], re.I):
+                module.lines[implicit_none_index] += "\nPUBLIC " + subroutine_name
+        else:
+            # If no "implicit none" statement is found, we insert the subroutine after CONTAINS
+            module.lines[contain_index] = "\nPUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
 
         # executable_part_index = module.main.executable_part()
         # Just before the contains statement include the declaration of function as public
