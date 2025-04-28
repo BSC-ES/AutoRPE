@@ -540,11 +540,11 @@ def add_rpe_type_constructor(argument: str, string: str):
         str: The string with the rpe constructor applied.
     """
     # Deal with cases of array or reshape functions
-    if argument.count("RESHAPE") or re.search(r"= *\[.*\]", argument):
+    if re.search(r"\breshape\b|= *\[.*\]", argument, re.I):
         # List the arguments inside the RESHAPE function and avoid adding the cast to dimensions
         argument = CallManager.find_call_arguments(argument)[0]
         return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument), string)
-    if argument.count("(/"):
+    if re.search(r"\(/.*/\)|\[.*\]", argument):
         # Add rpe constructor to all numbers inside the array
         return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument), string)
 

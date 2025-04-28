@@ -203,9 +203,11 @@ def escape_string(string: str, strict: bool=True, word_boundary: bool=True):
     escaped_string = escaped_string.replace("*", r"\*")
     # For floating point numbers
     escaped_string = escaped_string.replace(".", r"\.")
-    if escaped_string.count("("):
-        escaped_string = escaped_string.replace("(", r"\s*\(")
-        escaped_string = escaped_string.replace(")", r"\)")
+    # For parentheses:
+    if re.search(r"(\(|\[)", escaped_string):
+        left, right = re.search(r"(\(|\[)", escaped_string).group(1), re.search(r"(\)|\])", escaped_string).group(1)
+        escaped_string = escaped_string.replace(left, "\\"+"s*"+fr"\{left}")
+        escaped_string = escaped_string.replace(right, fr"\{right}")
     # If the string is not ending with a symbol
     if re.match(r'\w', escaped_string.strip()[-1]) and word_boundary:
         escaped_string += r"\b"

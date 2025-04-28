@@ -26,3 +26,19 @@ def test_replace_variable_exact_match_2():
     # This is what it should give
     solution = "CALL iom_rstput( iter, nitrst, numriw, 'sxice' , REAL(sxice, dp)  )"
     assert fun_out == solution
+
+
+def test_replace_variable_exact_match_arrays():
+    import re
+    strings = {
+        # original_string : [piece_to_replace, replacement, solution]
+        "  real(dp), dimension(6) :: vec1 = (/ 1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp, 6.0_dp /)" : ["(/ 1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp, 6.0_dp /)",
+                                                                                                     "(/rpe_var( 52, 1.0_dp ), rpe_var( 52, 2.0_dp ), rpe_var( 52, 3.0_dp ), rpe_var( 52, 4.0_dp ), rpe_var( 52, 5.0_dp ), rpe_var( 52, 6.0_dp )/)",
+                                                                                                     "  real(dp), dimension(6) :: vec1 = (/rpe_var( 52, 1.0_dp ), rpe_var( 52, 2.0_dp ), rpe_var( 52, 3.0_dp ), rpe_var( 52, 4.0_dp ), rpe_var( 52, 5.0_dp ), rpe_var( 52, 6.0_dp )/)"],
+        "  real(dp), dimension(6) :: vec2 = [1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp, 6.0_dp]" : ["[1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp, 6.0_dp]",
+                                                                                                 "[rpe_var( 52, 1.0_dp ), rpe_var( 52, 2.0_dp ), rpe_var( 52, 3.0_dp ), rpe_var( 52, 4.0_dp ), rpe_var( 52, 5.0_dp ), rpe_var( 52, 6.0_dp )]",
+                                                                                                 "  real(dp), dimension(6) :: vec2 = [rpe_var( 52, 1.0_dp ), rpe_var( 52, 2.0_dp ), rpe_var( 52, 3.0_dp ), rpe_var( 52, 4.0_dp ), rpe_var( 52, 5.0_dp ), rpe_var( 52, 6.0_dp )]"]
+    }
+
+    for string in strings:
+        assert re.sub(r"\s+", "", Inserter.replace_variable_exact_match(strings[string][0], strings[string][1], string)) == re.sub(r"\s+", "", strings[string][2])

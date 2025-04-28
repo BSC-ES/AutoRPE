@@ -227,11 +227,13 @@ def mask_arrays_and_structures(string: str, only_structures: bool=False, diction
         # Substitute structures with string
         struct_match = re.finditer(RegexPattern.structure, string, re.I)
         for s_m in struct_match:
-            start = True
-            string = _mask(string, s_m.start(), s_m.end(), dictionary_of_replacements, placeholder)
+            # Check that it is not a subroutine call or function call!
+            if s_m.group(3) is not None and not re.search(r"^\s*call\s+"+ RegexPattern.structure, string, re.I):
+                start = True
+                string = _mask(string, s_m.start(), s_m.end(), dictionary_of_replacements, placeholder)
 
     if only_structures:
-        # Keep structure masked
+        # Keep structure masked, but need to check that is not a subroutine call!
         string = unmask_from_dict(string, array_replacement)
     else:
         # Save array dictionary for further use
