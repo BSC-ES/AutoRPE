@@ -32,7 +32,7 @@ key_word_argument = r"^[^()'\"=]*=[^=]"
 
 ###### STRUCTURE
 # Simple multilayer strucure a%b%c%... keeping into account that @ can be present due to masking of arrays
-structure = r"[\w|@]+(?:%[\w|@]+)+"
+structure = r"([\w|@]+)((?:%([\w|@]+))+)"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
 
