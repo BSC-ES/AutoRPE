@@ -130,7 +130,7 @@ class Vault:
                             shadow_var = [v for v in private_variables if v in procedure.module.accessible_var][0]
                         except IndexError:
                             raise Error.VariableNotFound
-                
+
                 clean_line()
                 logger.warn("A global variable %s has been shadowed " % private_variables[0].name)
                 return shadow_var
@@ -230,7 +230,7 @@ class Vault:
                         used_module_name = module.split("only")[0].replace(",", "").strip()
                         for var in used_var.split(","):
                             used_module = self.modules[used_module_name]
-                            variable = [v for v in used_module.variables if v.name == var.strip()]
+                            variable = [v for v in used_module.variables if v.name.lower() == var.strip().lower()]
                             if variable:
                                 list_of_accessible_variables.append(variable[0])
                     else:
