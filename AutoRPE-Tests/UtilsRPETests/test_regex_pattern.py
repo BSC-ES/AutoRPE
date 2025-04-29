@@ -250,3 +250,16 @@ def test_regex_generic_procedure():
 
     for case in cases_no:
         assert re.search(pattern, case, flags=re.I) is None
+
+
+def test_regex_rpe_parameter_declaration():
+    cases_yes = [
+
+    ]
+    cases_no = [
+        'type(rpe_var), POINTER :: vct(:)=>NULL()'
+    ]
+    for string in cases_yes:
+        assert re.search(RegexPattern.rpe_parameter_declaration, string, re.I)
+    for string in cases_no:
+        assert not re.search(RegexPattern.rpe_parameter_declaration, string, re.I)

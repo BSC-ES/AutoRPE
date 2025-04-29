@@ -60,7 +60,7 @@ parameter_77style_declaration = r'^\s*PARAMETER\s*\(\s*[\w+=\s*]'
 
 # TYPE
 # type(rpe) declaration with assignation
-rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
+rpe_parameter_declaration = r'^.*type\(rpe_var\).*::[^=]*(?<!>)=(?!>)'
 
 # Given a name match the type declared with this name
 type_name_begin = r'\btype\b.*\b%s\b'
