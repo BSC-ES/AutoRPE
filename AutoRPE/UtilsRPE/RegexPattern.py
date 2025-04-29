@@ -28,7 +28,7 @@ array_with_member = array + r"%\w+"
 array_with_array_member = array + "%" + array
 
 # Match with key word argument
-key_word_argument = r"^[^()'\"=]*=[^=]"
+key_word_argument = r"^[^()'\"=]*=[^=>]"  # the ">" is added to also avoid reading pointers as keyword args
 
 ###### STRUCTURE
 # Simple multilayer strucure a%b%c%... keeping into account that @ can be present due to masking of arrays

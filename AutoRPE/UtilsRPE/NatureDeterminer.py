@@ -144,8 +144,10 @@ def is_logical_comparison(string: str):
     Returns:
         bool: True if the string contains a logical comparison operator, False otherwise.
     """
-    for element in SourceManager.comparison_operators:
-        if string.lower().count(element):
+    for element in SourceManager.comparison_operators: 
+        # To make sure it does not take pointer declarations (=>) as comparison operators:
+        pattern_to_avoid = rf"^\s*\w+\s*=>.*"  # Pattern not to be matched
+        if not re.search(pattern_to_avoid, string, re.I) and re.search(rf"{re.escape(element)}", string, re.I):
             return True
     return False
 
@@ -241,17 +243,18 @@ def has_operations(string: str, operand=None):
     for op in operations:
         # Substitute all operators with a placeholder
         string = string.replace(op, "#")
+    # "Double operators" can only be due to string concatenation, "//" (exponentials are removed by this point), so:
+    string = re.sub(r"##", r"", string)
     # The string does not contains operations
     if not string.count("#"):
         return False
     else:
         # Fill the passed vector
         if operand is not None:
-            # A  void unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
+            # Avoid unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
             string = re.sub(r"#\s*#", r"#", string)
             # Remove unary operators at the beginning of the string
             string = re.sub(r"^\s*#", "", string)
-
             # Split by placeholder
             arguments = string.split("#")
             # Strip from spaces due to substitutions

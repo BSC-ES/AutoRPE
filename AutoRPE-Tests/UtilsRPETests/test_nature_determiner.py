@@ -2,7 +2,7 @@ import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 
 
-def test_has_operations():
+def test_has_operations_1():
     string = 'SUM( a_i(:,:,:)%val - a_i_b(:,:,:)%val, dim=3 ) * r1_Dt_ice'
     assert NatureDeterminer.has_operations(string)
 
@@ -18,6 +18,23 @@ def test_has_operations_2():
         'pfillval=1.0_wp',
     ]
     for case in cases:
+        assert not NatureDeterminer.has_operations(case)
+
+
+def test_has_operations_3():
+    yes_cases = {
+        "mat(x,y) + mat(z,t)" : ["mat(x,y)", "mat(z,t)"],
+        '2**30+2**15' : ["2", "2"]
+    }
+    no_cases = [
+        "mat(x+y)",
+        'I@4TXLH1//L@0MPT'   # In fortran // is used for joining two strings (in this case the strings are masked)
+    ]
+    for case in yes_cases:
+        operands = []
+        assert NatureDeterminer.has_operations(case, operands)
+        assert operands == yes_cases[case]
+    for case in no_cases:
         assert not NatureDeterminer.has_operations(case)
 
 
@@ -80,3 +97,39 @@ def test_is_a_number():
     for string, is_number in strings.items():
         print(string)
         assert NatureDeterminer.is_a_number(string) == is_number
+
+
+def test_is_keyword_argument():
+    not_cases = [
+        'NDIMSLP=>YGFL%NDIMSLP',
+        'NFLEVG=>YDDIMV%NFLEVG'
+    ]
+    yes_cases = {
+        'i1=istartcol' : ['i1', 'istartcol'],
+        'i2=iendcol' : ['i2', 'iendcol'],
+        ' i2= iendcol' : ['i2', 'iendcol']
+    }
+    for case in not_cases:
+        assert not NatureDeterminer.is_keyword_argument(case, [])
+    
+    for case in yes_cases:
+        key_args = []
+        assert NatureDeterminer.is_keyword_argument(case, key_args)
+        assert key_args == yes_cases[case]
+
+
+def test_is_logical_comparison():
+    not_cases = [
+        'NDIMSLP=>YGFL%NDIMSLP',
+        'ZHOOK_HANDLE',
+        'ptr => other_ptr(1 + (a == b))' # TODO: should this match as comparison operator?
+    ]
+    yes_cases = [
+        "x > y", "x>= y", "m == .false.", "x /=y", "x < y"
+    ]
+
+    for case in not_cases:
+        assert not NatureDeterminer.is_logical_comparison(case)
+    
+    for case in yes_cases:
+        assert NatureDeterminer.is_logical_comparison(case)
