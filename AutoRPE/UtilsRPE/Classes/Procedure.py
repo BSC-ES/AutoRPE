@@ -11,6 +11,7 @@ class Procedure:
         self.variables = []
         self.accessible_var = CaseInsensitiveDictionary()
         self.variables_dictionary = CaseInsensitiveDictionary()
+        self.associated_elements = None
 
     def add_variable(self, _variable):
         try:

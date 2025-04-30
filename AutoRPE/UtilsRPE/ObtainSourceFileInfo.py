@@ -14,6 +14,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 from AutoRPE.UtilsRPE.logger import clean_line, logger
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary
 import re
 
 
@@ -378,6 +379,40 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
     # Save object
     return subprogram
 
+def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
+    """
+    Finds and returns a list of variables and subprograms that are only defined within the subprogram
+    via the 'associate' statement.
+
+    Parameters:
+        module (Module): The module containing the source code to scan for subroutine declarations.
+        subroutine_start (int): Index of the first line of the subprogram within the module.
+        subroutine_end (int): Index of the last line of the subprogram within the module.
+
+    Returns:
+        CaseInsensitiveDictionary: case insensitive dictionary with the names of the new variables
+                                   as keys and the original variables as values.
+    """
+    module_lines = module.lines[subprogram_start+1:subprogram_end] # without declaration and end declaration lines
+
+    associated_elements = []
+    for line in module_lines:
+        if re.search(r"\bassociate\s*\(", line, re.I):
+            # There is an associate statement
+            current_elements = re.sub(r"\bassociate\s*\(\s*|\s*\)\s*","",line,flags=re.I).split(",")
+            associated_elements.extend(current_elements)
+    for indx, element in enumerate(associated_elements):
+        associated_elements[indx] = [elem.strip() for elem in element.split("=>")]
+
+    # So far it looks like: associated_elements = [ ["pointer1", "target1"], ["pointer2", "target2"], ... ]
+    # Now we make a dictionary out of it
+    output_associated_elements = CaseInsensitiveDictionary()
+    for item in associated_elements:
+        if item[0] in output_associated_elements:
+            raise NotImplementedError("This should not happen i think!")
+        output_associated_elements[item[0]] = item[1]
+
+    return output_associated_elements 
 
 def find_subroutines(module, vault):
     """
@@ -416,7 +451,7 @@ def find_subroutines(module, vault):
                     logger.warn(message)
                     # Trying to find the corresponding end_subroutine
                     subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
-                    if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
+                                      if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
                 except IndexError as err:
                     raise Error.SubprogramNotFound(
                         'The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(
@@ -430,6 +465,8 @@ def find_subroutines(module, vault):
             used_modules = find_subprogram_declaration(module, subroutine_start, subroutine_end,
                                                        obj_to_find=RegexPattern.use_statement)
             header = module.lines[subroutine_start]
+            # Find associated variables within the subroutine
+            associated_elements = find_associated(module, subroutine_start, subroutine_end)
             # Create subroutine objects, with variables and their attribute. Then add it to the module
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
                                            used_modules, subprogram_type=Subprogram.SubRoutine)
@@ -437,6 +474,7 @@ def find_subroutines(module, vault):
             # Check if subroutines are defined inside this scope
             subroutine_lines = module.lines[subroutine_start + 1:subroutine_end - 1]
             subroutine.get_internal_subprograms(subroutine_lines)
+            subroutine.associated_elements = associated_elements
 
             vault.add_block(subroutine)
             module.subprogram.append(subroutine)
@@ -766,6 +804,8 @@ def find_functions(module: Module, vault: 'Vault'):
             # TODO: what is the reason to use obj_to_find="::" and not the general variable declaration?
             variables_declarations = find_subprogram_declaration(module, function_start, function_end)
             used_modules = find_subprogram_declaration(module, function_start, function_end, obj_to_find=r"^use\s")
+            # Find associated variables within the function
+            associated_elements = find_associated(module, function_start, function_end)
             # Parse everything and store
             header = module.lines[function_start]
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
@@ -773,6 +813,7 @@ def find_functions(module: Module, vault: 'Vault'):
             function.start_end = (function_start, function_end)
             function_lines = module.lines[function_start + 1:function_end - 1]
             function.get_internal_subprograms(function_lines)
+            function.associated_elements = associated_elements
             vault.add_block(function)
             module.subprogram.append(function)
 

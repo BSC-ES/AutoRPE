@@ -307,8 +307,17 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
 
     # Search if is a simple variable
     if re.search(RegexPattern.variable, clean_contents, re.I):
-        var = vault.get_variable_by_name(clean_contents, procedure)
-        return var.type
+        try:
+            var = vault.get_variable_by_name(clean_contents, procedure)
+            return var.type
+        except Error.VariableNotFound:
+            # Check if it is associated within the procedure
+            if procedure.associated_elements and clean_contents in procedure.associated_elements:
+                # TODO: should we use `contents` or `clean_contents` when looking up associated_elements?
+                original_contents = procedure.associated_elements[clean_contents]
+                return get_type_of_contents(original_contents, procedure, vault)
+            else:
+                raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
 
     # Check if is a derived data type
     if NatureDeterminer.is_struct_element(clean_contents):
