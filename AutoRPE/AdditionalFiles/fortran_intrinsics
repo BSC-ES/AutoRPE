@@ -19,6 +19,7 @@ ASIN,None,Arcsine function
 ASIND,None,Arcsine function, degrees
 ASINH,None,Inverse hyperbolic sine function
 ASSIGNMENT,None,Defines a generic interface for the assignment (=) operator #TODO
+ASSOCIATE,None,Block construct for naming expressions or variables
 ASSOCIATED,None,Status of a pointer or pointer/target pair
 ATAN,None,Arctangent function
 ATAND,None,Arctangent function, degrees
