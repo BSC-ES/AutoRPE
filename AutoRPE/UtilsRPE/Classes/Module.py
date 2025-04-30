@@ -126,7 +126,10 @@ class Module(SourceFile.SourceFile):
                 block = block_dictionary[block_name]
                 if len(block) > 1:
                     # this is safe until they start to define functions inside functions
-                    return [b for b in block if b.module.name == self.name][0]
+                    block_for_module = [b for b in block if b.module.name == self.name]
+                    if len(block_for_module) == 0:
+                        continue
+                    return block_for_module[0]
 
                 return block_dictionary[block_name][0]
             except KeyError:
