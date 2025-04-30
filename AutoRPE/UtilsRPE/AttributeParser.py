@@ -75,8 +75,6 @@ def attribute_type(attributes: list[str], variable: str=None):
             except KeyError:
                 VariablePrecision.lookup_table[specifier_name] = VariablePrecision.UndefinedPrecision(specifier_name)
                 return VariablePrecision.UndefinedPrecision(specifier_name)
-                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
-                                                % type_specifier)
         else:
             # Delete current output line for a clean output
             clean_line()
