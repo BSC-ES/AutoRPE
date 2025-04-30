@@ -128,8 +128,7 @@ def is_pointer_assignment(string: str):
     Returns:
         bool: True if the string represents a pointer assignment, False otherwise.
     """
-    pattern = ".* => .*"
-    if re.search(pattern, string, flags=re.I):
+    if re.search(RegexPattern.general_pointer_pattern, string, flags=re.I):
         return True
     return False
 

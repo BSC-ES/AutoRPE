@@ -76,6 +76,20 @@ def track_dependencies(vault: 'Vault', graph: nx.Graph, var_type: str):
     Raises:
         VariableNotFound: If a variable is not found in the vault while processing pointer assignments.
     """
+    def divide_elements(line: str):
+        """
+        Divides a line into the different elements so we can look for pointers.
+        """
+        import re
+        if re.search(r"^\s*associate\s*\(.*\)", line, re.I):
+            line = re.sub(r"(\bassociate\s*\(|\)$)", repl="", string=line, flags=re.I)
+
+        pattern = r':(?![^()]*\))|,(?![^()]*\))|::'
+        line_split = re.split(pattern, line)
+        line_split = [element.strip() for element in line_split if element.strip()]
+
+        return line_split
+
     total = len(vault.modules)
 
     for subprogram_call in vault.dictionary_of_calls.values():
@@ -95,20 +109,22 @@ def track_dependencies(vault: 'Vault', graph: nx.Graph, var_type: str):
     for module_index, module in enumerate(vault.modules.values()):
         print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
         for line_info in module.line_info:
-            # Returns all var_type variables find in line and corresponding dummy argument
-            # TODO: Added the  try/except
-            try:
-                node = Getter.get_pointer_assignment(line_info.unconditional_line, vault, line_info.block, var_type)
-            except VariableNotFound as err:
-                print(err)
-                node = None
-            if node:
-                # From the argument, get the variable that is bound
-                for ptr, target in node:
-                    # Create nodes
-                    create_nodes([ptr, target], graph)
-                    # Add edges
-                    create_edges(ptr, target, graph)
+            line_split = divide_elements(line_info.unconditional_line)
+            for item in line_split:
+                # Returns all var_type variables find in line and corresponding dummy argument
+                # TODO: Added the  try/except
+                try:
+                    node = Getter.get_pointer_assignment(item, vault, line_info.block, var_type)
+                except VariableNotFound as err:
+                    print(err)
+                    node = None
+                if node:
+                    # From the argument, get the variable that is bound
+                    for ptr, target in node:
+                        # Create nodes
+                        create_nodes([ptr, target], graph)
+                        # Add edges
+                        create_edges(ptr, target, graph)
 
 
 def create_graph(vault: 'Vault', graph_name: str, var_type: str):

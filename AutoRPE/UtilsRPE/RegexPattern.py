@@ -120,6 +120,7 @@ traditional_declaration_pattern = (
 # - group 2 => ptr
 # - group 3 => target
 pointers_assignation = r"(?!(?:\s*generic\s*::))(\w+\s*::|)\s*(\w+)=>\s*(.*)"
+general_pointer_pattern = r"^(?!\s*associate\b).*=>.*"  # we do not read associated variables as pointers
 
 # INTERFACE (GENERIC)
 interface_declaration = r"^\s*(interface|abstract\s+interface)\b\s*(\w+)?\s*(?=\((.*)\))?"
