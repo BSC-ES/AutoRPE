@@ -246,7 +246,9 @@ class ImplementRPE:
             if re.search(RegexPattern.rpe_parameter_declaration, line, flags=re.I):
                 arguments = line.split("::")[1]
 
-                assignation = arguments.split("=")[1].strip()
+                # If we split the line from "=" signs -> errors with `RESHAPE` (only when there are
+                # keyword arguments, such as source, shape, pad or order)
+                assignation = arguments.partition("=")[2].strip()
                 content_of_declaration = self._find_kind_of_parameter_declaration(assignation,
                                                                                   module.line_info[_index].block)
 
@@ -671,7 +673,7 @@ class ImplementRPE:
         type_of_exception = None
         # These are real, but need some manipulation before adding the RPE constructor
         if argument.count(","):
-            if argument.count("(/") or argument.count("RESHAPE([") or re.search(r"= *\[.*\]", argument):
+            if re.search(r"\(/|\[|= *\[.*\]|\breshape\s*\(\s*\[", argument, re.I):
                 type_of_exception = "is_a_number"
             elif argument.count("rpe_var("):
                 type_of_exception = "already_fixed"
