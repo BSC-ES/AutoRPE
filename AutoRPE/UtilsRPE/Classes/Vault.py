@@ -286,9 +286,12 @@ class Vault:
 
     def store_external_data_structures(self):
         # Derived data types to avoid
-        avoid_types = [dt.name.lower() for dt in self.derived_types] + ['char', 'character', 'integer', 'logical',
-                                                                        'complex'] + [*VariablePrecision.real_id] + [
-                          'rpe', "undefined"]
+        avoid_types = (
+            [dt.name.lower() for dt in self.derived_types] +
+            ['char', 'character', 'integer', 'logical', 'complex', 'procedure'] +
+            [*VariablePrecision.real_id] +
+            ['rpe', "undefined"]
+        )
 
         # Stores names of external data type used in declarations
         # Use set() to avoid duplicates
