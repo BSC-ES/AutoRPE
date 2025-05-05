@@ -200,7 +200,22 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
     split_contents = contents.split("%", 1)
 
     # Find root variable
-    root_variable = vault.get_variable_by_name(split_contents[0], procedure)
+    try:
+        root_variable = vault.get_variable_by_name(split_contents[0], procedure)
+    except Error.VariableNotFound:
+        # The root variable might be an associated variable to a different derived type
+        if procedure.associated_elements and split_contents[0] in procedure.associated_elements:
+            # TODO: should we search for the associated var or the whole thing? Ex. we have age%years, but at the
+            # same time, age => person%age, so should we check person%age and then add years, or look directly for
+            # person%age%years ??
+            #whole_variable_name = f"{procedure.associated_elements[split_contents[0]]}%{"%".join(split_contents[1:])}"
+            whole_variable_name = f"{procedure.associated_elements[split_contents[0]]}%{split_contents[1]}"
+            split_contents = whole_variable_name.split("%", 1)
+    # We check the new variable name
+    try:
+        root_variable = vault.get_variable_by_name(split_contents[0], procedure)
+    except Error.VariableNotFound:
+        raise Error.VariableNotFound
 
     # Search for root derived type definition
     root_dt_list = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()]
@@ -320,10 +335,17 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
                 raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
 
     # Check if is a derived data type
+    member = None
     if NatureDeterminer.is_struct_element(clean_contents):
         if clean_contents.split("%")[-1] == "val":
             return VariablePrecision.real_id['dp']
-        member = get_structure_member(clean_contents, procedure, vault)
+        try:
+            member = get_structure_member(clean_contents, procedure, vault)
+        except Error.VariableNotFound:
+            # Check if root var of the structure is associated
+            root_var_name = clean_contents.split("%")[0].strip()
+            if procedure.associated_elements and root_var_name in procedure.associated_elements:
+                return get_type_of_contents(procedure.associated_elements[root_var_name], procedure, vault)
         if member:
             # If it's a procedure we need to make it recursive to get the function type
             if member.type == 'procedure':

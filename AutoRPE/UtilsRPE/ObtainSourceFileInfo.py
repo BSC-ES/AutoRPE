@@ -714,8 +714,9 @@ def find_module_variables(module: Module):
         None
     """
     line_to_check = True
+    contains_line_index = -1
 
-    for line in module.lines:
+    for indx, line in enumerate(module.lines):
         if line_to_check:
             # Check if we are entering a type declaration zone
             is_type_declaration = re.search(RegexPattern.type_declaration, line, re.IGNORECASE)
@@ -731,6 +732,7 @@ def find_module_variables(module: Module):
             continue
 
         if line.strip().lower() == "contains":
+            contains_line_index = indx
             break
         if line.lower().count("end program"):
             break
@@ -752,6 +754,10 @@ def find_module_variables(module: Module):
                 selected_int_kind = re.search(r"(\w+)\b\s*=\s*selected_int_kind\s*\(", line, re.I)
                 if selected_int_kind:
                     VariablePrecision.add_integer_specifier(selected_int_kind.group(1))
+    # Check for associated variables within main
+    associated_variables = find_associated(module, 0, contains_line_index)
+    module.main.associated_elements = associated_variables
+        
 
 
 def find_namelist_variable(module: Module, vault: 'Vault'):
