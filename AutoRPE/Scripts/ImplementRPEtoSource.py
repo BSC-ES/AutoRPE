@@ -16,12 +16,12 @@ import argparse
 
 def load_list_of_files_to_keep_unmodified(filename):
     from os.path import isfile
-    if isfile(filename):
+    if filename is None or not isfile(filename):
+        return []
+    else:
         print("Loading list of exceptions from %s\n\n" % filename)
         with open(filename) as f:
             return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
-    else:
-        return None
 
 
 def load_list_of_real_to_keep_unmodified(filename):
