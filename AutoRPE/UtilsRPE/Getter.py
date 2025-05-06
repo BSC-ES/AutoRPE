@@ -166,7 +166,7 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
         # Iterate while it can be split by '%'
         while len(split_contents) > 1:
             # Check if it's a function call (procedure pointer)
-            match = re.match(RegexPattern.call_to_function, split_contents[1])
+            match = re.match(RegexPattern.call_to_function, BasicFunctions.remove_spaces(split_contents[1]))
             if match:
                 member = match.group(1)
             else:

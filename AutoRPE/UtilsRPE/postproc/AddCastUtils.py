@@ -26,7 +26,7 @@ def find_subprogram_call(subprogram_call, module):
     line_index = []
     # Search for all the calls with this program name and argument inside the subprogram body
     for index, line in enumerate(module.line_info[indices[0]:indices[1] + 1]):
-        line = line.unconditional_line
+        line = BasicFunctions.remove_spaces(line.unconditional_line)
         if re.search(subprogram_pattern % subprogram_name, line, re.I):
             # There can be operation with the function
             if isinstance(subprogram_call.subprogram, Subprogram.Function):

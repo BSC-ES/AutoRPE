@@ -208,6 +208,7 @@ NINT,integer,Nearest whole number
 NORM2,None,Euclidean vector norm
 NOT,None,Logical negation
 NULL,pointer,Function that returns an disassociated pointer
+NULLIFY,None,Disassociates a pointer from a target
 NUM_IMAGES,None,Number of images
 OPERATOR,None,Defines a generic interface for overloading intrinsic operators #TODO
 OR,None,Bitwise logical OR

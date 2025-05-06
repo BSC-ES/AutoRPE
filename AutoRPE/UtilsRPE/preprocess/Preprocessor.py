@@ -123,7 +123,7 @@ def split_lbc_lnk_call(file):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_keyword_argument
     # Split declarations of variables putting a single variable in each line
     for _index, _line in enumerate(file.lines):
-        if re.search(RegexPattern.call_to_function_name % 'lbc_lnk', _line, re.I):
+        if re.search(RegexPattern.call_to_function_name % 'lbc_lnk', BasicFunctions.remove_spaces(_line), re.I):
 
             call, arguments = _line.split("CALL")
             arguments = CallManager.find_call_arguments(arguments)

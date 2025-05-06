@@ -40,6 +40,7 @@ def test_regex_array():
 
 
 def test_regex_is_call_to_function():
+    from AutoRPE.UtilsRPE.BasicFunctions import remove_spaces
     cases_no = [
         '   SUBROUTINE asm_inc_init( Kbb, Kmm, Krhs )',
         '   call asm_inc_init( Kbb, Kmm, Krhs )',
@@ -50,11 +51,11 @@ def test_regex_is_call_to_function():
     ]
     # strings that should not match
     for case in cases_no:
-        assert re.search(RegexPattern.call_to_function, case, flags=re.I | re.MULTILINE) is None
+        assert re.search(RegexPattern.call_to_function, remove_spaces(case), flags=re.I | re.MULTILINE) is None
     
     # strings that should match
     for case in cases_yes:
-        assert re.search(RegexPattern.call_to_function, case, flags=re.I | re.MULTILINE) is not None
+        assert re.search(RegexPattern.call_to_function, remove_spaces(case), flags=re.I | re.MULTILINE) is not None
 
 def test_regex_is_call_to_subroutine():
     pattern = RegexPattern.subroutine_declaration

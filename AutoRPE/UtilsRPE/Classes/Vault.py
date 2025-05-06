@@ -110,7 +110,7 @@ class Vault:
         else:
             raise Error.VariableNotFound
 
-    def get_variable_by_name(self, var_name, procedure):
+    def get_variable_by_name(self, var_name, procedure, check_associated_vars: bool=False):
         # Search just among the accessible variables
         try:
             private_variables = procedure.get_accessible_variable_by_name(var_name)
@@ -139,7 +139,15 @@ class Vault:
                 # Search among all the variables stored in vault
                 global_variables = self.variables_dictionary[var_name]
             except KeyError:
-                raise Error.VariableNotFound
+                # Finally, we search among associated variables, if specified so
+                if check_associated_vars and procedure.associated_elements:
+                    try:
+                        original_var_name = procedure.associated_elements[var_name].split("%")[0]
+                        return self.get_variable_by_name(original_var_name, procedure)
+                    except KeyError:
+                        raise Error.VariableNotFound
+                else:
+                    raise Error.VariableNotFound
             # Just one var exists with this name
             if len(global_variables) == 1:
                 return global_variables[0]

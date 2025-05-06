@@ -485,7 +485,7 @@ def remove_spaces(string: str):
     Returns:
         str: The string with multiple spaces reduced to a single space.
     """
-    return re.sub('\\s\\s+', r' ', string)
+    return re.sub(r"\s+", " ", string.strip())
 
 
 def count_initial_spaces(string: str):
@@ -526,6 +526,7 @@ def remove_indexing(content: str):
         content = content.replace("XXX", "%")
         return content
     # If is a simple array with indexing
+    # TODO: check if "is_array" condition should be True or it is enough with not being False
     if NatureDeterminer.is_array(content):
         # Case of a recursive call
         return content[:content.index("(")].replace("XXX", "%")

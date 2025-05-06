@@ -172,7 +172,46 @@ def is_keyword_argument(argument: str, key_arg=None):
     return False
 
 
-def is_array(contents: str, check_sliced: bool=False):
+def is_sliced(arguments: str|list[str]):
+    """
+    Checks if the contents contain slicing, meaning that the variable is an array.
+
+    Parameters:
+        arguments (str|list[str]): The arguments to check if they contain slicing.
+
+    Returns:
+        bool: True if any argument contains slicing, False otherwise.
+    """
+    if not isinstance(arguments, list):
+        arguments = [arguments]
+    if arguments:
+        for arg in arguments:
+            if re.match(r"\w*:\w*", arg) or arg == ":":
+                return True
+    return False
+
+
+def is_string(arguments: str|list[str]):
+    """
+    Checks if any of the arguments provided contains a literal, meaning that the
+    element should actually be a function call, not an array reference.
+
+    Parameters:
+        arguments (str|list[str]): The arguments to check if they contain a literal.
+
+    Returns:
+        bool: True if any argument is a literal, False otherwise.
+    """
+    if not isinstance(arguments, list):
+        arguments = [arguments]
+    if arguments:
+        for arg in arguments:
+            if arg.count("@"):
+                return True
+    return False
+
+
+def is_array(contents: str):
     """
     Checks if the contents represent an array, optionally checking for slicing.
 
@@ -187,23 +226,25 @@ def is_array(contents: str, check_sliced: bool=False):
     # First does a first filter checking that the syntax is similar to a function call and afterwards
     # uses one of the two possible approaches, depending on having a vault available or not.
 
-    # The syntax is be the same for vector and function (unless vector is sliced)
-    m = re.match(RegexPattern.call_to_function, contents.strip(), re.I)
+    # First we check if the contents match a function call syntax "name(<optional-args>)", since array references
+    # and function calls have similar -or even exact, in some cases- syntax:
+    m = re.match(RegexPattern.call_to_function, BasicFunctions.remove_spaces(contents), re.I)
     if not m:
         return False
 
     if contents == BasicFunctions.close_brackets(contents):
+        # Find called function arguments or used array-indexes
         arguments = CallManager.find_call_arguments(contents)
-        # No arguments: it is a function or a single variable
-        if arguments:
-            if not check_sliced:
-                return True
-            else:
-                # check if an argument is a slice
-                for arg in arguments:
-                    if re.match(r"\w*:\w*", arg) or arg == ":":
-                        return True
-                return False
+        # If any of the arguments/indexes contains slicing, we now it's an array for certain
+        if not is_string(arguments) and is_sliced(arguments):  # TODO: Is the first condition one necessary?
+            return True
+        # If any of the argument is a string (masked string, containing "@"), we know for certain it must be a function
+        elif is_string(arguments):
+            return False
+        # Else, if argument is not None or [], it is ambiguous, since these two elements share syntax
+        # Ex. my_func(a, b, c) or my_arr(i, j, k) -> no way of knowing without more context
+        if arguments:  # Testing
+            return "ambiguous"
     return False
 
 
