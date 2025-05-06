@@ -133,3 +133,55 @@ def test_is_logical_comparison():
     
     for case in yes_cases:
         assert NatureDeterminer.is_logical_comparison(case)
+
+
+def test_is_sliced():
+    not_cases = [
+        ["argument1", "argument2", "argument3"],
+        ["index1", "index2"],
+        ["argument1", "arg_array(a:b)"],
+        ["arg_array(:end)"],
+        ["arg_array(start:)"],
+        ["arg_array(:)"],
+        []
+    ]
+
+    yes_cases = [
+        ["start:end"],
+        ["start:"],
+        [":end"],
+        [":"]
+    ]
+    for case in not_cases:
+        assert not NatureDeterminer.is_sliced(case)
+    for case in yes_cases:
+        assert NatureDeterminer.is_sliced(case)
+
+
+def test_is_array():
+    not_cases = [
+        # gfortran does not allow this (expects array subscript):
+        "name()",
+        "function_call(arg1,s@tring1)",
+        "function_call(a@)"
+    ]
+    yes_cases = [
+        "array_name(start:end)",
+        "array_name(start:)",
+        "array_name(:end)",
+        "array_name(:)",
+    ]
+    ambiguous_cases = [
+        "name(a,b,c)",
+        "name(x)",
+        "function_call(array(:))", 
+        "function_call(a, b, c(d:e))",
+        "array(function_call())"
+    ]
+
+    for case in not_cases:
+        assert not NatureDeterminer.is_array(case)
+    for case in yes_cases:
+        assert NatureDeterminer.is_array(case)
+    for case in ambiguous_cases:
+        assert NatureDeterminer.is_array(case) == "ambiguous"

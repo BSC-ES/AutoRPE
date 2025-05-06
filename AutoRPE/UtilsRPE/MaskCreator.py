@@ -209,6 +209,7 @@ def mask_arrays_and_structures(string: str, only_structures: bool=False, diction
         placeholder = True
 
     # Check if the entire string is an array
+    # TODO: check if "is_array" condition should be True or it is enough with not being False
     if NatureDeterminer.is_array(string) and not only_structures:
         dict_key = _randStr(len(string))
         dictionary_of_replacements[dict_key] = string
@@ -288,6 +289,7 @@ def mask_functions(string: str, dictionary_of_replacements: dict=None):
         dictionary_of_replacements = {}
 
     # Transform the (eventual) callable iterator into a list to iterate backward
+    string = BasicFunctions.remove_spaces(string)
     functions = [f for f in re.finditer(RegexPattern.call_to_function, string)]
     # The regular pattern used for finding function calls does not identify
     # functions/calls correctly when the name of the call is masked and the first

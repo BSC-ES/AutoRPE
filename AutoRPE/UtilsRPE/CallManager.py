@@ -22,7 +22,7 @@ def find_called_function(string: str):
     Returns:
         str: The name of the called function.
     """
-    return re.match(RegexPattern.call_to_function, string.strip(), re.I).group(1)
+    return re.match(RegexPattern.call_to_function, BasicFunctions.remove_spaces(string), re.I).group(1)
 
 
 def find_call_arguments(string: str):
@@ -81,12 +81,12 @@ def is_call_to_function(contents: str, procedure: Procedure, vault: Vault, calle
     Returns:
         bool: True if the string represents a function call, False otherwise.
     """
-    from AutoRPE.UtilsRPE.NatureDeterminer import is_array
+    from AutoRPE.UtilsRPE.NatureDeterminer import is_array, is_sliced, is_string
     """
     Identify if a certain string is a call to a function or it's an array.
     """
     # Check if matches the syntax of a function call
-    call_to_function = re.match(RegexPattern.call_to_function, contents.strip(), re.I)
+    call_to_function = re.match(RegexPattern.call_to_function, BasicFunctions.remove_spaces(contents), re.I)
     if not call_to_function:
         return False
 
@@ -94,8 +94,10 @@ def is_call_to_function(contents: str, procedure: Procedure, vault: Vault, calle
     if not contents == BasicFunctions.close_brackets(contents):
         return False
 
-    # Check if one of the argument is a slice: then is an array (matches function call syntax)
-    if is_array(contents, check_sliced=True):
+    # Check if content is an array. It only returns True if its certain its an array (if it contains slicing);
+    # otherwise, it returns "amibiguous".
+    content_is_array = is_array(contents)
+    if content_is_array is True:
         return False
 
     function_name = find_called_function(contents)
@@ -115,11 +117,12 @@ def is_call_to_function(contents: str, procedure: Procedure, vault: Vault, calle
     except Error.ProcedureNotFound:
         # Must be a variable
         try:
-            var = vault.variables_dictionary[function_name]
+            #var = vault.variables_dictionary[function_name]
+            var = [vault.get_variable_by_name(function_name, procedure, check_associated_vars=True)]
             # Match variables ensuring that it is not the ret_val of a function with the same name
             if var[0].procedure.name != var[0].name:
                 return False
-        except KeyError:
+        except (KeyError, Error.VariableNotFound):
             # External function, if vault externals have not yet been filled
             raise Error.ProcedureNotFound
 
@@ -153,14 +156,14 @@ def get_function(string: str, procedure: Procedure, vault: Vault):
         arguments = find_call_arguments(call_string)
         for arg in arguments:
             try:
-                func = _get_subprogram(arg, procedure, vault, RegexPattern.call_to_function,
+                func = _get_subprogram(BasicFunctions.remove_spaces(arg), procedure, vault, RegexPattern.call_to_function,
                                        Subprogram.Function)
             except Error.ProcedureNotFound as func_not_found:
                 not_found.append(func_not_found.args[0][0])
                 continue
             ret_val.extend(func)
     else:
-        ret_val = _get_subprogram(string, procedure, vault, RegexPattern.call_to_function,
+        ret_val = _get_subprogram(BasicFunctions.remove_spaces(string), procedure, vault, RegexPattern.call_to_function,
                                   Subprogram.Function)
 
     if len(not_found):

@@ -419,7 +419,7 @@ class ImplementRPE:
 
     def _fix_write_calls(self, module: Module):
         for l_index, line in enumerate(module.lines):
-            write_statement = re.search(RegexPattern.call_to_function_name % "write", line, re.I)
+            write_statement = re.search(RegexPattern.call_to_function_name % "write", BasicFunctions.remove_spaces(line), re.I)
             if write_statement:
                 wc = BasicFunctions.close_brackets(line[write_statement.start():])
                 # Separate write statement from arguments
@@ -516,7 +516,7 @@ class ImplementRPE:
             replacements = []
             pieces_to_replace = []
             # Mask literals to avoid false positive
-            mask_line = MaskCreator.mask_literal(_line)
+            mask_line = BasicFunctions.remove_spaces(MaskCreator.mask_literal(_line))
 
             matches_start_list = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, mask_line, re.I)
                                   if i.group(1).lower() in list_of_intrinsics_2fix]
