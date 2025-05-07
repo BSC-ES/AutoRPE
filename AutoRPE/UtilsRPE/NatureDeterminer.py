@@ -279,13 +279,14 @@ def has_operations(string: str, operand=None):
     else:
         string = MaskCreator.mask_string_for_check_operation(string)
 
-    # Now that all offenders have been masked, split the elements
+    # Now that all offenders have been masked, split the elements. We could do it directly with:
+    # string = re.sub(r'(?<!/)[*/+\-](?!/)', '#', string), but then the operands array would not be used
     for op in operations:
+        pattern_to_substitute = rf'(?<!/)[{re.escape(op)}](?!/)'
         # Substitute all operators with a placeholder
-        string = string.replace(op, "#")
-    # "Double operators" can only be due to string concatenation, "//" (exponentials are removed by this point), so:
-    string = re.sub(r"##", r"", string)
-    # The string does not contains operations
+        string = re.sub(pattern_to_substitute, "#", string)
+
+    # The string does not contains operations:
     if not string.count("#"):
         return False
     else:

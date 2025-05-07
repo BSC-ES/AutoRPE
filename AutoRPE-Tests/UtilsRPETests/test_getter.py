@@ -170,3 +170,18 @@ def test_get_type_of_contents():
 
     for string, content_type in contents.items():
         assert content_type == Getter.get_type_of_contents(string, test_procedure, test_vault)
+
+
+def test_get_individual_pointers():
+    lines_pointers = {
+        "ptab_ptr(kfld)%pt4d(1:SIZE(ptab, dim=1),1:SIZE(ptab, dim=2),1:1,1:1) => ptab" : ["ptab_ptr(kfld)%pt4d(1:SIZE(ptab, dim=1),1:SIZE(ptab, dim=2),1:1,1:1) => ptab"],
+    }
+    lines_associate = {
+        "ASSOCIATE(YGFL=>YDMODEL%YRML_GCONF%YGFL, YREAERSNK=>YDMODEL%YRML_PHY_AER%YREAERSNK, YDRIP=>YDMODEL%YRML_GCONF%YRRIP)" : ['YGFL=>YDMODEL%YRML_GCONF%YGFL', 'YREAERSNK=>YDMODEL%YRML_PHY_AER%YREAERSNK', 'YDRIP=>YDMODEL%YRML_GCONF%YRRIP'],
+        "ASSOCIATE(time_step_len=>YRPHY2%TSPHY)" : ['time_step_len=>YRPHY2%TSPHY'],
+        "associate (U11 => A(:,1,1), U12 => A(:,1,2), U13 => A(1,3))" : ['U11 => A(:,1,1)', 'U12 => A(:,1,2)', 'U13 => A(1,3)']
+    }
+    for line in lines_pointers:
+        assert Getter.get_individual_pointers(line) == lines_pointers[line]
+    for line in lines_associate:
+        assert Getter.get_individual_pointers(line, get_associated=True) == lines_associate[line]
