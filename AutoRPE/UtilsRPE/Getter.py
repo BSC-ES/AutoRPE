@@ -633,3 +633,46 @@ def get_type_of_real_cast(string: str):
         if arg_type == "2*wp":
             arg_type = "dp"
         return VariablePrecision.lookup_table[arg_type.lower()]
+
+
+def get_individual_pointers(string: str, get_associated: bool=False):
+    """
+    Gets the individual pointer assignations when there are more than one in the same line.
+    It can also be used for looking for associated variables if specified so.
+
+    There are specific scenarios where we can have more than one "=>" in the same line: use
+    only statements, associate statements containing more than one association, or function/
+    subroutine calls where some of the arguments are pointers (ex. my_func(a=>aaa, b=>bbb)).
+    However, in nemo/openIFS, we only have the first two cases
+
+    Parameters:
+        string (str): The string that contains the pointer assignations.
+        get_associated (bool): Boolean to select if we also want associated variables or not.
+
+    Returns:
+        list[str]: List with each individual pointer assignation.
+    """
+
+    import re
+    pattern = r':(?![^()]*\))|,(?![^()]*\))|::'
+
+    if get_associated:
+        # We need to get the associated variables, so we remove the ASSOCIATE keywords so we can split the string directly
+        if re.search(r"^\s*associate", string, re.I):
+            string = re.sub(r"(\bassociate\s*\(|\)$)", repl="", string=string, flags=re.I)
+        # Check if there are more than one pointer/associated vars (with =>)
+
+    if string.count("=>") <= 1:
+        return [string.strip()]
+
+    if re.search(r"^\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I):
+        string = re.search(r"\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I).group(1)
+    # TODO: we could add the one for function calls with this syntax: "x = mytype(field1 => val1, field2 => val2)"
+    if re.search(r"^\s*use\s+\w+\s*,\s*only\s*:\s*(.*)", string.strip(), re.I):
+        # To get the renamed variables, we only need the part that comes after "only :":
+        string = re.search(r"^\s*use\s+\w+\s*,\s*only\s*:\s*(.*)", string.strip(), re.I).group(1)
+
+    line_split = re.split(pattern, string)
+    line_split = [element.strip() for element in line_split if "=>" in element]
+
+    return line_split

@@ -38,6 +38,20 @@ def test_has_operations_3():
         assert not NatureDeterminer.has_operations(case)
 
 
+def test_has_operations_4():
+    """
+    This one is mainly to make sure that the operands are correctly obtained
+    when two operators are next to each other, and they are not mistaken with
+    the string concatenator operator //.
+    """
+    yes_cases = {
+        'r1_rcpi*(-r1_rhos*(e_s(:,:,jk,:)/v_s(:,:,:)*zlay_s)+rLfus)' : ["r1_rcpi", "r1_rhos", "e_s(:,:,jk,:)", "v_s(:,:,:)", "zlay_s", "rLfus"],
+        'hu_0(:,:)*(1._wp+r3u(:,:,Kmm))' : ["hu_0(:,:)", "1._wp", "r3u(:,:,Kmm)"]
+    }
+    for string in yes_cases:
+        operands = []
+        assert NatureDeterminer.has_operations(string, operands) and operands == yes_cases[string]
+
 def test_has_intrinsics():
     string = 'MAXVAL(zCu_cfl%val,dim=3)'
     assert NatureDeterminer.has_intrinsics(string)
