@@ -127,7 +127,8 @@ list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval",
                            "erfc",
                            "merge",
                            "dsqrt", "cmplx", "transfer",
-                           "matmul", "dot_product"]
+                           "matmul", "dot_product",
+                           "huge"]
 
 Fortran_builtins = ["dimension", "intent", "type",
                     "if", "elseif", "elsewhere", "while",

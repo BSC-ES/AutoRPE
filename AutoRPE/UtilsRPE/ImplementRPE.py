@@ -22,16 +22,7 @@ import re
 from pathlib import Path
 
 # Hardcoded list, this should be solved
-list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                           "isnan", "count", "abs", "mod", "reshape",
-                           "atanh", "sqrt", "log",
-                           "sum",
-                           "erfc",
-                           "merge",
-                           "dsqrt", "cmplx", "transfer",
-                           "matmul", "dot_product",
-                           "huge"]
-
+list_of_intrinsics_2fix = SourceManager.list_of_intrinsics_2fix
 
 def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str],
                   extension:list[str]) -> ImplementRPE.vault:
@@ -555,7 +546,16 @@ class ImplementRPE:
                             # raise Error.ExceptionNotManaged("Check this intrinsic please")
 
                     argument_type = Getter.get_type_of_contents(arg, module.line_info[_index].block, self.vault)
-                    if argument_type != 'rpe_var':
+                    if argument_type not in ['rpe_var', 'kind_specifier']:
+                        continue
+
+                    if argument_type == 'kind_specifier':
+                        # TODO: testing!!! seguramente burrada bat izango daaaa
+                        specifier = re.search(r"^\s*kind\s*=\s*(\w+)", arg, re.I).group(1)
+                        if specifier not in VariablePrecision.lookup_table:
+                            continue
+                        modified_arg = re.sub(rf"\b{re.escape(specifier)}\b", VariablePrecision.real_id["wp"], arg)
+                        replacements[i_match] = re.sub(rf"\b{re.escape(arg)}\b", modified_arg, replacements[i_match])
                         continue
 
                     if re.match(RegexPattern.variable, arg):
