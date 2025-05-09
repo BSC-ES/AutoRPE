@@ -1,6 +1,7 @@
 from typing import List, TYPE_CHECKING
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -298,6 +299,15 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
             return types.pop()
 
     if NatureDeterminer.is_keyword_argument(contents):
+        # Check if the keyword argument is of the type 'kind=<>'
+        if re.search(r"^\s*kind\s*=\s*(\w+)", contents, re.I):
+            specifier = re.search(r"^\s*kind\s*=\s*(\w+)", contents, re.I).group(1)
+            if specifier not in CaseInsensitiveList(VariablePrecision.lookup_table.keys()+
+                                                    list(VariablePrecision.integer_kinds)+
+                                                    ["real", "integer", "complex", "char", "logical", "double precision"]):
+                raise ValueError("Unknown kind specifier")
+            else:
+                return "kind_specifier"
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         return get_type_of_contents(contents, procedure, vault)
