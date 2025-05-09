@@ -475,16 +475,18 @@ class ImplementRPE:
         for line_index, line in enumerate(module.lines):
             #TODO: The new timing function uses some pointing structures that are difficult to handle. For now we will just ignore it.
             # However this error clause is probably too broad.
-            try:
-                assignation = Getter.get_pointer_assignment(line, self.vault, module.line_info[line_index].block)
-            except Error.VariableNotFound as err:
-                logger.error(err)
-                assignation = None
-            if assignation:
-                ptr, target = assignation[0]
-                if 'rpe_var' in [ptr.type, target.type] and ptr.type != target.type:
-                    module.lines[line_index] = line.replace(target.name, "%s%%val" % target.name)
-                    raise Error.ExceptionNotManaged("Why is this happening? Are dependency propagated correctly?")
+            line_split = Getter.get_individual_pointers(line)
+            for item in line_split:
+                try:
+                    assignation = Getter.get_pointer_assignment(item, self.vault, module.line_info[line_index].block)
+                except Error.VariableNotFound as err:
+                    logger.error(err)
+                    assignation = None
+                if assignation:
+                    ptr, target = assignation[0]
+                    if 'rpe_var' in [ptr.type, target.type] and ptr.type != target.type:
+                        module.lines[line_index] = line.replace(target.name, "%s%%val" % target.name)
+                        raise Error.ExceptionNotManaged("Why is this happening? Are dependency propagated correctly?")
 
     def fix_intrinsic_functions(self, module: Module):
         """
