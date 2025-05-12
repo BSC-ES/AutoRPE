@@ -446,6 +446,8 @@ class ImplementRPE:
                                 array_elements[el_index] = "real( %s )" % el
                         arguments[argument_index] = "( " + ", ".join(array_elements) + " )"
                     else:
+                        if argument in SourceManager.allowed_externals:
+                            continue
                         argument_type = Getter.get_type_of_contents(argument, module.line_info[l_index].block,
                                                                     self.vault)
                         if argument_type == "rpe_var":
