@@ -1,5 +1,6 @@
 from __future__ import print_function
 from os.path import dirname, abspath, isfile
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
 import numpy as np
 
 
@@ -140,13 +141,17 @@ list_of_key = ["dim", "mask", "kind", "back"]
 
 comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]
 
-allowed_externals = ['histwrite',
+allowed_externals = CaseInsensitiveList(
+                    ['histwrite',
                      'NF90_GET_VAR',
                      'histbeg',
                      'xios_recv_field',
                      'NF90_PUT_VAR',
-                     'wheneq'
-                     ]
+                     'wheneq',
+                     'MPI_THREAD_MULTIPLE',
+                     'MPI_THREAD_SINGLE',
+                     # 'NF90_NOWRITE', # TODO: hau behar da?
+                     ])
 # List of all the intrinsic
 list_of_intrinsics = load_intrinsics()
 
