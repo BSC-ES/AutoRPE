@@ -32,6 +32,7 @@ class Interface:
         self.subprogram = []
         self.agnostic_key = {}
         self.is_abstract = is_abstract
+        self.start_end = None
 
     #
     def __getitem__(self, item):

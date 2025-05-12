@@ -686,3 +686,35 @@ def get_individual_pointers(string: str, get_associated: bool=False):
     line_split = [element.strip() for element in line_split if "=>" in element]
 
     return line_split
+
+
+def get_parent_procedure(procedure: Procedure):
+    """
+    It checks if 'procedure' is declared within another procedure, and if so,
+    it returns the parent procedure. 
+
+    Parameters:
+        procedure (Procedure): child procedure.
+
+    Returns:
+        list[Procedure] : Parent procedure(s) of the procedure. It will contain more than one
+                        item only if they are all nested.
+    """
+
+    # Main procedures dont have the start_end variable defined, because it takes the whole module,
+    # so they don't have any parent procedure
+    if procedure.start_end is None:
+        return []
+    # Start and end lines of the child subroutine:
+    start_line, end_line = procedure.start_end
+
+    # We check if any of the available subroutines can be its parent subroutine
+    parent_procedures = []
+    for subprogram in procedure.module.subprogram:
+        if subprogram == procedure or subprogram.start_end is None: # TODO: fix this
+            continue
+        if subprogram.start_end[0] < start_line and subprogram.start_end[1] > end_line:
+            parent_procedures.append(subprogram)
+
+    parent_procedures.sort(key=lambda proc: proc.start_end[1])
+    return parent_procedures
