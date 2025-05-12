@@ -476,6 +476,13 @@ def find_subroutines(module, vault):
             subroutine.get_internal_subprograms(subroutine_lines)
             subroutine.associated_elements = associated_elements
 
+            # Check if there are any enumerator declarations:
+            enum_vars = []
+            for _line in module.lines[subroutine_start:subroutine_end]:
+                if re.search(RegexPattern.enumerator, _line, re.I):
+                    enum_vars += _find_enumerator_variables(_line, module)
+            subroutine.variables += enum_vars
+
             vault.add_block(subroutine)
             module.subprogram.append(subroutine)
 
@@ -701,6 +708,26 @@ def find_types(module: Module, vault: 'Vault'):
         vault.derived_types.append(dt)
         vault.add_block(dt)
 
+def _find_enumerator_variables(line: str, module: Module):
+    """
+    It looks for the integer variables from the enumerator declaration line, creates those variables and
+    returns them in a list.
+
+    Parameters:
+        line (str) : Enumerator declaration line.
+        module (Module) : module where the declaration in done.
+
+    Returns:
+        list[Variable] : list with the variable objects.
+    """
+    vars = re.search(RegexPattern.enumerator, line, re.I).group(1).split(",")
+    var_name_list = [re.sub(r"\s+|=\s*\w+", "", var) for var in vars]  # List of variable names
+    output_var_list = []
+    for var in var_name_list:
+        # Now for each var name, we create a Variable and add them to module
+        v = Variable.Variable(module.main, var, _type="integer", _dimension=0, _module=module, _declaration=line)
+        output_var_list.append(v)
+    return output_var_list
 
 def find_module_variables(module: Module):
     """
@@ -736,6 +763,7 @@ def find_module_variables(module: Module):
             break
         if line.lower().count("end program"):
             break
+        # Look for variable declarations
         match = re.search(RegexPattern.variable_declaration, line, re.IGNORECASE)
         if match:
             attributes, variables = match.groups()
@@ -751,9 +779,18 @@ def find_module_variables(module: Module):
                 module.main.add_variable(v)
                 module.main.add_accessible_var(v)
                 module.variables.append(v)
+                # Check if the variable is a precision specifier and if so, add it to the corresponding list
                 selected_int_kind = re.search(r"(\w+)\b\s*=\s*selected_int_kind\s*\(", line, re.I)
                 if selected_int_kind:
                     VariablePrecision.add_integer_specifier(selected_int_kind.group(1))
+        # Look for vars within enumerators
+        match = re.search(RegexPattern.enumerator, line, re.I)
+        if match:
+            enumerator_vars = _find_enumerator_variables(line, module)
+            for v in enumerator_vars:
+                module.main.add_variable(v)
+                module.main.add_accessible_var(v)
+                module.variables.append(v)
     # Check for associated variables within main
     associated_variables = find_associated(module, 0, contains_line_index)
     module.main.associated_elements = associated_variables
@@ -820,6 +857,13 @@ def find_functions(module: Module, vault: 'Vault'):
             function_lines = module.lines[function_start + 1:function_end - 1]
             function.get_internal_subprograms(function_lines)
             function.associated_elements = associated_elements
+            # Look for variables within enumerator blocks
+            enum_vars = []
+            for _line in module.lines[function_start:function_end]:
+                if re.search(RegexPattern.enumerator, _line, re.I):
+                    enum_vars += _find_enumerator_variables(_line, module)
+            function.variables += enum_vars
+
             vault.add_block(function)
             module.subprogram.append(function)
 

@@ -173,6 +173,9 @@ use_statement = r'(?<!\w)use\s'
 # - group 3 b
 assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 
+# Enumerators
+enumerator = r"^\s*enumerator\s+(?:::)?\s*(.*)"
+
 # Identify the cast introduced for mixed precision purpose
 CAST = r'CAST(SP|DP)'
 
