@@ -264,3 +264,16 @@ def test_regex_rpe_parameter_declaration():
         assert re.search(RegexPattern.rpe_parameter_declaration, string, re.I)
     for string in cases_no:
         assert not re.search(RegexPattern.rpe_parameter_declaration, string, re.I)
+
+
+def test_regex_enumerator():
+    lines = {
+        "enumerator :: A, B, C" : ["A", "B", "C"],
+        "enumerator A, B, C" : ["A", "B", "C"],
+        "enumerator :: red = 1, green = 2, blue = 3" : ["red", "green", "blue"]
+    }
+    for enum in lines:
+        vars = re.search(RegexPattern.enumerator, enum, re.I).group(1).split(",")
+        vars = [re.sub(r"\s+|=\s*\w+", "", var) for var in vars]
+        assert vars == lines[enum]
+
