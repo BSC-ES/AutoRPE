@@ -5,6 +5,7 @@ import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
+import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.preprocess.Preprocessor as Preprocessor
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
@@ -111,7 +112,10 @@ class Vault:
             raise Error.VariableNotFound
 
     def get_variable_by_name(self, var_name, procedure, check_associated_vars: bool=False):
-        # Search just among the accessible variables
+        """
+        Looks for a variable called 'var_name' in procedure, or in the accessible variables from the module of the procedure.
+        """
+        # 1. Search just among the accessible variables of the procedure
         try:
             private_variables = procedure.get_accessible_variable_by_name(var_name)
 
@@ -135,29 +139,42 @@ class Vault:
                 logger.warn("A global variable %s has been shadowed " % private_variables[0].name)
                 return shadow_var
         except KeyError:
-            try:
-                # Search among all the variables stored in vault
-                global_variables = self.variables_dictionary[var_name]
-            except KeyError:
-                # Finally, we search among associated variables, if specified so
-                if check_associated_vars and procedure.associated_elements:
-                    try:
-                        original_var_name = procedure.associated_elements[var_name].split("%")[0]
-                        return self.get_variable_by_name(original_var_name, procedure)
-                    except KeyError:
-                        raise Error.VariableNotFound
-                else:
-                    raise Error.VariableNotFound
-            # Just one var exists with this name
-            if len(global_variables) == 1:
-                return global_variables[0]
-            elif len(global_variables) > 1:
-                # A variable is used from a module indirectly imported
+            private_variables = []
+        
+        # 2. It is possible that some variables are host-associated, and are declared in parent subroutines, or even imported
+        # in those parent subroutines. We check if that is the case:
+        # TODO: check if we should also check associated variables of the parent subprograms
+        host_associated_variables = []
+        parent_procedures = Getter.get_parent_procedure(procedure)
+        for pp in parent_procedures:
+            # First check for declared variables:
+            host_associated_variables += [c for c in pp.variables if c.name.lower() == var_name.lower()]
+            # Then check for imported ones
+            host_associated_variables += [pp.accessible_var[c][0] for c in pp.accessible_var.keys() if c.lower() == var_name.lower()]
+        if len(host_associated_variables):
+            return host_associated_variables[0]
 
-                var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
-                if len(var) == 0:
-                    raise Error.VariableNotFound(f"Variable {var_name} couldn't be found in {procedure.name}.")
-                return var[0]
+        # 3. Finally we search among all variables stored in vault, including associated vars if specified so
+        try:
+            global_variables = self.variables_dictionary[var_name]
+        except KeyError:
+            if check_associated_vars and procedure.associated_elements:
+                try:
+                    original_var_name = procedure.associated_elements[var_name].split("%")[0]
+                    return self.get_variable_by_name(original_var_name, procedure)
+                except KeyError:
+                    raise Error.VariableNotFound
+            else:
+                raise Error.VariableNotFound
+        # Just one var exists with this name
+        if len(global_variables) == 1:
+            return global_variables[0]
+        elif len(global_variables) > 1:
+
+            var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
+            if len(var) == 0:
+                raise Error.VariableNotFound(f"Variable {var_name} couldn't be found in {procedure.name}.")
+            return var[0]
 
     def get_variable_by_id(self, var_id):
         # Purpose: Retrieve a variable by id
