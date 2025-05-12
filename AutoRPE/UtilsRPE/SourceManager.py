@@ -139,7 +139,10 @@ Fortran_builtins = ["dimension", "intent", "type",
 
 list_of_key = ["dim", "mask", "kind", "back"]
 
-comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]
+comparison_operators = [">=", "<=", "==", "/=", ">", "<",
+                        ".not.", ".or.", ".and.",
+                        ".false.", ".true.",
+                        ".eq.", ".ne.", ".gt.", ".ge.", ".lt.", ".le."]
 
 allowed_externals = CaseInsensitiveList(
                     ['histwrite',
@@ -150,7 +153,6 @@ allowed_externals = CaseInsensitiveList(
                      'wheneq',
                      'MPI_THREAD_MULTIPLE',
                      'MPI_THREAD_SINGLE',
-                     # 'NF90_NOWRITE', # TODO: hau behar da?
                      ])
 # List of all the intrinsic
 list_of_intrinsics = load_intrinsics()
