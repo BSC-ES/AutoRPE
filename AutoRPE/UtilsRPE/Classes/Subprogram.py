@@ -19,6 +19,8 @@ class Subprogram(Procedure):
         self.use_only_variables = []
         self.level = -1
         self.internal_call = []
+        # External functions that are declared within the subprogram
+        self.declared_externals = {}
 
     def get_variable_by_position(self, position):
         for variable in self.dummy_arguments:
