@@ -171,7 +171,8 @@ class Vault:
             return global_variables[0]
         elif len(global_variables) > 1:
 
-            var = [c for c in global_variables if c in procedure.module.indirect_accessible_var]
+            var = [c for c in global_variables if c in procedure.module.indirect_accessible_var
+                                                     + procedure.module.use_only]  # TODO: make sure this part is correct
             if len(var) == 0:
                 raise Error.VariableNotFound(f"Variable {var_name} couldn't be found in {procedure.name}.")
             return var[0]
