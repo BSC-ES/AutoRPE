@@ -321,6 +321,16 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         if declaration.count("contiguous"):
             continue
         _attributes, variable = m.groups()
+        # Check if it's an external function declaration (it has same syntax as a var declaration):
+        external = re.search(RegexPattern.external_function_declaration, declaration, re.I)
+        if external:
+            # This is if we want to create a subprogram for the external function
+            _type, _kind, _name = external.groups()
+            external_function = Subprogram.Function(_name, module, True)
+            external_function.type = _kind if _kind else _type
+            # USE TYPES LISTS TO FIX TYPESSSS # TODO
+            subprogram.declared_externals[_name] = external_function
+            continue
         # Check if the dummy argument is inside the declaration arguments
         # If it is, take the type, dimension, intent and optional
         _var_type, _dimension, _intent, _optional, \

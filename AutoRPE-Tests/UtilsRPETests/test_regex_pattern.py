@@ -277,3 +277,16 @@ def test_regex_enumerator():
         vars = [re.sub(r"\s+|=\s*\w+", "", var) for var in vars]
         assert vars == lines[enum]
 
+def text_regex_external_function_declaration():
+    import re
+
+    declarations = {
+        'INTEGER(KIND=C_INTPTR_T), EXTERNAL :: LOC_ADDR' : {'name': "LOC_ADDR", 'type' : "INTEGER", "kind" : "C_INTPTR_T"},
+        'real, external :: func' : {'name': "func", 'type' : "real", "kind" : None},
+        'real(KIND=JPRB), external   :: UTIL_WALLTIME' : {'name': "UTIL_WALLTIME", 'type' : "real", "kind" : "JPRB"}
+    }
+    for decl in declarations:
+        external = re.search(RegexPattern.external_function_declaration, decl, re.I)
+        _type, _kind, _name = external.groups()
+        assert _type == declarations[decl]['type'] and _kind == declarations[decl]['kind'] and _name == declarations[decl]['name']
+

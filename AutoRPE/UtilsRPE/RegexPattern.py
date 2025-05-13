@@ -160,6 +160,9 @@ general_allocation = r'\ballocate\b\s*\(.*'
 # PURE function
 pure_function_declaration = r"\s*(\bpure)\s+(function)\s*"
 
+# External function
+external_function_declaration = r"^\s*(\w+)\s*\((?:kind\s*=\s*)?(.*)?\)\s*,\s*external\s*::\s*(\w+)"
+
 # Reshape:
 # - group 0 => The entire call
 # - group 1 => the hardcoded array being reshaped

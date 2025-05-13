@@ -184,6 +184,20 @@ class Vault:
         var_hash = BasicFunctions.hash_from_list([var_name, var_procedure, var_module])
         return self.variables_hash_table[var_hash]
 
+    def get_external_function_by_info(self, name, procedure_name, module_name):
+        """
+        Returns the external function, named <name>, found in <procedure> (inside <module>)
+        using the provided information.
+        """
+        try:
+            subprogram = [subprgrm for subprgrm in self.modules[module_name].subprogram if subprgrm.name == procedure_name][0]
+        except IndexError:
+            raise Error.ProcedureNotFound(f"Procedure {procedure_name} not found in module {module_name}.")
+        try:
+            return subprogram.declared_externals[name]
+        except KeyError:
+            raise Error.SubprogramNotFound(f"External function {name} not declared in {procedure_name}.")
+
     def get_variable_from_hash(self, var_hash):
         return self.variables_hash_table[var_hash]
 

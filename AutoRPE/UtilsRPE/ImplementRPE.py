@@ -161,19 +161,24 @@ class ImplementRPE:
                     # No real declared in line
                     continue
                 # Get the variable name
-                var_name = re.search(r'(::|FUNCTION)\s*\b(\w+)\b', line).group(2)
+                var_name = re.search(r'(::|\bFUNCTION\b)\s*\b(\w+)\b', line, re.I).group(2)
                 procedure_name = module.line_info[_index].block.name
                 # Retrieve the var object
-                var_obj = self.vault.get_variable_by_info(var_name, procedure_name, module.name)
+                if re.search(r"\bexternal\s*::", line, re.I):
+                    proc_obj = self.vault.get_external_function_by_info(var_name, procedure_name, module.name)
+                    # TODO: fix undefined type before this!
+                    proc_obj.type = 'rpe_var'
+                else:
+                    var_obj = self.vault.get_variable_by_info(var_name, procedure_name, module.name)
                 # Update this function using module.line_info[_index].block.name
                 # if not BasicFunctions.is_in_reals_blacklist(self.real_blacklist, line, source_file.module_name,
                 #                                             dt_name):
 
                 # Replace original precision if allowed
-                if var_obj.hash_id not in unchanged_variables_hash:
-                    var_obj.type = 'rpe_var'
-                    var_found += 1
-                    module.lines[_index] = line.replace(_real_with_precision.group(1), "type(rpe_var)")
+                    if var_obj.hash_id not in unchanged_variables_hash:
+                        var_obj.type = 'rpe_var'
+                        var_found += 1  # TODO: check if this needs to be done with the external functions
+                module.lines[_index] = line.replace(_real_with_precision.group(1), "type(rpe_var)")
 
 
     def fix_sources(self):
