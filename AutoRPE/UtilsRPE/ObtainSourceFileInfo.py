@@ -545,6 +545,9 @@ def fill_line_info_call(vault: 'Vault'):
                 # Otherwise all function call ends up duplicated
                 if not line_part.strip():
                     continue
+                # Also continue if its an OpenMP directive
+                if re.search(r"^\s*\!\$OMP", line_part, re.I):
+                    continue
                 # Search for functions
                 try:
                     called_functions = CallManager.get_function(line_part, block, vault)
