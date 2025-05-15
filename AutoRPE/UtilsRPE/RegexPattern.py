@@ -202,7 +202,9 @@ def escape_string(string: str, strict: bool=True, word_boundary: bool=True):
     escaped_string = string
     # In case string does start with a char we'll add the \b to indicate a word border
     if re.match(r"\w", escaped_string.strip()[0]):
-        escaped_string = r'\b' + escaped_string.strip()
+        escaped_string = escaped_string.strip()
+        if word_boundary:
+            escaped_string = r'\b' + escaped_string
 
     # Escape operation signs that means something in  regex patterns
     escaped_string = escaped_string.replace("+", r"\+")
