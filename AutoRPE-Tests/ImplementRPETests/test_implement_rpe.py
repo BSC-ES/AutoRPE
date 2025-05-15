@@ -22,6 +22,8 @@ def apply_tool(input_dir, output_dir, vault_path, namelist_path):
     output_dir.mkdir(parents=True)
     VariablePrecision.set_working_precision('dp')
     preprocess_files_blacklist = []
+    if Path(f"{input_dir}/blacklist.txt").is_file():
+        preprocess_files_blacklist.append(f"{input_dir}/blacklist.txt")
     vault = Implement_RPE(str(input_dir), str(output_dir), preprocess_files_blacklist, [".f90"])
     vault.generate_namelist_precisions(str(namelist_path))
     vault.save(str(vault_path))
