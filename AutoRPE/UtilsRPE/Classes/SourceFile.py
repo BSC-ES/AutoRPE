@@ -45,10 +45,7 @@ class SourceFile:
         for _index, _line in enumerate(self.lines):
             # Once a key is hit substitutes it
             if _line.count("@"):
-                keys = re.findall(r'\b\w*@\w*', _line)
-                for k in keys:
-                    val = self.dictionary_of_masked_string[k]
-                    self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], {k: val})
+                self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], self.dictionary_of_masked_string)
 
     def save_file(self, file_path=None):
         if file_path:
