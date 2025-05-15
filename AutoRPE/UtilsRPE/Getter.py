@@ -137,7 +137,7 @@ def _get_pointer_target(line: str, procedure: Procedure, vault: 'Vault'):
         # TODO this try except is outdated
         if ptr.type == 'procedure':
             try:
-                target = vault.get_block_by_name(target.strip(), procedure.module.name)
+                target = vault.get_block_by_name(target.strip(), procedure.module.name, 'Function')
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target
             except Error.ProcedureNotFound:

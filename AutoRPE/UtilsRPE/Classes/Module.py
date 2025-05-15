@@ -92,15 +92,18 @@ class Module(SourceFile.SourceFile):
         # Declaration lines
         # Match standalone 'subroutine' or 'function'
         if re.search(r'\bsubroutine\b', _line, re.IGNORECASE):
+            _block_type = "SubRoutine"
             _pattern = RegexPattern.subroutine_declaration
             _group_idx = 1
         elif re.search(r'\bfunction\b', _line, re.IGNORECASE):
             _pattern = RegexPattern.function_declaration
             _group_idx = 1
+            _block_type = "Function"
         # Regex is needed here to avoid match like "END MODULE obs_types", and pop on an empty stack
         elif re.search(RegexPattern.name_occurrence % "type", _line, re.I):
             _pattern = RegexPattern.type_declaration
             _group_idx = 3
+            _block_type = "DerivedType"
         # We are changing block
         if _pattern is not None:
             # We are exiting a block, get up one level in stack
@@ -112,15 +115,18 @@ class Module(SourceFile.SourceFile):
                 # Cases like variables names that contains "function" in it will not match
                 if match:
                     block_name = match.group(_group_idx).strip()
-                    current_block = self.get_block_by_name(block_name, vault)
+                    current_block = self.get_block_by_name(block_name, vault, _block_type)
                     if current_block is None:
                         raise Error.ProcedureNotFound
                     block_stack.append(current_block)
 
-    def get_block_by_name(self, block_name, vault):
-        # Purpose: Retrieve a block by name
+    def get_block_by_name(self, block_name, vault, block_type: str=None):
+        # Purpose: Retrieve a block by name. If block_type is specified,
+        # it will only search among blocks of that type.
 
         for bt in vault.block_dictionary.keys():
+            if bt not in [None, block_type]:
+                continue
             block_dictionary = vault.block_dictionary[bt]
             try:
                 block = block_dictionary[block_name]
