@@ -799,11 +799,12 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     # If the preprocessed files include the main program nemo, then nemogcm is not unused anymore. Adding it here just to be safe.
     elif [m for m in unused_modules if m.name == "nemo"]:
         insert_module = vault.modules['nemo']
-    else:
+    elif "dummy_module" in vault.modules:  # This is mainly for tests
         insert_module = vault.modules['dummy_module']
 
     # If there is no module to import, we finish here
     if insert_module is None:
+        print("WARNING: No main program found; skipping module insertion.")
         return None
 
     # Here, we try to find the proper place to insert the calls to asign sbits
