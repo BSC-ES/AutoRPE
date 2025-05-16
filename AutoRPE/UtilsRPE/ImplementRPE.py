@@ -54,7 +54,7 @@ def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, black
     Inserter.add_sbits_to_rpe_variables(implementer.vault)
 
     # Add the read_precisions and rpe_emulator use statement into all files (should be accessible for all modules)
-    Inserter.insert_use_statement(implementer.vault)
+    Inserter.insert_use_statement(implementer.vault, implementer.blacklist)
 
     # Save module txt files to disk
     implementer.save_files()

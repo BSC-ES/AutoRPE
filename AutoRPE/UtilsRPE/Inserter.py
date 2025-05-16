@@ -28,7 +28,7 @@ def insert_use_rp_emulator_in_function(func_name: str, module: 'Module'):
             return
 
 
-def insert_use_statement(vault: 'Vault'):
+def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     """
     Adds 'USE rp_emulator' and 'USE read_precisions' to all modules and abstract interfaces
     that contain a variable of type 'rpe_var'.
@@ -39,6 +39,8 @@ def insert_use_statement(vault: 'Vault'):
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
     # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules.values():
+        if module.path in black_list or module.filename in black_list:
+            continue
         module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
         module.update_module_lines()
 
