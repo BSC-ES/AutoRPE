@@ -605,12 +605,13 @@ def add_real_to_array_arguments(argument: str):
     return ret_val
 
 
-def add_rpe_to_array_arguments(argument: str):
+def add_rpe_to_array_arguments(argument: str, module: 'Module'):
     """
     Casts each element of the array argument to 'rpe_var( 52, ... )'.
 
     Parameters:
         argument (str): The array argument to be cast.
+        module (Module): Module the arguments are found in.
 
     Returns:
         str: The array argument with each element cast to 'rpe_var( 52, ... )'.
@@ -624,7 +625,16 @@ def add_rpe_to_array_arguments(argument: str):
     # Open the array
     ret_val = arg1
     for number in clean_numbers:
-        # Cast all array numbers
+        # Cast all array numbers. It could happen that the elements are variables instead of numbers. In this case,
+        # we should check if they are rpe_vars and if so, add %val or simply dont add the rpe_var() thing??
+        # Duda: if we don't add rpe_var, the number of bits might not match the number of bits of the array!
+        if not NatureDeterminer.is_a_number(number):
+            # We need to look for the variable type
+            variable_types = {var.type for var in module.variables+module.accessible_var+module.indirect_accessible_var if var.name == number}
+            if len(variable_types) > 1:
+                raise Error.ExceptionNotManaged("Oh Oh. Specify more on the variable we are looking for by providing the procedure as argument or something.")
+            if next(iter(variable_types)) == 'rpe_var':
+                number += '%val'
         ret_val += "rpe_var( 52, " + number + " ), "
     # Remove last comma and closes array
     ret_val = ret_val[:-2] + arg2
