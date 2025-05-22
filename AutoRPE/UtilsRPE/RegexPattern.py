@@ -79,7 +79,9 @@ end_type_statement = r"^\s*END TYPE"
 # Captures the variable and value of an assignation
 assignation_val = r"^([^\!]*)=([^\!]*)"
 # Assignation via 'data' statement
-data_statement_assignation = r"^\s*data\b\s*(\b\w+\b) .*"
+data_statement_assignation = r"^\s*data\s+(\()?([\w\(\),=\s:]+?)\s*/\s*(.*)\s*/\s*$"
+data_statement_loop = r"\s*([\w\s\(\),:]+)\s*,\s*(\w+)\s*=\s*([\w,\s]+)"
+data_statement_loop = r"\s*(\w+)([\w\s\(\),:]+)\s*,\s*(\w+)\s*=\s*([\w,\s]+)"
 
 # Array of strings init
 # Captures strings like --> axis = [character(len=256) :: 'T', 'Z', 'Y', 'X']
