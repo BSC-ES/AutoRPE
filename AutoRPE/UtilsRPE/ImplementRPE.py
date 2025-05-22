@@ -195,6 +195,9 @@ class ImplementRPE:
         self.fix_interfaces()
 
         for module in tqdm(self.vault.modules.values(), desc="Fixing modules"):
+            # Fix DATA assignations (they are not allowed on components of derived types)
+            self.fix_data_assignations(module)
+
             # Fix all RPE variables declared with assignation
             self.fix_parameter_declaration(module)
 
@@ -262,18 +265,34 @@ class ImplementRPE:
                 module.lines[_index] = Inserter.add_rpe_type_constructor(assignation, line)
             # There are some variables that are assigned values via the 'data' statement, for which we need a
             # different pattern:
-            elif re.search(RegexPattern.data_statement_assignation, line, flags=re.I):
-                arguments = re.search(RegexPattern.data_statement_assignation, line, flags=re.I).group(1)
-                # assignation = line.split(arguments)[1].strip()  # This is commented because we do not need it for now
-                # Assignation via `data`` declaration only accepts numbers (no operations, no using other variables),
-                # so we can assume that the assignation part will be a number. We only need to check if the variable
-                # is a `rpe_var` type variable or not. First, we get the index of this var in vault.variables:
-                indx = next((indx_ for indx_, var_ in enumerate(self.vault.variables) if var_.name == arguments), None)
-                if indx is None:
-                    raise Exception(f"Could not found var {arguments}.")
-                # Then, by accessing to vault.variables[index] we get the type of variable:
-                if self.vault.variables[indx].type == 'rpe_var':
-                    module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
+            # elif re.search(RegexPattern.data_statement_assignation, line, flags=re.I):
+            #     match = re.search(RegexPattern.data_statement_assignation, line, flags=re.I)
+            #     # Check if there are array slices with implied DO-loops
+            #     if match.group(1):  # first group is a parenthesis, needed for the implied do-loops
+            #         var_name, slices, index_name, limits = \
+            #             re.search(RegexPattern.data_statement_loop, match.group(2), re.I).groups()
+            #         values = match.group(3)
+            #         slices = re.sub(rf"\b{index_name}\b", f"{limits.split(",")[0]}:{limits.split(",")[1]}", slices)
+            #         _shape = "shape = shape()"
+            #     else:
+            #         var_name, values, slices = match.group(2), match.group(3), ""
+            #         if "(" in var_name:
+            #             slices = f"({"".join(var_name.split("(")[1:])}"
+            #             var_name = re.sub(r"\(.*\)", "", var_name)
+            #     #arguments = re.search(RegexPattern.data_statement_assignation, line, flags=re.I).group(1)
+            #     # assignation = line.split(arguments)[1].strip()  # This is commented because we do not need it for now
+            #     # Assignation via `data`` declaration only accepts numbers (no operations, no using other variables),
+            #     # so we can assume that the assignation part will be a number. We only need to check if the variable
+            #     # is a `rpe_var` type variable or not. First, we get the index of this var in vault.variables:
+            #     indx = next((indx_ for indx_, var_ in enumerate(self.vault.variables) if var_.name == var_name), None)
+            #     if indx is None:
+            #         raise Exception(f"Could not found var {arguments}.")
+            #     # Then, by accessing to vault.variables[index] we get the type of variable:
+            #     if self.vault.variables[indx].type == 'rpe_var':
+            #         if match.group(1):
+            #             module.lines[_index] = f"{var_name}{slices} = RESHAPE([{values}], shape = shape({var_name}{slices}))"
+            #         else:
+            #             module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
 
     def get_assignation_real_part(self, procedure: Procedure, argument: str, line: str, type_of_exception: str):
         """
@@ -494,6 +513,44 @@ class ImplementRPE:
                     if 'rpe_var' in [ptr.type, target.type] and ptr.type != target.type:
                         module.lines[line_index] = line.replace(target.name, "%s%%val" % target.name)
                         raise Error.ExceptionNotManaged("Why is this happening? Are dependency propagated correctly?")
+
+    def fix_data_assignations(self, module: Module):
+        """
+        Converts DATA assignations of real arrays into regular array assignations using RESHAPE,
+        since DATA assignations are not allowed on components of derived types (rpe_vars, in this
+        case).
+
+        Parameters:
+            module (Module): The module object containing the lines of source code to modify.        
+        """
+        for _index, line in enumerate(module.lines):
+            match = re.search(RegexPattern.data_statement_assignation, line, flags=re.I)
+            if match:                
+                # Check if there are array slices with implied DO-loops
+                if match.group(1):  # first group is a parenthesis, needed for the implied do-loops
+                    var_name, slices, index_name, limits = \
+                        re.search(RegexPattern.data_statement_loop, match.group(2), re.I).groups()
+                    values = match.group(3)
+                    slices = re.sub(rf"\b{index_name}\b", f"{limits.split(",")[0]}:{limits.split(",")[1]}", slices)
+                else:
+                    var_name, values, slices = match.group(2), match.group(3), ""
+                    if "(" in var_name:
+                        slices = f"({"".join(var_name.split("(")[1:])}"
+                        var_name = re.sub(r"\(.*\)", "", var_name)
+
+                # Assignation via `data`` declaration only accepts numbers (no operations, no using other variables),
+                # so we can assume that the assignation part will be a number. We only need to check if the variable
+                # is a `rpe_var` type variable or not. First, we get the index of this var in vault.variables:
+                indx = next((indx_ for indx_, var_ in enumerate(self.vault.variables) if var_.name == var_name), None)
+                if indx is None:
+                    raise Exception(f"Could not found var {var_name}.")
+                # Then, by accessing to vault.variables[index] we get the type of variable:
+                if self.vault.variables[indx].type == 'rpe_var':
+                    module.lines[_index] = f"{var_name}{slices} = RESHAPE([{values}], shape = shape({var_name}{slices}))"
+                    # if match.group(1): # TODO: should we add %val to the variable name, at least for the shape???
+                    #     module.lines[_index] = f"{var_name}{slices} = RESHAPE([{values}], shape = shape({var_name}{slices}))"
+                    # else:
+                    #     module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
 
     def fix_intrinsic_functions(self, module: Module):
         """
