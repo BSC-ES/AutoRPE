@@ -739,11 +739,10 @@ class ImplementRPE:
         """Return the nature of the parameter declaration. Depending on the type, the fix will be different"""
         type_of_exception = None
         # These are real, but need some manipulation before adding the RPE constructor
-        if argument.count(","):
-            if re.search(r"\(/|\[|= *\[.*\]|\breshape\s*\(\s*\[", argument, re.I):
-                type_of_exception = "is_a_number"
-            elif argument.count("rpe_var("):
-                type_of_exception = "already_fixed"
+        if re.search(r"\(/|\[|= *\[.*\]|\breshape\s*\(\s*\[", argument, re.I):
+            type_of_exception = "is_a_number"
+        elif argument.count("rpe_var("):
+            type_of_exception = "already_fixed"
         else:
             # Get the type of content
             content_type = Getter.get_type_of_contents(argument, procedure, self.vault)
@@ -758,11 +757,12 @@ class ImplementRPE:
             elif NatureDeterminer.has_operations(argument):
                 type_of_exception = 'has_operation'
             # Just a %val will be added
-            else:
+            else:  # TODO: there should be an `else: type_of_exception = None` at some point!
                 type_of_exception = "rpe_var"
 
         if not type_of_exception:
             print(argument)
+            print(Error.ExceptionNotManaged("Unknown type of parameter declaration"))
             pass
             # raise Error.ExceptionNotManaged("Unknown type of parameter declaration")
         return type_of_exception
