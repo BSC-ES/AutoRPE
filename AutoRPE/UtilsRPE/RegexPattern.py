@@ -80,7 +80,6 @@ end_type_statement = r"^\s*END TYPE"
 assignation_val = r"^([^\!]*)=([^\!]*)"
 # Assignation via 'data' statement
 data_statement_assignation = r"^\s*data\s+(\()?([\w\(\),=\s:]+?)\s*/\s*(.*)\s*/\s*$"
-data_statement_loop = r"\s*([\w\s\(\),:]+)\s*,\s*(\w+)\s*=\s*([\w,\s]+)"
 data_statement_loop = r"\s*(\w+)([\w\s\(\),:]+)\s*,\s*(\w+)\s*=\s*([\w,\s]+)"
 
 # Array of strings init
