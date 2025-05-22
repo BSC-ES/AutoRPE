@@ -80,6 +80,7 @@ COUNT,integer,Count occurrences of TRUE in an array
 CPU_TIME,None,CPU time subroutine
 CSHIFT,None,Circular shift elements of an array
 CTIME,char,Subroutine (or function) to convert a time into a string
+DATA,None,Assigns values to variables at compile time
 DATE_AND_TIME,None,Date and time subroutine
 DBLE,None,Double precision conversion function
 DCMPLX,None,Double complex conversion function
