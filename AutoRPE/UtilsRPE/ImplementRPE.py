@@ -387,7 +387,7 @@ class ImplementRPE:
                     if VariablePrecision.type_are_equivalent(argument_type, dummy_argument.type):
                         continue
                     elif argument_type in VariablePrecision.real_id and dummy_argument.type == "rpe_var":
-                        fixed_constructor_call = Inserter.add_rpe_to_argument(argument, fixed_constructor_call)
+                        fixed_constructor_call = Inserter.add_rpe_to_argument(argument, fixed_constructor_call, module)
                     else:
                         raise AssertionError("Types do not coincide and the case is not considered %s %s" % (
                             argument_type, dummy_argument.type))
@@ -669,7 +669,8 @@ class ImplementRPE:
                 # Inconsistency between used argument and what the call expects
                 if dummy_a.intent == "in":
                     if dummy_a.type == "rpe_var" and arg.type in VariablePrecision.real_id:
-                        called_arguments[index] = Inserter.add_rpe_to_argument(arg.name, called_arg, dummy_a.is_pointer)
+                        called_arguments[index] = Inserter.add_rpe_to_argument(arg.name, called_arg, subprogram_call.subprogram.module,
+                                                                               dummy_a.is_pointer)
                     elif dummy_a.type in VariablePrecision.real_id and arg.type == "rpe_var":
                         if dummy_a.is_pointer and arg.variable.is_pointer:
                             print('call %s', subprogram_call.call)

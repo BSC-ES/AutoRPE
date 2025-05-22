@@ -504,13 +504,14 @@ def add_rpe_real_member_to_argument(argument: str, string: str):
     return replace_variable_exact_match(argument, argument + "%val", string)
 
 
-def add_rpe_to_argument(argument: str, string: str, is_pointer: bool=False):
+def add_rpe_to_argument(argument: str, string: str, module: 'Module', is_pointer: bool=False):
     """
     Adds an 'rpe' or 'rpe_ptr' cast to the argument in the string if not already cast.
 
     Parameters:
         argument (str): The argument to be cast.
         string (str): The string where the replacement occurs.
+        module (Module): Module where the string is from.
         is_pointer (bool, optional): Whether to use 'rpe_ptr' for pointer types. Defaults to False.
 
     Returns:
@@ -523,20 +524,21 @@ def add_rpe_to_argument(argument: str, string: str, is_pointer: bool=False):
     # Check we are not casting more than once
     if not string.count(cast_rpe % argument) == string.count(argument):
         if NatureDeterminer.is_hardcoded_array(argument):
-            string = string.replace(argument, add_rpe_to_array_arguments(argument))
+            string = string.replace(argument, add_rpe_to_array_arguments(argument, module))
         else:
             string = replace_variable_exact_match(argument, cast_rpe % argument, string)
     return string
 
 
 # Transforms a number in an rpe variables =>  1.0 in rpe( 52, 1.0). Used to fix parameters assignation
-def add_rpe_type_constructor(argument: str, string: str):
+def add_rpe_type_constructor(argument: str, string: str, module: 'Module'):
     """
     Adds an 'rpe' constructor to the argument in the string, handling reshapes and arrays.
 
     Parameters:
         argument (str): The argument to be cast.
         string (str): The string where the replacement occurs.
+        module (Module): Module where the string comes from.
 
     Returns:
         str: The string with the rpe constructor applied.
@@ -545,10 +547,10 @@ def add_rpe_type_constructor(argument: str, string: str):
     if re.search(r"\breshape\b|= *\[.*\]", argument, re.I):
         # List the arguments inside the RESHAPE function and avoid adding the cast to dimensions
         argument = CallManager.find_call_arguments(argument)[0]
-        return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument), string)
+        return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument, module), string)
     if re.search(r"\(/.*/\)|\[.*\]", argument):
         # Add rpe constructor to all numbers inside the array
-        return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument), string)
+        return replace_variable_exact_match(argument, add_rpe_to_array_arguments(argument, module), string)
 
     return replace_variable_exact_match(argument, "rpe_var( 52, " + argument + ")", string)
 
