@@ -262,7 +262,7 @@ class ImplementRPE:
                     assignation = assignation_real_part
 
                 # Add the rpe constructor to assignation in line
-                module.lines[_index] = Inserter.add_rpe_type_constructor(assignation, line)
+                module.lines[_index] = Inserter.add_rpe_type_constructor(assignation, line, module)
             # There are some variables that are assigned values via the 'data' statement, for which we need a
             # different pattern:
             # elif re.search(RegexPattern.data_statement_assignation, line, flags=re.I):
