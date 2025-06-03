@@ -546,11 +546,8 @@ class ImplementRPE:
                     raise Exception(f"Could not found var {var_name}.")
                 # Then, by accessing to vault.variables[index] we get the type of variable:
                 if self.vault.variables[indx].type == 'rpe_var':
-                    module.lines[_index] = f"{var_name}{slices} = RESHAPE([{values}], shape = shape({var_name}{slices}))"
-                    # if match.group(1): # TODO: should we add %val to the variable name, at least for the shape???
-                    #     module.lines[_index] = f"{var_name}{slices} = RESHAPE([{values}], shape = shape({var_name}{slices}))"
-                    # else:
-                    #     module.lines[_index] = f"{line.split(arguments)[0]}{arguments}%val{line.split(arguments)[1]}"
+                    module.lines[_index] = re.sub(rf"{re.escape(values)}", ",".join([f"rpe_var( 52, {val} )" for val in values.split(",")]),
+                                                  line, re.I)
 
     def fix_intrinsic_functions(self, module: Module):
         """
