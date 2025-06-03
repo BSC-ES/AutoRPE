@@ -178,7 +178,7 @@ class ImplementRPE:
                     if var_obj.hash_id not in unchanged_variables_hash:
                         var_obj.type = 'rpe_var'
                         var_found += 1  # TODO: check if this needs to be done with the external functions
-                module.lines[_index] = line.replace(_real_with_precision.group(1), "type(rpe_var)")
+                        module.lines[_index] = line.replace(_real_with_precision.group(1), "type(rpe_var)")
 
 
     def fix_sources(self):
