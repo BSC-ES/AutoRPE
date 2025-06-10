@@ -1,10 +1,11 @@
 import pytest
 from pathlib import Path
-from shutil import copytree, rmtree
+from shutil import copytree, rmtree, which
 from tempfile import TemporaryDirectory
 from AutoRPE.UtilsRPE.ImplementRPE import Implement_RPE
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.Shared.common_utils import compile_fortran_sources, CompilationError, setup_and_cleanup_rpe
+import time
 
 
 # Define the base paths relative to this script
@@ -15,6 +16,8 @@ RPE_OBJECT_FILE = RPE_PATH / "src/rp_emulator.o"
 RPE_MODULE_PATH = RPE_PATH / "modules"  # Path to rp_emulator.mod
 
 
+# Check if gfortran is available
+gfortran_missing = which("gfortran") is None
 
 
 # Helper function to apply the tool to a directory
@@ -32,6 +35,7 @@ def apply_tool(input_dir, output_dir, vault_path, namelist_path):
 # Test each example
 @pytest.mark.parametrize("example_folder", [f for f in SOURCES_PATH.iterdir() if f.is_dir()], ids=lambda folder: folder.name)
 @pytest.mark.usefixtures("setup_and_cleanup_rpe")
+@pytest.mark.skipif(gfortran_missing, reason="gfortran not available in PATH")
 def test_example_folder(example_folder):
 
     with TemporaryDirectory() as temp_dir:
@@ -67,5 +71,11 @@ def test_example_folder(example_folder):
                 additional_objects=[RPE_OBJECT_FILE]
             )
         except CompilationError as err:
+        
+            debug_folder = Path("/tmp/debug_autorpe")
+            if debug_folder.exists():
+                rmtree(debug_folder)
+            copytree(temp_dir, debug_folder)
+            
             raise CompilationError("Second compilation: "+str(err))
         
