@@ -161,7 +161,7 @@ class Vault:
             if check_associated_vars and procedure.associated_elements:
                 try:
                     original_var_name = procedure.associated_elements[var_name].split("%")[0]
-                    return self.get_variable_by_name(original_var_name, procedure)
+                    return self.get_variable_by_name(original_var_name, procedure, check_associated_vars=True)
                 except KeyError:
                     raise Error.VariableNotFound
             else:
