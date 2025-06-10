@@ -759,10 +759,14 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             contain_index = -1
             module.lines[contain_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[contain_index]
 
-        # executable_part_index = module.main.executable_part()
-        # Just before the contains statement include the declaration of function as public
-        module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
-        # module.lines[executable_part_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
+        # Just before the contains statement include the declaration of function as public,
+        # but only if the code corresponds to a module, not the main PROGRAM
+        
+        # Check if the current file is a module
+        is_a_module = module.lines[0].split()[0].lower() == "module"
+        if is_a_module:
+            module.lines[contain_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
+        
         module.update_module_lines()
         # Store all subroutine names that will be call in nemogcm
         subroutine_calls += "CALL " + subroutine_name + "\n"
@@ -798,10 +802,15 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     # else:
     #     line_index = 1
     subroutine_calls = "CALL read_variable_precisions\n" + subroutine_calls
+
     insert_module.lines[line_index] += "\n" + subroutine_calls
     # Find first use statement (no need to rebuild text, this is before all the calls)
-    line_index = [i for i, l in enumerate(insert_module.lines) if l.count("USE ")][0]
-    insert_module.lines[line_index] += "\n" + used_module
+    
+    line_indices = [i for i, l in enumerate(insert_module.lines) if l.count("USE ")]
+    
+    if len(line_indices):
+        line_index = line_indices[0]
+        insert_module.lines[line_index] += "\n" + used_module
     
     # TODO: Is this necessary?
     implicit_nones = [i for i, l in enumerate(insert_module.lines) if l.lower().count("implicit none")]
