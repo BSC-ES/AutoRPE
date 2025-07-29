@@ -526,7 +526,7 @@ def remove_indexing(content: str):
     # If is a simple array with indexing
     if NatureDeterminer.is_array(content):
         # Case of a recursive call
-        return content[:content.index("(")].replace("XXX", "%")
+        return content[:content.index("(")].replace("XXX", "%").strip()
     # Avoid problem with structure used as index
     content = content.replace("%", "XXX")
     # Used to avoid recursion error
@@ -572,9 +572,9 @@ def merge_line_range(lines: list[str], line_index: int):
             while remove_comments(lines[line_index + merge_line_range.number]).strip() == "":
                 merge_line_range.number = merge_line_range.number + 1
             line2 = remove_comments(lines[line_index + merge_line_range.number])
-            line = line1.replace("&", "").rstrip() + line2
+            line = re.sub(r"\s*&$", " ", line1.strip()) + re.sub(r"^&\s*", " ", line2.strip())
             merge_line_range.number += 1
-        line = line.replace("&", "")
+        line = re.sub(r"^&|&$", "", line.strip())  # Is this necessary?
         # To split a print statement extra char are needed: remove them and join it into a single string
         line = re.sub(r'\"\s*//\s*\"', " ", line)
         line = re.sub(", +", ", ", line)
