@@ -41,7 +41,7 @@ class Vault:
     def __init__(self):
         self.modules = {}
         self.variables = CaseInsensitiveList()
-        self.variables_dictionary = {}
+        self.variables_dictionary = CaseInsensitiveDictionary()
         self.block_dictionary = defaultdict(dict)
         self.interfaces_dictionary = {}
         self.procedures_dictionary = {}
