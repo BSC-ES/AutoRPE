@@ -46,6 +46,9 @@ def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, black
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
                                extension)
     
+    # Look for the precisions file among all modules
+    implementer.vault.get_precisions_module()
+
     # Replaces real declaration with RPE declaration and save files to output sources
     implementer.replace_real_with_RPE_declaration()
     # Fix the problem the changes implied

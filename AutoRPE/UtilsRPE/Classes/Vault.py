@@ -49,6 +49,7 @@ class Vault:
         self.derived_types = CaseInsensitiveList()
         self.variables_hash_table = {}
         self.indexed_variables = {}
+        self.precisions_modules = {}
 
     def add_block(self, block, add_var=True):
         block_name_type = type(block).__name__
@@ -407,6 +408,22 @@ class Vault:
         sys.setrecursionlimit(10000)
         print("\nVault successfully dumped to ", abspath(path))
         pickle.dump(self, open(path, "wb"))
+
+    def get_precisions_module(self):
+        """
+        Looks for the file(s) or modules in which the working precision specifier is defined.
+        """
+        for specifier in VariablePrecision.working_precision_specifiers:
+            if specifier not in self.variables_dictionary:
+                continue
+
+            if specifier not in self.precisions_modules:
+                self.precisions_modules[specifier] = []
+            # Look for variables with the name of the specifier
+            found_variables = self.variables_dictionary[specifier]
+            for var in found_variables:
+                if var.module not in self.precisions_modules[specifier]:
+                    self.precisions_modules[specifier].append(var.module)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}()"
