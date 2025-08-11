@@ -41,7 +41,10 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     for module in vault.modules.values():
         if module.path in black_list or module.filename in black_list:
             continue
-        module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
+        if module.additional_precision_module:
+            module.lines.insert(1, f"\nUSE rp_emulator\nUSE read_precisions\nUSE {module.additional_precision_module}\n")
+        else:
+            module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
         module.update_module_lines()
 
     # Add USE rp_emulator to the abstract interfaces with rpe_var
