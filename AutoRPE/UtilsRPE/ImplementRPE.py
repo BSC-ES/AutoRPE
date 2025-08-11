@@ -13,6 +13,7 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
 import AutoRPE.UtilsRPE.Classes.Module as Module
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
+import AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils as CaseInsensitiveUtils
 
 from AutoRPE.UtilsRPE.postproc.Formatter import format_fortran_content
 
@@ -560,6 +561,8 @@ class ImplementRPE:
         Parameters:
             module (Module): The module object containing the lines of source code to modify.
         """
+        # Get precision specifier for working precision:
+        specifier = self._get_precision_specifier(precision="wp", module=module)
         # Fix all the intrinsics function that are not overloaded in the RPE library
         for _index, _line in enumerate(module.lines):
 
@@ -631,6 +634,36 @@ class ImplementRPE:
                 # Starting from the end, and substituting just first match we avoid re-substituting matches
                 _line = _line.replace("ALREADY_FIXED_" + str(i_match), replacement, 1)
             module.lines[_index] = _line
+    
+    def _get_precision_specifier(self, precision: str, module: Module):
+        """
+        Checks which precision specifier is used in the module for representing the selected precision (wp),
+        and uses it to fix the string.
+
+        Parameters:
+
+        Returns:
+        """
+        # We need to check among all used variables in the module and find which precision identifier
+        # is used for 'precision'
+        accessible_vars = CaseInsensitiveUtils.CaseInsensitiveSet(module.main.accessible_var.keys())
+        module_main_variables = CaseInsensitiveUtils.CaseInsensitiveSet([var.name for var in module.main.variables])
+        module_variables = CaseInsensitiveUtils.CaseInsensitiveSet([var.name for var in module.variables])
+        use_only_variables = CaseInsensitiveUtils.CaseInsensitiveSet([var.name for var in module.use_only])
+        subprogram_variables = []
+        for subpr in module.subprogram:
+            if hasattr(subpr, "accessible_var"):
+                subprogram_variables += (subpr.accessible_var.keys() + 
+                                         [var.name for var in subpr.use_only_variables] +
+                                         [var.name for var in subpr.variables]
+                                        )
+        subprogram_variables = CaseInsensitiveUtils.CaseInsensitiveSet(subprogram_variables)
+        
+        for specifier in VariablePrecision.working_precision_specifiers:
+            # do it for accessible_var too! in main"
+            if specifier in accessible_vars | module_main_variables | module_variables | use_only_variables | subprogram_variables:
+                return specifier
+        return None 
 
     def _fix_external_call(self, external_call, line):
 
