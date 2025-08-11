@@ -767,6 +767,11 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             subroutine_text += insert_variable_precision_specification(var, "", apply_truncation=True)
 
         subroutine = "SUBROUTINE " + subroutine_name + "".join(subroutine_text) + "\nEND SUBROUTINE " + subroutine_name
+
+        # We look for the implicit none index before adding the subroutine (as it also contains an `implicit none statement`)
+        implicit_none_index = next((i for i, line in enumerate(module.lines) if re.search(r"implicit\s+none", line, re.I)), None)
+
+        # Now we look for the contains index, and add the subroutine where needed
         contain_index = len(module.lines)
         for line_index, line in enumerate(module.lines):
             # Insert the subroutine as first subprogram of the module
@@ -779,8 +784,7 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             contain_index = -1
             module.lines[contain_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[contain_index]
 
-        # Find index to add the "public <subroutine_name>" statement, which should go after the first "implicit none" statement
-        implicit_none_index = next((i for i, line in enumerate(module.lines) if re.search(r"implicit\s+none", line)), None)
+        # Now, we use the `implicit_none_index` to write the PUBLIC statement in:
         if implicit_none_index is not None:
             if not re.match(r"\s*program\s+", module.lines[0], re.I):
                 module.lines[implicit_none_index] += "\nPUBLIC " + subroutine_name
