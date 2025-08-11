@@ -87,11 +87,21 @@ class CaseInsensitiveSet:
             self._data.add(lower_case_item)
             self._original_keys[lower_case_item] = item
     
+    def update(self, item_list):
+        for item in item_list:
+            self.add(item)
+    
     def __contains__(self, item):
         return item.lower() in self._data
     
     def __len__(self):
         return len(self._data)
+    
+    def __or__(self, other):
+        new_set = CaseInsensitiveSet(self)
+        for item in other:
+            new_set.add(item)
+        return new_set
     
     def __iter__(self):
         return iter(self._original_keys.values())
