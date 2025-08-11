@@ -22,6 +22,10 @@ class Module(SourceFile.SourceFile):
         self.accessible_sbp = []
         self.indirect_accessible_var = CaseInsensitiveList()
         self.indirect_accessible_sbp = []
+        self.additional_precision_module = None   # Some modules do not use the module in which precision specifiers
+                                                  # are defined because initially they are not needed. However, during
+                                                  # fix_sources, some specifiers are introduced, which are unknown to
+                                                  # the module. We make this var not None in those cases.
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable.Variable)

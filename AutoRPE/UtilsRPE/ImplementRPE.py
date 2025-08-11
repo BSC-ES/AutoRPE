@@ -630,8 +630,11 @@ class ImplementRPE:
                     if re.match(RegexPattern.variable, arg):
                         replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
                     else:
-                        replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match],
-                                                                              VariablePrecision.real_id["wp"])
+                        if specifier is None:
+                            specifier = VariablePrecision.working_precision_specifiers[0]
+                            module.additional_precision_module = self.vault.precisions_modules[specifier][0].name
+                        replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match], precision=specifier)
+
             for i_match, (piece_to_replace, replacement) in reversed(
                     list(enumerate(zip(pieces_to_replace, replacements)))):
                 # Starting from the end, and substituting just first match we avoid re-substituting matches
