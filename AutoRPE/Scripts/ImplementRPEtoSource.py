@@ -91,6 +91,7 @@ def main():
     VariablePrecision.set_working_precision('dp')
     if working_precision is not None:
         VariablePrecision.add_real_precision(specifier=working_precision, precision='wp')
+        VariablePrecision.working_precision_specifiers += working_precision
     # Paths to source folders
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)
