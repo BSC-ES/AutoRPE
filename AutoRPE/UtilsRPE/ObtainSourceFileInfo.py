@@ -117,6 +117,9 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
                     if variable is not None:
                         variable.is_used_in_external = call.name
 
+    # Update working precisions list
+    VariablePrecision.update_working_precisions()
+
     vault.procedures_dictionary = vault.block_dictionary['Procedure']
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
