@@ -146,6 +146,13 @@ allowed_externals = ['histwrite',
                      'NF90_PUT_VAR',
                      'wheneq'
                      ]
+
+externals_to_fix = ['histdef',      # module ioipsl
+                    'histwrite',    # module ioipsl
+                    'ju2ymds',      # module ioipsl
+                    'ymds2ju',      # module ioipsl
+                   ]
+
 # List of all the intrinsic
 list_of_intrinsics = load_intrinsics()
 

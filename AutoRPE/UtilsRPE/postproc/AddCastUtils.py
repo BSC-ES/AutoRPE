@@ -44,7 +44,7 @@ def find_subprogram_call(subprogram_call, module):
                 call = [re.sub(RegexPattern.name_occurrence % "CALL", "", line, re.IGNORECASE)]
             for c in call:
                 # Check if the call corresponds
-                if subprogram_call.call == c.strip():
+                if subprogram_call.call.strip() == c.strip():
                     line_index.append(indices[0] + index)
                     continue
 

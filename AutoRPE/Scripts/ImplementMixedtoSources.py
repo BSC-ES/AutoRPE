@@ -53,6 +53,10 @@ def main():
     else:
         # This is useful when debugging and it is not needed to generate a vault at every run
         vault = Vault.load_vault(vault)
+    
+    # If vault was not provided, save vault to file:
+    if not args.vault:
+        vault.save(database_name)
 
     # Propagate dependencies and add non analyzed variables
     banned_variables, single_precision_variables = UpdateVariablesPrecision.get_var_to_convert(root_namelist, vault)

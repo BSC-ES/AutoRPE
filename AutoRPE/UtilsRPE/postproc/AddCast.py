@@ -6,6 +6,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.NatureDeterminer as NatureDeterminer
 import AutoRPE.UtilsRPE.Error as Error
+import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import re
 
 
@@ -167,8 +168,6 @@ def fill_cast_obj(subprogram_call, vault):
             # or one is wp and the other is dp:return True if wp=dp, False otherwise
             if VariablePrecision.type_are_equivalent(arg.type, dummy_a.type, working_precision="sp"):
                 continue
-            if NatureDeterminer.is_a_number(arg.name):
-                print(arg.name)
             # If the called arg is external and the dummy is not real, no need to check
             if arg.type == "external" and dummy_a.type not in VariablePrecision.real_id:
                 continue
@@ -257,19 +256,38 @@ def get_cast_dictionary(vault):
             if change_dummy:
                 print(call, str(idx_call) + "/" + str(len(list_of_calls)))
                 break
-            # List all the call that need a cast
-            fill_cast_obj(dictionary_of_calls[call], vault)
+
+            # Look for variables in external function calls that need to be changed to dp or need a cast:
+            if call in SourceManager.externals_to_fix: # TODO: hardcoded list to be fixed!
+                cast_for_externals(dictionary_of_calls[call], list_of_variables)
+            # List all the call that need a cast for non externals
+            else:
+                fill_cast_obj(dictionary_of_calls[call], vault)
+
+            # This is done here because if `call` is not in the dictionary (and thus, we should continue with the
+            # loop), but we check the "for c in dictionary_of_calls[call]", we are adding the call back to the
+            # dictionary, even if it's empty, so we will be dealing with an empty call (causing errors):
+            if call not in dictionary_of_calls:
+                continue
             try:
                 # It can be that the call corresponds to an interface no longer exist in the dictionary
                 cast = [c for c in dictionary_of_calls[call] if c.cast]
+                # We check if some of these calls can be directly fixed by using other routines already available
+                cast = check_matching_routines(vault, cast)
             except KeyError:
                 cast = []
+
+            # If there are no casts to apply, continue loop
             n_call_to_fix = len(cast)
             if not n_call_to_fix:
                 continue
 
             # Transform the list of cast in a dictionary where the key is the index of the argument to cast
             dictionary_of_cast[call] = cast_obj2dict(cast)
+            # If it's an external function we dont need to do anything else:
+            if call in SourceManager.externals_to_fix:
+                continue
+
             keys = [index for index in dictionary_of_cast[call]]
             for dict_key in keys:
                 index = _index_from_key(dict_key)
@@ -311,6 +329,77 @@ def get_cast_dictionary(vault):
     print_info(dictionary_of_cast, dictionary_of_calls)
 
     return list_of_variables, dictionary_of_cast, {}
+
+
+def check_matching_routines(vault, subprogram_call: list):
+    """
+    Checks if there is still a matching routine for a subprogram call in which
+    variable types have been change; this way there is no need to add casts to
+    those variables.
+
+    Arguments:
+        vault (Vault): database
+        subprogram_call (list[SubprogramCall]): list with all instances of a call
+    
+    Returns:
+        list[SubprogramCall]: list with the call instances that did not have a matching
+                              routine and still need casts. 
+    """
+    fixed_calls = []
+    for call in subprogram_call:
+        interface_name = call.name
+        try:
+            interface = vault.block_dictionary["Interface"][interface_name][0]
+        except KeyError:
+            continue
+        # We now check possible subprogram for this interface
+        for subprogram in interface.subprogram:
+            call_da = subprogram.dummy_arguments
+            if call in fixed_calls:
+                break
+            da = subprogram.mandatory_da
+            # TODO: make sure these are all of the needed conditions!
+            if not all(da_i.dimension == call_da_i.dimension and da_i.intent == call_da_i.intent and
+                       da_i.type == call_da_i.type for da_i, call_da_i in zip(da, call_da)):
+                continue
+            # If all are ok, we found a match for our call! -> we should remove it from the list
+            fixed_calls.append(call)
+    # Now we remove from subprogram_call the
+    return [call for call in subprogram_call if call not in fixed_calls]
+
+
+def cast_for_externals(subprogram_call, vars_to_dp):
+    """
+    From each call of a subprogram_call, it retrieves the arguments that will need a dp cast,
+    and a list of variables that will need to be changed to dp.
+
+    Arguments:
+        subprogram_call: list with all appearances (calls) of a subprogram call
+        vars_to_dp: list of variables that need to be changed to dp
+    
+    Returns:
+        args_to_cast (list[Argument]): list with the arguments that will need a cast
+        vars_to_dp (list[Variable]):   list with the variables that need to be changed to dp.
+    """
+
+    for s_call in subprogram_call:
+        wp_arguments = [(idx, arg) for idx, arg in enumerate(s_call.arguments) if arg.type == "wp"]
+        for idx, arg in wp_arguments:
+            if arg.variable:
+                # If it is a variable, we add it to the list
+                if arg.variable not in vars_to_dp:
+                    arg.variable.type = "dp"
+                    vars_to_dp.append(arg.variable)
+            else:
+                # If it is not, we need to add a cast to it
+                # Since we get to the same call more than once, we need to make sure the same cast
+                # is not applied twice.
+                if s_call.cast and idx not in s_call.cast.index_dummy:
+                    s_call.cast.index_dummy.append(idx)
+                    s_call.cast.argument_index.append(idx)
+                    s_call.cast.precision.append('dp')
+                else:
+                    s_call.cast = SubprogramCast(idx, idx, 'dp')
 
 
 def print_info(dictionary_of_cast, dictionary_of_calls):
@@ -419,7 +508,8 @@ def analyze_dict_of_cast(subprogram_fix):
             continue
         # Find calls, among the ones that need casts, that does not use the same optional arg
         subprogram = subprogram_fix[index][0].subprogram
-        if subprogram.dummy_arguments[int(index)].is_optional:
+        # In externals, we dont know if the dummy argument is optional:
+        if not subprogram.is_external and subprogram.dummy_arguments[int(index)].is_optional:
             # Find the index that can be fixed at the same time as the optional one
             index_to_contract = contract_index(subprogram_fix, index)
             if index_to_contract:
