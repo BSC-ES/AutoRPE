@@ -35,3 +35,15 @@ def test_mask_keyword():
     for string in cases:
         dict_of_substitutions = {}
         assert MaskCreator.mask_keyword(string, cases[string][0], dict_of_substitutions) == cases[string][1]
+
+
+def test_find_keys():
+
+    dictionary_of_replacements = {"0@":"''", "0@ABCDEF":"'height'", "0@ABCDEFGHIJKL":"'planet earth'" }
+    test_string = "omg '' what is this 'height'! is it 'planet earth'?"
+    masked_string = "omg 0@ what is this 0@ABCDEF! is it 0@ABCDEFGHIJKL?"
+    found_keys = MaskCreator.find_keys(masked_string, dictionary_of_replacements)
+    for key in found_keys:
+        assert key in dictionary_of_replacements.keys()
+    unmasked_string = MaskCreator.unmask_from_dict(masked_string, dictionary_of_replacements)
+    assert unmasked_string == test_string
