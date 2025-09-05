@@ -410,7 +410,9 @@ def find_keys(string: str, dictionary_of_replacements: dict={}):
         # is empty.
         if len(dictionary_of_replacements) == 0:
             break
-        for key, value in dictionary_of_replacements.items():
+        for key, value in sorted(dictionary_of_replacements.items(),
+                                 key=lambda x: len(x[0]),  # length of the key
+                                 reverse=True):            # longest first
             if key in aux_string:
                 key_list.append(key)
                 aux_string = aux_string.replace(key, value)
