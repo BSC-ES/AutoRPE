@@ -853,6 +853,23 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     # but this is very expensive, and we are not going to use it anymore at this point
     insert_module.update_module_lines()
 
+def _find_sbits_insertion_line(module_lines: list):
+    """
+    Looks for the line index where the sbits assignation and truncation should be inserted. No executable should
+    be placed before variable and interface declarations!
+
+    Parameters:
+        module_lines (list): list containing all the [index, line] of the module to be modified.
+    
+    Returns:
+        int: index of line where we should add the statements.
+    """
+    contains_index = next((i for i, l in module_lines if "CONTAINS" in l.upper()), module_lines[-1][0]+1)
+    last_variable_declaration = next((i for i, l in reversed(module_lines) if "::" in l and i < contains_index), -1)
+    last_interface_declaration = next((i for i, l in reversed(module_lines) if i < contains_index and
+                                      re.search(r"end\s+interface", l, re.I)), -1)
+    # We select the highest index between the last variable declarations and last end interface statement
+    return max(last_variable_declaration, last_interface_declaration)
 
 def insert_variable_precision_to_output_dummy(variable: 'Variable'):
     """
@@ -870,7 +887,7 @@ def insert_variable_precision_to_output_dummy(variable: 'Variable'):
     lines = [[i, l.unconditional_line] for i, l in enumerate(module.line_info)
              if l.block.name == variable.procedure.name]
     # Insert the use statement just after variables declaration
-    line_number, insertion_line = [[i, l] for i, l in lines if l.count("::")][-1]
+    line_number = _find_sbits_insertion_line(lines)
     if variable.is_optional:
         condition = "IF ( PRESENT(%s) )" % variable.name
     else:
