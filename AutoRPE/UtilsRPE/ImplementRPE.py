@@ -535,11 +535,11 @@ class ImplementRPE:
                     var_name, slices, index_name, limits = \
                         re.search(RegexPattern.data_statement_loop, match.group(2), re.I).groups()
                     values = match.group(3)
-                    slices = re.sub(rf"\b{index_name}\b", f"{limits.split(",")[0]}:{limits.split(",")[1]}", slices)
+                    slices = re.sub(rf"\b{index_name}\b", f"{limits.split(',')[0]}:{limits.split(',')[1]}", slices)
                 else:
                     var_name, values, slices = match.group(2), match.group(3), ""
                     if "(" in var_name:
-                        slices = f"({"".join(var_name.split("(")[1:])}"
+                        slices = f"({''.join(var_name.split('(')[1:])}"
                         var_name = re.sub(r"\(.*\)", "", var_name)
 
                 # Assignation via `data`` declaration only accepts numbers (no operations, no using other variables),
