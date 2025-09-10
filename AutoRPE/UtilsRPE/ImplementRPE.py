@@ -199,7 +199,7 @@ class ImplementRPE:
         self.fix_interfaces()
 
         for module in tqdm(self.vault.modules.values(), desc="Fixing modules"):
-            # Fix DATA assignations (they are not allowed on components of derived types)
+            # Fix DATA assignations (they are not allowed on components of rpe_var types)
             self.fix_data_assignations(module)
 
             # Fix all RPE variables declared with assignation
