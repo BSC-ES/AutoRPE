@@ -3,6 +3,7 @@ import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
 import AutoRPE.UtilsRPE.Error as Error
 from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
+import re
 
 
 class Module(SourceFile.SourceFile):
@@ -10,6 +11,10 @@ class Module(SourceFile.SourceFile):
         super(Module, self).__init__(source_file.path, extension, source_file.lines,
                                      source_file.dictionary_of_masked_string)
         self.name = self.module_name
+        if not self.lines or not re.search(r"\s*(module|program)\b", self.lines[0], re.I):
+            self.is_module = False
+        else:
+            self.is_module = True
         self.main = Procedure("main", self)
         self.line_info = []
         self.variables = []

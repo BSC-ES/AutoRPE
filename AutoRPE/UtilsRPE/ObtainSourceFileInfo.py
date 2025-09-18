@@ -448,8 +448,16 @@ def find_subroutines(module, vault):
     #  Looks into the sourcefile for routine declarations, storing
     #  name, type, dimensions and optionality of the arguments.
 
+    interface_block = False
     for _index, line in enumerate(module.lines):
         # Look if routine starts with (recursive) subroutine
+        # TODO: make sure whether this kind of subroutines inside interface blocks should be stored as subroutines or
+        # interfaces (they are part of explicit interface blocks). If they have to be interfaces and not subroutines,
+        # just add `if interface_block: continue` after the if clause:
+        if re.match(r"\s*interface\s*$", line, re.I):
+            interface_block = True
+        elif re.match(r"\s*end\s+interface\s*$", line, re.I):
+            interface_block = False
         sbr_name = re.search(RegexPattern.subroutine_declaration, line, re.IGNORECASE)
         if sbr_name:
             sbr_name = sbr_name.group(1)
@@ -483,6 +491,7 @@ def find_subroutines(module, vault):
             # Create subroutine objects, with variables and their attribute. Then add it to the module
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
                                            used_modules, subprogram_type=Subprogram.SubRoutine)
+            subroutine.interface_block = interface_block
             subroutine.start_end = (subroutine_start, subroutine_end)
             # Check if subroutines are defined inside this scope
             subroutine_lines = module.lines[subroutine_start + 1:subroutine_end - 1]
@@ -851,7 +860,12 @@ def find_functions(module: Module, vault: 'Vault'):
     """
     # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
+    interface_block = False
     for _index, line in enumerate(module.lines):
+        if re.match(r"\s*interface\s*$", line, re.I):
+            interface_block = True
+        elif re.match(r"\s*end\s+interface\s*$", line, re.I):
+            interface_block = False
         if NatureDeterminer.is_function_declaration_statement(line):
             function_start = _index
             # Look for end subroutine statements
@@ -869,6 +883,7 @@ def find_functions(module: Module, vault: 'Vault'):
             header = module.lines[function_start]
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
                                          used_modules, subprogram_type=Subprogram.Function)
+            function.interface_block = interface_block
             function.start_end = (function_start, function_end)
             function_lines = module.lines[function_start + 1:function_end - 1]
             function.get_internal_subprograms(function_lines)
@@ -883,11 +898,13 @@ def find_functions(module: Module, vault: 'Vault'):
             vault.add_block(function)
             module.subprogram.append(function)
 
-def _create_interface(module: Module, interface_name: str, interfaced_procedure: list[str], vault: 'Vault', is_abstract: bool):
+def _create_interface(module: Module, interface_name: str, interfaced_procedure: list[str], vault: 'Vault',
+                      is_abstract: bool, start_end=None):
     interface = Interface.Interface(interface_name, module, is_abstract)
     for ip in interfaced_procedure:
         interface.add_module_procedure(vault.get_subprogram_by_name(ip, ['Function', 'SubRoutine']))
     interface.generate_key()
+    interface.start_end = start_end
     # Don't add variables, since they have already been added from module procedures
     vault.add_block(interface, add_var=False)
     vault.interfaces_dictionary[interface.name] = interface
@@ -932,8 +949,8 @@ def find_interfaces(vault: 'Vault'):
                         line_procedure = re.sub(rf"{match}\s*", "", interface_line, re.I)
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
-                    elif re.search(r"^\s*(?=(subroutine|function))\b\s+(\w+)", interface_line, re.I):
-                        match, subroutine_name = re.search(r"^\s*(?=(subroutine|function))\b\s+(\w+)", interface_line, re.I)
+                    elif re.search(r"^\s*(subroutine|function)\b\s+(\w+)", interface_line, re.I):
+                        subroutine_name = re.search(r"^\s*(subroutine|function)\b\s+(\w+)", interface_line, re.I).group(2)
                         interfaced_procedure += [subroutine_name]
 
                 # Create a name for the abstract interface based on the procedures names
@@ -942,7 +959,7 @@ def find_interfaces(vault: 'Vault'):
                 elif interface_name.lower() in ["assignation", "operator"]:
                     interface_name = f"{interface_name.lower()}_interface_"+"_".join(interfaced_procedure).replace(" ", "_")
                 
-                _create_interface(module, interface_name, interfaced_procedure, vault, is_abstract)
+                _create_interface(module, interface_name, interfaced_procedure, vault, is_abstract, (interface_start, interface_end))
 
             elif re.match(RegexPattern.generic_procedure, _line, re.I):
                 # We handle declarations of generic procedures
