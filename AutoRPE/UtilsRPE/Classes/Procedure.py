@@ -13,6 +13,7 @@ class Procedure:
         self.variables_dictionary = CaseInsensitiveDictionary()
         self.associated_elements = None
         self.start_end = None
+        self.interface_block = False
 
     def add_variable(self, _variable):
         try:

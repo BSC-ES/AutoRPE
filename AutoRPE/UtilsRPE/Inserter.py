@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Classes.Interface as Interface
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -27,6 +28,19 @@ def insert_use_rp_emulator_in_function(func_name: str, module: 'Module'):
             module.lines.insert(idx + 1, "USE rp_emulator")
             return
 
+def _find_statement_line(subrogram_lines: list, statement: str, min_index: int =0, max_index: int=-1):
+    """
+    Finds the index of the line of a module, subroutine... that contains a specific statement. Optionally,
+    minimum and maximum indexes can be provided so only lines in that range are checked.
+    """
+    # Check that index values are correct:
+    if min_index < 0: min_index = 0
+    if max_index == -1 or max_index > len(subrogram_lines): max_index = len(subrogram_lines)
+
+    for index, line in enumerate(subrogram_lines[min_index:max_index], start=min_index):
+        if re.search(statement, line, re.I):
+            return index
+
 
 def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     """
@@ -41,15 +55,32 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     for module in vault.modules.values():
         if module.path in black_list or module.filename in black_list:
             continue
-        if module.additional_precision_module:
+        if module.is_module and module.additional_precision_module:
             module.lines.insert(1, f"\nUSE rp_emulator\nUSE read_precisions\nUSE {module.additional_precision_module}\n")
-        else:
+        elif module.is_module:
             module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
+        else: # this means the file is a collection of subroutines/functions (not module.is_module)
+            min_line = 0
+            for subprogram in sorted(module.subprogram, key=lambda s: s.start_end[0]):
+                # We need to add the modules if:
+                # 1.- Subroutine is in explicit interface block (we actually handle these below!)
+                # 2.- Subroutine is outside of a module (in a file that is a collection of subroutines)
+                # Not if:
+                # 1.- Subroutine is defined inside another subroutine (we use scope for that) with no interface
+                if subprogram.scope in module.subprogram and not module.module_name.lower() == subprogram.name.lower():
+                    continue
+                insertion_line = _find_statement_line(module.lines, rf"\s*subroutine\s+{subprogram.name}\s*",
+                                                      min_index=min_line) + 1
+                if module.additional_precision_module:
+                    module.lines.insert(insertion_line, f"\nUSE rp_emulator\nUSE read_precisions\nUSE {module.additional_precision_module}\n")
+                else:
+                    module.lines.insert(insertion_line, "\nUSE rp_emulator\nUSE read_precisions\n")
+                min_line = insertion_line
         module.update_module_lines()
 
     # Add USE rp_emulator to the abstract interfaces with rpe_var
     for interface in vault.interfaces_dictionary.values():
-        if interface.is_abstract:
+        if interface.is_abstract:  #TODO: find a way to handle explicit interface blocks at the same time as these ones
             # Check the different subprograms and variables
             for subprogram in interface.subprogram:
                 for v in subprogram.variables:
@@ -58,6 +89,18 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
                         insert_use_rp_emulator_in_function(subprogram.name, interface.module)
                         interface.module.update_module_lines()
                         break
+    # This second loop over the modules is to also take into account the explicit interface blocks.
+    # TODO: In the future, we should read these in the `find_interfaces` function, like it is done
+    # for the abstract ones. For now, we do this by checking if interface_block = True
+    for module in vault.modules.values():
+        if module.path in black_list or module.filename in black_list:
+            continue
+        for subprogram in module.subprogram:
+            if not isinstance(subprogram, Interface.Interface) and subprogram.interface_block and any(var.type == "rpe_var" for var in subprogram.variables):
+                insertion_line = _find_statement_line(module.lines, rf"\s*subroutine\s+{subprogram.name}\s*",
+                                                      min_index=min_line) + 1
+                module.lines.insert(insertion_line, "\nUSE rp_emulator\nUSE read_precisions\n")
+
 
 
 def create_read_precisions_module(path_to_sources: str, vault: 'Vault'):
@@ -141,11 +184,15 @@ def add_sbits_to_rpe_variables(vault: 'Vault'):
 
     # Truncate allocatable
     for variable in allocatable:
-        insert_variable_precision_specification_to_allocatable(variable)
+        # We only need to truncate if the variable is NOT in an explicit interface block!
+        # Because we cannot have executable statements in explicit interface blocks
+        if variable.procedure.name == "main" or not variable.procedure.interface_block:
+            insert_variable_precision_specification_to_allocatable(variable)
 
     # Truncate non allocatable that appear in a namelist
     for variable in na_in_namelist:
-        insert_variable_precision_specification_to_namelist_parameter(variable, vault)
+        if variable.procedure.name == "main" or not variable.procedure.interface_block:
+            insert_variable_precision_specification_to_namelist_parameter(variable, vault)
 
     # # Truncate variable of custom data type with rpe member
     # for variable in not_main_rpe_member:
@@ -154,7 +201,7 @@ def add_sbits_to_rpe_variables(vault: 'Vault'):
 
     # Truncate subroutine dummies with intent out (cut just after declaration)
     for variable in not_main:
-        if not isinstance(variable.procedure, Procedure.DerivedType) and variable.intent != "in":
+        if not isinstance(variable.procedure, Procedure.DerivedType) and variable.intent != "in" and not variable.procedure.interface_block:
             insert_variable_precision_to_output_dummy(variable)
 
     # Truncate after subroutine calls for actual arguments with intent out
@@ -465,6 +512,8 @@ def insert_variable_precision_after_subroutine_call(vault: 'Vault'):
         if isinstance(subprogram_call[0].subprogram, Subprogram.Function):
             continue
         for call in subprogram_call:
+            if call.block.interface_block:
+                continue
             module = call.block.module
             line_number = call.line_info.line_number
             # Update calls

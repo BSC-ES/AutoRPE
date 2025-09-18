@@ -90,9 +90,17 @@ class Vault:
         for block in block_list:
             for declared_sbp in block.declares:
                 # Retrieve the object
-                declared_sbp = self.get_subprogram_by_name(declared_sbp, only_class)
+                declared_sbp = self.get_subprogram_by_name(declared_sbp, subprogram=block, block_type=only_class, module=block.module)
                 # Add the info about mother block to the scope
                 declared_sbp.scope = block
+        for module in self.modules.values():
+            if module.is_module or not module.subprogram:
+                continue
+            subprogram = [sbp for sbp in module.subprogram if sbp.name.lower() == module.name.lower()][0]
+            interfaced_subprogram = [subr for subr in self.block_dictionary["SubRoutine"][subprogram.name] if subr.interface_block]
+            #if len(interfaced_subprogram) > 1: print("!!!!!!!!!!!!!!! MORE THAN ONE")
+            if interfaced_subprogram:
+                subprogram.scope = interfaced_subprogram[0].module
 
     def index_variables(self):
         for variable in self.variables:
@@ -203,13 +211,14 @@ class Vault:
     def get_variable_from_hash(self, var_hash):
         return self.variables_hash_table[var_hash]
 
-    def get_subprogram_by_name(self, subprogram_name,
-                               subprogram,
-                               block_type=None,
-                               module=None):
+    def get_subprogram_by_name(self, subprogram_name: str,
+                               subprogram: Subprogram,
+                               block_type: list[str]=None,
+                               module: 'Module'=None):
         """
         subprogram -> where the call is found
         subprogram_name -> name of the subprogram to be found
+        block_type -> type of subprogram ("Function", "SubRoutine", ...)
         """
         if block_type is None:
             block_type = self.block_dictionary.keys()
