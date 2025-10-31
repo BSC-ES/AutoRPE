@@ -47,7 +47,7 @@ def main():
     database_name = args.database_name
 
     # Set working precision to double, since it the way the code has been compiled
-    VariablePrecision.set_working_precision('dp')
+    VariablePrecision.set_working_precision('sp')
     if not vault:
         vault = Vault.create_database(preprocessed_input_files, extension=".f90")
     else:
