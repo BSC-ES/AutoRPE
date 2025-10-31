@@ -463,7 +463,7 @@ def get_dimension_of_contents(contents: str, block: Procedure, vault: 'Vault'):
     return var.dimension
 
 
-def get_interface(arguments: List[str], interface: Interface, block: Procedure, vault: 'Vault', uniform_intent=None):
+def get_interface(arguments: List[str], interface: Interface, block: Procedure, vault: 'Vault', n_args: tuple=None, uniform_intent=None):
     """
     Determines the specific interface subroutine that matches the given arguments.
 
@@ -472,6 +472,7 @@ def get_interface(arguments: List[str], interface: Interface, block: Procedure, 
         interface (Interface): The interface object to search within.
         block (Procedure): The procedure context to analyze.
         vault (Vault): The vault containing metadata about the code.
+        n_args (tuple[int,int], optional): Number of mandatory and optional arguments of the original procedure of the call.
         uniform_intent (str, optional): An intent to filter by (e.g., 'in', 'out').
 
     Returns:
@@ -504,10 +505,10 @@ def get_interface(arguments: List[str], interface: Interface, block: Procedure, 
     argument_types = [get_type_of_contents(argument, block, vault) for argument in mandatory_arguments]
 
     return get_interface_from_mandatory_arguments(interface, argument_types, argument_dimension,
-                                                  uniform_intent)
+                                                  n_args, uniform_intent)
 
 
-def get_interface_from_mandatory_arguments(interface: Interface, argument_types: List[str], argument_dimensions: List[int], uniform_intent):
+def get_interface_from_mandatory_arguments(interface: Interface, argument_types: List[str], argument_dimensions: List[int], n_args, uniform_intent):
     """
     Matches a specific subprogram in an interface based on mandatory arguments.
 
@@ -552,6 +553,9 @@ def get_interface_from_mandatory_arguments(interface: Interface, argument_types:
             try:
                 subprogram_name = interface.key[key]
             except KeyError:
+                continue
+            # It could match but be an incorrect match too!:
+            if n_args and len(interface[subprogram_name].mandatory_da) != n_args[0]:
                 continue
             # Return corresponding subprogram
             return interface[subprogram_name]

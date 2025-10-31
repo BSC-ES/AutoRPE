@@ -581,9 +581,11 @@ def check_interface(subprogram_call, vault, uniform_intent=None):
     """The vault has been created with wp=dp, so some interfaces are the _dp instead of _sp"""
     interface = subprogram_call.subprogram.interface
     called_arguments = CallManager.find_call_arguments(subprogram_call.call)
+    n_mandatory_optional_arguments = (len(subprogram_call.subprogram.mandatory_da),
+                                      len(subprogram_call.subprogram.dummy_arguments)-len(subprogram_call.subprogram.mandatory_da))
 
     try:
-        return Getter.get_interface(called_arguments, interface, subprogram_call.block, vault, uniform_intent)
+        return Getter.get_interface(called_arguments, interface, subprogram_call.block, vault, n_mandatory_optional_arguments, uniform_intent)
     except Error.InterfaceNotFound:
         return False
 
