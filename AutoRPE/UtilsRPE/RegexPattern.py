@@ -171,7 +171,7 @@ assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 CAST = r'CAST(SP|DP)'
 
 
-def escape_string(string: str, strict: bool=True):
+def escape_string(string: str, strict: bool=True, word_boundary: bool=True):
     """
     Escapes a given string to make it compatible with regular expressions.
     The function ensures that special characters like "+", "-", "*", and "."
@@ -190,7 +190,9 @@ def escape_string(string: str, strict: bool=True):
     escaped_string = string
     # In case string does start with a char we'll add the \b to indicate a word border
     if re.match(r"\w", escaped_string.strip()[0]):
-        escaped_string = r'\b' + escaped_string.strip()
+        escaped_string = escaped_string.strip()
+        if word_boundary:
+            escaped_string = r'\b' + escaped_string
 
     # Escape operation signs that means something in  regex patterns
     escaped_string = escaped_string.replace("+", r"\+")
@@ -198,11 +200,13 @@ def escape_string(string: str, strict: bool=True):
     escaped_string = escaped_string.replace("*", r"\*")
     # For floating point numbers
     escaped_string = escaped_string.replace(".", r"\.")
-    if escaped_string.count("("):
-        escaped_string = escaped_string.replace("(", r"\s*\(")
-        escaped_string = escaped_string.replace(")", r"\)")
+    # For parentheses:
+    if re.search(r"(\(|\[)", escaped_string):
+        left, right = re.search(r"(\(|\[)", escaped_string).group(1), re.search(r"(\)|\])", escaped_string).group(1)
+        escaped_string = escaped_string.replace(left, "\\"+"s*"+fr"\{left}")
+        escaped_string = escaped_string.replace(right, fr"\{right}")
     # If the string is not ending with a symbol
-    if re.match(r'\w', escaped_string.strip()[-1]):
+    if re.match(r'\w', escaped_string.strip()[-1]) and word_boundary:
         escaped_string += r"\b"
     if strict:
         # Avoid matching structures
