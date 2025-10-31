@@ -43,13 +43,8 @@ class SourceFile:
         # Start from first key stored (From python3.6 dictionaries are ordered items)
         for _index, _line in enumerate(self.lines):
             # Once a key is hit substitutes it
-            while self.lines[_index].count("@"):
-                keys = set(re.findall(r'\b\w@\w*', self.lines[_index]))
-                if not keys:
-                    break
-                for k in keys:
-                    val = self.dictionary_of_masked_string[k]
-                    self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], {k: val})
+            if _line.count("@"):
+                self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], self.dictionary_of_masked_string)
 
     def save_file(self, file_path=None):
         if file_path:
