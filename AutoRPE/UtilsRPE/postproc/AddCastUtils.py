@@ -78,10 +78,16 @@ def cast_variable(var_name, precision, line):
             new_line = Inserter.replace_variable_exact_match(var_name, cast % var_name, assignation.group(3))
             new_line = assignation.group(1) + new_line
         else:
+            if re.search(rf"present\s*\(\s*{var_name}\s*\)", line, re.I):
+                present = re.search(rf"present\s*\(\s*{var_name}\s*\)", line, re.I).group(0)
+            else:
+                present = "@@@@@"
+            new_line = re.sub(re.escape(present), "@@@@@", line, flags=re.I)
             try:
-                new_line = Inserter.replace_variable_exact_match(var_name, cast % var_name, line)
+                new_line = Inserter.replace_variable_exact_match(var_name, cast % var_name, new_line)
             except Error.ExceptionNotManaged:
                 raise Error.ExceptionNotManaged
+            new_line = re.sub("@@@@@", present, new_line, flags=re.I)
         return new_line
     else:
         raise Error.LineNotFound()
