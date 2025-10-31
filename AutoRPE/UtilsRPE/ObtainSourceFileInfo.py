@@ -1011,13 +1011,13 @@ def process_pointers(vault: 'Vault'):
     """
     for var in vault.variables:
         if var.is_pointer:
-            if var.is_pointer.count("type"):
-                pointer_name = var.is_pointer.replace("type", "")
+            if re.search(r"\btype\b", var.is_pointer, re.I):
+                pointer_name = re.sub(r"\btype\b", "", var.is_pointer, flags=re.I)
                 pointer_name = BasicFunctions.remove_outer_brackets(pointer_name)
                 search_array = vault.derived_types
-            elif var.is_pointer.count("class"):
+            elif re.search(r"\bclass\b", var.is_pointer, re.I):
                 # Same of type, but for compiler reason they have to be declared as classes
-                pointer_name = var.is_pointer.replace("class", "")
+                pointer_name = re.sub(r"\bclass\b", "", var.is_pointer, flags=re.I)
                 pointer_name = BasicFunctions.remove_outer_brackets(pointer_name)
                 search_array = vault.derived_types
             elif var.type == "procedure":
