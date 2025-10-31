@@ -384,7 +384,7 @@ def mask_intrinsics(string: str):
     return called_arg
 
 
-def find_keys(string: str, dictionary_of_replacements: dict=None):
+def find_keys(string: str, dictionary_of_replacements: dict={}):
     """
     Finds all masked keys in the given string, including those with double masks.
 
@@ -395,22 +395,26 @@ def find_keys(string: str, dictionary_of_replacements: dict=None):
     Returns:
         list: A list of masked keys found in the string, filtered by the dictionary of replacements if provided.
     """
-    # all matches with double masks (both group 0 and 1)
-    double_mask_pattern = r"\b\w@(\w@\w*\b)"
-    double_mask = [match.group(1) for match in re.finditer(string=string, pattern=double_mask_pattern)]              # group 1
-    double_mask_match_group0 = [match.group(0) for match in re.finditer(string=string, pattern=double_mask_pattern)] # group 0
+    # Different approach. We don't start looking for matches of the general patterns, but patterns that already
+    # include the keys. But, we also neet to consider double masks, so we need an auxiliary string, which we will
+    # modify:
+    aux_string = string
+    key_list = []
 
-    # all strings that match single masks (even those that are part of the double masks)
-    single_mask_pattern = r"\b\w*@\w*"
-    single_mask_match = re.findall(string=string, pattern=single_mask_pattern)
-    # now we exclude those that are substrings of double masks
-    single_mask = [match for match in single_mask_match if not any(match in str_ for str_ in double_mask_match_group0)]
+    for i in range(len(dictionary_of_replacements)):
+        # we can end up in an infinite loop if we don't control it; for example, if the dictionary of replacements
+        # is empty.
+        if len(dictionary_of_replacements) == 0:
+            break
+        for key, value in sorted(dictionary_of_replacements.items(),
+                                 key=lambda x: len(x[0]),  # length of the key
+                                 reverse=True):            # longest first
+            if key in aux_string:
+                key_list.append(key)
+                aux_string = aux_string.replace(key, value)
 
-    # Finally, we only take into account those that are found inside the dictionart of replacements, if provided
-    full_list = double_mask+single_mask
-    if dictionary_of_replacements:
-        full_list = [key for key in full_list if key in dictionary_of_replacements.keys()]
-    return full_list
+    return key_list
+
 
 def unmask_from_dict(string: str, dictionary_of_replacements: dict):
     """
@@ -441,11 +445,11 @@ def unmask_from_dict(string: str, dictionary_of_replacements: dict):
                     # We hit a key from a different dictionary, avoid infinite loop
                     substitute = False
                     continue
-                str_list[_index] = re.sub(RegexPattern.escape_string(k, strict=False), val, str_list[_index])
+                str_list[_index] = re.sub(RegexPattern.escape_string(k, strict=False, word_boundary=False), val, str_list[_index])
             # Update the matches
-            keys = find_keys(str_list[_index])
+            keys = find_keys(str_list[_index], dictionary_of_replacements)
             # Re-check if they are among dictionary keys
-            substitute = any(k in keys for k in dictionary_of_replacements.keys())
+            substitute = len(keys) > 0
 
     if not (isinstance(string, list)):
         return str_list[0]
