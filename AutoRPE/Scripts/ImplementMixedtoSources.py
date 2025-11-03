@@ -37,6 +37,7 @@ def main():
     import AutoRPE.UtilsRPE.Classes.Vault as Vault
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
     import AutoRPE.UtilsRPE.postproc.UpdateVariablesPrecision as UpdateVariablesPrecision
+    import AutoRPE.UtilsRPE.Inserter as Inserter
 
     args = get_command_line_arguments()
 
@@ -74,6 +75,9 @@ def main():
 
     # Add needed casts
     AddCast.new_add_casts(dictionary_of_cast)
+
+    # Some extra casts are needed regarding intrinsic functions and precision specifiers in real numbers
+    Inserter.fix_precisions(vault)
 
     # Save fixed sources
     for module in vault.modules.values():

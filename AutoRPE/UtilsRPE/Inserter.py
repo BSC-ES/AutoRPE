@@ -630,6 +630,23 @@ def add_rpe_to_array_arguments(argument: str):
     return ret_val
 
 
+def fix_precisions(vault):
+    """
+    Fixes casts and precision specifiers after the precision of some variables was modifed
+    during the implementation of the other casts.
+    """
+    # For calls: Check if call and arguments are coherent, fix where not
+    for subprogram_calls in vault.dictionary_of_calls.values():
+        for call in subprogram_calls:
+            # Add precision specifier to reals
+            _add_precision_specifiers(call)
+    
+    # Module by module: fix real casts and 
+    for module in vault.modules.values():
+        for indx, line_info in enumerate(module.line_info):
+            if re.search(r"\bmerge\s*\(", line_info.line, re.I):
+               module.lines[indx] = _fix_merge_calls(line_info, vault)
+
 
 def _add_precision_specifiers(subprogram_call):
     """
