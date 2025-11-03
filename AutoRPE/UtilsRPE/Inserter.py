@@ -563,20 +563,21 @@ def add_real_to_argument(argument: str, string: str, precision: str=VariablePrec
     Returns:
         str: The string with the real-cast argument.
     """
-    # Check we are not casting more than once or fixing an arg already fixed
-    precision = ", " + precision
-    if string.count("real(" + argument + precision + ")") == string.count(argument):
-        return string
+    real_cast_match = re.search(RegexPattern.real_cast, argument, re.I)
+    if real_cast_match:
+        args = CallManager.find_call_arguments(real_cast_match.group(0)) + [None]
+        variable, cast_precision = args[:2]
+        # If it has a cast, with the correct precision -> return the string
+        if cast_precision == precision:
+            return string
+        # If the precision does not match the wanted precision, or it doesnt have one -> modify it # TODO: is this correct?
+        else:
+            new_argument = f"REAL({variable}, {precision})"
+    # If there is no cast in the argument, add it with the given precision
+    else:
+        new_argument = f"REAL({argument}, {precision})"
 
-    # # Avoid add real to all array element if is an array with a loop
-    # if NatureDeterminer.is_an_hardcoded_array(argument) and \
-    #         not NatureDeterminer.is_an_hardcoded_array_with_loop(argument):
-    #     new_arg = add_real_to_array_arguments(argument)
-    #
-    # else:
-    new_arg = "real(" + argument + precision + ")"
-
-    string = replace_variable_exact_match(argument, new_arg, string)
+    string = replace_variable_exact_match(argument, new_argument, string)
     return string
 
 
