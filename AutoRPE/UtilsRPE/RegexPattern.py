@@ -170,6 +170,9 @@ assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 # Identify the cast introduced for mixed precision purpose
 CAST = r'CAST(SP|DP)'
 
+# Real cast
+real_cast = r"real\s*\(\s*([\w\(\),:]+)\s*,\s*[\w=\s]+\s*\)"
+
 
 def escape_string(string: str, strict: bool=True, word_boundary: bool=True):
     """
