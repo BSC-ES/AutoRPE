@@ -304,6 +304,10 @@ def get_cast_dictionary(vault):
                         # Set it to argument type
                         argument_index = dictionary_of_cast[call][dict_key][0].cast.argument_index[arg_idx]
                         dummy_arg.type = dictionary_of_cast[call][dict_key][0].arguments[argument_index].type
+                        # Once we change the type of a variable, we will need to update the type of the
+                        # ones in var.same_as as well
+                        if dummy_arg.same_as:
+                            update_equivalent_variables(dummy_arg, vault)
                         list_of_variables.append(dummy_arg)
                         if dummy_arg.type == 'dp' and not dummy_arg.intent == "in":
                             raise Error.ExceptionNotManaged("We can not change dp to sp unless it is an interface")
@@ -364,6 +368,27 @@ def check_matching_routines(vault, subprogram_call: list):  # It's not working p
             fixed_calls.append(call)
     # Now we remove from subprogram_call the
     return [call for call in subprogram_call if call not in fixed_calls]
+
+
+def update_equivalent_variables(var, vault, updated_vars=None):
+    """
+    After modifying the precision of a variable, it also updates the precision of the variables that
+    should have the same precision as the modified one.
+
+    Arguments:
+        var (Variable): variable whose type we changed
+        vault (Vault): database
+        updated_vars (list): if provided, variables that were also changed types will be addded
+    """
+    
+    vars_to_update = [vault.variables_hash_table[hash_id] for hash_id in var.same_as]
+    for equivalent_var in vars_to_update:
+        equivalent_var.type = var.type
+        if updated_vars is not None:
+            updated_vars.append(equivalent_var)
+    
+    if updated_vars is not None:
+        updated_vars.append(var)
 
 
 def cast_for_externals(subprogram_call, vars_to_dp):
