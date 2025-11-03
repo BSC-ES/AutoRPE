@@ -272,8 +272,6 @@ def get_cast_dictionary(vault):
             try:
                 # It can be that the call corresponds to an interface no longer exist in the dictionary
                 cast = [c for c in dictionary_of_calls[call] if c.cast]
-                # We check if some of these calls can be directly fixed by using other routines already available
-                cast = check_matching_routines(vault, cast)
             except KeyError:
                 cast = []
 
@@ -331,7 +329,7 @@ def get_cast_dictionary(vault):
     return list_of_variables, dictionary_of_cast, {}
 
 
-def check_matching_routines(vault, subprogram_call: list):
+def check_matching_routines(vault, subprogram_call: list):  # It's not working properly
     """
     Checks if there is still a matching routine for a subprogram call in which
     variable types have been change; this way there is no need to add casts to
