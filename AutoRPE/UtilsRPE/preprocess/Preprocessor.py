@@ -43,8 +43,8 @@ def clean(file):
     # Substitutes all multiple spaces with single spaces ( for some regex to work)
     remove_multiple_space(file)
 
-    # # Split lbc_lnk function, with one variable for line, so to avoid cast and incompatibility
-    # split_lbc_lnk_call(file)
+    # Split lbc_lnk function, with one variable for line, so to avoid cast and incompatibility
+    split_lbc_lnk_call(file)
 
     # Deletes all the empty lines
     remove_empty_lines(file)
