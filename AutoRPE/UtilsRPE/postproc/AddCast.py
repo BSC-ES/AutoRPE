@@ -391,14 +391,15 @@ def update_equivalent_variables(var, vault, updated_vars=None):
         updated_vars.append(var)
 
 
-def cast_for_externals(subprogram_call, vars_to_dp):
+def cast_for_externals(subprogram_call, vars_to_dp, vault):
     """
     From each call of a subprogram_call, it retrieves the arguments that will need a dp cast,
     and a list of variables that will need to be changed to dp.
 
     Arguments:
-        subprogram_call: list with all appearances (calls) of a subprogram call
-        vars_to_dp: list of variables that need to be changed to dp
+        subprogram_call (SubprogramCall): list with all appearances (calls) of a subprogram call
+        vars_to_dp (list): list of variables that need to be changed to dp
+        vault (Vault): database
     
     Returns:
         args_to_cast (list[Argument]): list with the arguments that will need a cast
@@ -408,11 +409,21 @@ def cast_for_externals(subprogram_call, vars_to_dp):
     for s_call in subprogram_call:
         wp_arguments = [(idx, arg) for idx, arg in enumerate(s_call.arguments) if arg.type == "wp"]
         for idx, arg in wp_arguments:
+            # Since these are arguments from external functions, we do not know their intent, so we need to
+            # change the precision of all variables (intent in, out, inout)
             if arg.variable:
                 # If it is a variable, we add it to the list
-                if arg.variable not in vars_to_dp:
-                    arg.variable.type = "dp"
-                    vars_to_dp.append(arg.variable)
+                updated_vars = []
+                arg.variable.type = "dp"
+                arg.type = "dp"
+                update_equivalent_variables(arg.variable, vault, updated_vars)
+                for var in updated_vars:
+                    if var not in vars_to_dp:
+                        vars_to_dp.append(var)  # TODO add equivalent vars here too?
+                    else:
+                        continue
+            # Instead, if its not a variable: operation of variables, number... we know it can only be intent in,
+            # so we can apply a cast directly:
             else:
                 # If it is not, we need to add a cast to it
                 # Since we get to the same call more than once, we need to make sure the same cast
