@@ -133,7 +133,8 @@ Fortran_builtins = ["dimension", "intent", "type",
                     "if", "elseif", "elsewhere", "while",
                     "allocate", "deallocate",
                     "write", "read", "open", "inquire", "close",
-                    "where", "case", "character", "format", "flush", "rewind"]
+                    "where", "case", "character", "format", "flush", "rewind",
+                    "present"]
 
 list_of_key = ["dim", "mask", "kind", "back"]
 
@@ -151,6 +152,7 @@ externals_to_fix = ['histdef',      # module ioipsl
                     'histwrite',    # module ioipsl
                     'ju2ymds',      # module ioipsl
                     'ymds2ju',      # module ioipsl
+                    'histbeg'       # also module ioipsl ??
                    ]
 
 # List of all the intrinsic
