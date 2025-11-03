@@ -83,6 +83,7 @@ def main():
     for module in vault.modules.values():
         module.save_file(output_folder)
 
+    vault.format_output_files(output_path=output_folder)
 
 if __name__ == "__main__":
     main()
