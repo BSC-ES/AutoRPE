@@ -631,6 +631,39 @@ def add_rpe_to_array_arguments(argument: str):
 
 
 
+def _add_precision_specifiers(subprogram_call):
+    """
+    Adds "_wp" to reals that do not have it included by default (which should already be)
+    included in the sources.
+
+    Parameters:
+        subprogram_call (SubprogramCall): The call to be fixed.
+    """
+    # Arguments to fix:
+    args_to_fix = [arg for arg in subprogram_call.arguments if (arg.type == "wp" and not arg.variable)]
+    for arg in args_to_fix:
+        elements = []
+        arg_name = BasicFunctions.remove_outer_brackets(arg.name)
+        new_arg = BasicFunctions.remove_outer_brackets(arg.name)
+        if NatureDeterminer.is_a_number(arg_name) and not re.fullmatch(r"[-.\d]+", arg_name.strip()):
+            continue
+        elif NatureDeterminer.has_operations(arg_name, elements):
+            number_indexes = [i for i, _arg in enumerate(elements) if re.fullmatch(r"[-.\d]+", _arg)]
+        elif re.fullmatch(r"[-.\d]+", arg_name.strip()):
+            # These are numbers with no specifier
+            number_indexes = [0]
+            elements = [arg_name]
+        else:
+            continue
+        for indx in number_indexes:
+            new_arg = re.sub(rf"{elements[indx]}", f"{elements[indx]}_{arg.type}", new_arg)
+        # #subprogram_call.call = re.sub(rf"\b{arg.name}\b", new_arg, subprogram_call.call)
+        # if new_arg != arg_name:
+        #     subprogram_call.call = re.sub(rf"{re.escape(arg_name)}", new_arg, subprogram_call.call)
+        for indx in number_indexes:
+            subprogram_call.call = replace_variable_exact_match(arg_name, new_arg, subprogram_call.call)
+
+
 def _fix_merge_calls(line_info, vault):
     
     merge_pattern = r"(\w+)\s*=\s*(MERGE\s*\(.+\))"
