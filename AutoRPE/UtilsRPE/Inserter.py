@@ -630,6 +630,38 @@ def add_rpe_to_array_arguments(argument: str):
     return ret_val
 
 
+
+def _fix_merge_calls(line_info, vault):
+    
+    merge_pattern = r"(\w+)\s*=\s*(MERGE\s*\(.+\))"
+    merge_pattern = r"([\s*\w()/:,+-]+)\s*=\s*(MERGE\s*\(.+\))"
+    output_var, merge_call = re.search(merge_pattern, line_info.line, re.I).groups()
+    # Now we get the called arguments
+    t_source, f_source, _ = CallManager.find_call_arguments(merge_call)
+    # Check if they are variables
+    # t_source = line_info.block.variables_dictionary[t_source]
+    # f_source = line_info.block.variables_dictionary[f_source]
+    t_source_type = Getter.get_type_of_contents(t_source, line_info.block, vault)
+    f_source_type = Getter.get_type_of_contents(f_source, line_info.block, vault)
+
+    # If we have an output variable, make the t_source the same kind as the output
+    new_call = merge_call
+    if output_var:
+        output_var = line_info.block.variables_dictionary[BasicFunctions.remove_indexing(output_var).strip()]
+        if t_source_type != output_var.type:
+            t_source_type = output_var.type
+            new_call = add_real_to_argument(t_source, merge_call, output_var.type)
+    # Now make the f-source same kind as the t-source
+    if f_source_type != t_source_type:
+        new_call = add_real_to_argument(f_source, new_call, t_source_type)
+    
+    if new_call == merge_call:
+        return line_info.line
+    else:
+        line = replace_variable_exact_match(merge_call, new_call, line_info.line)
+        return line
+
+
 def replace_variable_exact_match(piece_to_replace: str, replacement: str, string: str):
     """
     Replaces exact occurrences of a variable in the string, ensuring no internal replacements occur.
