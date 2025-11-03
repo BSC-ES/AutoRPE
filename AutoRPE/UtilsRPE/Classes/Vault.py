@@ -359,6 +359,13 @@ class Vault:
         sys.setrecursionlimit(10000)
         print("\nVault successfully dumped to ", abspath(path))
         pickle.dump(self, open(path, "wb"))
+    
+    def format_output_files(self, output_path: str):
+        from pathlib import Path
+        from AutoRPE.UtilsRPE.postproc.Formatter import format_fortran_content
+        for module in self.modules.values():
+            module_file_path =  Path(output_path) / module.filename
+            format_fortran_content(module_file_path)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}()"
