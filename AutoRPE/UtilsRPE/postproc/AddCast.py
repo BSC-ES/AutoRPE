@@ -349,23 +349,41 @@ def check_matching_routines(vault, subprogram_call: list):  # It's not working p
     """
     fixed_calls = []
     for call in subprogram_call:
+        # if call in fixed_calls:
+        #     continue
         interface_name = call.name
+        # call_da = call.subprogram.mandatory_da
+        # call_arg = call.arguments
         try:
             interface = vault.block_dictionary["Interface"][interface_name][0]
         except KeyError:
             continue
         # We now check possible subprogram for this interface
         for subprogram in interface.subprogram:
-            call_da = subprogram.dummy_arguments
+            call_da = call.subprogram.mandatory_da
             if call in fixed_calls:
                 break
             da = subprogram.mandatory_da
             # TODO: make sure these are all of the needed conditions!
+            # if not all(da_i.dimension == call_da_i.dimension and da_i.intent == call_da_i.intent and
+            #            da_i.type == call_da_i.type for da_i, call_da_i in zip(da, call_da)):
+            #     continue
+            # if any(call_arg_i.type != da_i for call_arg_i, da_i in zip(call.arguments, da)):
+            #     continue
+            # This subroutine wont work if either dummy arguments dont match or the type of the actual argument
+            # is different than the type of the dummy argument of the subprogram we are tryiing to match it with, so:
             if not all(da_i.dimension == call_da_i.dimension and da_i.intent == call_da_i.intent and
-                       da_i.type == call_da_i.type for da_i, call_da_i in zip(da, call_da)):
+                       da_i.type == call_da_i.type for da_i, call_da_i in zip(da, call_da)) or any(
+                           call_arg_i.type != da_i for call_arg_i, da_i in zip(call.arguments, da)):
                 continue
+            # if not all(call_arg_i.type == da_i.type for call_arg_i, da_i in zip(call_arg, da)):
+            #     continue
             # If all are ok, we found a match for our call! -> we should remove it from the list
             fixed_calls.append(call)
+            break
+        # Now, if the call is already fixed, we need to actually change the subprogram the interface calls to?
+        if call in fixed_calls:
+            call.subprogram = subprogram
     # Now we remove from subprogram_call the
     return [call for call in subprogram_call if call not in fixed_calls]
 
