@@ -74,3 +74,18 @@ class CaseInsensitiveList(list):
                 if item == element:
                     return True
         return False
+
+
+class CaseInsensitiveSet(set):
+    """
+    Class to a store a set for which the __cointains__ method has been overloaded to behave as case insensitive.
+    """
+    def __contains__(self, item):
+        for element in self:
+            if isinstance(element, str) and isinstance(item, str):
+                if item.lower() == element.lower():
+                    return True
+            else:
+                if item == element:
+                    return True
+        return False
