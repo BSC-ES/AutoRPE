@@ -303,11 +303,23 @@ def get_cast_dictionary(vault):
                     f_c = [i for i in dictionary_of_calls[call] if i.cast and (idx in i.cast.index_dummy)]
                     # If more than half of the calls have fixes, then change the dummy
                     if not o_c or (len(o_c) < len(f_c)):
-                        # Change the precision of this dummy argument
+                        # Check if we can change the precision of the dummy argument + all the equivalent ones (in var.same_as):
                         dummy_arg = dictionary_of_calls[call][0].subprogram.dummy_arguments[idx]
-                        # Set it to argument type
+                        original_type = dummy_arg.type
                         argument_index = dictionary_of_cast[call][dict_key][0].cast.argument_index[arg_idx]
+                        if dummy_arg.is_banned and dictionary_of_cast[call][dict_key][0].arguments[argument_index].type != "dp":
+                            # We cannot change the type to wp or sp if its a banned variable
+                            continue
+                        # If its not a banned variable, we need to change the type of the equivalent variables too:
                         dummy_arg.type = dictionary_of_cast[call][dict_key][0].arguments[argument_index].type
+                        if dummy_arg.same_as:
+                            try:
+                                # Try to update. It will raise an exception if any of the equivalents is banned
+                                update_equivalent_variables(dummy_arg, vault)
+                            except Error.BannedVariableFound:
+                                # Since we cannot change it, we need to change the dummy back to its original
+                                dummy_arg.type = original_type
+                                continue
                         # Once we change the type of a variable, we will need to update the type of the
                         # ones in var.same_as as well
                         if dummy_arg.same_as:
