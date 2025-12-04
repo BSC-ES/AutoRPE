@@ -47,6 +47,7 @@ class Vault:
         self.derived_types = CaseInsensitiveList()
         self.variables_hash_table = {}
         self.indexed_variables = {}
+        self.precision_modules = set()
 
     def add_block(self, block, add_var=True):
         block_name_type = type(block).__name__

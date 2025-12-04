@@ -44,6 +44,8 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
         vault.modules[module.name] = module
         # Add it after the main variables have been found, so as to add them to the variable dictionary as well
         vault.add_block(module.main)
+        if module.is_precision_module:
+            vault.precision_modules.add(module)
 
     # Adding info on internal declaration of subroutines
     vault.add_scope_info()
@@ -698,7 +700,9 @@ def find_module_variables(module: Module):
                 module.main.add_variable(v)
                 module.main.add_accessible_var(v)
                 module.variables.append(v)
-
+    # Check if its a precisions module
+    if any(var.is_kind_specifier for var in module.main.variables):
+        module.is_precision_module = True
 
 def find_namelist_variable(module: Module, vault: 'Vault'):
     """

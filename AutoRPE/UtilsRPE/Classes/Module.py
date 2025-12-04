@@ -1,9 +1,9 @@
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
+import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.Error as Error
-from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
-
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList, CaseInsensitiveSet
 
 class Module(SourceFile.SourceFile):
     def __init__(self, source_file, extension):
@@ -22,6 +22,8 @@ class Module(SourceFile.SourceFile):
         self.accessible_sbp = []
         self.indirect_accessible_var = CaseInsensitiveList()
         self.indirect_accessible_sbp = []
+        self.is_precision_module = False
+        self.used_kind_specifiers = CaseInsensitiveSet()
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable.Variable)
