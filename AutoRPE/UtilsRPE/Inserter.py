@@ -644,8 +644,16 @@ def fix_precisions(vault):
     # Module by module: fix real casts and 
     for module in vault.modules.values():
         for indx, line_info in enumerate(module.line_info):
+            # Merge calls
             if re.search(r"\bmerge\s*\(", line_info.line, re.I):
                module.lines[indx] = _fix_merge_calls(line_info, vault)
+            # Maxval calls (can errors when the argument from the maxval is dp and the result argument is wp/sp
+            # - specially in an all-land gridpoint, due to how the stp_ctl subroutine works)
+            if re.search(r"\bmaxval\s*\(", line_info.line, re.I):
+                module.lines[indx] = _fix_maxval_calls(line_info, vault)
+            # To match kind from inside the HUGE function and the output argument
+            if re.search(r"\bhuge\s*\(", line_info.line, re.I):
+                module.lines[indx] = _fix_huge_calls(line_info, vault)
 
 
 def _add_precision_specifiers(subprogram_call):
@@ -711,6 +719,74 @@ def _fix_merge_calls(line_info, vault):
         line = replace_variable_exact_match(merge_call, new_call, line_info.line)
         return line
 
+
+def _fix_maxval_calls(line_info, vault):
+    """
+    Adds a cast to the argument to make it match the type result argument. Only does this when the line
+    looks like var1 = maxval(var2) or similar.
+    """
+    maxval_pattern = r"[\w%\(\):,]+\s*="
+    maxval_pattern = r"([\w%\(\):,]+)\s*=\s*(maxval\s*\(.+\))"
+
+    match = re.search(maxval_pattern, line_info.line, re.I)
+    if not match:
+        return line_info.line
+
+    output_var_name, call = match.groups()
+    arguments= CallManager.find_call_arguments(call)
+    # We focus on arguments[0]
+    input_arg_type = Getter.get_type_of_contents(arguments[0].strip(), line_info.block, vault)
+    # We only need to handle real variables
+    if input_arg_type not in VariablePrecision.real_id:
+        return line_info.line
+
+    # Try to get the output variable to check the type
+    try:
+        output_var = line_info.block.variables_dictionary[BasicFunctions.remove_indexing(output_var_name).strip()]
+    except KeyError:
+        return line_info.line
+    # If we can get the variable and the types match there is no need to fix anything
+    if input_arg_type == output_var.type or input_arg_type not in VariablePrecision.real_id or output_var.type not in VariablePrecision.real_id:
+        return line_info.line
+    
+    # Since its not as the same kind as the output var, we need to add the cast.
+    new_call = add_real_to_argument(arguments[0], call, output_var.type)  # add_real_to_argument(argument: str, string: str, precision: str=VariablePrecision.real_id["wp"])
+    
+    if new_call == call:
+        return line_info.line
+    else:
+        line = replace_variable_exact_match(call, new_call, line_info.line)
+        return line
+
+# TODO: do the same with MAX calls??
+
+def _fix_huge_calls(line_info, vault):
+    """
+    Adds a cast to the argument to make it match the type result argument, otherwise we can easily get a floating
+    overflow error when assigning a HUGE(1._dp) value to a sp/wp argument
+    """
+    huge_pattern = r"([\w%\(\):,]+)\s*=\s*(huge\s*\(.+\))"
+    huge_pattern = r"\bhuge\s*\((.+)\)"
+    huge_pattern = r"\bhuge\s*\(\s*[.\w]+\s*\)"
+    huge_matches = re.search(huge_pattern, line_info.line, re.I)
+    huge_matches = re.findall(huge_pattern, line_info.line, re.I)
+    if not huge_matches:
+        return line_info.line
+    
+    # We only need to add "_dp"/"_sp" to real numbers that do not already have one:
+    line = line_info.line
+    for match in huge_matches:
+        argument = CallManager.find_call_arguments(match)[0]
+        argument_type = Getter.get_type_of_contents(argument.strip(), line_info.block, vault)
+        if argument_type not in VariablePrecision.real_id:
+            continue
+
+        # If its a real argument, and its not a variable nor a real number that has already "_dp/_wp..." added,
+        # we need to add it manually:
+        pattern_to_substitute = rf"{re.escape(match)}"
+        substitution = f"HUGE({argument.strip()}_wp)"
+        line = re.sub(pattern_to_substitute, substitution, line)
+    return line
 
 def replace_variable_exact_match(piece_to_replace: str, replacement: str, string: str):
     """
