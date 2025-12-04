@@ -188,6 +188,8 @@ class Vault:
 
     def add_module_use(self, module, use, indirect_accessible_mod):
         # Check this module contains "use" statement
+        if not module.is_public:
+            return indirect_accessible_mod
         for mu in module.accessible_mod:
             # Exclude already visited nodes
             if mu not in indirect_accessible_mod + use:
@@ -203,10 +205,10 @@ class Vault:
         for module in self.modules.values():
             # Store the property in the indirect_accessible_mod
             for use in module.accessible_mod:
-                indirect_accessible_mod = []
-                module.indirect_accessible_mod.extend(self.add_module_use(use,
-                                                                          module.accessible_mod+module.indirect_accessible_mod,
-                                                                          indirect_accessible_mod))
+                indirect_accessible_mod = self.add_module_use(module=use,
+                                                              use=module.accessible_mod+module.indirect_accessible_mod,
+                                                              indirect_accessible_mod=[])
+                module.indirect_accessible_mod.extend(indirect_accessible_mod)
 
     def fill_sbp_variables_dict(self):
         """ Fill the info about accessible variables and fill the dictionary"""
@@ -252,11 +254,16 @@ class Vault:
         # Add objects accessible through a use statement
         for module in self.modules.values():
             # Add global variables of the used modules
-            accessible_variables = [um.variables for um in module.accessible_mod]
+            accessible_variables = []
+            for um in module.accessible_mod:
+                if um.is_public:
+                    accessible_variables += [var for var in um.variables if not var.is_private]
+                else:
+                    accessible_variables += [var for var in um.variables if var.is_private == False]
             # Add variable imported with use only statement
-            accessible_variables.append([uo for uo in module.use_only])
+            accessible_variables += [uo for uo in module.use_only]
             # Generate a single list and initialize the corresponding module property
-            module.accessible_var = functools.reduce(operator.iconcat, accessible_variables, [])
+            module.accessible_var = list(set(accessible_variables))
             # Add public var of used modules to indirectly accessible var
             for indirect_accessible_mod in module.indirect_accessible_mod:
                 if indirect_accessible_mod not in module.accessible_mod:

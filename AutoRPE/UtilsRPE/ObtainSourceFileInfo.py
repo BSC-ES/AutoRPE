@@ -668,6 +668,9 @@ def find_module_variables(module: Module):
     line_to_check = True
 
     for line in module.lines:
+        # We need to check if the variables declared and imported in the module will be public or not:
+        if module.is_public and re.match(r"\s*private\s*$", line, re.I):
+            module.is_public = False
         if line_to_check:
             # Check if we are entering a type declaration zone
             is_type_declaration = re.search(RegexPattern.type_declaration, line, re.IGNORECASE)

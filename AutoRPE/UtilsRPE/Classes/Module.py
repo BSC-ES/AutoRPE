@@ -24,6 +24,7 @@ class Module(SourceFile.SourceFile):
         self.indirect_accessible_sbp = []
         self.is_precision_module = False
         self.used_kind_specifiers = CaseInsensitiveSet()
+        self.is_public = True
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable.Variable)
