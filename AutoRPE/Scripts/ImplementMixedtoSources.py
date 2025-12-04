@@ -79,6 +79,8 @@ def main():
     # Some extra casts are needed regarding intrinsic functions and precision specifiers in real numbers
     Inserter.fix_precisions(vault)
 
+    vault.check_precision_modules()
+
     # Save fixed sources
     for module in vault.modules.values():
         module.save_file(output_folder)

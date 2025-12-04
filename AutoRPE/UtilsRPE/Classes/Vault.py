@@ -9,6 +9,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.preprocess.Preprocessor as Preprocessor
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
 import AutoRPE.UtilsRPE.SourceManager as SourceManager
+import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.Error as Error
 from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary, CaseInsensitiveList
 
@@ -358,6 +359,35 @@ class Vault:
                 var.is_used = True
         # Set cluster id using is_used property
         self.set_cluster_id()
+    
+    def check_precision_modules(self):
+        """
+        Makes sure that all kind specifiers used in the module are being imported. Sometimes it happens that originally only wp was being used,
+        and so it was imported via "USE par_kind, only : wp"; but after adding casts and changing precisions, dp is also used, but not imported.
+        """
+        # hardcoded for now:
+        precision_modules = list(self.precision_modules)
+        for module in self.modules.values():
+            for variable in module.variables + [var for subprogram in module.subprogram if not isinstance(subprogram, Interface.Interface) for var in subprogram.variables]:
+                if variable.type in VariablePrecision.lookup_table:
+                    module.used_kind_specifiers.add(variable.type)
+                    
+            # Check if all used kind specifiers are imported (or the whole module is imported), or the specifiers already exist in module
+            if module.is_precision_module:
+                continue
+            for kind_specifier in module.used_kind_specifiers:
+                kind_specifier_var = [precision_mod.main.get_variable_by_name(kind_specifier) for precision_mod in precision_modules if precision_mod.main.get_variable_by_name(kind_specifier) is not None]
+                if not kind_specifier_var:
+                    print(f"Could not found module for kind specifier {kind_specifier}")
+                    continue
+                kind_specifier_var = kind_specifier_var[0]
+                # We check if the variable is among the accessible variables of the module, or if the precision module where kind_specifier is defined
+                # is among the accessible modules of our module
+                if (kind_specifier_var not in module.variables + module.accessible_var + module.use_only and # TODO: should we take into account the indirect_accessible_vars????
+                    kind_specifier_var.module not in module.accessible_mod +  module.indirect_accessible_mod):
+                    # we need to import it!
+                    Inserter.import_module(self, module, kind_specifier_var)
+
 
     def save(self, path):
         import sys
