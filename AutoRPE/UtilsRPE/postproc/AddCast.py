@@ -259,7 +259,11 @@ def get_cast_dictionary(vault):
 
             # Look for variables in external function calls that need to be changed to dp or need a cast:
             if call in SourceManager.externals_to_fix: # TODO: hardcoded list to be fixed!
-                cast_for_externals(dictionary_of_calls[call], list_of_variables)
+                pass    # If we are compiling with the -r4 flag there is no need to do this.
+                        # But if we use the -r8 flag, we need to cast these calls, as the functions
+                        # are expecting double precision variables and not all of them are anymore.
+                        # TODO: find a way to specify this without manual intervention.
+                cast_for_externals(dictionary_of_calls[call], list_of_variables, vault)
             # List all the call that need a cast for non externals
             else:
                 fill_cast_obj(dictionary_of_calls[call], vault)
