@@ -29,6 +29,7 @@ class Variable:
         self.is_used_in_external = None
         self.precision = None
         self.is_parameter = None
+        self.is_private = None
         self.is_member_of = None
         self.same_as = []
         self.hash_id = BasicFunctions.hash_from_list([self.name, self.procedure.name, self.module.name])

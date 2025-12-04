@@ -309,7 +309,7 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
         # Check if the dummy argument is inside the declaration arguments
         # If it is, take the type, dimension, intent and optional
         _var_type, _dimension, _intent, _optional, \
-        _allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(_attributes, variable)
+        _allocatable, is_pointer, is_parameter, _ = AttributeParser.parse_attributes(_attributes, variable)
 
         variable_name = AttributeParser.get_variable_name(variable)
 
@@ -630,7 +630,7 @@ def find_types(module: Module, vault: 'Vault'):
                 if m:
                     attributes, variables = m.groups()
                     var_type, dimension, intent, optional, \
-                    allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
+                    allocatable, is_pointer, is_parameter, _ = AttributeParser.parse_attributes(attributes, variables)
 
                     variable_name = AttributeParser.get_variable_name(variables)
 
@@ -684,8 +684,8 @@ def find_module_variables(module: Module):
         match = re.search(RegexPattern.variable_declaration, line)
         if match:
             attributes, variables = match.groups()
-            var_type, dimension, intent, optional, \
-            allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
+            var_type, dimension, intent, optional, allocatable,\
+            is_pointer, is_parameter, is_private = AttributeParser.parse_attributes(attributes, variables)
             variable_name = AttributeParser.get_variable_name(variables)
             # It means is a variable and not a public subprogram
             if var_type:
@@ -693,6 +693,7 @@ def find_module_variables(module: Module):
                 v.is_allocatable = allocatable
                 v.is_pointer = is_pointer
                 v.is_parameter = is_parameter
+                v.is_private = is_private
                 module.main.add_variable(v)
                 module.main.add_accessible_var(v)
                 module.variables.append(v)

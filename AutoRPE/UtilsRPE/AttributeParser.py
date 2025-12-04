@@ -29,7 +29,8 @@ def parse_attributes(attributes: str, variables: list):
     allocatable = attribute_is_allocatable(attributes)
     pointer = attribute_is_pointer(attributes, variables)
     parameter = attribute_is_parameter(attributes)
-    return var_type, dimension, intent, optional, allocatable, pointer, parameter
+    private = attribute_is_private(attributes)
+    return var_type, dimension, intent, optional, allocatable, pointer, parameter, private
 
 
 def attribute_type(attributes: list[str], variable: str=None):
@@ -211,6 +212,25 @@ def attribute_is_parameter(attributes: list[str]):
         if att.lower().count("parameter"):
             return True
     return False
+
+
+def attribute_is_private(attributes: list[str]):
+    """
+    Returns whether a variable is declared as private or not. We only set true or false
+    if any of the keywords Public/Private appears, None otherwise
+
+    Parameters:
+        attributes (list[str]): A list of attribute strings.
+
+    Returns:
+        bool|None: True if the variable is private, False if public, None if not specified.
+    """
+    for att in attributes:
+        if att.lower().count("public"):
+            return False
+        elif att.lower().count("private"):
+            return True
+    return None
 
 
 def attribute_is_allocatable(attributes: list[str]):
