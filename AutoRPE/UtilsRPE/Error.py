@@ -168,3 +168,7 @@ class ClusterCantBeDivided(Error):
 
 class SubprogramNotFound(Error):
     """A subprogram name have not been found, probably \"end subroutine\" without the name. Fix is needed."""
+
+
+class BannedVariableFound(Error):
+    """Cannot change precision of a banned variable, it must be kept in the higher precision."""
