@@ -160,6 +160,19 @@ class Module(SourceFile.SourceFile):
                     return ret_val
 
         raise Error.ProcedureNotFound
+    
+    def add_use_only_variables(self, vault):
+        use_only = self.use_only.copy()
+        self.use_only = []
+        # Go through all use-only variables
+        for var_name, module_name in use_only:
+            try:
+                #var = vault.modules[module_name].get_variable(var_name, 'main')
+                var = Getter.get_variable(var_name, vault.modules[module_name].main, vault)
+            except Error.VariableNotFound:
+                # It means a subprogram has been imported
+                continue
+            self.use_only.append(var)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(name={self.name})"

@@ -72,6 +72,9 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
         module.create_block(vault)
         # Find used module and store
         find_used_modules(module, vault)
+    # Fill in the used variables
+    for module in vault.modules.values():
+        module.add_use_only_variables(vault)
 
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
     print("Add variables and subprograms accessible through use statement\n")
@@ -869,6 +872,8 @@ def find_used_modules(module: Module, vault: 'Vault'):
         if used_module not in module.accessible_mod:
             if use_only:
                 for var in use_only:
+                    module.use_only.append((var, module_name))  # TODO: is this right?
+                    continue
                     try:
                         var = vault.modules[module_name].get_variable(var, 'main')
                     except Error.VariableNotFound:
