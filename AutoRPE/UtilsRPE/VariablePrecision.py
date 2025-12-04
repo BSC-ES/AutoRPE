@@ -33,6 +33,8 @@ lookup_table = {'default': 'wp',
                 'scripdp': 'dp'
                 }
 
+real_precision_order = ["hp", "sp", "wp", "dp"] 
+
 # A string would not be updated correctly
 value_of_working_precision = {'wp': 'dp'}
 
@@ -108,3 +110,29 @@ def type_are_equivalent(type1: str, type2: str, working_precision: str=None):
         if len(type_set) == 1:
             return True
     return False
+
+def get_result_precision(args):
+    """ 
+    In the case of reals, it gets the resulting kind from an operation/call
+    between reals of different kind. For the rest of types it just returns
+    the type.
+
+    Parameters:
+        args (str|list[str]): arguments to check
+
+    Returns:
+        str|None : resulting type/kind of the arguments. None if something didnt go right.
+    """
+    # If there is only one type, we return it directly:
+    if isinstance(args, str):
+        return args
+    if len(set(args)) == 1:
+        return args[0]
+    
+    # Else, we assume they are reals of different kind, we need to return the highest
+    for kind in reversed(real_precision_order):  # from dp → hp
+        if kind in args:
+            return kind
+        
+    # It should not reach this point
+    return None

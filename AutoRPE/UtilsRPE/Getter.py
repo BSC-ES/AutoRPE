@@ -340,7 +340,9 @@ def get_intrinsic_type(function_call: str, procedure: Procedure, vault: 'Vault')
     if intrinsic_type == 'content_type':
         if function_name.lower() == 'real':
             return get_type_of_real_cast(function_call)
-        return get_type_of_contents(CallManager.find_call_arguments(function_call)[0], procedure, vault)
+        called_arguments = CallManager.find_call_arguments(function_call)
+        called_arguments_types = [get_type_of_contents(arg, procedure, vault) for arg in called_arguments]
+        return VariablePrecision.get_result_precision(called_arguments_types)
     elif intrinsic_type == 'wp':
         return VariablePrecision.real_id['wp']
     elif intrinsic_type in [None, 'None']:
