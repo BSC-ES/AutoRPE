@@ -416,10 +416,14 @@ def update_equivalent_variables(var, vault, updated_vars=None):
     """
     
     vars_to_update = [vault.variables_hash_table[hash_id] for hash_id in var.same_as]
+    if var.type != "dp" and any(_var.is_banned for _var in vars_to_update):
+        # We cannot convert them to something that is not "dp" if we have banned variables!
+        raise Error.BannedVariableFound
     for equivalent_var in vars_to_update:
-        equivalent_var.type = var.type
-        if updated_vars is not None:
-            updated_vars.append(equivalent_var)
+        if equivalent_var.type != var.type:
+            equivalent_var.type = var.type
+            if updated_vars is not None:
+                updated_vars.append(equivalent_var)
     
     if updated_vars is not None:
         updated_vars.append(var)
