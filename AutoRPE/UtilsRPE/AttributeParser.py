@@ -180,6 +180,23 @@ def attribute_intent(attributes: list[str]):
     return intent
 
 
+def is_kind_specifier(declaration_line: str):
+    """
+    Returns whether a variable is a kind specifier
+
+    Parameters:
+        declaration_line (str): String of the declaration line.
+
+    Returns:
+        str | bool: String with real/int if the variable is a kind specifier, False otherwise.
+    """
+    kind_specifier = re.search(r"selected_(\w+)_kind\s*\(", declaration_line, re.I)
+    if kind_specifier:
+        return kind_specifier.group(1).lower()
+    else:
+        return False   
+
+
 def attribute_is_optional(attributes: list[str]):
     """
     Returns whether a variable is marked as optional in its attributes.

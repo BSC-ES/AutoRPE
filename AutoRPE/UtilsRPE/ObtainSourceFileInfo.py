@@ -694,6 +694,7 @@ def find_module_variables(module: Module):
                 v.is_pointer = is_pointer
                 v.is_parameter = is_parameter
                 v.is_private = is_private
+                v.is_kind_specifier = AttributeParser.is_kind_specifier(line)
                 module.main.add_variable(v)
                 module.main.add_accessible_var(v)
                 module.variables.append(v)
