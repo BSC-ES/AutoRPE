@@ -520,39 +520,56 @@ class ImplementRPE:
 
     def fix_data_assignations(self, module: Module):
         """
-        Converts DATA assignations of real arrays into regular array assignations using RESHAPE,
-        since DATA assignations are not allowed on components of derived types (rpe_vars, in this
-        case).
+        DATA assignations cannot be used to assign value to variables of rpe_var derived type, since
+        this type of assignations are used to initialise variables, and variables of type rpe_var are
+        already initialised in the declaration (due to how rpe_var type is defined). This function uses
+        a simple workaround to fix this issue: adds a temporary variable for every variable that uses
+        DATA assignations.
 
         Parameters:
-            module (Module): The module object containing the lines of source code to modify.        
+            module (Module): The module object containing the lines of source code to modify.
         """
+
+        # First we gather the names of the variables that have DATA assignations and update the variable
+        # name from `var_name` to `var_name_tmp`
+        rpe_data_variables = []
+        non_rpe_data_variables = []
+        declaration_index = {}
         for _index, line in enumerate(module.lines):
             match = re.search(RegexPattern.data_statement_assignation, line, flags=re.I)
-            if match:                
-                # Check if there are array slices with implied DO-loops
+            if match:
                 if match.group(1):  # first group is a parenthesis, needed for the implied do-loops
-                    var_name, slices, index_name, limits = \
-                        re.search(RegexPattern.data_statement_loop, match.group(2), re.I).groups()
-                    values = match.group(3)
-                    slices = re.sub(rf"\b{index_name}\b", f"{limits.split(',')[0]}:{limits.split(',')[1]}", slices)
+                    var_name = re.search(RegexPattern.data_statement_loop, match.group(2), re.I).group(1)
                 else:
-                    var_name, values, slices = match.group(2), match.group(3), ""
-                    if "(" in var_name:
-                        slices = f"({''.join(var_name.split('(')[1:])}"
-                        var_name = re.sub(r"\(.*\)", "", var_name)
-
-                # Assignation via `data`` declaration only accepts numbers (no operations, no using other variables),
-                # so we can assume that the assignation part will be a number. We only need to check if the variable
-                # is a `rpe_var` type variable or not. First, we get the index of this var in vault.variables:
-                indx = next((indx_ for indx_, var_ in enumerate(self.vault.variables) if var_.name == var_name), None)
+                    var_name = match.group(2).split("(")[0]
+                if var_name in non_rpe_data_variables:
+                    continue
+                # Check if variable is rpe_var, if so, ubstitute old name with new name
+                indx = next((indx_ for indx_, var_ in enumerate(self.vault.variables) if var_.name == var_name), None) 
                 if indx is None:
                     raise Exception(f"Could not found var {var_name}.")
-                # Then, by accessing to vault.variables[index] we get the type of variable:
-                if self.vault.variables[indx].type == 'rpe_var':
-                    module.lines[_index] = re.sub(rf"{re.escape(values)}", ",".join([f"rpe_var( 52, {val} )" for val in values.split(",")]),
-                                                  line, re.I)
+                elif self.vault.variables[indx].type == "rpe_var":
+                    module.lines[_index] = re.sub(rf"\b{var_name}\b", f"{var_name}_tmp", line)
+                    # Add variable to list
+                    if self.vault.variables[indx] not in rpe_data_variables:
+                        rpe_data_variables.append(self.vault.variables[indx])
+                else:
+                    non_rpe_data_variables.append(var_name)
+            else:
+                declaration_match = re.search(r"type\s*\(\s*rpe_var\s*\).*dimension.*::\s*\b(\w+)\b", line, re.I)
+                if declaration_match:
+                    declaration_index[declaration_match.group(1)] = _index
 
+        # Now we need to handle adding the new temp variable declaration, and modify the assignation
+        for var in rpe_data_variables:
+            # We need to add a new variable declaration in this same line
+            line_index = declaration_index[var.name]
+            module.lines[line_index] += f"\n{var.declaration.split('::')[0]} :: {var.name}_tmp"
+
+        #TODO: we still need to do the assignment var = var_tmp at some point. In a fortran module we cannot have
+        # standalone executable statements at the module level (outside of a procedure or an initialization expression),
+        # so we should do this inside a subroutine, maybe in `assign_sbits`?
+    
     def fix_intrinsic_functions(self, module: Module):
         """
         Adjusts calls to intrinsic functions in the given module to handle RPE variables.
@@ -595,14 +612,33 @@ class ImplementRPE:
                                                               "ALREADY_FIXED_" + str(i_match))
                 # Split the calls argument
                 arguments = CallManager.find_call_arguments(pieces_to_replace[i_match])
-                for arg in arguments:
+                arguments_info = {_arg : (NatureDeterminer.is_a_number(_arg),
+                                         Getter.get_type_of_contents(_arg, module.line_info[_index].block, self.vault)) for _arg in arguments
+                                         if "ALREADY_FIXED" not in _arg}
+                for arg_indx, arg in enumerate(arguments):
                     if arg.count("ALREADY_FIXED_"):
-                        if re.match(r"ALREADY_FIXED_\d+", arg):
+                        # We need to check that, even if this argument is fixed, the other ones are real numbers that need fixing! 
+                        # If there is a rpe_var(number, -1) in replacement i_match-1, this one will need one too (i think?)
+                        if re.match(r"ALREADY_FIXED_\d+", arg) and re.search(r"rpe_var\(.*, -1\)", replacements[i_match-1], re.I):
+                            # If this match corresponds to a higher level fix than the previous one (like, when we have `MIN(MAX(var1, 0_JPRB), 1_JPRB)`:
+                            # We check if the other arguments are numbers
+                            number_indexes = [_i for _i, _arg in enumerate(arguments) if "ALREADY_FIXED" not in _arg and
+                                              arguments_info[_arg][1] in ["wp", "dp", "sp"]]
+                            if number_indexes:
+                                for indx in number_indexes:
+                                    replacements[i_match] = Inserter.add_rpe_var_to_argument(arguments[indx], replacements[i_match])
+                            continue
+
+                        elif re.match(r"ALREADY_FIXED_\d+", arg):
+                            # If its a regular fixed variable just continue
                             continue
                         split_elements = []
                         if NatureDeterminer.has_operations(arg, split_elements):
                             # Split elements, removing the arguments already fixed, adding the others to the loop
                             arguments.extend([el for el in split_elements if not el.count("ALREADY_FIXED_")])
+                            arguments_info = {_arg : (NatureDeterminer.is_a_number(_arg),
+                                         Getter.get_type_of_contents(_arg, module.line_info[_index].block, self.vault)) for _arg in arguments
+                                         if "ALREADY_FIXED" not in _arg}
                             continue
                         if NatureDeterminer.is_logical_comparison(arg):
                             # For example: mask = iszij1 == ALREADY_FIXED_0
@@ -615,8 +651,15 @@ class ImplementRPE:
                             # raise Error.ExceptionNotManaged("Check this intrinsic please")
 
                     argument_type = Getter.get_type_of_contents(arg, module.line_info[_index].block, self.vault)
-                    if argument_type not in ['rpe_var', 'kind_specifier']:
+                    if argument_type not in ['rpe_var', 'kind_specifier'] and not NatureDeterminer.is_casted(arg):
                         continue
+
+                    uncasted_arg = arg
+                    if NatureDeterminer.is_casted(arg):
+                        # If the variable without cast is not rpe_var we don't have to do anything:
+                        uncasted_arg = re.match(RegexPattern.real_cast, arg, re.I).group(1)
+                        if Getter.get_type_of_contents(uncasted_arg, module.line_info[_index].block, self.vault) != "rpe_var":
+                            continue
 
                     if argument_type == 'kind_specifier':
                         # TODO: testing!!! seguramente burrada bat izango daaaa
@@ -627,13 +670,22 @@ class ImplementRPE:
                         replacements[i_match] = re.sub(rf"\b{re.escape(arg)}\b", modified_arg, replacements[i_match])
                         continue
 
-                    if re.match(RegexPattern.variable, arg):
-                        replacements[i_match] = Inserter.add_val_to_argument(arg, replacements[i_match])
-                    else:
-                        if specifier is None:
-                            specifier = VariablePrecision.working_precision_specifiers[0]
-                            module.additional_precision_module = self.vault.precisions_modules[specifier][0].name
-                        replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match], precision=specifier)
+                    if re.match(RegexPattern.variable, arg) or uncasted_arg != arg:
+                        replacements[i_match] = Inserter.add_val_to_argument(uncasted_arg, replacements[i_match])
+                        continue
+                    elif re.match(RegexPattern.array, arg):
+                        # Fix number with rpe_var() if we have rpe-array + real-number combination
+                        # -> If we get this, we fix the array and the number as well
+                        number_indexes = [_i for _i, _arg in enumerate(arguments) if "ALREADY_FIXED" not in _arg and
+                                          arguments_info[_arg][1] in ["wp", "dp", "sp"]]
+                        if number_indexes:
+                            for indx in number_indexes:
+                                replacements[i_match] = Inserter.add_rpe_var_to_argument(arguments[indx], replacements[i_match])
+                            continue
+                    if specifier is None:
+                        specifier = VariablePrecision.working_precision_specifiers[0]
+                        module.additional_precision_module = self.vault.precisions_modules[specifier][0].name
+                    replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match], precision=specifier)
 
             for i_match, (piece_to_replace, replacement) in reversed(
                     list(enumerate(zip(pieces_to_replace, replacements)))):

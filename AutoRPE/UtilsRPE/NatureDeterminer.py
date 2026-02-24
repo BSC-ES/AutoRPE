@@ -350,3 +350,9 @@ def is_struct_element(contents: str) -> bool:
         return True
     return False
     ...
+
+def is_casted(contents: str):
+    """
+    Checks whether a string is a variable that has a cast applied.
+    """
+    return re.match(RegexPattern.real_cast, contents.strip(), re.I)

@@ -334,15 +334,21 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     if re.search(RegexPattern.variable, clean_contents, re.I):
         try:
             var = vault.get_variable_by_name(clean_contents, procedure)
-            return var.type
         except Error.VariableNotFound:
             # Check if it is associated within the procedure
-            if procedure.associated_elements and clean_contents in procedure.associated_elements:
+            if clean_contents in procedure.associated_elements:
                 # TODO: should we use `contents` or `clean_contents` when looking up associated_elements?
                 original_contents = procedure.associated_elements[clean_contents]
                 return get_type_of_contents(original_contents, procedure, vault)
             else:
                 raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
+        # TODO: why was the try-except built like that? Shouldn't we first check all variables from the same module,
+        # including the associated vars? We do this now:
+        if var.module != procedure.module and clean_contents in procedure.associated_elements:
+            original_contents = procedure.associated_elements[clean_contents]
+            return get_type_of_contents(original_contents, procedure, vault)
+        else:
+            return var.type
 
     # Check if is a derived data type
     member = None

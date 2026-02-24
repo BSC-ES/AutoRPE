@@ -537,6 +537,16 @@ def add_val_to_argument(argument: str, string: str):
     return string
 
 
+def add_rpe_var_to_argument(argument: str, string: str):
+    """
+    Replaces real numbers with `rpe_var(number, -1)` so it matches the kind/type of
+    the other arguments.
+    """
+
+    new_argument = f"rpe_var({argument.strip()}, -1)"
+    return replace_variable_exact_match(argument, new_argument, string)
+
+
 def add_rpe_real_member_to_argument(argument: str, string: str):
     """
     Replaces occurrences of the argument with its '%val' version in the string, handling hardcoded arrays.
