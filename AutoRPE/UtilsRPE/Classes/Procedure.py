@@ -11,7 +11,7 @@ class Procedure:
         self.variables = []
         self.accessible_var = CaseInsensitiveDictionary()
         self.variables_dictionary = CaseInsensitiveDictionary()
-        self.associated_elements = None
+        self.associated_elements = []
         self.start_end = None
         self.interface_block = False
 
