@@ -301,7 +301,9 @@ def mask_functions(string: str, dictionary_of_replacements: dict=None):
                             if f.group(1) not in found_matches]
         functions += masked_functions
 
-    for f in functions[::-1]:
+    # We need to sort the functions in reverse ordered of appearance:
+    reverse_functions = sorted(functions, key=lambda x: -x.start(0))
+    for f in reverse_functions:
         # Find call
         function_call = BasicFunctions.close_brackets(string[f.start(1):])
         # Compute exact end of the function call
