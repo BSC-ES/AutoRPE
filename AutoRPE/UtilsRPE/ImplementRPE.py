@@ -663,7 +663,6 @@ class ImplementRPE:
             else:
                 new_call = Inserter.add_real_to_argument(B, function_call, A_type)
             
-            print(new_call)
             line = Inserter.replace_variable_exact_match(function_call, new_call, line)
         return line
         
