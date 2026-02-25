@@ -144,7 +144,7 @@ subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 # (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)(?!\btype\b)(?!\bnull\b)\w+)\s*\("
 call_to_function_masked = r"(?<!subroutine )(?<!call )[+-]*\b[A-Z0-9]+@([A-Z0-9]+)\s*\("
-call_to_subroutine = r"^\s*call\s+(\w+)"
+call_to_subroutine = r"^\s*call\s+([\w\%]+)"
 call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
 call_to_subroutine_name = r'^\s*call\s+%s\b'
 assignation_to_DT = r"(\w+) *\("
