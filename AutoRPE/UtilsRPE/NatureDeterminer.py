@@ -351,8 +351,22 @@ def is_struct_element(contents: str) -> bool:
     return False
     ...
 
-def is_casted(contents: str):
+def is_cast(contents: str, get_arguments: bool=False):
     """
     Checks whether a string is a variable that has a cast applied.
+
+    Arguments:
+        contents: the string to check whether is cast
+        kind_specifier: if provided, it returns the kind of the real cast, if any
     """
-    return re.match(RegexPattern.real_cast, contents.strip(), re.I)
+    import AutoRPE.UtilsRPE.CallManager as CallManager
+    cast_match = re.match(RegexPattern.real_cast, contents.strip(), re.I)
+    if cast_match:
+        if get_arguments:
+            arguments = CallManager.find_call_arguments(contents.strip())
+            # Return the kind-specifier if there is a match and get_kind_specifier = True
+            return True, arguments
+    # If kind_specifier is not provided, just return True/False and None, depending on match
+        return True, None
+    return False, None
+

@@ -46,7 +46,7 @@ BESSEL_Y1,None,Bessel function of the second kind of order 1
 BESSEL_YN,None,Bessel function of the second kind
 BGE,None,Bitwise greater than or equal to
 BGT,None,Bitwise greater than
-BIT_SIZE,None,Bit size inquiry function
+BIT_SIZE,integer,Bit size inquiry function
 BLE,None,Bitwise less than or equal to
 BLT,None,Bitwise less than
 BTEST,None,Bit test function
@@ -162,7 +162,7 @@ ISHFTC,None,Shift bits circularly
 ISNAN,None,Tests for a NaN
 ITIME,None,Current local time (hour/minutes/seconds)
 KILL,None,Send a signal to a process
-KIND,None,Kind of an entity
+KIND,integer,Kind of an entity
 LBOUND,None,Lower dimension bounds of an array
 LCOBOUND,None,Lower codimension bounds of an array
 LEADZ,None,Number of leading zero bits of an integer
@@ -265,15 +265,15 @@ SUM,content_type,Sum of array elements
 SYMLNK,None,Create a symbolic link
 SYSTEM,None,Execute a shell command
 SYSTEM_CLOCK,None,Time function
-TAN,None,Tangent function
-TAND,None,Tangent function, degrees
-TANH,None,Hyperbolic tangent function
+TAN,content_type,Tangent function
+TAND,content_type,Tangent function, degrees
+TANH,content_type,Hyperbolic tangent function
 THIS_IMAGE,None,Cosubscript index of this image
 TIME8,None,Time function (64-bit)
 TINY,content_type,Smallest positive number of a real kind
 TRAILZ,None,Number of trailing zero bits of an integer
 TRANSFER,content_type,Transfer bit patterns
-TRANSPOSE,None,Transpose an array of rank two
+TRANSPOSE,content_type,Transpose an array of rank two
 TRIM,char,Remove trailing blank characters of a string
 TTYNAM,None,Get the name of a terminal device.
 UBOUND,integer,Upper dimension bounds of an array

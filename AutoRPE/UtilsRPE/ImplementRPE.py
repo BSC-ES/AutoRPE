@@ -24,6 +24,7 @@ from pathlib import Path
 
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = SourceManager.list_of_intrinsics_2fix
+list_of_same_kind_intrinsics = SourceManager.same_kind_intrinsics
 
 def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str],
                   extension:list[str]) -> ImplementRPE.vault:
@@ -570,6 +571,65 @@ class ImplementRPE:
         # standalone executable statements at the module level (outside of a procedure or an initialization expression),
         # so we should do this inside a subroutine, maybe in `assign_sbits`?
     
+    def _fix_real_casts(self, line_info, wp_specifier=None):
+        line = line_info.line
+        pattern = re.compile(r"\breal\s*\(", re.I)
+        start_indexes = [m.start() for m in pattern.finditer(MaskCreator.mask_literal(line))]
+        for start in reversed(start_indexes):
+            # we just handle a call at a time
+            function_call = BasicFunctions.close_brackets(line[start:])
+            new_function_call = function_call
+            _, real_arguments = NatureDeterminer.is_cast(function_call, True)
+            if len(real_arguments) > 1:
+                argument, kind_specifier = real_arguments
+            else:
+                argument, kind_specifier = real_arguments[0], None
+            
+            if Getter.get_type_of_contents(argument, line_info.block, self.vault) == "rpe_var":
+                operands = []
+                if NatureDeterminer.has_operations(argument, operands):
+                    argument_list = operands
+                else:
+                    argument_list = [argument]
+                for arg in [rpe_arg for rpe_arg in argument_list if Getter.get_type_of_contents(rpe_arg, line_info.block, self.vault) == "rpe_var"]:
+                    new_function_call = Inserter.replace_variable_exact_match(arg, f"{arg}%val", new_function_call)
+                    argument = Inserter.replace_variable_exact_match(arg, f"{arg}%val", argument)
+
+            # If no specifier is used, we should add one
+            if kind_specifier is None and wp_specifier:
+                new_function_call = Inserter.replace_variable_exact_match(argument, f"{argument}, KIND={wp_specifier}", new_function_call)
+            
+            line = Inserter.replace_variable_exact_match(function_call, new_function_call, line)
+        return line
+
+    
+    def _fix_same_kind_calls(self, function_name, line_info, vault):
+        line = line_info.line
+        pattern = re.compile(rf"{function_name}\s*\(", re.I)
+        start_indexes = [m.start() for m in pattern.finditer(line)]
+        for start in reversed(start_indexes):
+            # we just handle a call at a time
+            function_call = BasicFunctions.close_brackets(line[start:])
+            args = CallManager.find_call_arguments(function_call)
+            A, B = args[:2]
+            A_type = Getter.get_type_of_contents(A, line_info.block, vault)
+            B_type = Getter.get_type_of_contents(B, line_info.block, vault)
+
+            if A_type == B_type or (A_type not in VariablePrecision.lookup_table and B_type not in VariablePrecision.lookup_table):
+                continue
+
+            if A_type == "rpe_var":
+                new_call = Inserter.add_rpe_to_argument(B, function_call, line_info.block.module)
+            elif B_type == "rpe_var":
+                new_call = Inserter.add_rpe_to_argument(A, function_call, line_info.block.module)
+            else:
+                new_call = Inserter.add_real_to_argument(B, function_call, A_type)
+            
+            print(new_call)
+            line = Inserter.replace_variable_exact_match(function_call, new_call, line)
+        return line
+        
+
     def fix_intrinsic_functions(self, module: Module):
         """
         Adjusts calls to intrinsic functions in the given module to handle RPE variables.
@@ -582,21 +642,27 @@ class ImplementRPE:
             module (Module): The module object containing the lines of source code to modify.
         """
         # Get precision specifier for working precision:
-        specifier = self._get_precision_specifier(precision="wp", module=module)
+        specifier = self._get_precision_specifier(module=module)
         # Fix all the intrinsics function that are not overloaded in the RPE library
-        for _index, _line in enumerate(module.lines):
+        for _index, _line_info in enumerate(module.line_info):
+            _line = _line_info.line
 
             # No need to fix intrinsics in declaration, they have already been fixed
-            if re.search(RegexPattern.variable_declaration, _line, re.I):
+            if re.search(RegexPattern.variable_declaration, _line, re.I) or NatureDeterminer.is_function_declaration_statement(_line):
                 continue
             # Cycle through the matches, that can be more than one in a line
             replacements = []
             pieces_to_replace = []
-            # Mask literals to avoid false positive
-            mask_line = BasicFunctions.remove_spaces(MaskCreator.mask_literal(_line))
 
+            # We first look for real casts:
+            _line = self._fix_real_casts(_line_info, specifier)
+
+            # Mask literals to avoid false positive
+            mask_line = MaskCreator.mask_literal(_line)
+
+            # Look for match indexes
             matches_start_list = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, mask_line, re.I)
-                                  if i.group(1).lower() in list_of_intrinsics_2fix]
+                                  if i.group(1).lower() in list_of_intrinsics_2fix and i.group(1).lower() not in list_of_same_kind_intrinsics]
 
             for start in matches_start_list[::-1]:
                 # Save the piece that need change
@@ -615,10 +681,14 @@ class ImplementRPE:
                 arguments_info = {_arg : (NatureDeterminer.is_a_number(_arg),
                                          Getter.get_type_of_contents(_arg, module.line_info[_index].block, self.vault)) for _arg in arguments
                                          if "ALREADY_FIXED" not in _arg}
-                for arg_indx, arg in enumerate(arguments):
+                # Sometimes real casts are already applied, so we should avoid modifying them
+                if (any(value[1] == "kind_specifier" for value in arguments_info.values()) and
+                    all(value[1] != "rpe_var" for value in arguments_info.values())):
+                    continue
+                for arg in arguments:
                     if arg.count("ALREADY_FIXED_"):
-                        # We need to check that, even if this argument is fixed, the other ones are real numbers that need fixing! 
-                        # If there is a rpe_var(number, -1) in replacement i_match-1, this one will need one too (i think?)
+                        # We need to check that, even if this argument is fixed, the other ones are real numbers that need fixing
+                        # If there is a rpe_var(number, -1) in replacement i_match-1, this one will need one too
                         if re.match(r"ALREADY_FIXED_\d+", arg) and re.search(r"rpe_var\(.*, -1\)", replacements[i_match-1], re.I):
                             # If this match corresponds to a higher level fix than the previous one (like, when we have `MIN(MAX(var1, 0_JPRB), 1_JPRB)`:
                             # We check if the other arguments are numbers
@@ -629,7 +699,7 @@ class ImplementRPE:
                                     replacements[i_match] = Inserter.add_rpe_var_to_argument(arguments[indx], replacements[i_match])
                             continue
 
-                        elif re.match(r"ALREADY_FIXED_\d+", arg):
+                        elif re.match(r"ALREADY_FIXED_\d+$", arg):
                             # If its a regular fixed variable just continue
                             continue
                         split_elements = []
@@ -651,14 +721,14 @@ class ImplementRPE:
                             # raise Error.ExceptionNotManaged("Check this intrinsic please")
 
                     argument_type = Getter.get_type_of_contents(arg, module.line_info[_index].block, self.vault)
-                    if argument_type not in ['rpe_var', 'kind_specifier'] and not NatureDeterminer.is_casted(arg):
+                    if argument_type not in ['rpe_var', 'kind_specifier'] and not NatureDeterminer.is_cast(arg)[0]:
                         continue
 
-                    uncasted_arg = arg
-                    if NatureDeterminer.is_casted(arg):
+                    uncast_arg = arg
+                    if NatureDeterminer.is_cast(arg)[0]:
                         # If the variable without cast is not rpe_var we don't have to do anything:
-                        uncasted_arg = re.match(RegexPattern.real_cast, arg, re.I).group(1)
-                        if Getter.get_type_of_contents(uncasted_arg, module.line_info[_index].block, self.vault) != "rpe_var":
+                        uncast_arg, _kind_spec = NatureDeterminer.is_cast(arg, True)[1]
+                        if Getter.get_type_of_contents(uncast_arg, module.line_info[_index].block, self.vault) != "rpe_var":
                             continue
 
                     if argument_type == 'kind_specifier':
@@ -666,25 +736,25 @@ class ImplementRPE:
                         specifier = re.search(r"^\s*kind\s*=\s*(\w+)", arg, re.I).group(1)
                         if specifier not in VariablePrecision.lookup_table:
                             continue
-                        modified_arg = re.sub(rf"\b{re.escape(specifier)}\b", VariablePrecision.real_id["wp"], arg)
-                        replacements[i_match] = re.sub(rf"\b{re.escape(arg)}\b", modified_arg, replacements[i_match])
+                            #modified_arg = re.sub(rf"\b{re.escape(specifier)}\b", VariablePrecision.real_id["wp"], arg)
+                            #replacements[i_match] = re.sub(rf"\b{re.escape(arg)}\b", modified_arg, replacements[i_match])
                         continue
 
-                    if re.match(RegexPattern.variable, arg) or uncasted_arg != arg:
-                        replacements[i_match] = Inserter.add_val_to_argument(uncasted_arg, replacements[i_match])
+                    if re.match(RegexPattern.variable, arg) or uncast_arg != arg:
+                        replacements[i_match] = Inserter.add_val_to_argument(uncast_arg, replacements[i_match])
                         continue
-                    elif re.match(RegexPattern.array, arg):
-                        # Fix number with rpe_var() if we have rpe-array + real-number combination
-                        # -> If we get this, we fix the array and the number as well
-                        number_indexes = [_i for _i, _arg in enumerate(arguments) if "ALREADY_FIXED" not in _arg and
-                                          arguments_info[_arg][1] in ["wp", "dp", "sp"]]
-                        if number_indexes:
-                            for indx in number_indexes:
-                                replacements[i_match] = Inserter.add_rpe_var_to_argument(arguments[indx], replacements[i_match])
-                            continue
+
+                    if any(value[1] == "kind_specifier" for value in arguments_info.values()):
+                        # Use the value of the kind-specifier
+                        specifier = next( (key.split("=", 1)[-1].strip() for key, value in arguments_info.items()
+                                            if value[1] == "kind_specifier"), None)
+
                     if specifier is None:
+                        # If real variables/arguments from intrinsic calls dont have a kind specifier, we should add one.
+                        # If there is no kind specifier in the actual module, we should add one, by importing the module. Here
+                        # we just add the needed module to the module.additional_precision_module part:
                         specifier = VariablePrecision.working_precision_specifiers[0]
-                        module.additional_precision_module = self.vault.precisions_modules[specifier][0].name
+                        module.additional_precision_module = self.vault.precision_modules[specifier][0].name
                     replacements[i_match] = Inserter.add_real_to_argument(arg, replacements[i_match], precision=specifier)
 
             for i_match, (piece_to_replace, replacement) in reversed(
@@ -692,10 +762,16 @@ class ImplementRPE:
                 # Starting from the end, and substituting just first match we avoid re-substituting matches
                 _line = _line.replace("ALREADY_FIXED_" + str(i_match), replacement, 1)
             module.lines[_index] = _line
+
+            # Handle merge, sign... calls separately
+            for intrinsic in list_of_same_kind_intrinsics:
+                if re.search(rf"\b{intrinsic}\s*\(", _line, re.I):
+                    module.lines[_index] = self._fix_same_kind_calls(intrinsic, _line_info, self.vault)
+
     
-    def _get_precision_specifier(self, precision: str, module: Module):
+    def _get_precision_specifier(self, module: Module):
         """
-        Checks which precision specifier is used in the module for representing the selected precision (wp),
+        Checks which precision specifier is used in the module for representing the selected working precision (wp),
         and uses it to fix the string.
 
         Parameters:
@@ -704,10 +780,10 @@ class ImplementRPE:
         """
         # We need to check among all used variables in the module and find which precision identifier
         # is used for 'precision'
-        accessible_vars = CaseInsensitiveUtils.CaseInsensitiveSet(module.main.accessible_var.keys())
-        module_main_variables = CaseInsensitiveUtils.CaseInsensitiveSet([var.name for var in module.main.variables])
-        module_variables = CaseInsensitiveUtils.CaseInsensitiveSet([var.name for var in module.variables])
-        use_only_variables = CaseInsensitiveUtils.CaseInsensitiveSet([var.name for var in module.use_only])
+        accessible_vars = module.main.accessible_var.keys()
+        module_main_variables = [var.name for var in module.main.variables]
+        module_variables = [var.name for var in module.variables]
+        use_only_variables = [var.name for var in module.use_only]
         subprogram_variables = []
         for subpr in module.subprogram:
             if hasattr(subpr, "accessible_var"):
@@ -715,11 +791,11 @@ class ImplementRPE:
                                          [var.name for var in subpr.use_only_variables] +
                                          [var.name for var in subpr.variables]
                                         )
-        subprogram_variables = CaseInsensitiveUtils.CaseInsensitiveSet(subprogram_variables)
         
         for specifier in VariablePrecision.working_precision_specifiers:
             # do it for accessible_var too! in main"
-            if specifier in accessible_vars | module_main_variables | module_variables | use_only_variables | subprogram_variables:
+            if specifier in CaseInsensitiveUtils.CaseInsensitiveSet(accessible_vars + module_main_variables +
+                                                                    module_variables + use_only_variables + subprogram_variables):
                 return specifier
         return None 
 
