@@ -132,6 +132,7 @@ generic_procedure = r"^\s*(generic)\b\s*(::)\s*(\w+)\s*=>\s*([\w+,\s]+)"
 function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
 function_precision_declaration = precision_of_real_declaration + r'\s+FUNCTION'
+statement_function = r"^\s*(\w+)\s*(\(\s*\w+[\s\w\,]*\))\s*=(.*)"
 # - group 1 => subprogram type
 # - group 2 => subprogram name
 subprogram_declaration = r'(\bsubroutine|\bfunction)\s+(\w+)\s*\(.*\)'

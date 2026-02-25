@@ -74,6 +74,7 @@ class Function(Subprogram):
         super(Function, self).__init__(_name, module, is_external)
         self.return_value = None
         self.type = "external" if self.is_external else None
+        self.statement_function = False
 
 
 class Argument:

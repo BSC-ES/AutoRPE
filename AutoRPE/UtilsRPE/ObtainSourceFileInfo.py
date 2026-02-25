@@ -42,6 +42,7 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
         find_subroutines(module, vault)
         find_functions(module, vault)
         find_module_variables(module)
+        find_statement_functions(module, vault)
         vault.modules[module.name] = module
         # Add it after the main variables have been found, so as to add them to the variable dictionary as well
         vault.add_block(module.main)
@@ -753,6 +754,124 @@ def _find_enumerator_variables(line: str, module: Module):
         v = Variable.Variable(module.main, var, _type="integer", _dimension=0, _module=module, _declaration=line)
         output_var_list.append(v)
     return output_var_list
+
+def find_statement_functions(module: Module, vault: 'Vault'):
+    """
+    Extracts statement function declarations from a module, including their names and arguments,
+    and stores them in the vault.
+
+    Parameters:
+        module (Module): The module containing the function declarations.
+        vault (Vault): The vault object where function metadata is stored.
+
+    Returns:
+        None
+    """
+    # Statement functions must be declared in the specification part of a program/subprogram
+    in_specification_part = True
+    # Although in the same file, we can enter-leave the specification part everytime we enter
+    # or leave a function/subroutine... So a way to keep track of that is to take into account
+    # if we are inside a block, or inside a block inside another block... and so on:
+    block_name = {0: "main"}
+    in_block = 0
+
+    # A statement function must:
+    #   - be in the specification part (before 'contains', before any executable statement)
+    #   - match a specific syntactic shape
+    #   - name must not match a variable/function/subroutine... however, we cant tell apart
+    #   variables/s.functions in declaration, so statement functions mus have been added as
+    #   variables inside the module
+    # 
+    # A way to identify them, and properly classify them, can be finding all of them, then
+    # matching them with "variables" already defined. These are not actually variables, but
+    # at first we cannot tell them apart.
+    for indx, line in enumerate(module.lines):
+        # We use these conditions to make sure we are in the specification part of the code
+        if re.search(r"end\s+interface\b", line, re.I):
+            in_specification_part = True
+            in_block -= 1
+            continue
+        elif re.search(r"^\s*interface\b", line, re.I):
+            in_specification_part = True
+            in_block += 1
+            continue
+        if NatureDeterminer.is_function_declaration_statement(line) or re.match(r"\s*subroutine\b", line, re.I):
+            in_specification_part = True
+            in_block += 1
+            block_name[in_block] = re.search(r"\b(function|subroutine)\s+(\w+)", line, re.I).group(2)
+        elif NatureDeterminer.is_end_function_statement(line) or re.match(r"\s*end\s+subroutine\b", line, re.I):
+            if in_block == 0: in_specification_part = False
+            in_block -= 1
+        elif NatureDeterminer.is_executable_statement(line):
+            in_specification_part = False
+        # If we are not in a specification part, we should not look for statement functions
+        if not in_specification_part:
+            continue
+
+        # Match for this syntax: function_name (arg1, ... arg_i, ...) = expression
+        st_function_match = re.search(RegexPattern.statement_function, line, re.I)
+        if st_function_match:
+            function_name, arguments, function_statement = st_function_match.groups()
+            # We need to obtain individual arguments, not the whole thing:
+            arguments = CallManager.find_call_arguments(arguments)  # Now we have a list of arguments
+            # Check if these arguments appear in the function statement. If they don't, its not a statement
+            # function. If they do, they could still be array indices so we cant know for sure.
+            found_args = True
+            for arg in arguments:
+                if not re.search(rf"\b{arg}\b", function_statement, re.I):
+                    found_args = False
+                    break
+            if not found_args:
+                continue
+
+            # Check if function name is among variables from the current block!
+            function_variable = [var for var in module.variables if var.name == function_name]
+            # If we are inside a block (subroutine, function...), we need to take into account variables from that scope
+            if in_block:
+                block = [subprogram for subprogram in module.subprogram if subprogram.name == block_name[in_block]][0]
+                # TODO: Maybe consider all subprograms just in case we are in nested functions/subroutines ???
+                function_variable += [var for var in block.variables if var.name == function_name]
+
+            if not function_variable:
+                print("Could not find declaration for this statement function")
+            if len(function_variable) > 1:
+                print("There should only be one i think!")  # TODO: it happens when the file contains a subroutine instead of a module
+
+            # Statement functions are always scalar, so:
+            if function_variable and function_variable[0].dimension > 0:
+                continue
+
+            # At this point, we should consider this a statement function, right?
+            # We look for the dummy arguments first (declared in the scope of this block, not in the function itself)
+            dummy_arguments = []
+            for arg_name in arguments:
+                variable = [var for var in module.variables if var.name == arg_name]
+                if in_block:
+                    variable += [var for var in block.variables if var.name == arg_name]
+                if not variable:
+                    print("This should not happen no??")
+                    raise Exception
+                dummy_arguments.append(Subprogram.Argument(arg_name, _type=variable[0].type, var=variable[0]))
+
+            # Create function object, like a regular function
+            function = Subprogram.Function(function_name, module)
+            function.statement_function = True
+            function.return_value = function_variable[0]
+            function.type = function_variable[0].type
+            function.dummy_arguments = dummy_arguments
+            function.mandatory_da = dummy_arguments
+            function.start_end = (indx, indx)
+            if in_block:
+                function.scope = block
+            else:
+                function.scope = module.main
+            # Modify the return variable so we know its part of a statement function
+            for var in function_variable:
+                var.is_retval = function
+            # Save to module
+            module.subprogram.append(function)
+            # Save to Vault
+            vault.add_block(function)
 
 def find_module_variables(module: Module):
     """
