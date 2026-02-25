@@ -13,12 +13,12 @@ import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Classes.Vault as Vault
 import AutoRPE.UtilsRPE.Classes.Module as Module
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
+import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
 import AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils as CaseInsensitiveUtils
 
 from AutoRPE.UtilsRPE.postproc.Formatter import format_fortran_content
 
 from AutoRPE.UtilsRPE.logger import clean_line, logger
-from AutoRPE.UtilsRPE.Classes.Subprogram import SubRoutine
 import re
 from pathlib import Path
 
@@ -130,6 +130,9 @@ class ImplementRPE:
             # Black list all the variables that belong to black listed modules
             if variable.module.filename in self.blacklist:
                 return True
+            # If it's a statement function (result variables are stored as variables, should we remove them? #TODO)
+            if isinstance(variable.is_retval, Subprogram.Function):
+                return True
             return False
         var_found = 0
         # Stores the variables that can't be changed
@@ -211,6 +214,9 @@ class ImplementRPE:
 
             # Process intrinsic calls
             self.fix_intrinsic_functions(module)
+
+            # Process calls to statement functions
+            self.fix_statement_functions(module)
 
             # Fix calls to type constructor with RPE components
             self.fix_derived_type_constructor(module)
@@ -570,6 +576,38 @@ class ImplementRPE:
         #TODO: we still need to do the assignment var = var_tmp at some point. In a fortran module we cannot have
         # standalone executable statements at the module level (outside of a procedure or an initialization expression),
         # so we should do this inside a subroutine, maybe in `assign_sbits`?
+    
+    def fix_statement_functions(self, module: Module):
+        """
+        Adjusts calls to statement functions in the given module to handle RPE variables.
+
+        This involves identifying intrinsic function calls, determining whether
+        their arguments are RPE variables, and applying the appropriate transformations
+        to ensure compatibility.
+
+        Parameters:
+            module (Module): The module object containing the lines of source code to modify.
+        """
+        for subpr in module.subprogram:
+            if not isinstance(subpr, Subprogram.Function) or not subpr.statement_function:
+                continue
+            # Now these will be statement functions. But we only need the ones that are reals
+            if subpr.type not in VariablePrecision.lookup_table:
+                continue
+            # Now we have the ones that might need fixing for rpe variables.
+            # TODO: it might be that the result is of type integer but the arguments are reals, no?
+            for _indx, line in enumerate(module.lines[subpr.start_end[0]:], start=subpr.start_end[0]):
+                if re.match(rf"\s*{subpr.name}\s*\(", line, re.I):
+                    # Fix arguments of type rpe_var
+                    vars_to_fix = [arg.variable for arg in subpr.dummy_arguments if arg.variable and arg.variable.type == "rpe_var"]
+                    for var in vars_to_fix:
+                        str_to_fix = "".join(line.split("=")[1:])
+                        fixed_str = re.sub(rf"{var.name}", f"{var.name}%val", str_to_fix, flags=re.I)
+                        # Now substitute it in "line"
+                        line = f"{line.split("=")[0]}={fixed_str}"
+                    module.lines[_indx] = line
+                    break
+
     
     def _fix_real_casts(self, line_info, wp_specifier=None):
         line = line_info.line
