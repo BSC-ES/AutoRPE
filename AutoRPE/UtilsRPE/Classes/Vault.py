@@ -49,7 +49,7 @@ class Vault:
         self.derived_types = CaseInsensitiveList()
         self.variables_hash_table = {}
         self.indexed_variables = {}
-        self.precisions_modules = {}
+        self.precision_modules = {}
 
     def add_block(self, block, add_var=True):
         block_name_type = type(block).__name__
@@ -426,13 +426,13 @@ class Vault:
             if specifier not in self.variables_dictionary:
                 continue
 
-            if specifier not in self.precisions_modules:
-                self.precisions_modules[specifier] = []
+            if specifier not in self.precision_modules:
+                self.precision_modules[specifier] = []
             # Look for variables with the name of the specifier
             found_variables = self.variables_dictionary[specifier]
             for var in found_variables:
-                if var.module not in self.precisions_modules[specifier]:
-                    self.precisions_modules[specifier].append(var.module)
+                if var.module not in self.precision_modules[specifier]:
+                    self.precision_modules[specifier].append(var.module)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}()"
