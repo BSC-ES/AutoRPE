@@ -515,6 +515,7 @@ class ImplementRPE:
         for line_index, line in enumerate(module.lines):
             #TODO: The new timing function uses some pointing structures that are difficult to handle. For now we will just ignore it.
             # However this error clause is probably too broad.
+            if not re.search(r"=>", line): continue  # Ignore lines with no pointer associations
             line_split = Getter.get_individual_pointers(line)
             for item in line_split:
                 try:
