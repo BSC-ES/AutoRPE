@@ -181,9 +181,6 @@ class ImplementRPE:
                     proc_obj.type = 'rpe_var'
                 else:
                     var_obj = self.vault.get_variable_by_info(var_name, procedure_name, module.name)
-                # Update this function using module.line_info[_index].block.name
-                # if not BasicFunctions.is_in_reals_blacklist(self.real_blacklist, line, source_file.module_name,
-                #                                             dt_name):
 
                 # Replace original precision if allowed
                     if var_obj.hash_id not in unchanged_variables_hash:
