@@ -80,35 +80,16 @@ class CaseInsensitiveList(list):
         return False
 
 
-class CaseInsensitiveSet:
-    def __init__(self, iterable=None):
-        self._data = {item.lower() for item in iterable} if iterable else set()
-        self._original_keys = {item: item for item in iterable} if iterable else {}
-
-    def add(self, item):
-        lower_case_item = item.lower()
-        if lower_case_item not in self._data:
-            self._data.add(lower_case_item)
-            self._original_keys[lower_case_item] = item
-    
-    def update(self, item_list):
-        for item in item_list:
-            self.add(item)
-    
+class CaseInsensitiveSet(set):
+    """
+    Class to a store a set for which the __cointains__ method has been overloaded to behave as case insensitive.
+    """
     def __contains__(self, item):
-        return item.lower() in self._data
-    
-    def __len__(self):
-        return len(self._data)
-    
-    def __or__(self, other):
-        new_set = CaseInsensitiveSet(self)
-        for item in other:
-            new_set.add(item)
-        return new_set
-    
-    def __iter__(self):
-        return iter(self._original_keys.values())
-    
-    def __repr__(self):
-        return str(set(self._original_keys.values()))
+        for element in self:
+            if isinstance(element, str) and isinstance(item, str):
+                if item.lower() == element.lower():
+                    return True
+            else:
+                if item == element:
+                    return True
+        return False
