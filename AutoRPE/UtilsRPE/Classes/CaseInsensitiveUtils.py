@@ -1,4 +1,3 @@
-import warnings
 from AutoRPE.UtilsRPE.logger import logger, clean_line
 
 
@@ -13,7 +12,7 @@ class CaseInsensitiveDictionary:
         if lowercase_key in self._data:
             original_key = self._original_keys[lowercase_key]
             if key != original_key:
-                logger.warn(f"Accessing key '{key}' instead of original key '{original_key}'")
+                logger.warning(f"Accessing key '{key}' instead of original key '{original_key}'")
             return self._data[lowercase_key]
         else:
             raise KeyError(key)
