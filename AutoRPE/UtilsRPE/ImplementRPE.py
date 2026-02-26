@@ -230,6 +230,9 @@ class ImplementRPE:
             # Fix pointer assignations
             self.fix_pointer_assignations(module)
 
+            # Fix operations between rpe-cmplx vars!
+            self.fix_complex_operations(module)
+
         self.fix_subprogram_calls()
 
     def fix_pure_functions(self, module:Module):
@@ -528,6 +531,52 @@ class ImplementRPE:
                     if 'rpe_var' in [ptr.type, target.type] and ptr.type != target.type:
                         module.lines[line_index] = line.replace(target.name, "%s%%val" % target.name)
                         raise Error.ExceptionNotManaged("Why is this happening? Are dependency propagated correctly?")
+    
+    def fix_complex_operations(self, module:Module):
+        """
+        Fix the variables of operations between complex variables and rpe variables by adding "%val" to the rpe_vars.
+        """
+        for _line_index, _line_info in enumerate(module.line_info):
+            line = _line_info.line
+            # Make sure its not a declaration line, do loop, namelist declaration...:
+            if "::" in line or re.match(r"\s*(do|namelist|write|read|print)\b", _line_info.line, re.I):
+                continue
+
+            # We need to "clean" the line so we are able to detect operations
+            if re.search(r"^\s*(.*)\s*=\s*(.*)", _line_info.line, re.I):
+                line = re.search(r"^\s*(.*)\s*=\s*(.*)", _line_info.line, re.I).group(2).strip()
+                if re.match(r"(^\s*\(\/|\/\)\s*$)", line):  # Array assignations of the type a = (/1, 2/) are considered operations! #TODO this should be fixed?
+                    continue
+            
+            # Find if the line contains operations:
+            operands_list = []
+            if not NatureDeterminer.has_operations(line, operands_list):
+                continue
+            # Make it a set so we dont substitute a variable twice with re.sub
+            operands_list = list(set(operands_list))
+
+            # Now we need to obtain the types of the variables of the operations:
+            types = []
+            for operand in operands_list:
+                try:
+                    _type = Getter.get_type_of_contents(operand, _line_info.block, self.vault)
+                    types.append(_type)
+                except Exception:
+                    types.append(None)
+
+            # We only need fixing if an operatiosn contains both rpe_vars and complex_vars
+            if "complex" not in types or "rpe_var" not in types:
+                continue
+
+            # Get the index of the rpe_vars
+            indexes_to_fix = [i for i, _type in enumerate(types) if _type == "rpe_var"]
+            new_line = line
+            for i in indexes_to_fix:
+                new_line = re.sub(operands_list[i], f"{operands_list[i]}%val", new_line, flags=re.I)
+
+            # Finally, substitute the fixed line in the original line:
+            module.lines[_line_index] = Inserter.replace_variable_exact_match(line, new_line, _line_info.line)
+
 
     def fix_data_assignations(self, module: Module):
         """
