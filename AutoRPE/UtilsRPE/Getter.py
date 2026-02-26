@@ -645,6 +645,10 @@ def get_type_of_real_cast(string: str):
         # Must find a better solution but might be that is not necessary
         if arg_type == "2*wp":
             arg_type = "dp"
+        elif re.match(r"\s*kind\s*\(([\w\.\_]+)\)", arg_type, re.I):
+            kind_arg = re.match(r"\s*kind\s*\(([\w\.\_]+)\)", arg_type, re.I).group(1)
+            if "_" in kind_arg:
+                arg_type = kind_arg.split("_")[-1]
         return VariablePrecision.lookup_table[arg_type.lower()]
 
 

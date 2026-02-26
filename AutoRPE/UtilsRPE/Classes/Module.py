@@ -2,7 +2,8 @@ from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
 import AutoRPE.UtilsRPE.Error as Error
-from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
+import AutoRPE.UtilsRPE.Getter as Getter
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList, CaseInsensitiveSet
 import re
 
 
@@ -27,6 +28,8 @@ class Module(SourceFile.SourceFile):
         self.accessible_sbp = []
         self.indirect_accessible_var = CaseInsensitiveList()
         self.indirect_accessible_sbp = []
+        self.is_precision_module = False
+        self.used_kind_specifiers = CaseInsensitiveSet()
         self.additional_precision_module = None   # Some modules do not use the module in which precision specifiers
                                                   # are defined because initially they are not needed. However, during
                                                   # fix_sources, some specifiers are introduced, which are unknown to

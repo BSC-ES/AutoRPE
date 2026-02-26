@@ -52,7 +52,7 @@ def update_working_precisions():
     Creates a list with the specifiers used to identify working precisions.
     """
     for specifier in lookup_table.keys():
-        if lookup_table[specifier].lower() == "wp":
+        if lookup_table[specifier].lower() == "wp" and specifier not in working_precision_specifiers:
             working_precision_specifiers.append(specifier)
 
 #working_precision_specifiers = CaseInsensitiveSet(['wp'])

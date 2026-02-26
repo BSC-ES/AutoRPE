@@ -58,6 +58,9 @@ def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, black
     # Insert precision specification into sources
     Inserter.add_sbits_to_rpe_variables(implementer.vault)
 
+    # Make sure all needed kind/precision specifiers are properly imported
+    implementer.vault.check_precision_modules()
+
     # Add the read_precisions and rpe_emulator use statement into all files (should be accessible for all modules)
     Inserter.insert_use_statement(implementer.vault, implementer.blacklist)
 
