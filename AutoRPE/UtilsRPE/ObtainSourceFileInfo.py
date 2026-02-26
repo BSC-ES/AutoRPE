@@ -72,6 +72,8 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
         module.create_block(vault)
         # Find used module and store
         find_used_modules(module, vault)
+    for module in vault.modules.values():
+        module.add_use_only_variables(vault)
 
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
     print("Add variables and subprograms accessible through use statement\n")
@@ -885,10 +887,17 @@ def find_module_variables(module: Module):
         None
     """
     line_to_check = True
+    in_module = True
     contains_line_index = -1
 
     for indx, line in enumerate(module.lines):
         if line_to_check:
+            # TODO: If the file doesn't contain a module, but a standalone subroutine, function... the declared variables should not
+            # be stored in this section:
+            if indx == 0 and not re.match(r"\s*(module|program)\b", line, re.I):
+                in_module = False
+                line_to_check = False
+                continue
             # Check if we are entering a type declaration zone
             is_type_declaration = re.search(RegexPattern.type_declaration, line, re.IGNORECASE)
             if is_type_declaration or NatureDeterminer.is_function_declaration_statement(line):
@@ -897,7 +906,11 @@ def find_module_variables(module: Module):
         else:
             # Check if we are exiting a type declaration zone
             is_end_type_declaration = re.search(RegexPattern.end_type_statement, line, re.IGNORECASE)
-            if is_end_type_declaration or NatureDeterminer.is_end_function_statement(line):
+            if in_module and (is_end_type_declaration or NatureDeterminer.is_end_function_statement(line)):
+                line_to_check = True
+            # TODO: It could be that the file contains a subroutine first and then a module ?????? this is just in case maybe it makes no sense
+            elif re.match(r"\s*(module|program)\b", line, re.I):
+                in_module = True
                 line_to_check = True
             # Even if we are inside or exiting a type declaration zone, we have to jump to next line
             continue
@@ -905,7 +918,7 @@ def find_module_variables(module: Module):
         if line.strip().lower() == "contains":
             contains_line_index = indx
             break
-        if line.lower().count("end program"):
+        if re.match(r"\s*end\s+(program|module)\b", line, re.I):
             break
         # Look for variable declarations
         match = re.search(RegexPattern.variable_declaration, line, re.IGNORECASE)
@@ -1021,7 +1034,7 @@ def _create_interface(module: Module, interface_name: str, interfaced_procedure:
                       is_abstract: bool, start_end=None):
     interface = Interface.Interface(interface_name, module, is_abstract)
     for ip in interfaced_procedure:
-        interface.add_module_procedure(vault.get_subprogram_by_name(ip, ['Function', 'SubRoutine']))
+        interface.add_module_procedure(vault.get_subprogram_by_name(ip, interface, ['Function', 'SubRoutine']))
     interface.generate_key()
     interface.start_end = start_end
     # Don't add variables, since they have already been added from module procedures
@@ -1139,13 +1152,23 @@ def find_used_modules(module: Module, vault: 'Vault'):
         if used_module not in module.accessible_mod:
             if use_only:
                 for var in use_only:
-                    try:
-                        var = vault.modules[module_name].get_variable(var, 'main')
-                    except Error.VariableNotFound:
-                        # It means a subprogram has been imported
-                        continue
-                    module.use_only.append(var)
-            module.accessible_mod.append(used_module)
+                    # New way of adding use-only vars. Since we do this for modules one by one, we
+                    # might be trying to add a "use-only" var before the actual variable was stored.
+                    # We could do it in a recursive way, but we added a new function after all variables
+                    # were stored, so for now we only store names, not Variable objects:
+                    module.use_only.append((var, module_name))
+                    # TODO: in cases where we have "dp => jprb", for example, we need to find
+                    # a way to keep track of the associated variables, so maybe we should actually
+                    # split them and store them in the "add_use_only_variables" function, not here.
+                    continue
+                    # try:
+                    #     var = vault.modules[module_name].get_variable(var, 'main')
+                    # except Error.VariableNotFound:
+                    #     # It means a subprogram has been imported
+                    #     continue
+                    # module.use_only.append(var)
+            else:
+                module.accessible_mod.append(used_module)
 
 
 def fill_alloc_info(vault: 'Vault'):

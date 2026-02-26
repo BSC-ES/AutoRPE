@@ -154,7 +154,7 @@ class Module(SourceFile.SourceFile):
 
     def get_variable(self, var_name, procedure_name):
         try:
-            var = [var for var in self.variables if var_name == var.name and procedure_name == var.procedure.name][0]
+            var = [var for var in self.variables if var_name.lower() == var.name.lower() and procedure_name.lower() == var.procedure.name.lower()][0]
         except IndexError:
             raise Error.VariableNotFound("Variable %s from procedure %s in module %s not found" %
                                          (var_name, procedure_name, self.name))
@@ -187,6 +187,47 @@ class Module(SourceFile.SourceFile):
                     return ret_val
 
         raise Error.ProcedureNotFound
+
+    def add_use_only_variables(self, vault):
+        # Module might already be fixed
+        if not self.use_only or isinstance(self.use_only[0], Variable.Variable):
+            return
+        # Otherwise, proceed to fix variables
+        use_only = self.use_only.copy()
+        self.use_only = []
+        # Go through all use-only variables
+        for var_name, module_name in use_only:
+            # Recursively fix modules
+            _used_module = vault.modules[module_name]
+            _used_module.add_use_only_variables(vault)
+            # When done, continue with current module
+            try:
+                # Check if there are renamed associations
+                new_var_name, var_name = var_name.split("=>")[0].strip(), var_name.split("=>")[-1].strip()
+                var = Getter.get_variable(var_name, vault.modules[module_name].main, vault)
+            except Error.VariableNotFound:
+                # It means a subprogram has been imported
+                continue
+            if new_var_name.lower() != var_name.lower() or var_name.lower() != var.name.lower():
+                if var_name.lower() != var.name.lower():
+                    var_name = var.name
+                # TODO: which name should we use for the use_only vars? the original or the associate
+                new_var = Variable.Variable(procedure=self.main, _name=new_var_name, _type=var.type,
+                                            _module=self, _dimension=var.dimension)
+                
+                new_var.same_as.append(var)
+                new_var.is_parameter = var.is_parameter
+                new_var.is_kind_specifier = var.is_kind_specifier
+                self.main.associated_elements[new_var_name] = var_name
+                self.variables.append(new_var)
+                self.use_only.append(new_var)
+                vault.variables.append(new_var)
+                if new_var_name in vault.variables_dictionary:
+                    vault.variables_dictionary[new_var_name].append(new_var)
+                else:
+                    vault.variables_dictionary[new_var_name] = [new_var]
+            else:
+                self.use_only.append(var)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(name={self.name})"

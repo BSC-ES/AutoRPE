@@ -74,7 +74,7 @@ def get_variable(contents: str, procedure: Procedure=None, vault: 'Vault'=None, 
 
     if re.search(RegexPattern.variable, contents, re.I):
         try:
-            return vault.get_variable_by_name(var_name=contents, procedure=procedure)
+            return vault.get_variable_by_name(var_name=contents, procedure=procedure, check_associated_vars=True)
         except Error.VariableNotFound:
             raise Error.VariableNotFound
 
@@ -333,15 +333,12 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     # Search if is a simple variable
     if re.search(RegexPattern.variable, clean_contents, re.I):
         try:
-            var = vault.get_variable_by_name(clean_contents, procedure)
-        except Error.VariableNotFound:
-            # Check if it is associated within the procedure
+            # First check if its in associated variables:
             if clean_contents in procedure.associated_elements:
-                # TODO: should we use `contents` or `clean_contents` when looking up associated_elements?
-                original_contents = procedure.associated_elements[clean_contents]
-                return get_type_of_contents(original_contents, procedure, vault)
-            else:
-                raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
+                return get_type_of_contents(procedure.associated_elements[clean_contents], procedure, vault)
+            var = vault.get_variable_by_name(clean_contents, procedure, check_associated_vars=False)
+        except Error.VariableNotFound:
+            raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
         # TODO: why was the try-except built like that? Shouldn't we first check all variables from the same module,
         # including the associated vars? We do this now:
         if var.module != procedure.module and clean_contents in procedure.associated_elements:
