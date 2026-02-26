@@ -124,6 +124,13 @@ class Vault:
         """
         Looks for a variable called 'var_name' in procedure, or in the accessible variables from the module of the procedure.
         """
+        # If check_associated_vars is set to True, we should first check those, since otherwise it will be checked
+        # as a last resource and by then a variable (that is not the one we are looking for) might be found.
+        if check_associated_vars and procedure.associated_elements:
+            if var_name in procedure.associated_elements:
+                return Getter.get_variable(procedure.associated_elements[var_name], procedure, self)
+
+        # If not, we start with the regular procedure:
         # 1. Search just among the accessible variables of the procedure
         try:
             private_variables = procedure.get_accessible_variable_by_name(var_name)
@@ -162,24 +169,31 @@ class Vault:
             host_associated_variables += [pp.accessible_var[c][0] for c in pp.accessible_var.keys() if c.lower() == var_name.lower()]
         if len(host_associated_variables):
             return host_associated_variables[0]
+        
+        # 3. In cases where a subprogram is interfaced in another module, but that module actually contains a subroutine
+        # instead of a module, it could be that some variables are not stored in module.main, when they are actually declared
+        # in main (the main procedure is actually a subroutine of the same name, not the module).
+        # TODO: this could be merged with the 4. method, by adding it in the if condition along use_only and indirect accessible vars.
+        if isinstance(procedure.scope, Module.Module) and not procedure.scope.is_module:
+            main_procedure_subroutine = [proc for proc in procedure.scope.subprogram if proc.name.lower() == procedure.scope.name.lower()]
+            # If said procedure is found, search there:
+            if main_procedure_subroutine:
+                try:
+                    shadow_var = self.get_variable_by_name(var_name, main_procedure_subroutine[0])
+                    return shadow_var
+                except:
+                    pass
 
-        # 3. Finally we search among all variables stored in vault, including associated vars if specified so
+        # 4. Finally we search among all variables stored in vault, including associated vars if specified so
         try:
             global_variables = self.variables_dictionary[var_name]
         except KeyError:
-            if check_associated_vars and procedure.associated_elements:
-                try:
-                    original_var_name = procedure.associated_elements[var_name].split("%")[0]
-                    return self.get_variable_by_name(original_var_name, procedure, check_associated_vars=True)
-                except KeyError:
-                    raise Error.VariableNotFound
-            else:
-                raise Error.VariableNotFound
+            raise Error.VariableNotFound
+
         # Just one var exists with this name
         if len(global_variables) == 1:
             return global_variables[0]
         elif len(global_variables) > 1:
-
             var = [c for c in global_variables if c in procedure.module.indirect_accessible_var
                                                      + procedure.module.use_only]  # TODO: make sure this part is correct
             if len(var) == 0:
@@ -227,8 +241,26 @@ class Vault:
             block_dictionary = self.block_dictionary[bt]
             try:
                 block = block_dictionary[subprogram_name]
+                # Check among directly imported subprograms (fastest way):
+                if isinstance(subprogram, Subprogram.Subprogram):                       # We exclude interfaces/procedures because they dont have this attribute
+                    subpr = [spr for spr in subprogram.use_only_subpr                   # Check among imported subprograms
+                            if spr.name == subprogram_name                              # Check that they have the same name
+                            and any(spr in lst for lst in block_dictionary.values())]   # Check that they have same block-type
+                    if len(subpr) == 1 and subpr[0] in block:
+                        return subpr[0]
+
+                # Otherwise check in vault
                 if module is not None and len(block) > 1:
-                    block = [module.get_subprogram(subprogram, subprogram_name)]
+                    try:
+                        block = [module.get_subprogram(subprogram, subprogram_name)]
+                    except Error.ProcedureNotFound:
+                        # It might be that we have two subprograms with the same name, but one is the interfaced one
+                        block = sorted(block, key=lambda x: x.start_end[0])
+                        # If the first one is a standalone subroutine and the second one is interfaced, we return the first:
+                        if block[0].name.lower() in self.modules and block[1].interface_block:
+                            return block[0]
+                        else:
+                            raise Error.ProcedureNotFound("Procedure %s not found in procedure dictionary" % subprogram_name)
                 return block[0]
             except KeyError:
                 continue
@@ -271,6 +303,7 @@ class Vault:
 
         for sub in subprograms:
             list_of_accessible_variables = []
+            list_of_accessible_subprograms = []
             if len(sub.use_only_variables):
                 # Go through all the import statement
                 for module in sub.use_only_variables:
@@ -283,6 +316,10 @@ class Vault:
                             variable = [v for v in used_module.variables if v.name.lower() == var.strip().lower()]
                             if variable:
                                 list_of_accessible_variables.append(variable[0])
+                            # Although we are looking for variables, some of the imported items can also be subprograms
+                            subpr = [s for s in used_module.subprogram if s.name.lower() == var.strip().lower()]
+                            if subpr:
+                                list_of_accessible_subprograms.append(subpr[0])
                     else:
                         # Add all the variables, if the module is not external
                         try:
@@ -292,6 +329,7 @@ class Vault:
                             continue
                 # Add the variables imported from that module (some are duplicated)
                 sub.use_only_variables = list(set(list_of_accessible_variables))
+                sub.use_only_subpr = list(set(list_of_accessible_subprograms))
 
             # The info is complete, we can build the dictionary
             sub.fill_dictionary_of_variable()

@@ -913,7 +913,7 @@ class ImplementRPE:
         else:
             fixed_call = self._fix_external_call(subprogram_call, subprogram_call.call)
 
-        if isinstance(subprogram_call.subprogram, SubRoutine): fixed_call = f" {fixed_call}"
+        if isinstance(subprogram_call.subprogram, Subprogram.SubRoutine): fixed_call = f" {fixed_call}"
 
         # Nothing needed to be fixed
         if subprogram_call.call == fixed_call:

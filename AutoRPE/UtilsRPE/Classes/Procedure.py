@@ -14,6 +14,7 @@ class Procedure:
         self.associated_elements = []
         self.start_end = None
         self.interface_block = False
+        self.scope = None
 
     def add_variable(self, _variable):
         try:
@@ -29,7 +30,12 @@ class Procedure:
             try:
                 return self.variables_dictionary[name]
             except KeyError:
-                None
+                try:
+                    # TODO: check if we shuold access original_var_name or self.associated_elements[name]
+                    original_var_name = self.associated_elements[name].split("%")[0]
+                    return self.get_variable_by_name(original_var_name)
+                except KeyError:
+                    return None
         else:
             for variable in self.variables:
                 if variable.name.lower() == name.lower():
