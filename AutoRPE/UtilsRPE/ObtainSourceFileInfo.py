@@ -933,6 +933,7 @@ def find_module_variables(module: Module):
                 v.is_allocatable = allocatable
                 v.is_pointer = is_pointer
                 v.is_parameter = is_parameter
+                v.is_kind_specifier = AttributeParser.is_kind_specifier(line)
                 module.main.add_variable(v)
                 module.main.add_accessible_var(v)
                 module.variables.append(v)
@@ -951,7 +952,9 @@ def find_module_variables(module: Module):
     # Check for associated variables within main
     associated_variables = find_associated(module, 0, contains_line_index)
     module.main.associated_elements = associated_variables
-        
+    # Check if its a precisions module
+    if any(var.is_kind_specifier for var in module.main.variables):
+        module.is_precision_module = True
 
 
 def find_namelist_variable(module: Module, vault: 'Vault'):
@@ -1266,11 +1269,9 @@ def find_function_type_from_header(header: str, var_declaration: list[str]):
         real_declaration = match.group(1)
         nt = re.match(RegexPattern.precision_of_real_declaration, real_declaration, re.I)
         if nt is not None:
-            try:
-                fun_type = VariablePrecision.lookup_table[nt.group(3)]
-            except KeyError:
+            if nt.group(3) not in VariablePrecision.lookup_table:
                 VariablePrecision.lookup_table[nt.group(3)] = VariablePrecision.UndefinedPrecision(nt.group(3))
-                fun_type = nt.group(3)
+            fun_type = nt.group(3)
         else:
             print("Type specifier not found in real function " + header + " declaration")
             return VariablePrecision.real_id['wp']

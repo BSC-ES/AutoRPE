@@ -1130,3 +1130,37 @@ def split_vars_by_main(variables: list['Variable'], vault: 'Vault'):
                    not isinstance(v.procedure, Procedure.DerivedType)]
 
     return not_in_main_rpe_member, not_in_main, in_main
+
+def import_module(vault: 'Vault', module: 'Module', kind_specifier: 'Variable'):
+    """
+    Imports the needed precision module (module where the different kind specifiers are declared)
+    into Module. This is needed because in some cases the "USE module, only: var" statement is used,
+    and since we have changed the precision of some variables, some used kind-specifiers are not defined
+    in the module.
+
+    Parameters:
+        vault (Vault): The database containing all modules and variables.
+        module (Module): module where we aim to import the precisions-module/kind-specifier
+        kind_specifier (Variable): the kind-specifier that needs to be imported.
+    """
+    precision_module = kind_specifier.module
+    # It could be that the variables are imported via "only : var"
+    use_only_precision_var = [var for var in module.use_only if var.module == precision_module]
+    if use_only_precision_var:
+        use_only_precision_var = use_only_precision_var[0]
+        # In this case, we just need to modify the line where this variable is imported
+        line_index = [indx for indx, line in enumerate(module.lines) if re.search(rf"use\s+\w+\s*,\s*only\s*\:\s*{use_only_precision_var.name}", line, re.I)]
+        if line_index:
+            # Since we found the line, we just add our kind-specifier
+            match = re.search(rf"only\s*\:", module.lines[line_index[0]], re.I)
+            module.lines[line_index[0]] = re.sub(rf"{re.escape(match.group(0))}", f"{match.group(0)} {kind_specifier.name},", module.lines[line_index[0]], flags=re.I)
+            module.accessible_var.append(kind_specifier)
+        else:
+            print(f"Could not find line were module {precision_module.name} was imported.")
+            return                                                                          
+    else:
+        # In this case, we just need to add a line importing the module (commented lines) OR kind-specifier!
+        # module.lines.insert(1, f"USE {precision_module.name}")
+        # module.accessible_mod.append(precision_module)
+        module.lines.insert(1, f"USE {precision_module.name}, ONLY: {kind_specifier.name}")
+        module.use_only.append(kind_specifier)
