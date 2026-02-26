@@ -7,15 +7,20 @@ class CaseInsensitiveDictionary:
         self._original_keys = {}
         self.update(dict(*args, **kwargs))
 
+    def __iter__(self):
+        return iter(self._data)
+
     def __getitem__(self, key):
+        if not isinstance(key, str):
+            return super().__getitem__(key)
+
         lowercase_key = key.lower()
         if lowercase_key in self._data:
             original_key = self._original_keys[lowercase_key]
             if key != original_key:
                 logger.warning(f"Accessing key '{key}' instead of original key '{original_key}'")
             return self._data[lowercase_key]
-        else:
-            raise KeyError(key)
+        raise KeyError(key)
 
     def __setitem__(self, key, value):
         lowercase_key = key.lower()
