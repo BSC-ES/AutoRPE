@@ -53,17 +53,20 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
     # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules.values():
+        # Avoid editing files in the blacklist:
         if module.path in black_list or module.filename in black_list:
             continue
+        # If an additional precision module is needed, add it here
         if module.is_module and module.additional_precision_module:
-            module.lines.insert(1, f"\nUSE rp_emulator\nUSE read_precisions\nUSE {module.additional_precision_module}\n")
+            module.lines.insert(1, f"\nUSE rp_emulator\nUSE read_precisions\n\nUSE {module.additional_precision_module}")
+        # If no additional precision module is needed, and the file contains a module (not standalone subroutines/functions..)
         elif module.is_module:
             module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
         else: # this means the file is a collection of subroutines/functions (not module.is_module)
             min_line = 0
             for subprogram in sorted(module.subprogram, key=lambda s: s.start_end[0]):
                 # We need to add the modules if:
-                # 1.- Subroutine is in explicit interface block (we actually handle these below!)
+                # 1.- Subroutine is in an explicit interface block (these are handled below)
                 # 2.- Subroutine is outside of a module (in a file that is a collection of subroutines)
                 # Not if:
                 # 1.- Subroutine is defined inside another subroutine (we use scope for that) with no interface
@@ -71,10 +74,7 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
                     continue
                 insertion_line = _find_statement_line(module.lines, rf"\s*subroutine\s+{subprogram.name}\s*",
                                                       min_index=min_line) + 1
-                if module.additional_precision_module:
-                    module.lines.insert(insertion_line, f"\nUSE rp_emulator\nUSE read_precisions\nUSE {module.additional_precision_module}\n")
-                else:
-                    module.lines.insert(insertion_line, "\nUSE rp_emulator\nUSE read_precisions\n")
+                module.lines.insert(insertion_line, "\nUSE rp_emulator\nUSE read_precisions\n")
                 min_line = insertion_line
         module.update_module_lines()
 
@@ -99,8 +99,9 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
             if not isinstance(subprogram, Interface.Interface) and subprogram.interface_block and any(var.type == "rpe_var" for var in subprogram.variables):
                 insertion_line = _find_statement_line(module.lines, rf"\s*subroutine\s+{subprogram.name}\s*",
                                                       min_index=min_line) + 1
-                module.lines.insert(insertion_line, "\nUSE rp_emulator\nUSE read_precisions\n")
-
+                # Only import rp_emulator - no need to import read_precisions:
+                # we are not reading anything since it's an interface
+                module.lines.insert(insertion_line, "\nUSE rp_emulator\n")
 
 
 def create_read_precisions_module(path_to_sources: str, vault: 'Vault'):
