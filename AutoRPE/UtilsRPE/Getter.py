@@ -679,9 +679,6 @@ def get_individual_pointers(string: str, get_associated: bool=False):
             string = re.sub(r"(\bassociate\s*\(|\)$)", repl="", string=string, flags=re.I)
         # Check if there are more than one pointer/associated vars (with =>)
 
-    if string.count("=>") <= 1:
-        return [string.strip()]
-
     if re.search(r"^\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I):
         string = re.search(r"\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I).group(1)
     # TODO: we could add the one for function calls with this syntax: "x = mytype(field1 => val1, field2 => val2)"
