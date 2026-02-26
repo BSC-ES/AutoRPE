@@ -2,6 +2,7 @@ import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.Error import VariableNotFound
 import networkx as nx
+from tqdm import tqdm
 
 
 def create_nodes(variables: list['Variable'], graph:nx.Graph):
@@ -93,8 +94,9 @@ def track_dependencies(vault: 'Vault', graph: nx.Graph, var_type: str):
                 # Add edges
                 create_edges(arg, dummy_var, graph)
 
-    for module_index, module in enumerate(vault.modules.values()):
-        print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
+    modules_pbar = tqdm(vault.modules.values(), total=total, desc="Tracking dependencies", mininterval=0.05)
+    for module in modules_pbar:
+        modules_pbar.set_postfix(module=module.name)
         for line_info in module.line_info:
             # Right now we are not taking into account associated variables. To do so, add
             # get_associated=True argument to the `get_individual_pointers` function:
