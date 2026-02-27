@@ -2,10 +2,12 @@ from collections import defaultdict
 from AutoRPE.UtilsRPE.logger import logger, clean_line
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Classes.Module as Module
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.ObtainSourceFileInfo as ObtainSourceFileInfo
 import AutoRPE.UtilsRPE.Getter as Getter
+import AutoRPE.UtilsRPE.Inserter as Inserter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.preprocess.Preprocessor as Preprocessor
 import AutoRPE.UtilsRPE.TrackDependency as TrackDependency
@@ -41,7 +43,7 @@ class Vault:
     def __init__(self):
         self.modules = {}
         self.variables = CaseInsensitiveList()
-        self.variables_dictionary = {}
+        self.variables_dictionary = CaseInsensitiveDictionary()
         self.block_dictionary = defaultdict(dict)
         self.interfaces_dictionary = {}
         self.procedures_dictionary = {}
@@ -49,6 +51,7 @@ class Vault:
         self.derived_types = CaseInsensitiveList()
         self.variables_hash_table = {}
         self.indexed_variables = {}
+        self.precision_modules = {}
 
     def add_block(self, block, add_var=True):
         block_name_type = type(block).__name__
@@ -89,9 +92,17 @@ class Vault:
         for block in block_list:
             for declared_sbp in block.declares:
                 # Retrieve the object
-                declared_sbp = self.get_subprogram_by_name(declared_sbp, only_class)
+                declared_sbp = self.get_subprogram_by_name(declared_sbp, subprogram=block, block_type=only_class, module=block.module)
                 # Add the info about mother block to the scope
                 declared_sbp.scope = block
+        for module in self.modules.values():
+            if module.is_module or not module.subprogram:
+                continue
+            subprogram = [sbp for sbp in module.subprogram if sbp.name.lower() == module.name.lower()][0]
+            interfaced_subprogram = [subr for subr in self.block_dictionary["SubRoutine"][subprogram.name] if subr.interface_block]
+            #if len(interfaced_subprogram) > 1: print("!!!!!!!!!!!!!!! MORE THAN ONE")
+            if interfaced_subprogram:
+                subprogram.scope = interfaced_subprogram[0].module
 
     def index_variables(self):
         for variable in self.variables:
@@ -115,6 +126,13 @@ class Vault:
         """
         Looks for a variable called 'var_name' in procedure, or in the accessible variables from the module of the procedure.
         """
+        # If check_associated_vars is set to True, we should first check those, since otherwise it will be checked
+        # as a last resource and by then a variable (that is not the one we are looking for) might be found.
+        if check_associated_vars and procedure.associated_elements:
+            if var_name in procedure.associated_elements:
+                return Getter.get_variable(procedure.associated_elements[var_name], procedure, self)
+
+        # If not, we start with the regular procedure:
         # 1. Search just among the accessible variables of the procedure
         try:
             private_variables = procedure.get_accessible_variable_by_name(var_name)
@@ -153,24 +171,31 @@ class Vault:
             host_associated_variables += [pp.accessible_var[c][0] for c in pp.accessible_var.keys() if c.lower() == var_name.lower()]
         if len(host_associated_variables):
             return host_associated_variables[0]
+        
+        # 3. In cases where a subprogram is interfaced in another module, but that module actually contains a subroutine
+        # instead of a module, it could be that some variables are not stored in module.main, when they are actually declared
+        # in main (the main procedure is actually a subroutine of the same name, not the module).
+        # TODO: this could be merged with the 4. method, by adding it in the if condition along use_only and indirect accessible vars.
+        if isinstance(procedure.scope, Module.Module) and not procedure.scope.is_module:
+            main_procedure_subroutine = [proc for proc in procedure.scope.subprogram if proc.name.lower() == procedure.scope.name.lower()]
+            # If said procedure is found, search there:
+            if main_procedure_subroutine:
+                try:
+                    shadow_var = self.get_variable_by_name(var_name, main_procedure_subroutine[0])
+                    return shadow_var
+                except:
+                    pass
 
-        # 3. Finally we search among all variables stored in vault, including associated vars if specified so
+        # 4. Finally we search among all variables stored in vault, including associated vars if specified so
         try:
             global_variables = self.variables_dictionary[var_name]
         except KeyError:
-            if check_associated_vars and procedure.associated_elements:
-                try:
-                    original_var_name = procedure.associated_elements[var_name].split("%")[0]
-                    return self.get_variable_by_name(original_var_name, procedure, check_associated_vars=True)
-                except KeyError:
-                    raise Error.VariableNotFound
-            else:
-                raise Error.VariableNotFound
+            raise Error.VariableNotFound
+
         # Just one var exists with this name
         if len(global_variables) == 1:
             return global_variables[0]
         elif len(global_variables) > 1:
-
             var = [c for c in global_variables if c in procedure.module.indirect_accessible_var
                                                      + procedure.module.use_only]  # TODO: make sure this part is correct
             if len(var) == 0:
@@ -202,13 +227,14 @@ class Vault:
     def get_variable_from_hash(self, var_hash):
         return self.variables_hash_table[var_hash]
 
-    def get_subprogram_by_name(self, subprogram_name,
-                               subprogram,
-                               block_type=None,
-                               module=None):
+    def get_subprogram_by_name(self, subprogram_name: str,
+                               subprogram: Subprogram,
+                               block_type: list[str]=None,
+                               module: 'Module'=None):
         """
         subprogram -> where the call is found
         subprogram_name -> name of the subprogram to be found
+        block_type -> type of subprogram ("Function", "SubRoutine", ...)
         """
         if block_type is None:
             block_type = self.block_dictionary.keys()
@@ -217,8 +243,26 @@ class Vault:
             block_dictionary = self.block_dictionary[bt]
             try:
                 block = block_dictionary[subprogram_name]
+                # Check among directly imported subprograms (fastest way):
+                if isinstance(subprogram, Subprogram.Subprogram):                       # We exclude interfaces/procedures because they dont have this attribute
+                    subpr = [spr for spr in subprogram.use_only_subpr                   # Check among imported subprograms
+                            if spr.name == subprogram_name                              # Check that they have the same name
+                            and any(spr in lst for lst in block_dictionary.values())]   # Check that they have same block-type
+                    if len(subpr) == 1 and subpr[0] in block:
+                        return subpr[0]
+
+                # Otherwise check in vault
                 if module is not None and len(block) > 1:
-                    block = [module.get_subprogram(subprogram, subprogram_name)]
+                    try:
+                        block = [module.get_subprogram(subprogram, subprogram_name)]
+                    except Error.ProcedureNotFound:
+                        # It might be that we have two subprograms with the same name, but one is the interfaced one
+                        block = sorted(block, key=lambda x: x.start_end[0])
+                        # If the first one is a standalone subroutine and the second one is interfaced, we return the first:
+                        if block[0].name.lower() in self.modules and block[1].interface_block:
+                            return block[0]
+                        else:
+                            raise Error.ProcedureNotFound("Procedure %s not found in procedure dictionary" % subprogram_name)
                 return block[0]
             except KeyError:
                 continue
@@ -261,6 +305,7 @@ class Vault:
 
         for sub in subprograms:
             list_of_accessible_variables = []
+            list_of_accessible_subprograms = []
             if len(sub.use_only_variables):
                 # Go through all the import statement
                 for module in sub.use_only_variables:
@@ -273,6 +318,10 @@ class Vault:
                             variable = [v for v in used_module.variables if v.name.lower() == var.strip().lower()]
                             if variable:
                                 list_of_accessible_variables.append(variable[0])
+                            # Although we are looking for variables, some of the imported items can also be subprograms
+                            subpr = [s for s in used_module.subprogram if s.name.lower() == var.strip().lower()]
+                            if subpr:
+                                list_of_accessible_subprograms.append(subpr[0])
                     else:
                         # Add all the variables, if the module is not external
                         try:
@@ -282,6 +331,7 @@ class Vault:
                             continue
                 # Add the variables imported from that module (some are duplicated)
                 sub.use_only_variables = list(set(list_of_accessible_variables))
+                sub.use_only_subpr = list(set(list_of_accessible_subprograms))
 
             # The info is complete, we can build the dictionary
             sub.fill_dictionary_of_variable()
@@ -407,6 +457,61 @@ class Vault:
         sys.setrecursionlimit(10000)
         print("\nVault successfully dumped to ", abspath(path))
         pickle.dump(self, open(path, "wb"))
+
+    def get_precisions_module(self):
+        """
+        Looks for the file(s) or modules in which the working precision specifier is defined. Creates a list
+        with all modules where kind specifiers are declared, as well as a separate list with precision specifier
+        modules for the working precision ones.
+        """
+        self.precision_modules = {'all':[], 'wp':[]}
+        # All modules
+        for specifier in VariablePrecision.lookup_table.keys():  # Only interested in reals ofc
+            self.precision_modules["all"] += [var.module for var in self.variables if var.name.lower() == specifier and var.is_kind_specifier]
+        self.precision_modules["all"] = list(set(self.precision_modules["all"]))
+        # Working precisions
+        for specifier in VariablePrecision.working_precision_specifiers:
+            if specifier not in self.variables_dictionary:
+                continue
+
+            if specifier not in self.precision_modules:
+                self.precision_modules[specifier] = []
+            # Look for variables with the name of the specifier
+            found_variables = self.variables_dictionary[specifier]
+            for var in found_variables:
+                if var.module not in self.precision_modules[specifier]:
+                    # TODO: Do we want the modules to be added in self.precision_modules[specifier]
+                    # or in  self.precision_modules[VariablePrecision.lookup_table[specifier]]????
+                    self.precision_modules[specifier].append(var.module)
+
+    def check_precision_modules(self):
+        """
+        Makes sure that all kind specifiers used in the module are being imported. Sometimes it happens that originally only wp was being used,
+        and so it was imported via "USE par_kind, only : wp"; but after adding casts and changing precisions, dp is also used, but not imported.
+        """
+        precision_modules = self.precision_modules["all"]
+        for module in self.modules.values():
+            var_list_to_check = module.variables + [var for subprogram in module.subprogram if not isinstance(subprogram, Interface.Interface) for var in subprogram.variables]
+            # Only grab those vars whose type appears in the lookup table (reals, basically)
+            var_list_to_check = [var for var in var_list_to_check if var.type in VariablePrecision.lookup_table]
+            for variable in var_list_to_check:
+                module.used_kind_specifiers.add(variable.type)
+                    
+            # Check if all used kind specifiers are imported (or the whole module is imported), or the specifiers already exist in module
+            if module.is_precision_module:
+                continue
+            for kind_specifier in module.used_kind_specifiers:
+                kind_specifier_var = [precision_mod.main.get_variable_by_name(kind_specifier) for precision_mod in precision_modules if precision_mod.main.get_variable_by_name(kind_specifier) is not None]
+                if not kind_specifier_var:
+                    print(f"Could not find module for kind specifier {kind_specifier}")
+                    continue
+                kind_specifier_var = kind_specifier_var[0]
+                # We check if the variable is among the accessible variables of the module, or if the precision module where kind_specifier is defined
+                # is among the accessible modules of our module
+                if (kind_specifier_var not in module.variables + module.accessible_var + module.use_only and # TODO: should we take into account the indirect_accessible_vars????
+                    kind_specifier_var.module not in module.accessible_mod +  module.indirect_accessible_mod):
+                    # we need to import it!
+                    Inserter.import_module(self, module, kind_specifier_var)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}()"

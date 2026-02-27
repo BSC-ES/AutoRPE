@@ -350,3 +350,47 @@ def is_struct_element(contents: str) -> bool:
         return True
     return False
     ...
+
+def is_cast(contents: str, get_arguments: bool=False):
+    """
+    Checks whether a string is a variable that has a cast applied.
+
+    Arguments:
+        contents: the string to check whether is cast
+        kind_specifier: if provided, it returns the kind of the real cast, if any
+    """
+    import AutoRPE.UtilsRPE.CallManager as CallManager
+    cast_match = re.match(RegexPattern.real_cast, contents.strip(), re.I)
+    if cast_match:
+        if get_arguments:
+            arguments = CallManager.find_call_arguments(contents.strip())
+            # Return the kind-specifier if there is a match and get_kind_specifier = True
+            return True, arguments
+    # If kind_specifier is not provided, just return True/False and None, depending on match
+        return True, None
+    return False, None
+
+
+def is_executable_statement(contents: str):
+    """
+    Checks whether the string is a type of fortran's executable statement (a function/subroutine call,
+    assignation, a loop...). Declarations, interfaces... are part of the specification part, not executable,
+    for example.
+    """
+    line = contents.strip().lower()
+    executable = False
+
+    # Not executable if its a function/interface/type/subroutine.. declarations
+    if re.match(r"\bcall\b\w+", line): executable = True     # True for subroutine calls
+    elif re.search(r"\bprint\b", line) or re.search(r"\bread\b", line) or re.search(r"\bwrite\b", line): executable = True
+    elif re.match(r"if\b", line): executable = True
+    elif re.match(r"do\b", line): executable = True
+    elif re.search(r"=", line):
+        if re.search(r"::", line): executable = False     # "=" means an assignation, but could also be parameter declaration
+        elif re.search(r"\b\w+\s*\([\w,]+\)\s*=", line): executable = False  # we say its false, although it can be an array assignation!
+        else:
+            executable = True
+
+    # Otherwise, we do not consider executable ( although in some cases it might be!
+    # Better false negatives than false positives, as this condition is used to discard statement functions)
+    return executable

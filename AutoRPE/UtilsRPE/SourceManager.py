@@ -119,17 +119,21 @@ def load_variable_list(filename: str, vault: 'Vault', is_used: bool=False, preci
         # Simply return the list
         return list_of_variables
 
-
+# TODO: make lists case-insensitive?
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                           "isnan", "count", "abs", "mod", "reshape",
+                           "isnan", "count", "mod", "reshape",
                            "atanh", "sqrt", "log",
                            "sum",
-                           "erfc",
+                           "erfc", "erf",
                            "merge",
                            "dsqrt", "cmplx", "transfer",
                            "matmul", "dot_product",
-                           "huge"]
+                           "huge", "real", "sign"]
+
+# Some intrinsic functions in fortran require their arguments to match not only type-wise, but KIND wise.
+# We need to take further steps when fixing these functions:
+same_kind_intrinsics = ["merge", "sign"]
 
 Fortran_builtins = ["dimension", "intent", "type",
                     "if", "elseif", "elsewhere", "while",

@@ -91,6 +91,7 @@ def main():
     VariablePrecision.set_working_precision('dp')
     if working_precision is not None:
         VariablePrecision.add_real_precision(specifier=working_precision, precision='wp')
+        VariablePrecision.working_precision_specifiers += working_precision
     # Paths to source folders
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)
@@ -98,7 +99,7 @@ def main():
 
     print("Starting the implementation of the reduced precision emulator in:\n   %s\n\n" % path_to_input_sources)
 
-    # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
+    # List of files that should not be processed, as read from "list_of_files_to_keep_unmodified.txt"
     preprocess_files_blacklist = load_list_of_files_to_keep_unmodified(black_list_file)
 
     # Format text + replace real declarations with type(rpe_var)

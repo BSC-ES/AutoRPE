@@ -1,4 +1,4 @@
-from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary, CaseInsensitiveSet
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary, CaseInsensitiveSet, CaseInsensitiveList
 # This module its only used to pass to the imported modules which is the working_precision.
 # The working precision might differ in different scenarios:
 # i.e. double precision when implementing the emulator, single precision when modifying the code.
@@ -46,6 +46,17 @@ lookup_table = {"wp": "wp",
                 "sp": "sp", "4": "sp"
             }
 lookup_table = CaseInsensitiveDictionary(lookup_table)
+
+def update_working_precisions():
+    """
+    Creates a list with the specifiers used to identify working precisions.
+    """
+    for specifier in lookup_table.keys():
+        if lookup_table[specifier].lower() == "wp" and specifier not in working_precision_specifiers:
+            working_precision_specifiers.append(specifier)
+
+#working_precision_specifiers = CaseInsensitiveSet(['wp'])
+working_precision_specifiers = CaseInsensitiveList([])
 
 # list of integer kinds
 def add_integer_specifier(specifier: str|list[str]):

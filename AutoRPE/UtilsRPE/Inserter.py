@@ -1,5 +1,6 @@
 import AutoRPE.UtilsRPE.Classes.Procedure as Procedure
 import AutoRPE.UtilsRPE.Classes.Subprogram as Subprogram
+import AutoRPE.UtilsRPE.Classes.Interface as Interface
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -27,6 +28,19 @@ def insert_use_rp_emulator_in_function(func_name: str, module: 'Module'):
             module.lines.insert(idx + 1, "USE rp_emulator")
             return
 
+def _find_statement_line(subrogram_lines: list, statement: str, min_index: int =0, max_index: int=-1):
+    """
+    Finds the index of the line of a module, subroutine... that contains a specific statement. Optionally,
+    minimum and maximum indexes can be provided so only lines in that range are checked.
+    """
+    # Check that index values are correct:
+    if min_index < 0: min_index = 0
+    if max_index == -1 or max_index > len(subrogram_lines): max_index = len(subrogram_lines)
+
+    for index, line in enumerate(subrogram_lines[min_index:max_index], start=min_index):
+        if re.search(statement, line, re.I):
+            return index
+
 
 def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     """
@@ -39,14 +53,34 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
     # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules.values():
+        # Avoid editing files in the blacklist:
         if module.path in black_list or module.filename in black_list:
             continue
-        module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
+        # If an additional precision module is needed, add it here
+        if module.is_module and module.additional_precision_module:
+            module.lines.insert(1, f"\nUSE rp_emulator\nUSE read_precisions\n\nUSE {module.additional_precision_module}")
+        # If no additional precision module is needed, and the file contains a module (not standalone subroutines/functions..)
+        elif module.is_module:
+            module.lines.insert(1, "\nUSE rp_emulator\nUSE read_precisions\n")
+        else: # this means the file is a collection of subroutines/functions (not module.is_module)
+            min_line = 0
+            for subprogram in sorted(module.subprogram, key=lambda s: s.start_end[0]):
+                # We need to add the modules if:
+                # 1.- Subroutine is in an explicit interface block (these are handled below)
+                # 2.- Subroutine is outside of a module (in a file that is a collection of subroutines)
+                # Not if:
+                # 1.- Subroutine is defined inside another subroutine (we use scope for that) with no interface
+                if subprogram.scope in module.subprogram and not module.module_name.lower() == subprogram.name.lower():
+                    continue
+                insertion_line = _find_statement_line(module.lines, rf"\s*subroutine\s+{subprogram.name}\s*",
+                                                      min_index=min_line) + 1
+                module.lines.insert(insertion_line, "\nUSE rp_emulator\nUSE read_precisions\n")
+                min_line = insertion_line
         module.update_module_lines()
 
     # Add USE rp_emulator to the abstract interfaces with rpe_var
     for interface in vault.interfaces_dictionary.values():
-        if interface.is_abstract:
+        if interface.is_abstract:  #TODO: find a way to handle explicit interface blocks at the same time as these ones
             # Check the different subprograms and variables
             for subprogram in interface.subprogram:
                 for v in subprogram.variables:
@@ -55,6 +89,19 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
                         insert_use_rp_emulator_in_function(subprogram.name, interface.module)
                         interface.module.update_module_lines()
                         break
+    # This second loop over the modules is to also take into account the explicit interface blocks.
+    # TODO: In the future, we should read these in the `find_interfaces` function, like it is done
+    # for the abstract ones. For now, we do this by checking if interface_block = True
+    for module in vault.modules.values():
+        if module.path in black_list or module.filename in black_list:
+            continue
+        for subprogram in module.subprogram:
+            if not isinstance(subprogram, Interface.Interface) and subprogram.interface_block and any(var.type == "rpe_var" for var in subprogram.variables):
+                insertion_line = _find_statement_line(module.lines, rf"\s*subroutine\s+{subprogram.name}\s*",
+                                                      min_index=min_line) + 1
+                # Only import rp_emulator - no need to import read_precisions:
+                # we are not reading anything since it's an interface
+                module.lines.insert(insertion_line, "\nUSE rp_emulator\n")
 
 
 def create_read_precisions_module(path_to_sources: str, vault: 'Vault'):
@@ -138,11 +185,15 @@ def add_sbits_to_rpe_variables(vault: 'Vault'):
 
     # Truncate allocatable
     for variable in allocatable:
-        insert_variable_precision_specification_to_allocatable(variable)
+        # We only need to truncate if the variable is NOT in an explicit interface block!
+        # Because we cannot have executable statements in explicit interface blocks
+        if variable.procedure.name == "main" or not variable.procedure.interface_block:
+            insert_variable_precision_specification_to_allocatable(variable)
 
     # Truncate non allocatable that appear in a namelist
     for variable in na_in_namelist:
-        insert_variable_precision_specification_to_namelist_parameter(variable, vault)
+        if variable.procedure.name == "main" or not variable.procedure.interface_block:
+            insert_variable_precision_specification_to_namelist_parameter(variable, vault)
 
     # # Truncate variable of custom data type with rpe member
     # for variable in not_main_rpe_member:
@@ -151,7 +202,7 @@ def add_sbits_to_rpe_variables(vault: 'Vault'):
 
     # Truncate subroutine dummies with intent out (cut just after declaration)
     for variable in not_main:
-        if not isinstance(variable.procedure, Procedure.DerivedType) and variable.intent != "in":
+        if not isinstance(variable.procedure, Procedure.DerivedType) and variable.intent != "in" and not variable.procedure.interface_block:
             insert_variable_precision_to_output_dummy(variable)
 
     # Truncate after subroutine calls for actual arguments with intent out
@@ -462,6 +513,8 @@ def insert_variable_precision_after_subroutine_call(vault: 'Vault'):
         if isinstance(subprogram_call[0].subprogram, Subprogram.Function):
             continue
         for call in subprogram_call:
+            if call.block.interface_block:
+                continue
             module = call.block.module
             line_number = call.line_info.line_number
             # Update calls
@@ -483,6 +536,16 @@ def add_val_to_argument(argument: str, string: str):
     """
     string = replace_variable_exact_match(argument, argument + "%val", string)
     return string
+
+
+def add_rpe_var_to_argument(argument: str, string: str):
+    """
+    Replaces real numbers with `rpe_var(number, -1)` so it matches the kind/type of
+    the other arguments.
+    """
+
+    new_argument = f"rpe_var({argument.strip()}, -1)"
+    return replace_variable_exact_match(argument, new_argument, string)
 
 
 def add_rpe_real_member_to_argument(argument: str, string: str):
@@ -764,6 +827,11 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             subroutine_text += insert_variable_precision_specification(var, "", apply_truncation=True)
 
         subroutine = "SUBROUTINE " + subroutine_name + "".join(subroutine_text) + "\nEND SUBROUTINE " + subroutine_name
+
+        # We look for the implicit none index before adding the subroutine (as it also contains an `implicit none statement`)
+        implicit_none_index = next((i for i, line in enumerate(module.lines) if re.search(r"implicit\s+none", line, re.I)), None)
+
+        # Now we look for the contains index, and add the subroutine where needed
         contain_index = len(module.lines)
         for line_index, line in enumerate(module.lines):
             # Insert the subroutine as first subprogram of the module
@@ -776,8 +844,7 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             contain_index = -1
             module.lines[contain_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[contain_index]
 
-        # Find index to add the "public <subroutine_name>" statement, which should go after the first "implicit none" statement
-        implicit_none_index = next((i for i, line in enumerate(module.lines) if re.search(r"implicit\s+none", line)), None)
+        # Now, we use the `implicit_none_index` to write the PUBLIC statement in:
         if implicit_none_index is not None:
             if not re.match(r"\s*program\s+", module.lines[0], re.I):
                 module.lines[implicit_none_index] += "\nPUBLIC " + subroutine_name
@@ -846,6 +913,23 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     # but this is very expensive, and we are not going to use it anymore at this point
     insert_module.update_module_lines()
 
+def _find_sbits_insertion_line(module_lines: list):
+    """
+    Looks for the line index where the sbits assignation and truncation should be inserted. No executable should
+    be placed before variable and interface declarations!
+
+    Parameters:
+        module_lines (list): list containing all the [index, line] of the module to be modified.
+    
+    Returns:
+        int: index of line where we should add the statements.
+    """
+    contains_index = next((i for i, l in module_lines if "CONTAINS" in l.upper()), module_lines[-1][0]+1)
+    last_variable_declaration = next((i for i, l in reversed(module_lines) if "::" in l and i < contains_index), -1)
+    last_interface_declaration = next((i for i, l in reversed(module_lines) if i < contains_index and
+                                      re.search(r"end\s+interface", l, re.I)), -1)
+    # We select the highest index between the last variable declarations and last end interface statement
+    return max(last_variable_declaration, last_interface_declaration)
 
 def insert_variable_precision_to_output_dummy(variable: 'Variable'):
     """
@@ -863,7 +947,7 @@ def insert_variable_precision_to_output_dummy(variable: 'Variable'):
     lines = [[i, l.unconditional_line] for i, l in enumerate(module.line_info)
              if l.block.name == variable.procedure.name]
     # Insert the use statement just after variables declaration
-    line_number, insertion_line = [[i, l] for i, l in lines if l.count("::")][-1]
+    line_number = _find_sbits_insertion_line(lines)
     if variable.is_optional:
         condition = "IF ( PRESENT(%s) )" % variable.name
     else:
@@ -1047,3 +1131,37 @@ def split_vars_by_main(variables: list['Variable'], vault: 'Vault'):
                    not isinstance(v.procedure, Procedure.DerivedType)]
 
     return not_in_main_rpe_member, not_in_main, in_main
+
+def import_module(vault: 'Vault', module: 'Module', kind_specifier: 'Variable'):
+    """
+    Imports the needed precision module (module where the different kind specifiers are declared)
+    into Module. This is needed because in some cases the "USE module, only: var" statement is used,
+    and since we have changed the precision of some variables, some used kind-specifiers are not defined
+    in the module.
+
+    Parameters:
+        vault (Vault): The database containing all modules and variables.
+        module (Module): module where we aim to import the precisions-module/kind-specifier
+        kind_specifier (Variable): the kind-specifier that needs to be imported.
+    """
+    precision_module = kind_specifier.module
+    # It could be that the variables are imported via "only : var"
+    use_only_precision_var = [var for var in module.use_only if var.module == precision_module]
+    if use_only_precision_var:
+        use_only_precision_var = use_only_precision_var[0]
+        # In this case, we just need to modify the line where this variable is imported
+        line_index = [indx for indx, line in enumerate(module.lines) if re.search(rf"use\s+\w+\s*,\s*only\s*\:\s*{use_only_precision_var.name}", line, re.I)]
+        if line_index:
+            # Since we found the line, we just add our kind-specifier
+            match = re.search(rf"only\s*\:", module.lines[line_index[0]], re.I)
+            module.lines[line_index[0]] = re.sub(rf"{re.escape(match.group(0))}", f"{match.group(0)} {kind_specifier.name},", module.lines[line_index[0]], flags=re.I)
+            module.accessible_var.append(kind_specifier)
+        else:
+            print(f"Could not find line were module {precision_module.name} was imported.")
+            return                                                                          
+    else:
+        # In this case, we just need to add a line importing the module (commented lines) OR kind-specifier!
+        # module.lines.insert(1, f"USE {precision_module.name}")
+        # module.accessible_mod.append(precision_module)
+        module.lines.insert(1, f"USE {precision_module.name}, ONLY: {kind_specifier.name}")
+        module.use_only.append(kind_specifier)

@@ -301,7 +301,9 @@ def mask_functions(string: str, dictionary_of_replacements: dict=None):
                             if f.group(1) not in found_matches]
         functions += masked_functions
 
-    for f in functions[::-1]:
+    # We need to sort the functions in reverse ordered of appearance:
+    reverse_functions = sorted(functions, key=lambda x: -x.start(0))
+    for f in reverse_functions:
         # Find call
         function_call = BasicFunctions.close_brackets(string[f.start(1):])
         # Compute exact end of the function call
@@ -410,7 +412,9 @@ def find_keys(string: str, dictionary_of_replacements: dict={}):
         # is empty.
         if len(dictionary_of_replacements) == 0:
             break
-        for key, value in dictionary_of_replacements.items():
+        for key, value in sorted(dictionary_of_replacements.items(),
+                                 key=lambda x: len(x[0]),  # length of the key
+                                 reverse=True):            # longest first
             if key in aux_string:
                 key_list.append(key)
                 aux_string = aux_string.replace(key, value)

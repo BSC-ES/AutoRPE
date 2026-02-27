@@ -10,13 +10,13 @@ class Subprogram(Procedure):
         self.dummy_arguments = []
         self.mandatory_da = []
         self.interface = None
-        self.scope = None
         self.declares = []
         self.has_mixed_interface = False
         # External subroutine will just have this attribute to true
         self.is_external = is_external
         # Case in which a use statement is found inside a subroutine definition
         self.use_only_variables = []
+        self.use_only_subpr = []
         self.level = -1
         self.internal_call = []
         # External functions that are declared within the subprogram
@@ -74,6 +74,7 @@ class Function(Subprogram):
         super(Function, self).__init__(_name, module, is_external)
         self.return_value = None
         self.type = "external" if self.is_external else None
+        self.statement_function = False
 
 
 class Argument:

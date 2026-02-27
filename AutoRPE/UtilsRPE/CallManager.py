@@ -247,7 +247,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                     subprogram = vault.get_subprogram_by_name(subprogram_name,
                                                               subprogram=procedure,
                                                               module=procedure.module,
-                                                              block_type=[_get_procedure_type_str(procedure_type)])
+                                                              block_type=[_get_procedure_type_str(procedure_type), "Interface"])
                 except Error.ProcedureNotFound:
                     # An external subroutine was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True

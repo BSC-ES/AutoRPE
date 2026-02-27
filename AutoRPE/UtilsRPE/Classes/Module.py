@@ -2,7 +2,9 @@ from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
 import AutoRPE.UtilsRPE.Classes.Variable as Variable
 import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
 import AutoRPE.UtilsRPE.Error as Error
-from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
+import AutoRPE.UtilsRPE.Getter as Getter
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList, CaseInsensitiveSet
+import re
 
 
 class Module(SourceFile.SourceFile):
@@ -10,6 +12,10 @@ class Module(SourceFile.SourceFile):
         super(Module, self).__init__(source_file.path, extension, source_file.lines,
                                      source_file.dictionary_of_masked_string)
         self.name = self.module_name
+        if not self.lines or not re.search(r"\s*(module|program)\b", self.lines[0], re.I):
+            self.is_module = False
+        else:
+            self.is_module = True
         self.main = Procedure("main", self)
         self.line_info = []
         self.variables = []
@@ -22,6 +28,12 @@ class Module(SourceFile.SourceFile):
         self.accessible_sbp = []
         self.indirect_accessible_var = CaseInsensitiveList()
         self.indirect_accessible_sbp = []
+        self.is_precision_module = False
+        self.used_kind_specifiers = CaseInsensitiveSet()
+        self.additional_precision_module = None   # Some modules do not use the module in which precision specifiers
+                                                  # are defined because initially they are not needed. However, during
+                                                  # fix_sources, some specifiers are introduced, which are unknown to
+                                                  # the module. We make this var not None in those cases.
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable.Variable)
@@ -145,7 +157,7 @@ class Module(SourceFile.SourceFile):
 
     def get_variable(self, var_name, procedure_name):
         try:
-            var = [var for var in self.variables if var_name == var.name and procedure_name == var.procedure.name][0]
+            var = [var for var in self.variables if var_name.lower() == var.name.lower() and procedure_name.lower() == var.procedure.name.lower()][0]
         except IndexError:
             raise Error.VariableNotFound("Variable %s from procedure %s in module %s not found" %
                                          (var_name, procedure_name, self.name))
@@ -178,6 +190,47 @@ class Module(SourceFile.SourceFile):
                     return ret_val
 
         raise Error.ProcedureNotFound
+
+    def add_use_only_variables(self, vault):
+        # Module might already be fixed
+        if not self.use_only or isinstance(self.use_only[0], Variable.Variable):
+            return
+        # Otherwise, proceed to fix variables
+        use_only = self.use_only.copy()
+        self.use_only = []
+        # Go through all use-only variables
+        for var_name, module_name in use_only:
+            # Recursively fix modules
+            _used_module = vault.modules[module_name]
+            _used_module.add_use_only_variables(vault)
+            # When done, continue with current module
+            try:
+                # Check if there are renamed associations
+                new_var_name, var_name = var_name.split("=>")[0].strip(), var_name.split("=>")[-1].strip()
+                var = Getter.get_variable(var_name, vault.modules[module_name].main, vault)
+            except Error.VariableNotFound:
+                # It means a subprogram has been imported
+                continue
+            if new_var_name.lower() != var_name.lower() or var_name.lower() != var.name.lower():
+                if var_name.lower() != var.name.lower():
+                    var_name = var.name
+                # TODO: which name should we use for the use_only vars? the original or the associate
+                new_var = Variable.Variable(procedure=self.main, _name=new_var_name, _type=var.type,
+                                            _module=self, _dimension=var.dimension)
+                
+                new_var.same_as.append(var)
+                new_var.is_parameter = var.is_parameter
+                new_var.is_kind_specifier = var.is_kind_specifier
+                self.main.associated_elements[new_var_name] = var_name
+                self.variables.append(new_var)
+                self.use_only.append(new_var)
+                vault.variables.append(new_var)
+                if new_var_name in vault.variables_dictionary:
+                    vault.variables_dictionary[new_var_name].append(new_var)
+                else:
+                    vault.variables_dictionary[new_var_name] = [new_var]
+            else:
+                self.use_only.append(var)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(name={self.name})"

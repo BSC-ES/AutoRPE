@@ -74,7 +74,7 @@ def get_variable(contents: str, procedure: Procedure=None, vault: 'Vault'=None, 
 
     if re.search(RegexPattern.variable, contents, re.I):
         try:
-            return vault.get_variable_by_name(var_name=contents, procedure=procedure)
+            return vault.get_variable_by_name(var_name=contents, procedure=procedure, check_associated_vars=True)
         except Error.VariableNotFound:
             raise Error.VariableNotFound
 
@@ -333,16 +333,19 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     # Search if is a simple variable
     if re.search(RegexPattern.variable, clean_contents, re.I):
         try:
-            var = vault.get_variable_by_name(clean_contents, procedure)
-            return var.type
+            # First check if its in associated variables:
+            if clean_contents in procedure.associated_elements:
+                return get_type_of_contents(procedure.associated_elements[clean_contents], procedure, vault)
+            var = vault.get_variable_by_name(clean_contents, procedure, check_associated_vars=False)
         except Error.VariableNotFound:
-            # Check if it is associated within the procedure
-            if procedure.associated_elements and clean_contents in procedure.associated_elements:
-                # TODO: should we use `contents` or `clean_contents` when looking up associated_elements?
-                original_contents = procedure.associated_elements[clean_contents]
-                return get_type_of_contents(original_contents, procedure, vault)
-            else:
-                raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
+            raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
+        # TODO: why was the try-except built like that? Shouldn't we first check all variables from the same module,
+        # including the associated vars? We do this now:
+        if var.module != procedure.module and clean_contents in procedure.associated_elements:
+            original_contents = procedure.associated_elements[clean_contents]
+            return get_type_of_contents(original_contents, procedure, vault)
+        else:
+            return var.type
 
     # Check if is a derived data type
     member = None
@@ -642,6 +645,10 @@ def get_type_of_real_cast(string: str):
         # Must find a better solution but might be that is not necessary
         if arg_type == "2*wp":
             arg_type = "dp"
+        elif re.match(r"\s*kind\s*\(([\w\.\_]+)\)", arg_type, re.I):
+            kind_arg = re.match(r"\s*kind\s*\(([\w\.\_]+)\)", arg_type, re.I).group(1)
+            if "_" in kind_arg:
+                arg_type = kind_arg.split("_")[-1]
         return VariablePrecision.lookup_table[arg_type.lower()]
 
 
@@ -671,9 +678,6 @@ def get_individual_pointers(string: str, get_associated: bool=False):
         if re.search(r"^\s*associate", string, re.I):
             string = re.sub(r"(\bassociate\s*\(|\)$)", repl="", string=string, flags=re.I)
         # Check if there are more than one pointer/associated vars (with =>)
-
-    if string.count("=>") <= 1:
-        return [string.strip()]
 
     if re.search(r"^\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I):
         string = re.search(r"\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I).group(1)

@@ -132,6 +132,7 @@ generic_procedure = r"^\s*(generic)\b\s*(::)\s*(\w+)\s*=>\s*([\w+,\s]+)"
 function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
 function_precision_declaration = precision_of_real_declaration + r'\s+FUNCTION'
+statement_function = r"^\s*(\w+)\s*(\(\s*\w+[\s\w\,]*\))\s*=(.*)"
 # - group 1 => subprogram type
 # - group 2 => subprogram name
 subprogram_declaration = r'(\bsubroutine|\bfunction)\s+(\w+)\s*\(.*\)'
@@ -143,7 +144,7 @@ subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 # (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
 call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)(?!\btype\b)(?!\bnull\b)\w+)\s*\("
 call_to_function_masked = r"(?<!subroutine )(?<!call )[+-]*\b[A-Z0-9]+@([A-Z0-9]+)\s*\("
-call_to_subroutine = r"^\s*call\s+(\w+)"
+call_to_subroutine = r"^\s*call\s+([\w\%]+)"
 call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
 call_to_subroutine_name = r'^\s*call\s+%s\b'
 assignation_to_DT = r"(\w+) *\("
@@ -182,6 +183,7 @@ enumerator = r"^\s*enumerator\s+(?:::)?\s*(.*)"
 
 # Identify the cast introduced for mixed precision purpose
 CAST = r'CAST(SP|DP)'
+real_cast = r"\s*real\s*\(\s*[^,)]*(?:,\s*[^)]+)?\s*\)"
 
 
 def escape_string(string: str, strict: bool=True, word_boundary: bool=True):
