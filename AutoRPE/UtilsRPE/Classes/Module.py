@@ -12,10 +12,7 @@ class Module(SourceFile.SourceFile):
         super(Module, self).__init__(source_file.path, extension, source_file.lines,
                                      source_file.dictionary_of_masked_string)
         self.name = self.module_name.lower()
-        if not self.lines or not re.search(r"\s*(module|program)\b", self.lines[0], re.I):
-            self.is_module = False
-        else:
-            self.is_module = True
+        self.is_module = self.determine_is_module()
         self.main = Procedure("main", self)
         self.line_info = []
         self.variables = []
@@ -34,6 +31,17 @@ class Module(SourceFile.SourceFile):
                                                   # are defined because initially they are not needed. However, during
                                                   # fix_sources, some specifiers are introduced, which are unknown to
                                                   # the module. We make this var not None in those cases.
+
+    def determine_is_module(self):
+        for line in self.lines:
+            line = line.strip()
+            if not line or line.startswith("!") or line.startswith("#"):
+                continue
+            break
+        if not re.search(r"\s*(module|program)\b", line, re.I):
+            return False
+        else:
+            return True
 
     def add_variable(self, _variable):
         assert isinstance(_variable, Variable.Variable)
