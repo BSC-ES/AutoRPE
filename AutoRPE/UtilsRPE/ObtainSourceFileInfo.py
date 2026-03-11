@@ -412,7 +412,14 @@ def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
     module_lines = module.lines[subprogram_start+1:subprogram_end] # without declaration and end declaration lines
 
     associated_elements = []
+    in_block = 0
     for line in module_lines:
+        if re.search(r"end\s+(subroutine|function)\b", line, re.I):
+            in_block -= 1
+        elif re.search(r"(subroutine|function)\s+\w+\s*\(*", line, re.I):
+            in_block += 1            
+        if in_block > 0:
+            continue
         if re.search(r"\bassociate\s*\(", line, re.I):
             # There is an associate statement
             current_elements = re.sub(r"\bassociate\s*\(\s*|\s*\)\s*","",line,flags=re.I).split(",")
@@ -425,6 +432,9 @@ def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
     output_associated_elements = CaseInsensitiveDictionary()
     for item in associated_elements:
         if item[0] in output_associated_elements:
+            # This happens in cases where there are subroutines declared within subroutines, and they both associate variables
+            # with the same name. Now in_block variable is used to avoid to store associated elements from inner subprogram in the
+            # parent one.
             raise NotImplementedError("This should not happen i think!")
         output_associated_elements[item[0]] = item[1]
 
