@@ -187,6 +187,10 @@ class Module(SourceFile.SourceFile):
                 # If we still cannot identify it, we raise an error:
                 if len(ret_val) > 1:
                     raise Error.ExceptionNotManaged('Subprogram %s was declared several times, cannot identify the correct one.' % subprogram_name)
+                # TODO: this could be handled in a different order?
+                if not ret_val:
+                    ret_val = [s for s in self.subprogram if s.name == subprogram_name and not s.scope]
+
             return ret_val[0]
         else:
             for m in self.accessible_mod+self.indirect_accessible_mod:
