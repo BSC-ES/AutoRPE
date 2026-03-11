@@ -102,7 +102,10 @@ class Vault:
             if subprogram:
                 subprogram = subprogram[0]
             else: continue
-            interfaced_subprogram = [subr for subr in self.block_dictionary["SubRoutine"][subprogram.name] if subr.interface_block]
+            try:
+                interfaced_subprogram = [subr for subr in self.block_dictionary["SubRoutine"][subprogram.name] if subr.interface_block]
+            except KeyError:
+                interfaced_subprogram = [subr for subr in self.block_dictionary["Function"][subprogram.name] if subr.interface_block]
             #if len(interfaced_subprogram) > 1: print("!!!!!!!!!!!!!!! MORE THAN ONE")
             if interfaced_subprogram:
                 subprogram.scope = interfaced_subprogram[0].module
