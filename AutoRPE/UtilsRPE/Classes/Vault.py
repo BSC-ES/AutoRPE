@@ -98,7 +98,10 @@ class Vault:
         for module in self.modules.values():
             if module.is_module or not module.subprogram:
                 continue
-            subprogram = [sbp for sbp in module.subprogram if sbp.name.lower() == module.name.lower()][0]
+            subprogram = [sbp for sbp in module.subprogram if sbp.name.lower() == module.name.lower()]
+            if subprogram:
+                subprogram = subprogram[0]
+            else: continue
             interfaced_subprogram = [subr for subr in self.block_dictionary["SubRoutine"][subprogram.name] if subr.interface_block]
             #if len(interfaced_subprogram) > 1: print("!!!!!!!!!!!!!!! MORE THAN ONE")
             if interfaced_subprogram:
