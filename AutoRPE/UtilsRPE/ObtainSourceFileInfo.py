@@ -1093,12 +1093,12 @@ def find_interfaces(vault: 'Vault'):
                 for interface_line in module.lines[interface_start:interface_end + 1]:
                     if re.search(r"^\s*(module\s+procedure)\b", interface_line, re.I):
                         match = re.search(r"^\s*(module\s+procedure)\b", interface_line, re.I).group()
-                        line_procedure = re.sub(rf"{match}\s*", "", interface_line, re.I)
+                        line_procedure = re.sub(rf"({match}|::)\s*", "", interface_line, re.I)
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
                     if re.search(r"^\s*(procedure)\b", interface_line, re.I):
                         match = re.search(r"^\s*(procedure)\b", interface_line, re.I).group(1)
-                        line_procedure = re.sub(rf"{match}\s*", "", interface_line, re.I)
+                        line_procedure = re.sub(rf"({match}|::)\s*", "", interface_line, re.I)
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
                     elif re.search(r"^\s*(subroutine|function)\b\s+(\w+)", interface_line, re.I):
