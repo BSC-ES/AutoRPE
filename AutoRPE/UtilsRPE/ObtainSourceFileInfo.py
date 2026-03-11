@@ -1424,7 +1424,7 @@ def get_type_from_declaration(declaration: str) -> str:
     Returns:
         str: The deduced type based on the declaration.
     """
-    type_definition = declaration.split("=")[1].strip()
+    type_definition = declaration.split("=")[-1].strip()
     return deduce_precision(type_definition)
 
 
