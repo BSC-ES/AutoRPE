@@ -686,6 +686,9 @@ def get_individual_pointers(string: str, get_associated: bool=False):
         # To get the renamed variables, we only need the part that comes after "only :":
         string = re.search(r"^\s*use\s+\w+\s*,\s*only\s*:\s*(.*)", string.strip(), re.I).group(1)
 
+    if string.count("=>") <= 1:
+        return [string.strip()]
+
     line_split = re.split(pattern, string)
     line_split = [element.strip() for element in line_split if "=>" in element]
 

@@ -400,7 +400,7 @@ class SubprogramCall:
         for du, aa in zip(self.dummy_arguments, self.arguments):
             if du.intent in ['out', 'inout'] and aa.variable is None and aa.type != "external":
                 clean_line()
-                logger.warn(f"Variable {du.name!r} should have intent in {self.subprogram.name}")
+                logger.warning(f"Variable {du.name!r} should have intent in {self.subprogram.name}")
 
     def fill_dummy_arg(self, call=None):
         """

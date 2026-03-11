@@ -472,7 +472,7 @@ def find_subroutines(module, vault):
             except IndexError:    
                 try:
                     message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' doesn't have the subroutine name."
-                    logger.warn(message)
+                    logger.warning(message)
                     # Trying to find the corresponding end_subroutine
                     subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
                                       if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
@@ -613,7 +613,7 @@ def check_external_function(vault: 'Vault'):
         if common:
             message = f"{procedure_type} {common[0]} has been misspelled"
             clean_line()
-            logger.warn(message)
+            logger.warning(message)
             # raise Error.ExceptionNotManaged(message)
 
 # def _fill_subprogram_level(vault):
@@ -769,6 +769,10 @@ def find_statement_functions(module: Module, vault: 'Vault'):
     Returns:
         None
     """
+    # TODO: Fix statement function detection in ImplementRPE tests when the statement
+    # function appears immediately after the declarations. #The test-compatibility branch
+    # will be merged with this limitation unresolved.
+
     # Statement functions must be declared in the specification part of a program/subprogram
     in_specification_part = True
     # Although in the same file, we can enter-leave the specification part everytime we enter
