@@ -226,7 +226,7 @@ class Module(SourceFile.SourceFile):
                 new_var = Variable.Variable(procedure=self.main, _name=new_var_name, _type=var.type,
                                             _module=self, _dimension=var.dimension)
                 
-                new_var.same_as.append(var)
+                new_var.same_as.append(var.hash_id)
                 new_var.is_parameter = var.is_parameter
                 new_var.is_kind_specifier = var.is_kind_specifier
                 self.main.associated_elements[new_var_name] = var_name
