@@ -654,7 +654,7 @@ class ImplementRPE:
                         str_to_fix = "".join(line.split("=")[1:])
                         fixed_str = re.sub(rf"{var.name}", f"{var.name}%val", str_to_fix, flags=re.I)
                         # Now substitute it in "line"
-                        line = f"{line.split("=")[0]}={fixed_str}"
+                        line = f"{line.split('=')[0]}={fixed_str}"
                     module.lines[_indx] = line
                     break
 

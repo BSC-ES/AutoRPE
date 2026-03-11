@@ -154,7 +154,7 @@ class Vault:
                             raise Error.VariableNotFound
 
                 clean_line()
-                logger.warn("A global variable %s has been shadowed " % private_variables[0].name)
+                logger.warning("A global variable %s has been shadowed " % private_variables[0].name)
                 return shadow_var
         except KeyError:
             private_variables = []

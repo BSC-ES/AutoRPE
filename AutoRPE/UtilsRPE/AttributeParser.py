@@ -79,7 +79,7 @@ def attribute_type(attributes: list[str], variable: str=None):
             # Delete current output line for a clean output
             clean_line()
             # Use logging
-            logger.warn("Type specifier not found in real variable " + variable + " declaration")
+            logger.warning("Type specifier not found in real variable " + variable + " declaration")
             return VariablePrecision.real_id['wp']
     else:
         pass
