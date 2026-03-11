@@ -805,11 +805,14 @@ def find_statement_functions(module: Module, vault: 'Vault'):
             in_specification_part = True
             in_block += 1
             block_name[in_block] = re.search(r"\b(function|subroutine)\s+(\w+)", line, re.I).group(2)
+            continue
         elif NatureDeterminer.is_end_function_statement(line) or re.match(r"\s*end\s+subroutine\b", line, re.I):
             if in_block == 0: in_specification_part = False
             in_block -= 1
-        elif NatureDeterminer.is_executable_statement(line):
+            continue
+        elif in_specification_part and NatureDeterminer.is_executable_statement(line):
             in_specification_part = False
+            continue
         # If we are not in a specification part, we should not look for statement functions
         if not in_specification_part:
             continue
