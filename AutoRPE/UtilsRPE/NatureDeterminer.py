@@ -381,10 +381,11 @@ def is_executable_statement(contents: str):
     executable = False
 
     # Not executable if its a function/interface/type/subroutine.. declarations
-    if re.match(r"\bcall\b\w+", line): executable = True     # True for subroutine calls
+    if re.match(r"\bcall\s+\w+", line): executable = True     # True for subroutine calls
     elif re.search(r"\bprint\b", line) or re.search(r"\bread\b", line) or re.search(r"\bwrite\b", line): executable = True
-    elif re.match(r"if\b", line): executable = True
-    elif re.match(r"do\b", line): executable = True
+    elif re.search(r"\bif\b", line): executable = True
+    elif re.search(r"\bdo\s+", line): executable = True
+    elif re.search(r"\s*use\s+", line): executable = False
     elif re.search(r"=", line):
         if re.search(r"::", line): executable = False     # "=" means an assignation, but could also be parameter declaration
         elif re.search(r"\b\w+\s*\([\w,]+\)\s*=", line): executable = False  # we say its false, although it can be an array assignation!
