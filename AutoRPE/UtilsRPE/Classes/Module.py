@@ -33,6 +33,8 @@ class Module(SourceFile.SourceFile):
                                                   # the module. We make this var not None in those cases.
 
     def determine_is_module(self):
+        if not self.lines: return True
+
         for line in self.lines:
             line = line.strip()
             if not line or line.startswith("!") or line.startswith("#"):
