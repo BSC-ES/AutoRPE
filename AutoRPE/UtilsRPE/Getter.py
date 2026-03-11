@@ -201,8 +201,9 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
     split_contents = contents.split("%", 1)
 
     # Find root variable
+    root_variable = None
     try:
-        root_variable = vault.get_variable_by_name(split_contents[0], procedure)
+        root_variable = vault.get_variable_by_name(split_contents[0], procedure, check_associated_vars=True)
     except Error.VariableNotFound:
         # The root variable might be an associated variable to a different derived type
         if procedure.associated_elements and split_contents[0] in procedure.associated_elements:
@@ -213,10 +214,11 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
             whole_variable_name = f"{procedure.associated_elements[split_contents[0]]}%{split_contents[1]}"
             split_contents = whole_variable_name.split("%", 1)
     # We check the new variable name
-    try:
-        root_variable = vault.get_variable_by_name(split_contents[0], procedure)
-    except Error.VariableNotFound:
-        raise Error.VariableNotFound
+    if not root_variable:
+        try:
+            root_variable = vault.get_variable_by_name(split_contents[0], procedure)
+        except Error.VariableNotFound:
+            raise Error.VariableNotFound
 
     # Search for root derived type definition
     root_dt_list = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()]
