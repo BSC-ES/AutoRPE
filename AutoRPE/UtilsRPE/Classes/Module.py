@@ -11,7 +11,7 @@ class Module(SourceFile.SourceFile):
     def __init__(self, source_file, extension):
         super(Module, self).__init__(source_file.path, extension, source_file.lines,
                                      source_file.dictionary_of_masked_string)
-        self.name = self.module_name
+        self.name = self.module_name.lower()
         if not self.lines or not re.search(r"\s*(module|program)\b", self.lines[0], re.I):
             self.is_module = False
         else:

@@ -367,7 +367,7 @@ class Vault:
         for derived_type in self.derived_types:
             if derived_type.extended_structure is not None:
                 # Save mother structure in extension
-                struct_to_extend = [s for s in self.derived_types if s.name == derived_type.extended_structure][0]
+                struct_to_extend = [s for s in self.derived_types if s.name.lower() == derived_type.extended_structure.lower()][0]
                 struct_to_extend.extension = derived_type
                 # Save extension the mother structure
                 derived_type.extension = struct_to_extend

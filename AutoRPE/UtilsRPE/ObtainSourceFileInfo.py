@@ -323,8 +323,8 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
 
     for declaration in var_declarations:
         m = re.search(RegexPattern.variable_declaration, declaration, re.I)
-        # In this case is not a variable declaration
-        if declaration.count("contiguous"):
+        # In this case it is not a variable declaration
+        if declaration.lower().count("contiguous"):
             continue
         _attributes, variable = m.groups()
         # Check if it's an external function declaration (it has same syntax as a var declaration):

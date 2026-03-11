@@ -43,7 +43,7 @@ class Variable:
 
     def check_type(self):
         if self.type is None:
-            if self.declaration and self.declaration.count("external"):
+            if self.declaration and self.declaration.lower().count("external"):
                 self.type = "external"
             else:
                 raise AssertionError(f"Type of {self} is None")
