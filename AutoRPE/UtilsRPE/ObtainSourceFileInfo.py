@@ -1410,6 +1410,10 @@ def find_undefined_type_parameters(vault: 'Vault'):
                         if isinstance(function.type, VariablePrecision.UndefinedPrecision):
                             if function.type.name == value.name:
                                 function.type = new_type
+            elif not potential_types:
+                # There might be real types of C (TODO: find way of handling these)
+                if "c_" in key.lower():
+                    continue
             else:
                 raise NotImplementedError("More than one potential type found? Please report since it neved happened with our tested codes.")
 
