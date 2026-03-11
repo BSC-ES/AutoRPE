@@ -722,7 +722,7 @@ def find_types(module: Module, vault: 'Vault'):
                 in_type_declaration = False
             else:
                 m = re.search(RegexPattern.variable_declaration, line, re.IGNORECASE)
-                if m:
+                if m and not "allocate" in line.lower():
                     attributes, variables = m.groups()
                     var_type, dimension, intent, optional, \
                     allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
