@@ -1459,6 +1459,8 @@ def deduce_precision(fortran_kind: str) -> str:
 
     # Normalize and extract the kind argument
     fortran_kind = fortran_kind.strip().lower()
+    if fortran_kind in VariablePrecision.lookup_table:
+        return VariablePrecision.lookup_table[fortran_kind]
 
     if "selected" in fortran_kind:
         # we need to focus on the values
