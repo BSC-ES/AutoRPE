@@ -135,7 +135,7 @@ def create_read_precisions_module(path_to_sources: str, vault: 'Vault'):
         output_file.write(module)
 
 
-def add_sbits_to_rpe_variables(vault: 'Vault'):
+def add_sbits_to_rpe_variables(vault: 'Vault', main_module):
     """
     Assigns significant bits to RPE variables, truncating them based on their attributes.
 
@@ -209,7 +209,7 @@ def add_sbits_to_rpe_variables(vault: 'Vault'):
     insert_variable_precision_after_subroutine_call(vault)
 
     # Insert a function for each module, where module variables will be assigned and id and a precision
-    insert_variable_precision_to_main_variable(main, vault)
+    insert_variable_precision_to_main_variable(main, vault, main_module)
 
 
 def _insert_check(if_condition, module_line, var_id, check=True):
@@ -788,7 +788,7 @@ def find_subprogram_lines(subprogram: Subprogram, module: 'Module'=None):
 
 ## PRIVATE
 
-def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault: 'Vault'):
+def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault: 'Vault', main_module):
     """
     Inserts truncation for all global variables with no first use tracking.
 
@@ -882,9 +882,11 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         insert_module = vault.modules['dummy_module']
 
     # If there is no module to import, we finish here
-    if insert_module is None:
+    if insert_module is None and not main_module:
         print("WARNING: No main program found; skipping module insertion.")
         return None
+    elif main_module:
+        insert_module = vault.modules[main_module]
 
     # Here, we try to find the proper place to insert the calls to asign sbits
     # This should happen after all variable declarations

@@ -64,6 +64,8 @@ def get_parser() -> argparse.ArgumentParser:
                         help="Extension of the files that will be processed.")
     parser.add_argument("--working-precision", nargs='+', default=None,
                         help="Name of the variables that are used as working precision specifiers (case insensitive). 'wp' is already taken into account.")
+    parser.add_argument("--main", required=True, type=str,
+                        help="Name of the main module in which we will insert the `read_precisions` calls.")
 
     return parser
 
@@ -87,6 +89,8 @@ def main():
     black_list_file = args.black_list_file
     extension = args.extension
     working_precision = args.working_precision
+    # ignore = args.ignore_unknown
+    main_module = args.main
     # Set working precision and add working-precision variables to the lookup table
     VariablePrecision.set_working_precision('dp')
     if working_precision is not None:
@@ -103,7 +107,7 @@ def main():
     preprocess_files_blacklist = load_list_of_files_to_keep_unmodified(black_list_file)
 
     # Format text + replace real declarations with type(rpe_var)
-    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist, extension=extension)
+    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist, extension=extension, main_module=main_module)
 
     # Generate the namelist
     vault.generate_namelist_precisions(namelist_path)
