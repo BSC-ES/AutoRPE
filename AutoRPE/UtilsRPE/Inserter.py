@@ -861,7 +861,7 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         # Store all subroutine names that will be call in nemogcm
         subroutine_calls += "CALL " + subroutine_name + "\n"
         # Store modules names, they will be added to the use statement of nemogcm
-        used_module += "USE " + module.name + "\n"
+        used_module += f"USE {module.name}, only : assign_sbits_{module.name}\n"
 
     # insert_module = vault.modules['nemogcm']
     #Trying to find the main module:
