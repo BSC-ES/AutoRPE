@@ -4,6 +4,7 @@ import AutoRPE.UtilsRPE.Error as Error
 class SourceFile:
     def __init__(self, _filename, extension, lines=[], dictionary_of_masked_string=None):
         self.path = _filename
+        self.module_name = self.path.split("/")[-1].split(".",1)[0]
         self.filename = self.path.split("/")[-1]
         for ext in extension:
             self.module_name = self.filename.split(".")[0]
@@ -12,6 +13,7 @@ class SourceFile:
         self.header_files = []
         self.dictionary_of_definition = {}
         self.dictionary_of_masked_string = {} if dictionary_of_masked_string is None else dictionary_of_masked_string
+        self.rpe_file = False   # We add in this attribute whether the file is an rpe-file and should be edited (True)
 
     def read_file(self, _filename, no_strip):
         try:

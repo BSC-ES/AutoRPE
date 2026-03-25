@@ -46,7 +46,9 @@ def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, black
     # Changes all the real declaration for RPE declaration
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
                                extension)
-    
+
+    implementer.update_files_from_blacklist()
+
     # Look for the precisions file among all modules
     implementer.vault.get_precisions_module()
 
@@ -131,7 +133,7 @@ class ImplementRPE:
                 if variable.is_used_in_external not in SourceManager.allowed_externals:
                     return True
             # Black list all the variables that belong to black listed modules
-            if variable.module.filename in self.blacklist:
+            if not variable.module.rpe_file:
                 return True
             # If it's a statement function (result variables are stored as variables, should we remove them? #TODO)
             if isinstance(variable.is_retval, Subprogram.Function):
@@ -148,7 +150,7 @@ class ImplementRPE:
         for hash_id in unchanged_variables_hash:
             var = self.vault.get_variable_from_hash(hash_id)
             for additional_var_hash in var.same_as:
-                if var.module.filename in self.blacklist:
+                if not var.module.rpe_file:
                     # Do not propagate if procedure has an interface for mixed or ought to have one
                     if var.procedure.name[-3:] in ['_dp', '_sp'] or var.procedure.name in ['sum3x3_2d',
                                                                                            'sum3x3_3d',
@@ -161,7 +163,7 @@ class ImplementRPE:
                     unchanged_variables_hash.append(additional_var_hash)
 
         for module in self.vault.modules.values():
-            if module.filename in self.blacklist:
+            if not module.rpe_file:
                 continue
             # print("\rReplacing real variables %i/%i  %20s" % (index + 1, n_of_file, source_file.filename), end="")
             # Replace real declarations with type(rpe_var)
@@ -1096,3 +1098,17 @@ class ImplementRPE:
                 except Error.DerivedTypeNotFound:
                     pass
         return None
+    
+    def update_files_from_blacklist(self, check_vars: bool = False):
+        """
+        Updates attribute "rpe_file" of the ImplementerRPE objects using the blacklist attribute
+        """
+        lowercase_blacklist = [elem.lower() for elem in self.blacklist]
+
+        for module in self.vault.modules.values():
+            if module.filename.lower() in lowercase_blacklist:
+                continue
+            else:
+                module.rpe_file = True
+        
+

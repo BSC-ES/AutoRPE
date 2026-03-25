@@ -54,7 +54,7 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     # but theory fails and compiler complains so I'll add it everywhere
     for module in vault.modules.values():
         # Avoid editing files in the blacklist:
-        if module.path in black_list or module.filename in black_list:
+        if not module.rpe_file:
             continue
         # If an additional precision module is needed, add it here
         if module.is_module and module.additional_precision_module:
@@ -810,6 +810,9 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     subroutine_calls = ""
     used_module = ""
     for module in vault.modules.values():
+        if not module.rpe_file:
+            continue
+        
         module_variables = [v for v in in_main if v.module == module]
         # There are no rpe global variable in this module: skip
         if not module_variables:
