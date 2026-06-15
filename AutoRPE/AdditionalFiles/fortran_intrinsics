@@ -213,7 +213,7 @@ NULLIFY,None,Disassociates a pointer from a target
 NUM_IMAGES,None,Number of images
 OPERATOR,None,Defines a generic interface for overloading intrinsic operators #TODO
 OR,None,Bitwise logical OR
-PACK,None,Pack an array into an array of rank one
+PACK,content_type,Pack an array into an array of rank one
 PARITY,None,Reduction with exclusive OR
 PERROR,None,Print system error message
 POPCNT,None,Number of bits set
