@@ -205,9 +205,6 @@ class ImplementRPE:
         self.fix_interfaces()
 
         for module in tqdm(self.vault.modules.values(), desc="Fixing modules"):
-            # Fix DATA assignations (they are not allowed on components of rpe_var types)
-            self.fix_data_assignations(module)
-
             # Fix all RPE variables declared with assignation
             self.fix_parameter_declaration(module)
 
@@ -231,6 +228,9 @@ class ImplementRPE:
 
             # Fix operations between rpe-cmplx vars!
             self.fix_complex_operations(module)
+
+            # Fix DATA assignations (they are not allowed on components of rpe_var types)
+            self.fix_data_assignations(module)
 
         self.fix_subprogram_calls()
 
