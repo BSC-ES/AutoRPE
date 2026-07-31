@@ -265,6 +265,10 @@ class Vault:
                         block = [module.get_subprogram(subprogram, subprogram_name)]
                     except Error.ProcedureNotFound:
                         # It might be that we have two subprograms with the same name, but one is the interfaced one
+                        # If the interfaced one corresponds to the same file as the call, we take that
+                        same_file_block = [bl for bl in block if bl.module == module]
+                        if same_file_block:
+                            return same_file_block[0]
                         block = sorted(block, key=lambda x: x.start_end[0])
                         # If the first one is a standalone subroutine and the second one is interfaced, we return the first:
                         if block[0].name.lower() in self.modules and block[1].interface_block:
