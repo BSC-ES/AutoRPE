@@ -47,6 +47,9 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
         # Add it after the main variables have been found, so as to add them to the variable dictionary as well
         vault.add_block(module.main)
 
+    # Update module.rpe_file attribue
+    vault.update_files_from_blacklist()
+
     # Adding info on internal declaration of subroutines
     vault.add_scope_info()
 

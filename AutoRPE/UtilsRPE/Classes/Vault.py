@@ -23,9 +23,10 @@ def load_vault(path):
         return None
 
 
-def create_database(path_to_sources: str, extension):
+def create_database(path_to_sources: str, extension, blacklist: list):
     # Initialize an empty database
     vault = Vault()
+    vault.blacklist = blacklist
     # Load all the files in the provided path with extension
     file_list = BasicFunctions.load_sources(path_to_sources, extension)
 
@@ -52,6 +53,7 @@ class Vault:
         self.variables_hash_table = {}
         self.indexed_variables = {}
         self.precision_modules = {}
+        self.blacklist = []
 
     def add_block(self, block, add_var=True):
         block_name_type = type(block).__name__
@@ -521,3 +523,16 @@ class Vault:
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}()"
+
+
+    def update_files_from_blacklist(self, check_vars: bool = False):
+        """
+        Updates attribute "rpe_file" of the ImplementerRPE objects using the blacklist attribute
+        """
+        lowercase_blacklist = [elem.lower() for elem in self.blacklist]
+
+        for module in self.modules.values():
+            if module.filename.lower() in lowercase_blacklist:
+                continue
+            else:
+                module.rpe_file = True

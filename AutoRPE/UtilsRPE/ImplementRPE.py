@@ -47,8 +47,6 @@ def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, black
     implementer = ImplementRPE(path_to_input_sources, path_to_output_sources, blacklist,
                                extension)
 
-    implementer.update_files_from_blacklist()
-
     # Look for the precisions file among all modules
     implementer.vault.get_precisions_module()
 
@@ -98,7 +96,7 @@ class ImplementRPE:
         self.output_path = path_to_output_sources
         self.blacklist = blacklist
         # Parse the sources and obtain all info in the output sources
-        self.vault = Vault.create_database(path_to_input_sources, extension)  
+        self.vault = Vault.create_database(path_to_input_sources, extension, self.blacklist)  
 
     def save_files(self):
         """
@@ -1098,17 +1096,3 @@ class ImplementRPE:
                 except Error.DerivedTypeNotFound:
                     pass
         return None
-    
-    def update_files_from_blacklist(self, check_vars: bool = False):
-        """
-        Updates attribute "rpe_file" of the ImplementerRPE objects using the blacklist attribute
-        """
-        lowercase_blacklist = [elem.lower() for elem in self.blacklist]
-
-        for module in self.vault.modules.values():
-            if module.filename.lower() in lowercase_blacklist:
-                continue
-            else:
-                module.rpe_file = True
-        
-
