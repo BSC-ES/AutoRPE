@@ -123,7 +123,7 @@ class ImplementRPE:
         blacklists and variable usage in external subprograms.
         """
         def ban_condition(variable):
-            if variable.is_parameter:
+            if variable.is_parameter or variable.is_banned:
                 return True
             if variable.is_used_in_external is not None:
                 # There are external subprograms which have an interface for mixed call

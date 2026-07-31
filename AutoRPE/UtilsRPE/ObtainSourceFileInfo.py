@@ -114,15 +114,29 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
 
     # Check that all external procedure are not just internal mispelled procedure
     check_external_function(vault)
-    # Fill var info on used in external
+
     for list_of_call in vault.dictionary_of_calls.values():
+        # Fill var info on used in external 
         if list_of_call[0].subprogram.is_external:
             for call in list_of_call:
                 for arg in call.arguments:
                     variable = arg.variable
                     if variable is not None:
                         variable.is_used_in_external = call.name
-
+        # Check if the call (any call from the list) corresponds to an interfaced subroutine, being called from
+        # a non-rpe file. In this case, make the argument variables banned (cannot be changed)
+        if any((not call.block.module.rpe_file) and call.subprogram.interface_block for call in list_of_call):
+            # Modify argument variables from the interfaced block:
+            for call in list_of_call:
+                for var in call.subprogram.dummy_arguments:
+                    var.is_banned = True
+            # Modify argument variables of the actual subroutine
+            if not call.subprogram.name.lower() in vault.modules.keys():
+                continue
+            subprogram = vault.modules[call.subprogram.name.lower()].subprogram[0]
+            for var in subprogram.dummy_arguments:
+                var.is_banned = True
+                
     # Update working precisions list
     VariablePrecision.update_working_precisions()
 
