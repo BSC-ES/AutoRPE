@@ -106,12 +106,14 @@ class ImplementRPE:
         content to disk.
         """
         for module in self.vault.modules.values():
-            module.save_file(self.output_path)
+            if module.rpe_file:
+                module.save_file(self.output_path)
     
     def format_output_files(self):
         for module in self.vault.modules.values():
-            module_file_path =  Path(self.output_path) / module.filename
-            format_fortran_content(module_file_path)
+            if module.rpe_file:
+                module_file_path =  Path(self.output_path) / module.filename
+                format_fortran_content(module_file_path)
 
     def replace_real_with_RPE_declaration(self):
         """
@@ -203,6 +205,9 @@ class ImplementRPE:
         self.fix_interfaces()
 
         for module in tqdm(self.vault.modules.values(), desc="Fixing modules"):
+            if not module.rpe_file:
+                continue
+
             # Fix all RPE variables declared with assignation
             self.fix_parameter_declaration(module)
 
