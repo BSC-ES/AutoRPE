@@ -505,7 +505,7 @@ class Vault:
         for module in self.modules.values():
             var_list_to_check = module.variables + [var for subprogram in module.subprogram if not isinstance(subprogram, Interface.Interface) for var in subprogram.variables]
             # Only grab those vars whose type appears in the lookup table (reals, basically)
-            var_list_to_check = [var for var in var_list_to_check if var.type in VariablePrecision.lookup_table]
+            var_list_to_check = [var for var in var_list_to_check if var.type and var.type in VariablePrecision.lookup_table]
             for variable in var_list_to_check:
                 module.used_kind_specifiers.add(variable.type)
                     
