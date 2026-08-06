@@ -1093,7 +1093,7 @@ class ImplementRPE:
     def _call_to_derived_type_constructor(self, line, module_name):
         line = MaskCreator.remove_literals(line)
         matches = re.finditer(RegexPattern.assignation_to_DT, line, flags=re.I)
-        if matches:
+        if matches and not re.search(RegexPattern.real_with_precision_declaration, line, re.I):
             for m in matches:
                 fun_name = m.groups()[0]
                 try:
