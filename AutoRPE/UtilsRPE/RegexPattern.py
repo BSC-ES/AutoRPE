@@ -21,7 +21,7 @@ name_occurrence = r'\s*\b%s\b'
 #### ARRAY
 # Matches simple array, and sliced array
 array = r"\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
-match_array_brackets = r"\w*\s*(\(\s*[\w,:\d\s+\-\*=]+\s*\))"
+match_array_brackets = r"[\w@]*\s*(\(\s*[\w@,:+\-\*= ]+\s*\))"
 # array(:)%b
 array_with_member = array + r"%\w+"
 #  array(:)%b(:)
