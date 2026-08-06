@@ -20,7 +20,7 @@ ASIND,None,Arcsine function, degrees
 ASINH,None,Inverse hyperbolic sine function
 ASSIGNMENT,None,Defines a generic interface for the assignment (=) operator #TODO
 ASSOCIATE,None,Block construct for naming expressions or variables
-ASSOCIATED,None,Status of a pointer or pointer/target pair
+ASSOCIATED,logical,Status of a pointer or pointer/target pair
 ATAN,None,Arctangent function
 ATAND,None,Arctangent function, degrees
 ATAN2,None,Arctangent function
@@ -174,7 +174,7 @@ LINK,None,Create a hard link
 LLE,None,Lexical less than or equal
 LLT,None,Lexical less than
 LNBLNK,None,Index of the last non-blank character in a string
-LOC,None,Returns the address of a variable
+LOC,integer,Returns the address of a variable
 LOG,content_type,Logarithm function
 LOG10,content_type,Base 10 logarithm function
 LOG_GAMMA,None,Logarithm of the Gamma function
