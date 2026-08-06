@@ -52,6 +52,7 @@ def clean(file):
     # Removes procedure attributes, such as 'elemental' or 'pure' (only the elemental is needed so far)
     remove_procedure_attribute(file)
 
+    join_external_function_arguments(file)
 
     # Put text back together
     file.update_module_lines()
@@ -110,6 +111,10 @@ def add_dimension_attribute(file):
         if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line, re.I) and not \
                 re.search(RegexPattern.general_allocation, _line, re.I):
             attributes, argument = _line.split("::")
+            if "character" in attributes.lower() and "*(*)" in argument.strip():
+                argument = argument.strip().replace("*(*)", "")
+                attributes = re.sub("CHARACTER", "CHARACTER(*)", attributes, re.I)
+                file.lines[_index] = attributes.strip() + " :: "+ argument.strip()
             if argument.count("(") and not argument.count("="):
                 var_name, dimension = argument.split("(", 1)
                 # if dimension.count("*"):
@@ -291,3 +296,15 @@ def remove_procedure_attribute(file, attribute_list=None):
         found_matches = [f_  for attribute in attribute_list for f_ in re.findall(pattern % attribute, line, flags=re.I) ]
         for match in found_matches:
             file.lines[line_index] = re.sub(rf"\b{match}\s\b", "", line, flags=re.IGNORECASE)
+
+
+def join_external_function_arguments(file):
+    """
+    Joins declaration of external function inside subroutine when its given in two lines
+    """
+    for _index, _line in enumerate(file.lines):
+        #match = re.search(r"^(\s*external|optional)\s+([\w,\s]+)\s*$", _line, re.I)
+        match = re.search(r"^\s*external.*\s+(\w+)\s*$", _line, re.I)
+        if match:
+            attributes, argument = " ".join(_line.split(" ")[:-1]), _line.split(" ")[-1]
+            file.lines[_index] = f"{attributes} :: {argument}"
