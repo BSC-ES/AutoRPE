@@ -114,7 +114,7 @@ def add_dimension_attribute(file):
                 var_name, dimension = argument.split("(", 1)
                 # if dimension.count("*"):
                 #     dimension = dimension.replace("*", ":")
-                file.lines[_index] = attributes.replace("::", "") + ", DIMENSION(" + dimension + " :: " + var_name
+                file.lines[_index] = attributes.replace("::", "") + ", DIMENSION(" + dimension + " :: " + var_name  # First replace is not needed
 
 
 # Split lbc_lnk function calls, with one variable for line, so to avoid cast and incompatibility
