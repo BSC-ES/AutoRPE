@@ -326,7 +326,10 @@ class Vault:
                         used_var = module.split("only")[1].replace(":", "").strip()
                         used_module_name = module.split("only")[0].replace(",", "").strip()
                         for var in used_var.split(","):
-                            used_module = self.modules[used_module_name]
+                            try:
+                                used_module = self.modules[used_module_name]
+                            except KeyError:
+                                continue  #externals #TODO: find a more robust way
                             variable = [v for v in used_module.variables if v.name.lower() == var.strip().lower()]
                             if variable:
                                 list_of_accessible_variables.append(variable[0])
