@@ -754,7 +754,9 @@ class ImplementRPE:
 
             # Look for match indexes
             matches_start_list = [i.start(1) for i in re.finditer(RegexPattern.call_to_function, mask_line, re.I)
-                                  if i.group(1).lower() in list_of_intrinsics_2fix and i.group(1).lower() not in list_of_same_kind_intrinsics]
+                                  if i.group(1).lower() in list_of_intrinsics_2fix
+                                     and i.group(1).lower() not in list_of_same_kind_intrinsics
+                                     and not re.search(rf"%{i.group(1)}\b", mask_line, re.I)]
 
             for start in matches_start_list[::-1]:
                 # Save the piece that need change
