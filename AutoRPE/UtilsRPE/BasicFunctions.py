@@ -518,20 +518,20 @@ def remove_indexing(content: str):
     # If there are not brackets, there is no indexing
     if not content.count("("):
         # Case of a recursive call
-        content = content.replace("XXX", "%")
+        content = content.replace("@@@", "%")
         return content
     # If the variable is already a simple name
     if re.match(RegexPattern.variable, content):
         # Case of a recursive call
-        content = content.replace("XXX", "%")
+        content = content.replace("@@@", "%")
         return content
     # If is a simple array with indexing
     # TODO: check if "is_array" condition should be True or it is enough with not being False
     if NatureDeterminer.is_array(content):
         # Case of a recursive call
-        return content[:content.index("(")].replace("XXX", "%")
+        return content[:content.index("(")].replace("@@@", "%")
     # Avoid problem with structure used as index
-    content = content.replace("%", "XXX")
+    content = content.replace("%", "@@@")
     # Used to avoid recursion error
     clean_content = content
     # Replace hardcoded array
@@ -550,7 +550,7 @@ def remove_indexing(content: str):
             return remove_indexing(clean_content)
 
     # Reinsert structure markers
-    clean_content = clean_content.replace("XXX", "%")
+    clean_content = clean_content.replace("@@@", "%")
     return clean_content
 
 
