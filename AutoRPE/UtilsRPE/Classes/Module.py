@@ -126,8 +126,9 @@ class Module(SourceFile.SourceFile):
             _pattern = RegexPattern.type_declaration
             _group_idx = 3
             _block_type = "DerivedType"
-        # We are changing block
-        if _pattern is not None:
+        # We are changing block (scoping units can also end with a single "end" statement, so in
+        # this case _pattern will be None):
+        if _pattern is not None or re.search(r"^s*end\s*$", _line, re.I):
             # We are exiting a block, get up one level in stack
             if _line.lower().find("end") == 0:
                 block_stack.pop()

@@ -431,7 +431,9 @@ def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
     associated_elements = []
     in_block = 0
     for line in module_lines:
-        if re.search(r"end\s+(subroutine|function)\b", line, re.I):
+        # Scoping blocks do not need the "function/subroutine" keyword after end to work properly,
+        # so we need to take those cases into account as well:
+        if re.search(r"end\s+(subroutine|function)\b", line, re.I) or (in_block and re.match(r"\s*end\s*$",line,re.I)):
             in_block -= 1
         elif re.search(r"(subroutine|function)\s+\w+\s*\(*", line, re.I):
             in_block += 1            
@@ -501,8 +503,14 @@ def find_subroutines(module, vault):
                     message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' doesn't have the subroutine name."
                     logger.warning(message)
                     # Trying to find the corresponding end_subroutine
-                    subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
-                                      if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
+                    try:
+                        subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
+                                        if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
+                    except IndexError:
+                        message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' only contains an 'END' statement."
+                        logger.warning(message)
+                        subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
+                                                                if re.search(r'\bend\s*$', l, re.I)][0]
                 except IndexError as err:
                     raise Error.SubprogramNotFound(
                         'The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(
