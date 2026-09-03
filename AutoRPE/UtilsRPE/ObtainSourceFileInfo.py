@@ -133,7 +133,9 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
             # Modify argument variables of the actual subroutine
             if not call.subprogram.name.lower() in vault.modules.keys():
                 continue
-            subprogram = vault.modules[call.subprogram.name.lower()].subprogram[0]
+            subprogram = next((s for s in vault.modules[call.subprogram.name.lower()].subprogram if s.name.lower() == call.subprogram.name.lower()), None)
+            if not subprogram:
+                continue
             for var in subprogram.dummy_arguments:
                 var.is_banned = True
                 
