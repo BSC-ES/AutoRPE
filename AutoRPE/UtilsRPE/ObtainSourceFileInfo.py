@@ -467,9 +467,14 @@ def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
     for item in associated_elements:
         if item[0] in output_associated_elements:
             # This happens in cases where there are subroutines declared within subroutines, and they both associate variables
-            # with the same name. Now in_block variable is used to avoid to store associated elements from inner subprogram in the
-            # parent one.
-            raise NotImplementedError("This should not happen i think!")
+            # with the same name.
+            # Update1: Now "in_block" variable is used to avoid to store associated elements from
+            # inner subprogram in the parent one.
+            # Update2: This actually does happen, when in the source code a variables is associated twice (by mistake?). Now, we
+            # will only raise this error if the Y part in X=>Y doesn't match the previously associated one.
+            # TODO: check if this is correct
+            if item[1] != output_associated_elements[item[0]]:
+                raise NotImplementedError("This should not happen i think!")
         output_associated_elements[item[0]] = item[1]
 
     return output_associated_elements 
