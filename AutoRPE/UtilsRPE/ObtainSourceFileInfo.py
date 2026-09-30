@@ -47,6 +47,18 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
         # Add it after the main variables have been found, so as to add them to the variable dictionary as well
         vault.add_block(module.main)
 
+    # Handle dependencies between subroutine and interfaced subroutine
+    for subprogram_name in vault.block_dictionary["SubRoutine"]:
+        if len(vault.block_dictionary["SubRoutine"][subprogram_name]) <= 1:
+            continue
+        actual_subprogram = next((sp for sp in vault.block_dictionary["SubRoutine"][subprogram_name] if not sp.interface_block),
+                                    None)
+        if not actual_subprogram:
+            continue
+        for subpr in vault.block_dictionary["SubRoutine"][subprogram_name]:
+            if subpr.interface_block:
+                subpr.interface_block = actual_subprogram
+
     # Update module.rpe_file attribue
     vault.update_files_from_blacklist()
 
