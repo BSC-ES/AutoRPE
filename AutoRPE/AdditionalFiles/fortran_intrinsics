@@ -142,7 +142,7 @@ IARGC,None,Get the number of command line arguments
 IBCLR,None,Clear bit
 IBITS,None,Bit extraction
 IBSET,None,Set bit
-ICHAR,None,Character-to-integer conversion function
+ICHAR,integer,Character-to-integer conversion function
 IDATE,None,Current local time (day/month/year)
 IEOR,integer,Bitwise logical exclusive or
 IERRNO,None,Function to get the last system error number
