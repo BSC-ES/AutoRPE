@@ -1,6 +1,7 @@
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.Error import VariableNotFound
+from AutoRPE.UtilsRPE.Classes.Subprogram import Subprogram
 import networkx as nx
 from tqdm import tqdm
 
@@ -93,6 +94,15 @@ def track_dependencies(vault: 'Vault', graph: nx.Graph, var_type: str):
                 create_nodes([arg, dummy_var], graph)
                 # Add edges
                 create_edges(arg, dummy_var, graph)
+
+            if isinstance(call.subprogram.interface_block, Subprogram):
+                node = [[da, da_interfaced] for da, da_interfaced in zip(call.subprogram.interface_block.dummy_arguments, call.dummy_arguments)
+                        if da.type in var_type]
+                for arg, arg_interface in node:
+                    # Create nodes
+                    create_nodes([arg, arg_interface], graph)
+                    # Add edges
+                    create_edges(arg, arg_interface, graph)
 
     modules_pbar = tqdm(vault.modules.values(), total=total, desc="Tracking dependencies", mininterval=0.05)
     for module in modules_pbar:
