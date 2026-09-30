@@ -107,7 +107,7 @@ precision_of_real_declaration = r'real\s*\(\s*((kind\s*=|)\s*(\w+))\s*\)'
 
 # Variables declared with traditional style without ::
 traditional_declaration_pattern = (
-    r'^\s*\b(real|integer|logical|character)\b\s*\**'  # Match the data type with word boundaries
+    r'^\s*\b(type|real|integer|logical|character)\b\s*\**'  # Match the data type with word boundaries
     r'(\(.*?\))?\s*'                               # Match optional kind or len (e.g., "(kind=8)", "(len=255)")
     r'(,\s*dimension\(.*?\))?\s*'                  # Match optional dimension attribute
     r'(\w.*)$'                                     # Match variable names (with optional parentheses for indexing)
