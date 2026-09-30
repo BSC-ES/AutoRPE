@@ -455,7 +455,8 @@ def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
             continue
         if re.search(r"\bassociate\s*\(", line, re.I):
             # There is an associate statement
-            current_elements = re.sub(r"\bassociate\s*\(\s*|\s*\)\s*","",line,flags=re.I).split(",")
+            items_line = re.sub(r"\bassociate\s*\(\s*|\s*\)\s*$","", line, flags=re.I)
+            current_elements = [item.strip() for item in re.split(r',(?![^\(]*\))', items_line)]
             associated_elements.extend(current_elements)
     for indx, element in enumerate(associated_elements):
         associated_elements[indx] = [elem.strip() for elem in element.split("=>")]
