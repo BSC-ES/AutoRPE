@@ -305,6 +305,6 @@ def join_external_function_arguments(file):
     for _index, _line in enumerate(file.lines):
         #match = re.search(r"^(\s*external|optional)\s+([\w,\s]+)\s*$", _line, re.I)
         match = re.search(r"^\s*external.*\s+(\w+)\s*$", _line, re.I)
-        if match:
+        if match and not "::" in _line:
             attributes, argument = " ".join(_line.split(" ")[:-1]), _line.split(" ")[-1]
             file.lines[_index] = f"{attributes} :: {argument}"
