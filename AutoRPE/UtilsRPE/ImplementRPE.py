@@ -1090,16 +1090,41 @@ class ImplementRPE:
             string = Inserter.replace_variable_exact_match(el, el + "%val", string)
         return string
 
-    def _call_to_derived_type_constructor(self, line, module_name):
+    def _call_to_derived_type_constructor(self, line, module, line_index):
         line = MaskCreator.remove_literals(line)
         matches = re.finditer(RegexPattern.assignation_to_DT, line, flags=re.I)
-        if matches and not re.search(RegexPattern.real_with_precision_declaration, line, re.I):
-            for m in matches:
-                fun_name = m.groups()[0]
+        # Reject of the line matches a real declaration
+        if not matches or re.search(RegexPattern.real_with_precision_declaration, line, re.I):
+            return None
+
+        for _indx, m in enumerate(matches):
+            fun_name = m.groups()[0]
+            # Look for the derived type in vault
+            derived_type = self.vault.get_derived_type_constructor(fun_name)
+            if not derived_type:
+                break
+            # We need to check that it is actually a constructor call, and not a function/interface call.
+            # For that, we need to check for matching arguments/keywords
+            arguments_part = BasicFunctions.close_brackets("".join(line.split(fun_name)[_indx+1:]))
+            called_arguments = CallManager.find_call_arguments(arguments_part)
+            if len(called_arguments) > len(derived_type.members):
+                break
+            # If keywords are used and their names do not match the member names, it wont be a construcor call
+            member_names = [m.name for m in derived_type.members]
+            keywords = [argument.split("=")[0].strip() for argument in called_arguments if NatureDeterminer.is_keyword_argument(argument)]
+            if any(kw not in member_names for kw in keywords):
+                break
+            # Check we are not misreading a variable with the same name as the derived type
+            if re.search(RegexPattern.array, f"{fun_name}{arguments_part}", re.I):
+                block = module.get_block_by_line_index(line_index)
                 try:
-                    derived_type = self.vault.get_derived_type_constructor(fun_name)
-                    if derived_type:
-                        return derived_type
-                except Error.DerivedTypeNotFound:
-                    pass
+                    var = Getter.get_variable(fun_name, block, self.vault)
+                    continue
+                except Error.VariableNotFound:
+                    return derived_type
+            # If the argument types don't match, it cannot be a constructor either TODO
+
+            # Else, return the derived type
+            return derived_type
+                
         return None
