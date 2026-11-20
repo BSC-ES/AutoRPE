@@ -671,7 +671,11 @@ class ImplementRPE:
         line = line_info.line
         pattern = re.compile(r"\breal\s*\(", re.I)
         start_indexes = [m.start() for m in pattern.finditer(MaskCreator.mask_literal(line))]
-        for start in reversed(start_indexes):
+        i = 0 # some start indexes are updated during the loop. this could be fixed by modifying
+              # the replace variable exact match function also, because sometimes this function
+              # substitutes two appearances at once. #TODO
+        while i < len(start_indexes):
+            start = start_indexes[-i-1]
             # we just handle a call at a time
             function_call = BasicFunctions.close_brackets(line[start:])
             new_function_call = function_call
@@ -706,6 +710,8 @@ class ImplementRPE:
                 new_function_call = Inserter.replace_variable_exact_match(argument, f"{argument}, KIND={wp_specifier}", new_function_call)
             
             line = Inserter.replace_variable_exact_match(function_call, new_function_call, line)
+            start_indexes = [m.start() for m in pattern.finditer(MaskCreator.mask_literal(line))]
+            i = i+1
         return line
 
     
