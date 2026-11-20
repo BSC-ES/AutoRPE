@@ -27,7 +27,7 @@ list_of_intrinsics_2fix = SourceManager.list_of_intrinsics_2fix
 list_of_same_kind_intrinsics = SourceManager.same_kind_intrinsics
 
 def Implement_RPE(path_to_input_sources: str, path_to_output_sources: str, blacklist: list[str],
-                  extension:list[str], main_module) -> ImplementRPE.vault:
+                  extension:list[str], main_module:str = None) -> ImplementRPE.vault:
     """
     Implements the Reduced Precision Emulator (RPE) for the source code located in `path_to_input_sources`
     and stores the modified sources in `path_to_output_sources`. Additionally, a database (referred to as
