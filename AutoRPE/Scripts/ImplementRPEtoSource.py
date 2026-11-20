@@ -64,7 +64,7 @@ def get_parser() -> argparse.ArgumentParser:
                         help="Extension of the files that will be processed.")
     parser.add_argument("--working-precision", nargs='+', default=None,
                         help="Name of the variables that are used as working precision specifiers (case insensitive). 'wp' is already taken into account.")
-    parser.add_argument("--main", required=True, type=str,
+    parser.add_argument("--main", type=str, default=None,
                         help="Name of the main module in which we will insert the `read_precisions` calls.")
 
     return parser
