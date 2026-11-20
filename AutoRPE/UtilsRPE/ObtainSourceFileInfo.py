@@ -621,6 +621,9 @@ def fill_line_info_call(vault: 'Vault'):
                 # Search for functions
                 try:
                     called_functions = CallManager.get_function(line_part, block, vault)
+                except Error.MisclassifiedDerivedType:
+                    # We were trying to classify a Derived Type constructor as a function call
+                    continue
                 except Error.ProcedureNotFound as unknown_subroutines_calls:
                     # If unknown function was found add it to vault
                     add_external_subprogram(unknown_subroutines_calls, vault)

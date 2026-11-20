@@ -387,7 +387,7 @@ class ImplementRPE:
             module: The module object containing the lines of source code to modify.
         """
         for line_index, line in enumerate(module.lines):
-            called_derived_type = self._call_to_derived_type_constructor(line, module.module_name)
+            called_derived_type = self._call_to_derived_type_constructor(line, module, line_index)
             if called_derived_type and not called_derived_type.is_external:
                 # Find call to type constructor
                 constructor_call = BasicFunctions.close_brackets(
