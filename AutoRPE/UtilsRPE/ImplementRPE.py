@@ -816,6 +816,14 @@ class ImplementRPE:
                             # If its a regular fixed variable just continue
                             continue
                         split_elements = []
+                        src = []
+                        if NatureDeterminer.has_implied_loop(arg, src):
+                            arguments.extend(src)
+                            arguments_info = {_arg : (NatureDeterminer.is_a_number(_arg),
+                                                                     Getter.get_type_of_contents(_arg, module.line_info[_index].block, self.vault)) for _arg in arguments
+                                                                     if "ALREADY_FIXED" not in _arg}
+                            continue
+
                         if NatureDeterminer.has_operations(arg, split_elements):
                             # Split elements, removing the arguments already fixed, adding the others to the loop
                             arguments.extend([el for el in split_elements if not el.count("ALREADY_FIXED_")])
