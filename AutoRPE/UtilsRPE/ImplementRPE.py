@@ -687,10 +687,20 @@ class ImplementRPE:
                     argument_list = operands
                 else:
                     argument_list = [argument]
-                for arg in [rpe_arg for rpe_arg in argument_list if Getter.get_type_of_contents(rpe_arg, line_info.block, self.vault) == "rpe_var"]:
-                    new_function_call = Inserter.replace_variable_exact_match(arg, f"{arg}%val", new_function_call)
-                    argument = Inserter.replace_variable_exact_match(arg, f"{arg}%val", argument)
 
+                rpe_arguments_list = [rpe_arg for rpe_arg in argument_list if Getter.get_type_of_contents(rpe_arg, line_info.block, self.vault) == "rpe_var"]
+                ordered_argument_list = sorted(argument_list, key=len, reverse=True)
+                placeholder_dict = {}
+                for arg in ordered_argument_list:
+                    modified_arg = arg
+                    if arg in rpe_arguments_list:
+                        modified_arg = f"{arg}%val"
+                    placeholder = MaskCreator._key_gen(modified_arg, placeholder_dict)
+                    placeholder_dict[placeholder] = modified_arg
+                    new_function_call = Inserter.replace_variable_exact_match(arg, placeholder, new_function_call)
+                    argument = Inserter.replace_variable_exact_match(arg, placeholder, argument)
+                argument = MaskCreator.unmask_from_dict(argument, placeholder_dict)
+                new_function_call = MaskCreator.unmask_from_dict(new_function_call, placeholder_dict)
             # If no specifier is used, we should add one
             if kind_specifier is None and wp_specifier:
                 new_function_call = Inserter.replace_variable_exact_match(argument, f"{argument}, KIND={wp_specifier}", new_function_call)
