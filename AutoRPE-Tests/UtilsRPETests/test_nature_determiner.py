@@ -52,6 +52,20 @@ def test_has_operations_4():
         operands = []
         assert NatureDeterminer.has_operations(string, operands) and operands == yes_cases[string]
 
+def test_has_operations_5():
+    """
+    This test's goal is to check that the string is not modified (removed white spaces) when retrieving
+    the operands, as this is causing some issues when doing replacements in strings.
+    """
+    cases = {
+        "zCdN_f(:,:) * f_m_louis( zu, RiB(:,:), zCdN_f(:,:), zz0_f(:,:) )" : ["zCdN_f(:,:)",
+                                                                              "f_m_louis( zu, RiB(:,:), zCdN_f(:,:), zz0_f(:,:) )"]
+    }
+
+    for string in cases:
+        operands = []
+        assert NatureDeterminer.has_operations(string, operands) and operands == cases[string]
+
 def test_has_intrinsics():
     string = 'MAXVAL(zCu_cfl%val,dim=3)'
     assert NatureDeterminer.has_intrinsics(string)
