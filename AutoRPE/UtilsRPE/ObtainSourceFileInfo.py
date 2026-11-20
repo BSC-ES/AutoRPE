@@ -911,14 +911,16 @@ def find_statement_functions(module: Module, vault: 'Vault'):
             # At this point, we should consider this a statement function, right?
             # We look for the dummy arguments first (declared in the scope of this block, not in the function itself)
             dummy_arguments = []
-            for arg_name in arguments:
+            for _indx, arg_name in enumerate(arguments):
                 variable = [var for var in module.variables if var.name == arg_name]
                 if in_block:
                     variable += [var for var in block.variables if var.name == arg_name]
                 if not variable:
                     print("This should not happen no??")
                     raise Exception
-                dummy_arguments.append(Subprogram.Argument(arg_name, _type=variable[0].type, var=variable[0]))
+                variable[0].position = _indx
+                variable[0].intent = "in"
+                dummy_arguments.append(variable[0])
 
             # Create function object, like a regular function
             function = Subprogram.Function(function_name, module)
