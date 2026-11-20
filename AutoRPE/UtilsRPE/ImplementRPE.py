@@ -657,7 +657,7 @@ class ImplementRPE:
             for _indx, line in enumerate(module.lines[subpr.start_end[0]:], start=subpr.start_end[0]):
                 if re.match(rf"\s*{subpr.name}\s*\(", line, re.I):
                     # Fix arguments of type rpe_var
-                    vars_to_fix = [arg.variable for arg in subpr.dummy_arguments if arg.variable and arg.variable.type == "rpe_var"]
+                    vars_to_fix = [var for var in subpr.dummy_arguments if var.type == "rpe_var"]
                     for var in vars_to_fix:
                         str_to_fix = "".join(line.split("=")[1:])
                         fixed_str = re.sub(rf"\b{var.name}\b", f"{var.name}%val", str_to_fix, flags=re.I)
