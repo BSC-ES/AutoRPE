@@ -266,8 +266,6 @@ def has_operations(string: str, operand=None):
     # Check if string is just white spaces
     if not string.strip():
         return False
-    else:
-        string = string.replace(" ", "")
 
     if is_array(string):
         return False
