@@ -248,6 +248,18 @@ def is_array(contents: str):
     return False
 
 
+def has_implied_loop(string: str, src=None):
+    """
+    Checks if the array constructor has an implied loop. If source is not None,
+    it will return the 
+    """
+    match_ = re.search(RegexPattern.array_implied_loop, string, re.I)
+    if match_:
+        src.append(match_.group(1))
+        return True
+    return False
+
+
 def has_operations(string: str, operand=None):
     """
     Checks if the string contains mathematical operations and optionally splits the operands.

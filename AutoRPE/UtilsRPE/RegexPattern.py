@@ -26,6 +26,7 @@ match_array_brackets = r"[\w@]*\s*(\(\s*[\w@,:+\-\*= ]+\s*\))"
 array_with_member = array + r"%\w+"
 #  array(:)%b(:)
 array_with_array_member = array + "%" + array
+array_implied_loop = r'\(/\s*\((.*?),\s*\w+\s*=\s*[^)]*\)\s*/\)'
 
 # Match with key word argument
 key_word_argument = r"^[^()'\"=]*=[^=>]"  # the ">" is added to also avoid reading pointers as keyword args
