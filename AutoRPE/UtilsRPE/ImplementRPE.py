@@ -491,8 +491,11 @@ class ImplementRPE:
                     else:
                         if argument in SourceManager.allowed_externals:
                             continue
-                        argument_type = Getter.get_type_of_contents(argument, module.line_info[l_index].block,
-                                                                    self.vault)
+                        try:
+                            argument_type = Getter.get_type_of_contents(argument, module.line_info[l_index].block,
+                                                                        self.vault)
+                        except Error.DerivedTypeNotFound:
+                            continue  #TODO (this is a workaround, it has happened once so far)
                         if argument_type == "rpe_var":
                             arguments[argument_index] = "real( %s )" % argument
                 module.lines[l_index] = write_statement + " " + ", ".join(arguments)
