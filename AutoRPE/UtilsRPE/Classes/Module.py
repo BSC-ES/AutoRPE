@@ -166,6 +166,15 @@ class Module(SourceFile.SourceFile):
 
         return None
 
+    def get_block_by_line_index(self, line_index: int):
+        """
+        Given the line index within a module, it returns the block (Subprogram) the line belongs to.
+        """
+        for subprogram in self.subprogram:
+            start_line, end_line = subprogram.start_end
+            if start_line <= line_index and end_line >= line_index:
+                return subprogram
+
     def get_variable(self, var_name, procedure_name):
         try:
             var = [var for var in self.variables if var_name.lower() == var.name.lower() and procedure_name.lower() == var.procedure.name.lower()][0]
