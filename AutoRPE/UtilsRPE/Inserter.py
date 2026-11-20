@@ -93,6 +93,8 @@ def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     # TODO: In the future, we should read these in the `find_interfaces` function, like it is done
     # for the abstract ones. For now, we do this by checking if interface_block = True
     for module in vault.modules.values():
+        if not module.rpe_file:
+            continue
         if module.path in black_list or module.filename in black_list:
             continue
         for subprogram in module.subprogram:
