@@ -214,10 +214,11 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     if matches:
         for m in matches:
             subprogram_name = m.group(1)
+            same_name_derived_type = False
 
             # Try to look for a reachable variable with the same name
             var = procedure.get_variable_by_name(subprogram_name)
-            if var is not None:
+            if var and not isinstance(var.is_retval, Subprogram.Function):
                 continue
 
             # Exclude intrinsics functions or subroutines
@@ -226,7 +227,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
 
             # Exclude derived types constructors
             if subprogram_name in vault.block_dictionary['DerivedType']:
-                continue
+                same_name_derived_type = True
 
             # Get the actual call
             call = re.sub(r'\bcall\b', '', BasicFunctions.close_brackets(string[m.start():]), flags=re.I).strip()
@@ -259,10 +260,16 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
             if not isinstance(subprogram, procedure_type):
                 # Search for the correct subprogram
                 if isinstance(subprogram, Interface.Interface):
-                    subprogram = Getter.get_interface(called_arguments,
-                                                      interface=subprogram,
-                                                      block=procedure,
-                                                      vault=vault)
+                    try:
+                        subprogram = Getter.get_interface(called_arguments,
+                                                        interface=subprogram,
+                                                        block=procedure,
+                                                        vault=vault)
+                    except Error.InterfaceNotFound:
+                        if same_name_derived_type:
+                            raise Error.MisclassifiedDerivedType
+                        else:
+                            raise Error.InterfaceNotFound
                     # If the subprogram is not of the correct type, skip the occurrence
                     if not isinstance(subprogram, procedure_type):
                         continue
