@@ -207,7 +207,8 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     # Check is not a function or subroutine declaration, to avoid matching with functions syntax
     if re.search(RegexPattern.subprogram_declaration, string, re.I):
         return to_return
-
+    if re.search(RegexPattern.statement_function, string, re.I) and not NatureDeterminer.is_executable_statement(string):
+        return to_return
     # Avoid structures to be identified as subprogram
     purged_string = MaskCreator.mask_arrays_and_structures(string, only_structures=True)
     matches = [m for m in re.finditer(regex_pattern, purged_string, flags=re.I)]
