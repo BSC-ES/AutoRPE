@@ -10,9 +10,9 @@ subroutine simple_function(x, y, z)
     real, intent(in) :: x, y
     real, intent(out) :: z
     ! local
-    real :: F, x_tmp, y_tmp
+    real :: F, x_tmp, y_tmp, u
     ! functions
-    F(x) = 10.0 * x  ! my statement function
+    F(u) = 10.0 * u  ! my statement function
 
     x_tmp = F(x)
     y_tmp = F(y)

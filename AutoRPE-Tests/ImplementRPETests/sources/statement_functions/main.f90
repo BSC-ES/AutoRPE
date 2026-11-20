@@ -2,7 +2,9 @@ program test_statement_functions
 
 use function_mod
 
-real :: value, g
+implicit none
+
+real :: value, g, x, y
 
 ! another statement function:
 
