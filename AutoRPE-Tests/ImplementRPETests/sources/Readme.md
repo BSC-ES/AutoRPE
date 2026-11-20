@@ -1,1 +1,11 @@
 This folder contains different dummy cases that can be used to test the tool.
+- simplest: simple dummy program for a minimum test.
+- function: simple program with a function call and subroutine call.
+- blacklist\_files: to test that the blacklist file is correctly read by the tool.
+- external: to test that external subprograms are properly handled.
+- reshape: small program to make sure the "reshape" intrinsic is handled correctly.
+- associate: example using associated variables, to test they are being correctly read and accessed.
+- struct: examples of simple derived types, using precision specifiers, to test that types are properly parsed and fixed.
+- derived\_types: additional examples with derived types, also handling cases where a type has the same name as a function.
+- statement\_functions: to test that statement functions are properly identified and fixed.
+- lorenz: example of a simple lorenz program, used as a toy-model.
