@@ -275,7 +275,7 @@ def find_subprogram_declaration(module: Module, _subprogram_start: int, _subprog
     return _all_declaration
 
 
-def add_struct_members(file: File, structure: Procedure.DerivedType):
+def add_struct_members(file: 'SourceFile', structure: Procedure.DerivedType):
     """
     Adds members of a structure to the main routine of the file. Given a structure, this method
     finds its members and adds them as variables to the 'main' routine of the provided file, if available.
