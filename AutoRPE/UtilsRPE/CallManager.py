@@ -379,7 +379,7 @@ class SubprogramCall:
     
 
     @call.setter
-    def call(self, updated_call):
+    def call(self, updated_call: str):
         """
         Updates the subprogram call in the source code.
 
@@ -411,7 +411,7 @@ class SubprogramCall:
                 clean_line()
                 logger.warning(f"Variable {du.name!r} should have intent in {self.subprogram.name}")
 
-    def fill_dummy_arg(self, call=None):
+    def fill_dummy_arg(self, call: str=None):
         """
         Populates the list of dummy arguments for the subprogram call.
 
@@ -435,12 +435,12 @@ class SubprogramCall:
                     dummy_var = self.subprogram.get_variable_by_position(index)
                 self.dummy_arguments.append(dummy_var)
 
-    def update_actual_arguments(self, vault, call=None):
+    def update_actual_arguments(self, vault: Vault, call: str=None):
         """
         Updates the list of actual arguments for the subprogram call.
 
         Parameters:
-            vault: The vault object containing metadata about the code.
+            vault (Vault): The vault object containing metadata about the code.
             call (str, optional): The string representation of the call. If not provided,
                                 the existing call in the object is used.
         """

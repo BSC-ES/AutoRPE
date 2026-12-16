@@ -275,14 +275,14 @@ def find_subprogram_declaration(module: Module, _subprogram_start: int, _subprog
     return _all_declaration
 
 
-def add_struct_members(file, structure):
+def add_struct_members(file: File, structure: Procedure.DerivedType):
     """
     Adds members of a structure to the main routine of the file. Given a structure, this method
     finds its members and adds them as variables to the 'main' routine of the provided file, if available.
 
     Parameters:
         file (File): The file object containing the structure and routines.
-        structure (Structure): The structure object containing variables to be added to the main routine.
+        structure (DerivedType): The structure object containing variables to be added to the main routine.
 
     Returns:
         None
@@ -309,8 +309,8 @@ def add_struct_members(file, structure):
         print("Main not found for structure %s", structure.name)
 
 
-def create_subprogram(module, header, routine_name, dummy_arguments, var_declarations, used_modules,
-                      subprogram_type):
+def create_subprogram(module: Module, header: str, routine_name: str, dummy_arguments: list[str], var_declarations: list[str], used_modules: list[str],
+                      subprogram_type: Subprogram):
     """
     Creates a subprogram (function or subroutine) with its associated variables and attributes.
 
@@ -479,7 +479,7 @@ def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
 
     return output_associated_elements 
 
-def find_subroutines(module, vault):
+def find_subroutines(module: Module, vault: 'Vault'):
     """
     Finds subroutine declarations within a module, extracts their attributes, and stores them in the vault.
 
@@ -567,7 +567,7 @@ def find_subroutines(module, vault):
             module.subprogram.append(subroutine)
 
 
-def add_external_subprogram(unknown_calls, vault: 'Vault'):
+def add_external_subprogram(unknown_calls: CallManager.SubprogramCall, vault: 'Vault'):
     """
     Adds external subprogram calls to the vault, marking variables used in external subprograms.
 
@@ -575,7 +575,7 @@ def add_external_subprogram(unknown_calls, vault: 'Vault'):
     these calls as involved in external subprograms.
 
     Parameters:
-        unknown_calls (UnknownCalls): The object containing subprogram calls that are not yet recognized.
+        unknown_calls (SubprogramCall): The object containing subprogram calls that are not yet recognized.
         vault (Vault): The vault object where subprogram call information and associated variables are stored.
 
     Returns:
@@ -1100,8 +1100,21 @@ def find_functions(module: Module, vault: 'Vault'):
             vault.add_block(function)
             module.subprogram.append(function)
 
+
 def _create_interface(module: Module, interface_name: str, interfaced_procedure: list[str], vault: 'Vault',
                       is_abstract: bool, start_end=None):
+    """
+    Create an interface, associate its procedures and register it in the vault.
+
+    Parameters:
+        module (Module): Module containing the interface.
+        interface_name (str): Name of the interface.
+        interfaced_procedure (list[str]): Names of the associated procedures.
+        vault (Vault): Vault containing the procedures and interfaces.
+        is_abstract (bool): Whether the interface is abstract.
+        start_end (list[int], optional): Start and end line indices of
+            the interface. Defaults to None.
+    """
     interface = Interface.Interface(interface_name, module, is_abstract)
     for ip in interfaced_procedure:
         interface.add_module_procedure(vault.get_subprogram_by_name(ip, interface, ['Function', 'SubRoutine']))
@@ -1110,6 +1123,7 @@ def _create_interface(module: Module, interface_name: str, interfaced_procedure:
     # Don't add variables, since they have already been added from module procedures
     vault.add_block(interface, add_var=False)
     vault.interfaces_dictionary[interface.name] = interface
+
 
 def find_interfaces(vault: 'Vault'):
     """

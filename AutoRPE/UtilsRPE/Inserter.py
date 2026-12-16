@@ -32,6 +32,16 @@ def _find_statement_line(subrogram_lines: list, statement: str, min_index: int =
     """
     Finds the index of the line of a module, subroutine... that contains a specific statement. Optionally,
     minimum and maximum indexes can be provided so only lines in that range are checked.
+
+    Parameters:
+        subrogram_lines (list[str]): Source code lines to search.
+        statement (str): Case-insensitive regular expression to match.
+        min_index (int, optional): Starting index (inclusive). Defaults to 0.
+        max_index (int, optional): Ending index (exclusive). Defaults to -1
+            (end of the list).
+
+    Returns:
+        int or None: Index of the matching line, or None if not found.
     """
     # Check that index values are correct:
     if min_index < 0: min_index = 0
@@ -44,11 +54,14 @@ def _find_statement_line(subrogram_lines: list, statement: str, min_index: int =
 
 def insert_use_statement(vault: 'Vault', black_list: list[str]=[]):
     """
-    Adds 'USE rp_emulator' and 'USE read_precisions' to all modules and abstract interfaces
-    that contain a variable of type 'rpe_var'.
+    Insert USE statements required for RPE support in modules, standalone
+    subprograms and interfaces. Include additional precision modules
+    when required.
 
     Parameters:
-        vault (Vault): The vault containing the modules and interfaces to modify.
+        vault (Vault): Vault containing the modules and interfaces to modify.
+        black_list (list[str], optional): File paths or names to exclude
+            when modifying explicit interface blocks.
     """
     # Adding module rp_emulator (in theory adding this to par_kind.f90 should be enough,
     # but theory fails and compiler complains so I'll add it everywhere
@@ -137,12 +150,13 @@ def create_read_precisions_module(path_to_sources: str, vault: 'Vault'):
         output_file.write(module)
 
 
-def add_sbits_to_rpe_variables(vault: 'Vault', main_module):
+def add_sbits_to_rpe_variables(vault: 'Vault', main_module: str):
     """
     Assigns significant bits to RPE variables, truncating them based on their attributes.
 
     Parameters:
         vault (Vault): The vault containing the variables to be processed and truncated.
+        main_module (str): name of the main module where rpe libraries will be imported.
     """
     print("\n\nAssigning significant bits...")
 
@@ -214,9 +228,20 @@ def add_sbits_to_rpe_variables(vault: 'Vault', main_module):
     insert_variable_precision_to_main_variable(main, vault, main_module)
 
 
-def _insert_check(if_condition, module_line, var_id, check=True):
-    """Once all the unused variables are set to 3 bits,
-    this will stop if encounters once such variable, since it means it ended up in the analysis by mistake"""
+def _insert_check(if_condition: str, module_line: str, var_id: int, check=True):
+    """
+    Insert a debugging check that stops execution if a variable
+    assigned 3 significant bits is encountered.
+
+    Parameters:
+        if_condition (str): Existing conditional statement, if any.
+        module_line (str): Source code line to modify.
+        var_id (int): Unique identifier of the variable.
+        check (bool, optional): Whether to enable the check. Defaults to True.
+
+    Returns:
+        str: Source code line with the debugging check added.
+    """
     # This function is intended for debug only, usually we don't want these lines to be in the code
     if not check:
         module_line
@@ -235,7 +260,22 @@ def _insert_check(if_condition, module_line, var_id, check=True):
     return module_line
 
 
-def _add_argument_truncation(subprogram_call):
+def _add_argument_truncation(subprogram_call: CallManager.SubprogramCall):
+    """
+    Insert precision assignments and truncation statements for RPE
+    arguments that may be modified by a subprogram call.
+
+    Parameters:
+        subprogram_call (SubprogramCall): Subprogram call object containing the actual
+            and dummy arguments.
+
+    Returns:
+        str: Source code line with the added truncation statements.
+
+    Raises:
+        IntentOutError: If a modifiable argument is not associated
+            with a variable.
+    """
     # Check the intent and type of the arguments
     variables_to_truncate = []
     for arg, dummy_a in zip(subprogram_call.arguments, subprogram_call.dummy_arguments):
@@ -315,7 +355,21 @@ def insert_variable_precision_specification(variable: 'Variable', module_line: s
     return module_line
 
 
-def _get_member_name(arg, module, line_index, vault, variable):
+def _get_member_name(arg: str, module: 'Module', line_index: int, vault: 'Vault', variable: 'Variable'):
+    """
+    Retrieve the name of an RPE variable or member matching a given argument.
+
+    Parameters:
+        arg (str): Argument to analyse.
+        module (Module): Module containing the argument.
+        line_index (int): Index of the source code line.
+        vault (Vault): Vault containing the variable information.
+        variable (Variable): Variable to match against.
+
+    Returns:
+        str or None: Matching variable or member name, without trailing
+            indexing, or None if no match is found.
+    """
     # Remove leading spaces
     arg = arg.replace(" ", "").strip()
 
@@ -375,7 +429,19 @@ def insert_variable_precision_specification_to_allocatable(variable: 'Variable')
                 return
 
 
-def _find_member_allocation(_module_lines, _var_name, _member_name):
+def _find_member_allocation(_module_lines: list[str], _var_name: str, _member_name: str):
+    """
+    Find the allocation statement of a derived type member.
+
+    Parameters:
+        _module_lines (list[str]): Source code lines to search.
+        _var_name (str): Name of the parent variable.
+        _member_name (str): Name of the member to find.
+
+    Returns:
+        tuple: Line index and member name without trailing indexing,
+            or (None, None) if not found.
+    """
     for index, line in enumerate(_module_lines):
         if re.search(RegexPattern.allocation_variable_name % _var_name, line, re.I):
             # Get the arguments from ALLOCATE, avoiding any possible extra call or IF statement inline
@@ -445,7 +511,22 @@ def insert_variable_precision_specification_to_namelist_parameter(variable: 'Var
     module.update_lineinfo()
 
 
-def _find_name_to_cut(line, variable, member):
+def _find_name_to_cut(line: str, variable: 'Variable', member: 'Variable'):
+    """
+    Determine the member reference to use for precision truncation,
+    preserving the indexing of the parent variable when applicable.
+
+    Parameters:
+        line (str): Source code line containing the variable.
+        variable (Variable): Parent variable.
+        member (Variable): Derived type member to truncate.
+
+    Returns:
+        str: Member reference to truncate.
+
+    Raises:
+        ExceptionNotManaged: If the parent variable cannot be located.
+    """
     # Case in which a variable was inside a do loop or a where statement
     if variable.dimension == 0 or not line.count(variable.name):
         return variable.name + "%" + member.name
@@ -542,8 +623,15 @@ def add_val_to_argument(argument: str, string: str):
 
 def add_rpe_var_to_argument(argument: str, string: str):
     """
-    Replaces real numbers with `rpe_var(number, -1)` so it matches the kind/type of
-    the other arguments.
+    Wrap an argument in an rpe_var constructor with a precision
+    specifier of -1.
+
+    Parameters:
+        argument (str): Argument to convert.
+        string (str): Source code string containing the argument.
+
+    Returns:
+        str: Source code string with the RPE constructor applied.
     """
 
     new_argument = f"rpe_var({argument.strip()}, -1)"
@@ -790,24 +878,16 @@ def find_subprogram_lines(subprogram: Subprogram, module: 'Module'=None):
 
 ## PRIVATE
 
-def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault: 'Vault', main_module):
+def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault: 'Vault', main_module: str):
     """
-    Inserts truncation for all global variables with no first use tracking.
-
-    For each module that contains global variables, it creates a subroutine to assign 
-    precision truncation and adds a call to this subroutine in the main program.
+    Generate subroutines to assign and truncate the precision of global
+    RPE variables, and insert their calls into the main module.
 
     Parameters:
-        in_main (list): List of global variables in the main program.
-        vault (Vault): The vault containing all modules and variables.
-    
-    Updates:
-        Modifies the lines of relevant modules to include truncation subroutines 
-        and appropriate calls to these subroutines in the main program.
-
-    Note:
-        This function handles the insertion of the `assign_sbits` subroutine and 
-        ensures that necessary `USE` statements and `CALL` statements are added.
+        in_main (list[Variable]): Global RPE variables to process.
+        vault (Vault): Vault containing the modules and variables.
+        main_module (str): Name of the module where precision
+            initialization calls are inserted.
     """
     subroutine_calls = ""
     used_module = ""
@@ -1046,7 +1126,18 @@ def find_first_use_of_member(variable: 'Variable', member: 'Variable'):
     return None, None, None
 
 
-def _check_if_condition(line, var_name):
+def _check_if_condition(line: str, var_name: str):
+    """
+    Check whether a line tests the presence or absence of an optional
+    variable in the supported PRESENT expressions.
+
+    Parameters:
+        line (str): Source code line to analyse.
+        var_name (str): Name of the variable to check.
+
+    Returns:
+        bool: True if a matching presence check is found, False otherwise.
+    """
     condition, line = BasicFunctions.split_if_condition(line)
     if condition:
         arg = CallManager.find_call_arguments(condition)
@@ -1058,7 +1149,19 @@ def _check_if_condition(line, var_name):
     return False
 
 
-def _in_which_type_definition(_line, type_def):
+def _in_which_type_definition(_line: str, type_def: str | None):
+    """
+    Track the current derived type definition while processing source
+    code lines.
+
+    Parameters:
+        _line (str): Source code line to analyse.
+        type_def (str or None): Name of the current derived type.
+
+    Returns:
+        str or None: Name of the active derived type, or None if outside
+            a type definition.
+    """
     _line = _line.strip().lower()
     _line = MaskCreator.remove_literals(_line)
     _pattern_type = "^ *type[^(].*::(.*)"

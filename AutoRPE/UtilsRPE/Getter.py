@@ -117,6 +117,23 @@ def get_pointer_assignment(line: str, vault: 'Vault', procedure: Procedure, var_
 
 
 def _get_pointer_target(line: str, procedure: Procedure, vault: 'Vault'):
+    """
+    Retrieve the pointer and its target from a Fortran pointer assignment.
+
+    Handles pointers to variables and functions, including indexed
+    pointers and assignments within conditional statements.
+
+    Parameters:
+        line (str): Line of Fortran code containing the pointer assignment.
+        procedure (Procedure): Procedure context to search within.
+        vault (Vault): Vault containing metadata about the source code.
+
+    Returns:
+        tuple or list: Pair containing the pointer and its target, which
+            may be a variable or a function. Returns [None, None] if the
+            target is NULL() or the procedure target cannot be resolved
+            as a function.
+    """
     # Ignore the if condition. This is not an ideal solution, but the easier for the moment
     line = BasicFunctions.remove_if_condition(line)
     if line.count("::"):
@@ -412,7 +429,7 @@ def get_intrinsic_type(function_call: str, procedure: Procedure, vault: 'Vault')
         return intrinsic_type
 
 
-def get_function_type(function_call, procedure: Procedure, vault: 'Vault'):
+def get_function_type(function_call: str, procedure: Procedure, vault: 'Vault'):
     """
     Determines the return type of a function call.
 
