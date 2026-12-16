@@ -412,7 +412,20 @@ class ImplementRPE:
                             argument_type, dummy_argument.type))
                 module.lines[line_index] = line.replace(constructor_call, fixed_constructor_call)
 
-    def _fix_read_calls(self, module):
+    def _fix_read_calls(self, module: Module):
+        """
+        Adapt Fortran READ statements to support RPE variables.
+
+        Replace arguments of type rpe_var with their underlying value
+        accessed through the %val attribute. Handles individual arguments
+        and arguments within implied-DO loops.
+
+        Parameters:
+            module (Module): Module containing the source code to modify.
+
+        Returns:
+            None: The module's source code is modified in place.
+        """
         for line_index, line in enumerate(module.lines):
             matches = re.search(RegexPattern.call_to_read, BasicFunctions.remove_if_condition(line), re.I)
             if matches:
@@ -452,6 +465,19 @@ class ImplementRPE:
                 module.lines[line_index] = line.replace(read_arguments, replacement)
 
     def _fix_write_calls(self, module: Module):
+        """
+        Adapt Fortran WRITE statements to support RPE variables.
+
+        Convert arguments of type rpe_var to native real values using
+        the REAL intrinsic. Handles individual arguments, array
+        constructors and arguments within implied-DO loops.
+
+        Parameters:
+            module (Module): Module containing the source code to modify.
+
+        Returns:
+            None: The module's source code is modified in place.
+        """
         for l_index, line in enumerate(module.lines):
             write_statement = re.search(RegexPattern.call_to_function_name % "write", BasicFunctions.remove_spaces(line), re.I)
             if write_statement:
@@ -539,7 +565,20 @@ class ImplementRPE:
     
     def fix_complex_operations(self, module:Module):
         """
-        Fix the variables of operations between complex variables and rpe variables by adding "%val" to the rpe_vars.
+        Adapt operations involving both complex and RPE variables.
+
+        Identify operations containing operands of type complex and rpe_var,
+        and replace the RPE operands with their underlying real values
+        accessed through the %val attribute.
+
+        Declaration lines, DO loops, namelist declarations, I/O statements
+        and array constructor assignments are excluded from the analysis.
+
+        Parameters:
+            module (Module): Module containing the source code to modify.
+
+        Returns:
+            None: The module's source code is modified in place.
         """
         for _line_index, _line_info in enumerate(module.line_info):
             line = _line_info.line
@@ -667,7 +706,24 @@ class ImplementRPE:
                     break
 
     
-    def _fix_real_casts(self, line_info, wp_specifier=None):
+    def _fix_real_casts(self, line_info: Module.LineInfo, wp_specifier: str=None):
+        """
+        Adapt Fortran REAL casts to support RPE variables.
+
+        Replace operands of type rpe_var with their underlying real values
+        accessed through the %val attribute. If a working precision
+        specifier is provided, add it to REAL casts that do not already
+        have a KIND argument.
+
+        Parameters:
+            line_info (LineInfo): Source code line and its associated
+                procedure context.
+            wp_specifier (str, optional): Working precision specifier to
+                use when no KIND argument is present. Defaults to None.
+
+        Returns:
+            str: Modified source code line containing the adapted REAL casts.
+        """
         line = line_info.line
         pattern = re.compile(r"\breal\s*\(", re.I)
         start_indexes = [m.start() for m in pattern.finditer(MaskCreator.mask_literal(line))]
@@ -715,7 +771,26 @@ class ImplementRPE:
         return line
 
     
-    def _fix_same_kind_calls(self, function_name, line_info, vault):
+    def _fix_same_kind_calls(self, function_name: str, line_info: Module.LineInfo, vault: Vault):
+        """
+        Adapt function calls that require arguments of the same kind.
+
+        Compare the types of the first two arguments and, when necessary,
+        introduce explicit conversions to ensure type and precision
+        compatibility. If either argument is of type rpe_var, convert
+        the other argument to rpe_var. Otherwise, convert the second
+        argument to the type of the first.
+
+        Parameters:
+            function_name (str): Name of the function to adapt.
+            line_info (LineInfo): Source code line and its associated
+                procedure context.
+            vault (Vault): Vault containing metadata about the source code.
+
+        Returns:
+            str: Modified source code line containing the adapted
+                function calls.
+        """
         line = line_info.line
         pattern = re.compile(rf"{function_name}\s*\(", re.I)
         start_indexes = [m.start() for m in pattern.finditer(line)]
@@ -892,12 +967,16 @@ class ImplementRPE:
     
     def _get_precision_specifier(self, module: Module):
         """
-        Checks which precision specifier is used in the module for representing the selected working precision (wp),
-        and uses it to fix the string.
+        Identify the working precision specifier used within a module.
+
+        Search for known working precision specifiers among the declared,
+        imported and accessible variables of the module and its subprograms.
 
         Parameters:
-
+            module (Module): Module in which to search for the working precision specifier.
         Returns:
+            str or None: First matching working precision specifier,
+                or None if no known specifier is found.
         """
         # We need to check among all used variables in the module and find which precision identifier
         # is used for 'precision'
@@ -920,8 +999,23 @@ class ImplementRPE:
                 return specifier
         return None 
 
-    def _fix_external_call(self, external_call, line):
+    def _fix_external_call(self, external_call: 'CallManager.SubprogramCall', line: str):
+        """
+        Adapt arguments of external procedure calls to support RPE variables.
 
+        Convert expressions of type rpe_var to double precision using
+        explicit REAL casts, and replace individual RPE variables with
+        their underlying real values accessed through the %val attribute.
+
+        Parameters:
+            external_call: External procedure call object containing
+                information about the called arguments.
+            line (str): Source code line containing the external call.
+
+        Returns:
+            str: Modified procedure call with adapted arguments and
+                any surrounding IF condition removed.
+        """
         temporal_call = BasicFunctions.remove_if_condition(line)
 
         called_arguments = external_call.arguments
@@ -937,7 +1031,30 @@ class ImplementRPE:
                     temporal_call = Inserter.add_rpe_real_member_to_argument(argument.name, temporal_call)
         return temporal_call.strip()
 
-    def _fix_arguments(self, subprogram_call):
+    def _fix_arguments(self, subprogram_call: 'CallManager.SubprogramCall'):
+        """
+        Resolve precision and type inconsistencies between actual and
+        dummy arguments in a subprogram call.
+
+        Adapt arguments using RPE constructors, REAL casts or the %val
+        attribute, depending on their types, intents and pointer attributes.
+        External procedure calls are handled separately.
+
+        Preserve the original interface name when the call is made
+        through a generic interface rather than a specific subprogram.
+
+        Parameters:
+            subprogram_call: Subprogram call object containing information
+                about the called procedure, actual and dummy arguments,
+                and associated source code line.
+
+        Returns:
+            None: The module's source code is modified in place.
+
+        Raises:
+            ExceptionNotManaged: If an argument type inconsistency requires
+                the introduction of temporary variables.
+        """
         original_line = subprogram_call.line_info.line
         called_arguments = CallManager.find_call_arguments(subprogram_call.call)
         if not subprogram_call.subprogram.is_external:
@@ -1020,9 +1137,32 @@ class ImplementRPE:
                 call.update_actual_arguments(self.vault)
                 self._fix_arguments(call)
 
-    def _find_kind_of_parameter_declaration(self, argument, procedure):
-        """Return the nature of the parameter declaration. Depending on the type, the fix will be different"""
-        type_of_exception = None
+    def _find_kind_of_parameter_declaration(self, argument: str, procedure: Procedure):
+        """
+        Classify a parameter initialization expression to determine
+        the appropriate RPE transformation.
+
+        Distinguish between numerical values, array constructors,
+        intrinsic function calls, arithmetic operations, RPE variables
+        and expressions that have already been adapted.
+
+        Parameters:
+            argument (str): Initialization expression of the parameter
+                declaration to classify.
+            procedure (Procedure): Procedure context used to determine
+                the type of the expression.
+
+        Returns:
+            str: Classification of the expression, corresponding to one
+                of the following values:
+
+                - 'is_a_number': Numerical value or array constructor.
+                - 'already_fixed': Expression containing an RPE constructor.
+                - 'has_intrinsics': Expression containing intrinsic functions.
+                - 'has_operation': Expression containing arithmetic operations.
+                - 'rpe_var': Expression assumed to require access to the
+                underlying real value through the %val attribute.
+        """
         # These are real, but need some manipulation before adding the RPE constructor
         if re.search(r"\(/|\[|= *\[.*\]|\breshape\s*\(\s*\[", argument, re.I):
             type_of_exception = "is_a_number"
@@ -1117,7 +1257,27 @@ class ImplementRPE:
             string = Inserter.replace_variable_exact_match(el, el + "%val", string)
         return string
 
-    def _call_to_derived_type_constructor(self, line, module, line_index):
+    def _call_to_derived_type_constructor(self, line: str, module: Module, line_index: int):
+        """
+        Identify a derived type constructor call within a Fortran source
+        code line.
+
+        Search for matching derived types in the vault and validate the
+        number of arguments and keyword names against their members.
+        Distinguish constructor calls from array references and exclude
+        real variable declarations.
+
+        Parameters:
+            line (str): Source code line to analyse.
+            module (Module): Module containing the source code line.
+            line_index (int): Index of the line within the module, used
+                to determine the corresponding procedure context.
+
+        Returns:
+            DerivedType or None: Derived type associated with the
+                identified constructor call, or None if no valid
+                constructor call is found.
+        """
         line = MaskCreator.remove_literals(line)
         matches = re.finditer(RegexPattern.assignation_to_DT, line, flags=re.I)
         # Reject of the line matches a real declaration

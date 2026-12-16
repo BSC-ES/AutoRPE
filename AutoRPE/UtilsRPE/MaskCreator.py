@@ -5,15 +5,23 @@ import AutoRPE.UtilsRPE.Error as Error
 import re
 
 
-def _randStr(N):
-    """Generates a random string with specified length"""
+def _randStr(N: int):
+    """
+    Generates a random string with specified length
+    
+    Parameters:
+        N (int): length of string.
+    
+    Returns:
+        str: hash corresponding to the provided length.
+    """
     import string
     import random
     chars = string.ascii_uppercase + string.digits
     return ''.join(random.choice(chars) for _ in range(N))
 
 
-def mask_literal(string, dict_of_substitutions=None):
+def mask_literal(string: str, dict_of_substitutions: dict=None):
     """
     Looks for open and close of different apex and mask what is in between.
 
@@ -42,8 +50,26 @@ def mask_literal(string, dict_of_substitutions=None):
     return string
 
 
-def _mask(string, start, end, dict_of_sbs, placeholder=False):
-    """ Generate hash and substitutes them in the specified place"""
+def _mask(string: str, start: int, end: int, dict_of_sbs: dict, placeholder=False):
+    """
+    Mask a substring by replacing it with a unique hash or a placeholder,
+    and store the substitution in a dictionary.
+
+    Parameters:
+        string (str): Original string containing the substring to mask.
+        start (int): Starting index of the substring (inclusive).
+        end (int): Ending index of the substring (exclusive).
+        dict_of_sbs (dict): Dictionary mapping generated hashes or
+            placeholders to their original substrings. Updated in place.
+        placeholder (bool, optional): If True, replace the substring
+            with a sequence of 'A' characters of the same length,
+            intended for permanent masking. If False, generate a unique
+            hash to allow subsequent unmasking. Defaults to False.
+
+    Returns:
+        str: Modified string with the specified substring replaced
+            by its corresponding hash or placeholder.
+    """
     if not placeholder:
         # Generate a unique hash
         dict_key = _key_gen(string[start:end], dict_of_sbs)
@@ -64,15 +90,44 @@ def _mask(string, start, end, dict_of_sbs, placeholder=False):
     return string
 
 
-def _get_key_from_dictionary(dictionary, string_value):
+def _get_key_from_dictionary(dictionary: dict, string_value: str):
+    """
+    Retrieve the first dictionary key associated with the specified value.
+
+    Parameters:
+        dictionary (dict): Dictionary to search for the specified value.
+        string_value (str): Value whose corresponding key is to be retrieved.
+
+    Returns:
+        str: First key associated with the specified value.
+
+    Raises:
+        ValueError: If the specified value is not found in the dictionary.
+    """
     for key, val in dictionary.items():
         if val == string_value:
             return key
     raise ValueError(f"Value '{string_value}' not found in the dictionary.")
 
 
-def _key_gen(string, dict_of_sbs):
-    """The hash can't be confused with name of function or var since they always contain a @"""
+def _key_gen(string: str, dict_of_sbs: dict):
+    """
+    Generate a unique hash key for a string to be masked, or retrieve
+    its existing key if the string has already been masked.
+
+    The generated key has the same length as the original string and
+    contains an '@' character to distinguish it from variable and
+    function names.
+
+    Parameters:
+        string (str): Original string for which a hash key is generated.
+        dict_of_sbs (dict): Dictionary mapping existing hash keys to
+            their corresponding original strings.
+
+    Returns:
+        str: Unique hash key or existing key associated with the
+            specified string.
+    """
     # We first check whether this same string has already been masked, this way we have a key for
     # each different string
     if string in dict_of_sbs.values():

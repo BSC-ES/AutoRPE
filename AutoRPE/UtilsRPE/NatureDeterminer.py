@@ -250,8 +250,14 @@ def is_array(contents: str):
 
 def has_implied_loop(string: str, src=None):
     """
-    Checks if the array constructor has an implied loop. If source is not None,
-    it will return the 
+    Check whether an array constructor contains an implied loop.
+
+    Parameters:
+        string (str): Array constructor to analyse.
+        src (list, optional): List in which to store the matched loop expression.
+
+    Returns:
+        bool: True if an implied loop is found, False otherwise.
     """
     match_ = re.search(RegexPattern.array_implied_loop, string, re.I)
     if match_:
@@ -386,6 +392,17 @@ def is_executable_statement(contents: str):
     Checks whether the string is a type of fortran's executable statement (a function/subroutine call,
     assignation, a loop...). Declarations, interfaces... are part of the specification part, not executable,
     for example.
+
+    Parameters:
+        contents (str): Fortran source code statement to analyse.
+
+    Returns:
+        bool: True if identified as executable, False otherwise.
+    
+    Note:
+        The classification is conservative and may return False for
+        some executable statements to avoid misclassifying statement
+        function declarations.
     """
     line = contents.strip().lower()
     executable = False

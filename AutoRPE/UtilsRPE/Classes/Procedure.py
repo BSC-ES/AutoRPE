@@ -5,7 +5,29 @@ from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDiction
 
 
 class Procedure:
-    def __init__(self, _name, module):
+    """
+    Represent a Fortran procedure or scope and manage its variables,
+    accessible variables and associated elements.
+
+    Attributes:
+        name (str): Procedure name.
+        module (Module): Module containing the procedure.
+        variables (list[Variable]): Variables declared within the procedure.
+        accessible_var (CaseInsensitiveDictionary): Accessible variables indexed by name.
+        variables_dictionary (CaseInsensitiveDictionary): Local variables indexed by name.
+        associated_elements (list): Associated variable references.
+        start_end (list[int] or None): Start and end line indices.
+        interface_block (bool): Whether the procedure belongs to an interface block.
+        scope (Procedure or None): Enclosing procedure, if any.
+    """
+    def __init__(self, _name: str, module: 'Module'):
+        """
+        Initialize a procedure object.
+
+        Parameters:
+            _name (str): Procedure name.
+            module (Module): Module containing the procedure.
+        """
         self.name = _name
         self.module = module
         self.variables = []
@@ -16,7 +38,13 @@ class Procedure:
         self.interface_block = False
         self.scope = None
 
-    def add_variable(self, _variable):
+    def add_variable(self, _variable: Variable.Variable):
+        """
+        Register a variable and update its procedure reference.
+
+        Parameters:
+            _variable (Variable): Variable to register.
+        """
         try:
             assert isinstance(_variable, Variable.Variable)
         except AssertionError:
@@ -24,7 +52,16 @@ class Procedure:
         _variable.procedure = self
         self.variables.append(_variable)
 
-    def get_variable_by_name(self, name):
+    def get_variable_by_name(self, name: str):
+        """
+        Retrieve a local variable by name, considering associated elements.
+
+        Parameters:
+            name (str): Name of the variable to retrieve.
+
+        Returns:
+            Variable or None: Matching variable, or None if not found.
+        """
         # In the pre-processing phase this dictionary is empty
         if self.variables_dictionary:
             try:
@@ -41,13 +78,31 @@ class Procedure:
                 if variable.name.lower() == name.lower():
                     return variable
 
-    def add_accessible_var(self, var):
+    def add_accessible_var(self, var: Variable.Variable):
+        """
+        Register a variable in the dictionary of accessible variables.
+
+        Parameters:
+            var (Variable): Accessible variable to register.
+        """
         try:
             self.accessible_var[var.name] += [var]
         except KeyError:
             self.accessible_var[var.name] = [var]
 
-    def get_accessible_variable_by_name(self, name):
+    def get_accessible_variable_by_name(self, name: str):
+        """
+        Retrieve accessible variables matching a given name.
+
+        Parameters:
+            name (str): Variable name.
+
+        Returns:
+            list[Variable]: Matching accessible variables.
+
+        Raises:
+            KeyError: If no matching variable is found.
+        """
         # In the pre-processing phase this dictionary is empty
         try:
             return self.accessible_var[name]
@@ -65,12 +120,26 @@ class Procedure:
         return f"{self.__class__.__name__}(name={self.name} parent={self.module})"
     
     def procedure_lines(self) -> List[str] :
+        """
+        Retrieve the line information objects belonging to the procedure.
+
+        Returns:
+            list[LineInfo]: Line information associated with the procedure.
+        """
         return [l for i,l in enumerate(self.module.line_info) if l.block == self]
 
     def executable_part(self) -> int:
+        """
+        Identify the end of the specification part of the procedure.
+
+        Returns:
+            int: Index of the first recognized executable statement or
+                CONTAINS statement within the procedure's lines, or -1
+                if neither is found.
+        """
         import re
 
-        def find_specification_end(lines):
+        def find_specification_end(lines: list[str]):
             """
             Identify where the specification part ends in a Fortran module or program.
             
@@ -106,29 +175,79 @@ class Procedure:
 
 
 class DerivedType(Procedure):
-    def __init__(self, _name, module, _extended_structure=None, is_external=False):
+    """
+    Represent a Fortran derived type and manage its members and inheritance.
+
+    Attributes:
+        members (list[Variable]): Members of the derived type.
+        is_external (bool): Whether the derived type is external.
+        extended_structure: Parent derived type reference, if any.
+        extension: Additional information about type inheritance.
+    """
+    def __init__(self, _name: str, module: 'Module', _extended_structure=None, is_external=False):
+        """
+        Initialize a derived type object.
+
+        Parameters:
+            _name (str): Name of the derived type.
+            module (Module): Module containing the derived type.
+            _extended_structure (optional): Parent derived type reference.
+            is_external (bool, optional): Whether the type is external.
+                Defaults to False.
+        """
         super(DerivedType, self).__init__(_name, module)
         self.members = []
         self.is_external = is_external
         self.extended_structure = _extended_structure
         self.extension = None
 
-    def add_member(self, _variable):
+    def add_member(self, _variable: Variable.Variable):
+        """
+        Register a member and update its procedure reference.
+
+        Parameters:
+            _variable (Variable): Member to register.
+        """
         _variable.procedure = self
         self.members.append(_variable)
 
-    def get_variable(self, item):
+    def get_variable(self, item: str):
+        """
+        Retrieve a variable by name using a case-insensitive comparison.
+
+        Parameters:
+            item (str): Variable name.
+
+        Returns:
+            Variable or None: Matching variable, or None if not found.
+        """
         for variable in self.variables:
             if variable.name.lower() == item.lower():
                 return variable
 
-    def get_member_by_position(self, position):
+    def get_member_by_position(self, position: int):
+        """
+        Retrieve a derived type member by its position.
+
+        Parameters:
+            position (int): Position of the member.
+
+        Returns:
+            Variable: Matching member.
+
+        Raises:
+            VariableNotFound: If no member exists at the specified position.
+        """
         for member in self.members:
             if member.position == position:
                 return member
         raise Error.VariableNotFound("Variable not found in position %d" % position)
 
     def fill_dictionary_of_accessible_var(self):
+        """
+        Populate the dictionary of accessible variables with the variables
+        declared within the derived type.
+        """
         for var in self.variables:
             self.accessible_var[var.name] = [var]
 

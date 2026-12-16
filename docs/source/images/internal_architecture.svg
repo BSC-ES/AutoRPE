@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="590" viewBox="0 0 900 590">
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#55555f;text-anchor:middle;font-size:19px} .heading{font-weight:bold;font-size:22px} .small{font-size:16px} .neutral{fill:#92929c;fill-opacity:.09;stroke:#92929c;stroke-width:1.5} .pink{fill:#b54776;fill-opacity:.07;stroke:#b54776;stroke-width:1.5} .orange{fill:#e58b45;fill-opacity:.09;stroke:#e58b45;stroke-width:1.5} .line{stroke:#92929c;stroke-width:2;fill:none} @media(prefers-color-scheme:dark){text{fill:#b5b5bf}}</style>
+<rect class="neutral" x="20" y="12" width="860" height="76" rx="8"/>
+<text class="heading" x="450" y="43">Scripts</text><text class="small" x="450" y="68">Command-line entry points</text>
+<path class="line" d="M450 88 V108 H285 V130 M450 108 H725 V130"/>
+<rect class="pink" x="20" y="130" width="530" height="350" rx="9"/>
+<rect class="orange" x="570" y="130" width="310" height="350" rx="9"/>
+<text class="heading" x="285" y="164" style="fill:#b54776">UtilsRPE</text>
+<text class="heading" x="725" y="164" style="fill:#c77a3b">UtilsWorkflow</text>
+<g class="neutral"><rect x="40" y="183" width="490" height="39" rx="5"/><rect x="40" y="230" width="490" height="39" rx="5"/><rect x="40" y="277" width="490" height="39" rx="5"/><rect x="40" y="324" width="490" height="39" rx="5"/><rect x="40" y="371" width="490" height="39" rx="5"/><rect x="40" y="418" width="490" height="39" rx="5"/><rect x="590" y="183" width="270" height="55" rx="5"/><rect x="590" y="250" width="270" height="55" rx="5"/><rect x="590" y="317" width="270" height="55" rx="5"/><rect x="590" y="384" width="270" height="55" rx="5"/></g>
+<text x="285" y="209">Source-code preprocessing</text><text x="285" y="256">Parsing and analysis</text><text x="285" y="303">Classes and Vault</text><text x="285" y="350">Dependency management</text><text x="285" y="397">Source-code transformations</text><text x="285" y="444">Post-processing</text>
+<text x="725" y="217">Precision search</text><text x="725" y="284">Job management</text><text x="725" y="351">Remote execution</text><text x="725" y="418">Communication</text>
+<rect class="neutral" x="20" y="500" width="420" height="78" rx="8"/><rect class="neutral" x="460" y="500" width="420" height="78" rx="8"/>
+<text class="heading" x="230" y="531">Shared</text><text class="small" x="230" y="555">Common utilities</text><text class="heading" x="670" y="531">AdditionalFiles</text><text class="small" x="670" y="555">Templates and configuration</text>
+</svg>
