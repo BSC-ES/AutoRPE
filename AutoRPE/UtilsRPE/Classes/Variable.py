@@ -8,7 +8,6 @@ class Variable:
 
     Attributes:
         id: Variable identifier.
-        incremental_number (int): Sequential identifier assigned at creation.
         module (Module): Module containing the variable.
         procedure (Procedure): Procedure containing the variable.
         name (str): Variable name.
@@ -41,6 +40,7 @@ class Variable:
         declaration (str or None): Original variable declaration.
     """
     # Increment the var number automatically every time a variable is created
+    #: Counter used to assign a sequential identifier to each variable.
     incremental_number = itertools.count().__next__
 
     def __init__(self, procedure: 'Procedure', _name: str, _type: str, _dimension: int, _module: 'Module', _declaration: str=None):
