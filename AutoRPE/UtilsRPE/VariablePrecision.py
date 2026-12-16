@@ -1,3 +1,4 @@
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary, CaseInsensitiveSet, CaseInsensitiveList
 # This module its only used to pass to the imported modules which is the working_precision.
 # The working precision might differ in different scenarios:
 # i.e. double precision when implementing the emulator, single precision when modifying the code.
@@ -11,6 +12,12 @@ class UndefinedPrecision:
     """
     def __init__(self, name) -> None:
         self.name = name
+    def lower(self):
+        return "undefined"
+    def __str__(self):
+        return "Undefined"
+    def __repr__(self):
+        return "Undefined"
     ...
 
 # I'll keep double by default, so everything will work as before except in the places where we specifically change it
@@ -18,20 +25,54 @@ class UndefinedPrecision:
 type2precision = {"dp": 52, "sp": 23}
 real_id = {'hp': 'hp', 'sp': 'sp', 'dp': 'dp', 'wp': 'wp'}
 reduced_precision_id = {'hp': 'hp', 'sp': 'sp', 'wp': 'wp'}
-lookup_table = {'default': 'wp',
-                'wp': 'wp',
-                'WP': 'wp',
-                '8': 'dp',
-                'dp': 'dp',
-                'fbdp': 'dp',
-                '4': 'sp',
-                'sp': 'sp',
-                'fbsp': 'sp',
-                'wp_out': 'sp',
-                'hp': 'hp',
-                'jphook': 'dp',
-                'scripdp': 'dp'
-                }
+
+# Lookup table for real precision specifiers
+def add_real_precision(specifier: str|list[str], precision: str):
+    """
+    Add a real precision specifier to the lookup table.
+
+    Parameters:
+        specifier (str): The specifier to add.
+        precision (str): The precision to associate with the specifier.
+    """
+    if isinstance(specifier, list):
+        for spec in specifier:
+            lookup_table[spec] = precision
+    else:
+        lookup_table[specifier] = precision
+
+lookup_table = {"wp": "wp",
+                "dp": "dp", "8": "dp",
+                "sp": "sp", "4": "sp"
+            }
+lookup_table = CaseInsensitiveDictionary(lookup_table)
+
+def update_working_precisions():
+    """
+    Creates a list with the specifiers used to identify working precisions.
+    """
+    for specifier in lookup_table.keys():
+        if lookup_table[specifier].lower() == "wp" and specifier not in working_precision_specifiers:
+            working_precision_specifiers.append(specifier)
+
+#working_precision_specifiers = CaseInsensitiveSet(['wp'])
+working_precision_specifiers = CaseInsensitiveList([])
+
+# list of integer kinds
+def add_integer_specifier(specifier: str|list[str]):
+    """
+    Add an integer specifier to the lookup table.
+
+    Parameters:
+        specifier (str): The specifier to add.
+    """
+    if isinstance(specifier, list):
+        for spec in specifier:
+            integer_kinds.add(spec)
+    else:
+        integer_kinds.add(specifier)
+
+integer_kinds = CaseInsensitiveSet()
 
 # A string would not be updated correctly
 value_of_working_precision = {'wp': 'dp'}

@@ -2,10 +2,12 @@
 
 # REAL AND INTEGER VARIABLES
 # Captures a real number with precision specification: 0.5_dp / 0_sp
+var_with_precision_identifier = r"([0-9\.eE\-]+)_(\w+)"
 real_number_with_precision = r"[0-9\.]+(_([a-zA-Z]+))"
-integer_number_with_precision = r"^[0-9\.]*_\d+$"
+integer_number_with_precision = r"^[0-9]*_\d+$"
+number_pattern = r"([0-9\-\.]+)(e|d)?[0-9\-\+]*_?([\w]+)?$"
 # Pattern for numbers in exponential form: a - 1.e-20_wp + b group 2 will be 1.e-20_wp
-number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*[e|d][+|-]*\d+(_\w+)?)(\W|$)'
+number_exp_DPE_notation = r'(\W|^)(\d+\.?\d*([e|d])[+|-]*\d+(_\w+)?)(\W|$)'
 # Pattern for numbers with exponentiation, var**2
 number_exponentiation = r'\*\*\s*\w+(\.\d*|_\w+)*'
 
@@ -19,18 +21,19 @@ name_occurrence = r'\s*\b%s\b'
 #### ARRAY
 # Matches simple array, and sliced array
 array = r"\w+\s*\(\s*[\w,:\d\s+\-\*]+\s*\)"
-match_array_brackets = r"\w*\s*(\(\s*[\w,:\d\s+\-\*=]+\s*\))"
+match_array_brackets = r"[\w@]*\s*(\(\s*[\w@,:+\-\*= ]+\s*\))"
 # array(:)%b
 array_with_member = array + r"%\w+"
 #  array(:)%b(:)
 array_with_array_member = array + "%" + array
+array_implied_loop = r'\(/\s*\((.*?),\s*\w+\s*=\s*[^)]*\)\s*/\)'
 
 # Match with key word argument
-key_word_argument = r"^[^()'\"=]*=[^=]"
+key_word_argument = r"^[^()'\"=]*=[^=>]"  # the ">" is added to also avoid reading pointers as keyword args
 
 ###### STRUCTURE
 # Simple multilayer strucure a%b%c%... keeping into account that @ can be present due to masking of arrays
-structure = r"[\w|@]+(?:%[\w|@]+)+"
+structure = r"([\w|@]+)((?:%([\w|@]+))+)"
 # Simple structure with array member a%b(:)
 structure_with_member_array = r"\w+%" + array
 
@@ -50,7 +53,7 @@ end_do_loop = r"^ *end\s*do"
 
 #### DECLARATION
 # Variables declaration
-variable_declaration = r"(.*)::(.*)"
+variable_declaration = r"^(?!\s*USE\b|\s*generic\b|\s*final\b)(.*)::(.*)"  # Avoid matching USE and generic statements that contain "::" (testing)
 
 # Old parameter declaration that need to be changed to f90
 parameter_77style_declaration = r'^\s*PARAMETER\s*\(\s*[\w+=\s*]'
@@ -58,13 +61,13 @@ parameter_77style_declaration = r'^\s*PARAMETER\s*\(\s*[\w+=\s*]'
 
 # TYPE
 # type(rpe) declaration with assignation
-rpe_parameter_declaration = r'^.*type\(rpe_var\).*::.*='
+rpe_parameter_declaration = r'^.*type\(rpe_var\).*::[^=]*(?<!>)=(?!>)'
 
 # Given a name match the type declared with this name
 type_name_begin = r'\btype\b.*\b%s\b'
 
 # Captures simple types declaration
-type_declaration = r'^\s*\btype(,|)(?!\().*(::|)\s+(\w+)'
+type_declaration = r'^\s*\btype(,|)(?!\s*\().*(::|)\s+(\w+)'
 # simple_type_declaration = r"^ *type[^()]*[ \t](\w+) *$"
 # # Captures just types declaration with extended the attribute
 # extended_type_declaration = r"^ *type\s*,(\s*public\s*,|)\s*extends *\(\s*(\w*) *\) *:: * (\w*)"
@@ -77,7 +80,8 @@ end_type_statement = r"^\s*END TYPE"
 # Captures the variable and value of an assignation
 assignation_val = r"^([^\!]*)=([^\!]*)"
 # Assignation via 'data' statement
-data_statement_assignation = r"^\s*data\b\s*(\b\w+\b) .*"
+data_statement_assignation = r"^\s*data\s+(\()?([\w\(\),=\s:]+?)\s*/\s*(.*)\s*/\s*$"
+data_statement_loop = r"\s*(\w+)([\w\s\(\),:]+)\s*,\s*(\w+)\s*=\s*([\w,\s]+)"
 
 # Array of strings init
 # Captures strings like --> axis = [character(len=256) :: 'T', 'Z', 'Y', 'X']
@@ -104,7 +108,7 @@ precision_of_real_declaration = r'real\s*\(\s*((kind\s*=|)\s*(\w+))\s*\)'
 
 # Variables declared with traditional style without ::
 traditional_declaration_pattern = (
-    r'^\s*\b(real|integer|logical|character)\b\s*'  # Match the data type with word boundaries
+    r'^\s*\b(type|real|integer|logical|character)\b\s*\**'  # Match the data type with word boundaries
     r'(\(.*?\))?\s*'                               # Match optional kind or len (e.g., "(kind=8)", "(len=255)")
     r'(,\s*dimension\(.*?\))?\s*'                  # Match optional dimension attribute
     r'(\w.*)$'                                     # Match variable names (with optional parentheses for indexing)
@@ -117,26 +121,31 @@ traditional_declaration_pattern = (
 # - group 0 => eventual ptr attributes
 # - group 2 => ptr
 # - group 3 => target
-pointers_assignation = r"(.*::|)\s*(.*)=>\s*(.*)"
+pointers_assignation = r"(?!(?:\s*generic\s*::))(\w+\s*::|)\s*(\w+)=>\s*(.*)"
+general_pointer_pattern = r"^(?!\s*associate\b).*=>.*"  # we do not read associated variables as pointers
 
+# INTERFACE (GENERIC)
+interface_declaration = r"^\s*(interface|abstract\s+interface)\b\s*(\w+)?\s*(?=\((.*)\))?"
+generic_procedure = r"^\s*(generic)\b\s*(::)\s*(\w+)\s*=>\s*([\w+,\s]+)"
 
 # SUBPROGRAM
 
 function_declaration = r'function\b(?!(?<=\bend function)\s*)\s+(\w+)'
 end_function_declaration = r'^\s*end\s*function'
 function_precision_declaration = precision_of_real_declaration + r'\s+FUNCTION'
+statement_function = r"^\s*(\w+)\s*(\(\s*\w+[\s\w\,]*\))\s*=(.*)"
 # - group 1 => subprogram type
 # - group 2 => subprogram name
-subprogram_declaration = r'(subroutine|function)\s+(\w+)\s*\(.*\)'
+subprogram_declaration = r'(\bsubroutine|\bfunction)\s+(\w+)\s*\(.*\)'
 subroutine_declaration = r'subroutine\b(?!(?<=\bend subroutine)\s*)\s+(\w+)'
 subprogram_name_declaration = r"((subroutine|function) +\b)%s\b"
 subprogram_name_end_declaration = r"(end\s+(subroutine|function)\s+\b)%s\b"
 
 # CALL
 # (?![0-9])[a-z0-9_]+): Match for alphanumeric string with negative lookahead for only numbers
-call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)\w+)\s*\("
+call_to_function = r"(?<!subroutine )(?<!call )[+-]*(\b(?!\d)(?!\btype\b)(?!\bnull\b)\w+)\s*\("
 call_to_function_masked = r"(?<!subroutine )(?<!call )[+-]*\b[A-Z0-9]+@([A-Z0-9]+)\s*\("
-call_to_subroutine = r"^\s*call\s+(\w+)"
+call_to_subroutine = r"^\s*call\s+([\w\%]+)"
 call_to_function_name = r'(?<!subroutine )(?<!call )[+-]*(\b%s\b)\s*\('
 call_to_subroutine_name = r'^\s*call\s+%s\b'
 assignation_to_DT = r"(\w+) *\("
@@ -154,6 +163,9 @@ general_allocation = r'\ballocate\b\s*\(.*'
 # PURE function
 pure_function_declaration = r"\s*(\bpure)\s+(function)\s*"
 
+# External function
+external_function_declaration = r"^\s*(\w+)\s*\((?:kind\s*=\s*)?(.*)?\)\s*,\s*external\s*::\s*(\w+)"
+
 # Reshape:
 # - group 0 => The entire call
 # - group 1 => the hardcoded array being reshaped
@@ -167,11 +179,15 @@ use_statement = r'(?<!\w)use\s'
 # - group 3 b
 assignation = r'(^\s*\w+(\(.*\))*\s*=)\s*(.*)'
 
+# Enumerators
+enumerator = r"^\s*enumerator\s+(?:::)?\s*(.*)"
+
 # Identify the cast introduced for mixed precision purpose
 CAST = r'CAST(SP|DP)'
+real_cast = r"\s*real\s*\(\s*[^,)]*(?:,\s*[^)]+)?\s*\)"
 
 
-def escape_string(string: str, strict: bool=True):
+def escape_string(string: str, strict: bool=True, word_boundary: bool=True):
     """
     Escapes a given string to make it compatible with regular expressions.
     The function ensures that special characters like "+", "-", "*", and "."
@@ -190,7 +206,9 @@ def escape_string(string: str, strict: bool=True):
     escaped_string = string
     # In case string does start with a char we'll add the \b to indicate a word border
     if re.match(r"\w", escaped_string.strip()[0]):
-        escaped_string = r'\b' + escaped_string.strip()
+        escaped_string = escaped_string.strip()
+        if word_boundary:
+            escaped_string = r'\b' + escaped_string
 
     # Escape operation signs that means something in  regex patterns
     escaped_string = escaped_string.replace("+", r"\+")
@@ -198,11 +216,13 @@ def escape_string(string: str, strict: bool=True):
     escaped_string = escaped_string.replace("*", r"\*")
     # For floating point numbers
     escaped_string = escaped_string.replace(".", r"\.")
-    if escaped_string.count("("):
-        escaped_string = escaped_string.replace("(", r"\s*\(")
-        escaped_string = escaped_string.replace(")", r"\)")
+    # For parentheses:
+    if re.search(r"(\(|\[)", escaped_string):
+        left, right = re.search(r"(\(|\[)", escaped_string).group(1), re.search(r"(\)|\])", escaped_string).group(1)
+        escaped_string = escaped_string.replace(left, "\\"+"s*"+fr"\{left}")
+        escaped_string = escaped_string.replace(right, fr"\{right}")
     # If the string is not ending with a symbol
-    if re.match(r'\w', escaped_string.strip()[-1]):
+    if re.match(r'\w', escaped_string.strip()[-1]) and word_boundary:
         escaped_string += r"\b"
     if strict:
         # Avoid matching structures

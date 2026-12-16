@@ -19,7 +19,7 @@ def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform_intent=No
         if t == 'wp':
             el_types[index] = VariablePrecision.value_of_working_precision['wp']
 
-    key = [str(len(el_types))] + el_types + [str(ed) for ed in el_dimensions]
+    key = [str(len(el_types))] + [str(el_type) for el_type in el_types] + [str(ed) for ed in el_dimensions]
     string_to_hash = "".join([k for k in key])
     hash_object = hashlib.md5(string_to_hash.encode())
     return hash_object.hexdigest()
@@ -32,6 +32,7 @@ class Interface:
         self.subprogram = []
         self.agnostic_key = {}
         self.is_abstract = is_abstract
+        self.start_end = None
 
     #
     def __getitem__(self, item):

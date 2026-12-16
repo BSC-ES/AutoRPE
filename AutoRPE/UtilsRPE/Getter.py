@@ -1,6 +1,7 @@
 from typing import List, TYPE_CHECKING
 import AutoRPE.UtilsRPE.Classes.Interface as Interface
 from AutoRPE.UtilsRPE.Classes.Procedure import Procedure
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
 import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
 import AutoRPE.UtilsRPE.MaskCreator as MaskCreator
 import AutoRPE.UtilsRPE.CallManager as CallManager
@@ -71,9 +72,9 @@ def get_variable(contents: str, procedure: Procedure=None, vault: 'Vault'=None, 
     #   todelay%z1d <-- todelay(ji)%z1d(:)
     contents = BasicFunctions.remove_indexing(contents)
 
-    if re.search(RegexPattern.variable, contents):
+    if re.search(RegexPattern.variable, contents, re.I):
         try:
-            return vault.get_variable_by_name(var_name=contents, procedure=procedure)
+            return vault.get_variable_by_name(var_name=contents, procedure=procedure, check_associated_vars=True)
         except Error.VariableNotFound:
             raise Error.VariableNotFound
 
@@ -136,7 +137,7 @@ def _get_pointer_target(line: str, procedure: Procedure, vault: 'Vault'):
         # TODO this try except is outdated
         if ptr.type == 'procedure':
             try:
-                target = vault.get_block_by_name(target.strip(), procedure.module.name)
+                target = vault.get_block_by_name(target.strip(), procedure.module.name, 'Function')
                 # It is a pointer to function, i.e. a variable is associated with it
                 return ptr, target
             except Error.ProcedureNotFound:
@@ -162,50 +163,82 @@ def get_structure_member(contents: str, procedure: Procedure, vault: 'Vault'):
     Raises:
         MemberNotFound: If the structure member is not found.
     """
+    def loop_for_searching_member(split_contents, root_dt):
+        # Iterate while it can be split by '%'
+        while len(split_contents) > 1:
+            # Check if it's a function call (procedure pointer)
+            match = re.match(RegexPattern.call_to_function, BasicFunctions.remove_spaces(split_contents[1]))
+            if match:
+                member = match.group(1)
+            else:
+                split_contents = split_contents[1].split("%", 1)
+                member = BasicFunctions.remove_indexing(split_contents[0])
+
+            try:
+                # Iterate the derived type variables and it's extension variables (type, extends(extended_t) :: my_t)
+                search_array = root_dt.members + (root_dt.extension.members if root_dt.extension is not None else [])
+                layer = [v for v in search_array if v.name.lower() == member.lower()][0]
+            except IndexError:
+                # We couldn't found the member
+                raise Error.MemberNotFound
+
+            # If type is procedure, we can return
+            if layer.type == 'procedure':
+                return layer
+
+            try:
+                # Search if the member is another dt #TODO: potential issues when only taking the first match
+                root_dt = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
+            except IndexError:
+                # If split contents it's 1, it means that it's the final layer
+                if len(split_contents) == 1 or layer.type == 'procedure':
+                    return layer
+                else:
+                    raise Error.VariableNotFound("Variable %s not found", contents)
+        return layer
+
     # The first part will be the root
     split_contents = contents.split("%", 1)
 
     # Find root variable
-    root_variable = vault.get_variable_by_name(split_contents[0], procedure)
+    root_variable = None
+    try:
+        root_variable = vault.get_variable_by_name(split_contents[0], procedure, check_associated_vars=True)
+    except Error.VariableNotFound:
+        # The root variable might be an associated variable to a different derived type
+        if procedure.associated_elements and split_contents[0] in procedure.associated_elements:
+            # TODO: should we search for the associated var or the whole thing? Ex. we have age%years, but at the
+            # same time, age => person%age, so should we check person%age and then add years, or look directly for
+            # person%age%years ??
+            #whole_variable_name = f"{procedure.associated_elements[split_contents[0]]}%{"%".join(split_contents[1:])}"
+            whole_variable_name = f"{procedure.associated_elements[split_contents[0]]}%{split_contents[1]}"
+            split_contents = whole_variable_name.split("%", 1)
+    # We check the new variable name
+    if not root_variable:
+        try:
+            root_variable = vault.get_variable_by_name(split_contents[0], procedure)
+        except Error.VariableNotFound:
+            raise Error.VariableNotFound
 
     # Search for root derived type definition
-    root_dt = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()][0]
-    if root_dt.is_external:
-        return None
+    root_dt_list = [dt for dt in vault.derived_types if dt.name.lower() == root_variable.type.lower()]
+    #root_dt = root_dt_list[0] if root_dt_list else None
+    if len(root_dt_list) == 0:
+        # TODO
+        raise Error.DerivedTypeNotFound
 
-    # Iterate while it can be split by '%'
-    while len(split_contents) > 1:
-        # Check if it's a function call (procedure pointer)
-        match = re.match(RegexPattern.call_to_function, split_contents[1])
-        if match:
-            member = match.group(1)
-        else:
-            split_contents = split_contents[1].split("%", 1)
-            member = BasicFunctions.remove_indexing(split_contents[0])
-
+    for root_dt in root_dt_list:
+        # TODO: does this make sense? like what do we do if we find layers for more than one derived type?
+        if root_dt.is_external:
+            return None
         try:
-            # Iterate the derived type variables and it's extension variables (type, extends(extended_t) :: my_t)
-            search_array = root_dt.members + (root_dt.extension.members if root_dt.extension is not None else [])
-            layer = [v for v in search_array if v.name.lower() == member.lower()][0]
-        except IndexError:
-            # We couldn't found the member
-            raise Error.MemberNotFound
-
-        # If type is procedure, we can return
-        if layer.type == 'procedure':
+            layer = loop_for_searching_member(split_contents, root_dt)
             return layer
+        except Error.MemberNotFound or Error.VariableNotFound:
+            continue
 
-        try:
-            # Search if the member is another dt
-            root_dt = [dt for dt in vault.derived_types if dt.name.lower() == layer.type.lower()][0]
-        except IndexError:
-            # If split contents it's 1, it means that it's the final layer
-            if len(split_contents) == 1 or layer.type == 'procedure':
-                return layer
-            else:
-                raise Error.VariableNotFound("Variable %s not found", contents)
-
-    return layer
+    raise Error.DerivedTypeNotFound
+    #return layer
 
 
 def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
@@ -256,8 +289,10 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
         for element in split_elements:
             types.append(get_type_of_contents(element, procedure, vault))
 
-        # Remove any possible None
-        types = set([t for t in types if (t is not None and t != "external")])
+        # Remove any possible None or external types
+        types = {t for t in types if t not in (None, "external")}
+        # Check if there are Undefined types
+        types = {VariablePrecision.lookup_table[t.name] if isinstance(t, VariablePrecision.UndefinedPrecision) else t for t in types}
         if len(types) > 1:
             # Different types were used in the operation
             return BasicFunctions.combine_types(types)
@@ -266,6 +301,15 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
             return types.pop()
 
     if NatureDeterminer.is_keyword_argument(contents):
+        # Check if the keyword argument is of the type 'kind=<>'
+        if re.search(r"^\s*kind\s*=\s*(\w+)", contents, re.I):
+            specifier = re.search(r"^\s*kind\s*=\s*(\w+)", contents, re.I).group(1)
+            if specifier not in CaseInsensitiveList(VariablePrecision.lookup_table.keys()+
+                                                    list(VariablePrecision.integer_kinds)+
+                                                    ["real", "integer", "complex", "char", "logical", "double precision"]):
+                raise ValueError("Unknown kind specifier")
+            else:
+                return "kind_specifier"
         # Removing before first =
         contents = contents[contents.find("=") + 1:].strip()
         return get_type_of_contents(contents, procedure, vault)
@@ -289,15 +333,34 @@ def get_type_of_contents(contents: str, procedure: Procedure, vault: 'Vault'):
     clean_contents = MaskCreator.remove_pow(clean_contents)
 
     # Search if is a simple variable
-    if re.search(RegexPattern.variable, clean_contents):
-        var = vault.get_variable_by_name(clean_contents, procedure)
-        return var.type
+    if re.search(RegexPattern.variable, clean_contents, re.I):
+        try:
+            # First check if its in associated variables:
+            if clean_contents in procedure.associated_elements:
+                return get_type_of_contents(procedure.associated_elements[clean_contents], procedure, vault)
+            var = vault.get_variable_by_name(clean_contents, procedure, check_associated_vars=False)
+        except Error.VariableNotFound:
+            raise Error.VariableNotFound(f"Variable {clean_contents} couldn't be found in {procedure.name}.")
+        # TODO: why was the try-except built like that? Shouldn't we first check all variables from the same module,
+        # including the associated vars? We do this now:
+        if var.module != procedure.module and clean_contents in procedure.associated_elements:
+            original_contents = procedure.associated_elements[clean_contents]
+            return get_type_of_contents(original_contents, procedure, vault)
+        else:
+            return var.type
 
     # Check if is a derived data type
+    member = None
     if NatureDeterminer.is_struct_element(clean_contents):
         if clean_contents.split("%")[-1] == "val":
             return VariablePrecision.real_id['dp']
-        member = get_structure_member(clean_contents, procedure, vault)
+        try:
+            member = get_structure_member(clean_contents, procedure, vault)
+        except Error.VariableNotFound:
+            # Check if root var of the structure is associated
+            root_var_name = clean_contents.split("%")[0].strip()
+            if procedure.associated_elements and root_var_name in procedure.associated_elements:
+                return get_type_of_contents(procedure.associated_elements[root_var_name], procedure, vault)
         if member:
             # If it's a procedure we need to make it recursive to get the function type
             if member.type == 'procedure':
@@ -369,7 +432,7 @@ def get_function_type(function_call, procedure: Procedure, vault: 'Vault'):
     else:
         # Must be a function stored in vault
         function_name = CallManager.find_called_function(function_call)
-        function = vault.get_subprogram_by_name(function_name, block_type=['Function', 'Interface'])
+        function = vault.get_subprogram_by_name(function_name, subprogram=procedure, block_type=['Function', 'Interface'])
         if isinstance(function, Interface.Interface):
             called_arguments = CallManager.find_call_arguments(function_call)
             function = get_interface(called_arguments, function, procedure, vault)
@@ -480,11 +543,15 @@ def get_interface(arguments: List[str], interface: Interface, block: Procedure, 
     Raises:
         InterfaceNotFound: If no matching routine is found.
     """
-    optional_da = []
-    for subprogram in interface.subprogram:
-        for da in subprogram.dummy_arguments:
-            if da.is_optional and da.name not in optional_da:
-                optional_da.append(da.name)
+    # TODO: make sure this is what we are looking for
+    optional_da = set()
+    for indx, subprogram in enumerate(interface.subprogram):
+        optional_da_for_subprogram = {da.name for da in subprogram.dummy_arguments if da.is_optional}
+        if indx == 0:
+            optional_da = optional_da_for_subprogram
+        else:
+            optional_da = optional_da.intersection(optional_da_for_subprogram)
+    
     # Remove optional parameters specified by keyword
     keyword_arguments = [_x.split("=")[0].strip() if NatureDeterminer.is_keyword_argument(_x) else False for _x in
                          arguments]
@@ -580,4 +647,83 @@ def get_type_of_real_cast(string: str):
         # Must find a better solution but might be that is not necessary
         if arg_type == "2*wp":
             arg_type = "dp"
+        elif re.match(r"\s*kind\s*\(([\w\.\_]+)\)", arg_type, re.I):
+            kind_arg = re.match(r"\s*kind\s*\(([\w\.\_]+)\)", arg_type, re.I).group(1)
+            if "_" in kind_arg:
+                arg_type = kind_arg.split("_")[-1]
         return VariablePrecision.lookup_table[arg_type.lower()]
+
+
+def get_individual_pointers(string: str, get_associated: bool=False):
+    """
+    Gets the individual pointer assignations when there are more than one in the same line.
+    It can also be used for looking for associated variables if specified so.
+
+    There are specific scenarios where we can have more than one "=>" in the same line: use
+    only statements, associate statements containing more than one association, or function/
+    subroutine calls where some of the arguments are pointers (ex. my_func(a=>aaa, b=>bbb)).
+    However, in nemo/openIFS, we only have the first two cases
+
+    Parameters:
+        string (str): The string that contains the pointer assignations.
+        get_associated (bool): Boolean to select if we also want associated variables or not.
+
+    Returns:
+        list[str]: List with each individual pointer assignation.
+    """
+
+    import re
+    pattern = r':(?![^()]*\))|,(?![^()]*\))|::'
+
+    if get_associated:
+        # We need to get the associated variables, so we remove the ASSOCIATE keywords so we can split the string directly
+        if re.search(r"^\s*associate", string, re.I):
+            string = re.sub(r"(\bassociate\s*\(|\)$)", repl="", string=string, flags=re.I)
+        # Check if there are more than one pointer/associated vars (with =>)
+
+    if re.search(r"^\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I):
+        string = re.search(r"\s*call\s+\w+\s*\(\s*(.*)\s*\)", string.strip(), re.I).group(1)
+    # TODO: we could add the one for function calls with this syntax: "x = mytype(field1 => val1, field2 => val2)"
+    if re.search(r"^\s*use\s+\w+\s*,\s*only\s*:\s*(.*)", string.strip(), re.I):
+        # To get the renamed variables, we only need the part that comes after "only :":
+        string = re.search(r"^\s*use\s+\w+\s*,\s*only\s*:\s*(.*)", string.strip(), re.I).group(1)
+
+    if string.count("=>") <= 1:
+        return [string.strip()]
+
+    line_split = re.split(pattern, string)
+    line_split = [element.strip() for element in line_split if "=>" in element]
+
+    return line_split
+
+
+def get_parent_procedure(procedure: Procedure):
+    """
+    It checks if 'procedure' is declared within another procedure, and if so,
+    it returns the parent procedure. 
+
+    Parameters:
+        procedure (Procedure): child procedure.
+
+    Returns:
+        list[Procedure] : Parent procedure(s) of the procedure. It will contain more than one
+                        item only if they are all nested.
+    """
+
+    # Main procedures dont have the start_end variable defined, because it takes the whole module,
+    # so they don't have any parent procedure
+    if procedure.start_end is None:
+        return []
+    # Start and end lines of the child subroutine:
+    start_line, end_line = procedure.start_end
+
+    # We check if any of the available subroutines can be its parent subroutine
+    parent_procedures = []
+    for subprogram in procedure.module.subprogram:
+        if subprogram == procedure or subprogram.start_end is None: # TODO: fix this
+            continue
+        if subprogram.start_end[0] < start_line and subprogram.start_end[1] > end_line:
+            parent_procedures.append(subprogram)
+
+    parent_procedures.sort(key=lambda proc: proc.start_end[1])
+    return parent_procedures

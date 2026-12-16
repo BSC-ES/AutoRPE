@@ -1,20 +1,20 @@
-MODULE dummy_module
+MODULE derived_type1
     IMPLICIT NONE
 
     PRIVATE
-    PUBLIC :: dummy_routine, DummyStruct
+    PUBLIC :: dummy_routine1, DummyStruct1
 
     ! Define a derived type (struct) with real elements
-    TYPE :: DummyStruct
+    TYPE :: DummyStruct1
         REAL(4) :: A, B, C
-    END TYPE DummyStruct
+    END TYPE DummyStruct1
 
 CONTAINS
 
     ! Subroutine to demonstrate usage of the DummyStruct
-    SUBROUTINE dummy_routine()
+    SUBROUTINE dummy_routine1()
         IMPLICIT NONE
-        TYPE(DummyStruct) :: my_struct
+        TYPE(DummyStruct1) :: my_struct
 
         ! Assign values to the struct's components
         my_struct%A = 1.0
@@ -27,6 +27,6 @@ CONTAINS
         PRINT *, "A =", my_struct%A
         PRINT *, "B =", my_struct%B
         PRINT *, "C = A + B =", my_struct%C
-    END SUBROUTINE dummy_routine
+    END SUBROUTINE dummy_routine1
 
-END MODULE dummy_module
+END MODULE derived_type1

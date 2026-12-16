@@ -1,4 +1,3 @@
-import warnings
 from AutoRPE.UtilsRPE.logger import logger, clean_line
 
 
@@ -8,15 +7,20 @@ class CaseInsensitiveDictionary:
         self._original_keys = {}
         self.update(dict(*args, **kwargs))
 
+    def __iter__(self):
+        return iter(self._data)
+
     def __getitem__(self, key):
+        if not isinstance(key, str):
+            return super().__getitem__(key)
+
         lowercase_key = key.lower()
         if lowercase_key in self._data:
             original_key = self._original_keys[lowercase_key]
             if key != original_key:
-                logger.warn(f"Accessing key '{key}' instead of original key '{original_key}'")
+                logger.warning(f"Accessing key '{key}' instead of original key '{original_key}'")
             return self._data[lowercase_key]
-        else:
-            raise KeyError(key)
+        raise KeyError(key)
 
     def __setitem__(self, key, value):
         lowercase_key = key.lower()
@@ -64,6 +68,21 @@ class CaseInsensitiveDictionary:
 class CaseInsensitiveList(list):
     """
     Class to a store a list for which the __cointains__ method has been overloaded to behave as case insensitive.
+    """
+    def __contains__(self, item):
+        for element in self:
+            if isinstance(element, str) and isinstance(item, str):
+                if item.lower() == element.lower():
+                    return True
+            else:
+                if item == element:
+                    return True
+        return False
+
+
+class CaseInsensitiveSet(set):
+    """
+    Class to a store a set for which the __cointains__ method has been overloaded to behave as case insensitive.
     """
     def __contains__(self, item):
         for element in self:

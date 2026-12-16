@@ -21,6 +21,7 @@ class Variable:
         self.is_optional = None
         self.is_retval = False
         self.is_pointer = False
+        self.is_kind_specifier = False
         self.position = None
         self.mandatory_position = None
         self.is_allocatable = False
@@ -42,8 +43,11 @@ class Variable:
 
     def check_type(self):
         if self.type is None:
-            if self.declaration and self.declaration.count("external"):
-                self.type = "external"
+            if self.declaration:
+                if self.declaration.lower().count("external"):
+                    self.type = "external"
+                elif self.declaration.lower().count("import"):
+                    self.type = "import" # TODO: handle this at some point
             else:
                 raise AssertionError(f"Type of {self} is None")
 
@@ -74,6 +78,7 @@ class Variable:
         Is Optional: {self.is_optional}
         Is Retval: {self.is_retval}
         Is Pointer: {self.is_pointer}
+        Is Kind-specifier: {self.is_kind_specifier}
         Position: {self.position}
         Mandatory Position: {self.mandatory_position}
         Is Allocatable: {self.is_allocatable}

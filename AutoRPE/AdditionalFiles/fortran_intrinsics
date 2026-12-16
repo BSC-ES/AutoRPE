@@ -18,7 +18,9 @@ ANY,logical,Determine if any values are true
 ASIN,None,Arcsine function
 ASIND,None,Arcsine function, degrees
 ASINH,None,Inverse hyperbolic sine function
-ASSOCIATED,None,Status of a pointer or pointer/target pair
+ASSIGNMENT,None,Defines a generic interface for the assignment (=) operator #TODO
+ASSOCIATE,None,Block construct for naming expressions or variables
+ASSOCIATED,logical,Status of a pointer or pointer/target pair
 ATAN,None,Arctangent function
 ATAND,None,Arctangent function, degrees
 ATAN2,None,Arctangent function
@@ -44,7 +46,7 @@ BESSEL_Y1,None,Bessel function of the second kind of order 1
 BESSEL_YN,None,Bessel function of the second kind
 BGE,None,Bitwise greater than or equal to
 BGT,None,Bitwise greater than
-BIT_SIZE,None,Bit size inquiry function
+BIT_SIZE,integer,Bit size inquiry function
 BLE,None,Bitwise less than or equal to
 BLT,None,Bitwise less than
 BTEST,None,Bit test function
@@ -78,6 +80,7 @@ COUNT,integer,Count occurrences of TRUE in an array
 CPU_TIME,None,CPU time subroutine
 CSHIFT,None,Circular shift elements of an array
 CTIME,char,Subroutine (or function) to convert a time into a string
+DATA,None,Assigns values to variables at compile time
 DATE_AND_TIME,None,Date and time subroutine
 DBLE,None,Double precision conversion function
 DCMPLX,None,Double complex conversion function
@@ -139,9 +142,9 @@ IARGC,None,Get the number of command line arguments
 IBCLR,None,Clear bit
 IBITS,None,Bit extraction
 IBSET,None,Set bit
-ICHAR,None,Character-to-integer conversion function
+ICHAR,integer,Character-to-integer conversion function
 IDATE,None,Current local time (day/month/year)
-IEOR,None,Bitwise logical exclusive or
+IEOR,integer,Bitwise logical exclusive or
 IERRNO,None,Function to get the last system error number
 IMAGE_INDEX,None,Cosubscript to image index conversion
 INDEX,integer,Position of a substring within a string
@@ -159,7 +162,7 @@ ISHFTC,None,Shift bits circularly
 ISNAN,None,Tests for a NaN
 ITIME,None,Current local time (hour/minutes/seconds)
 KILL,None,Send a signal to a process
-KIND,None,Kind of an entity
+KIND,integer,Kind of an entity
 LBOUND,None,Lower dimension bounds of an array
 LCOBOUND,None,Lower codimension bounds of an array
 LEADZ,None,Number of leading zero bits of an integer
@@ -171,7 +174,7 @@ LINK,None,Create a hard link
 LLE,None,Lexical less than or equal
 LLT,None,Lexical less than
 LNBLNK,None,Index of the last non-blank character in a string
-LOC,None,Returns the address of a variable
+LOC,integer,Returns the address of a variable
 LOG,content_type,Logarithm function
 LOG10,content_type,Base 10 logarithm function
 LOG_GAMMA,None,Logarithm of the Gamma function
@@ -206,9 +209,11 @@ NINT,integer,Nearest whole number
 NORM2,None,Euclidean vector norm
 NOT,None,Logical negation
 NULL,pointer,Function that returns an disassociated pointer
+NULLIFY,None,Disassociates a pointer from a target
 NUM_IMAGES,None,Number of images
+OPERATOR,None,Defines a generic interface for overloading intrinsic operators #TODO
 OR,None,Bitwise logical OR
-PACK,None,Pack an array into an array of rank one
+PACK,content_type,Pack an array into an array of rank one
 PARITY,None,Reduction with exclusive OR
 PERROR,None,Print system error message
 POPCNT,None,Number of bits set
@@ -251,7 +256,7 @@ SIZE,integer,Function to determine the size of an array
 SIZEOF,None,Determine the size in bytes of an expression
 SLEEP,None,Sleep for the specified number of seconds
 SPACING,None,Smallest distance between two numbers of a given type
-SPREAD,None,Add a dimension to an array
+SPREAD,content_type,Add a dimension to an array
 SQRT,content_type,Square-root function
 SRAND,None,Reinitialize the random number generator
 STAT,None,Get file status
@@ -260,18 +265,18 @@ SUM,content_type,Sum of array elements
 SYMLNK,None,Create a symbolic link
 SYSTEM,None,Execute a shell command
 SYSTEM_CLOCK,None,Time function
-TAN,None,Tangent function
-TAND,None,Tangent function, degrees
-TANH,None,Hyperbolic tangent function
+TAN,content_type,Tangent function
+TAND,content_type,Tangent function, degrees
+TANH,content_type,Hyperbolic tangent function
 THIS_IMAGE,None,Cosubscript index of this image
 TIME8,None,Time function (64-bit)
 TINY,content_type,Smallest positive number of a real kind
 TRAILZ,None,Number of trailing zero bits of an integer
 TRANSFER,content_type,Transfer bit patterns
-TRANSPOSE,None,Transpose an array of rank two
+TRANSPOSE,content_type,Transpose an array of rank two
 TRIM,char,Remove trailing blank characters of a string
 TTYNAM,None,Get the name of a terminal device.
-UBOUND,None,Upper dimension bounds of an array
+UBOUND,integer,Upper dimension bounds of an array
 UCOBOUND,None,Upper codimension bounds of an array
 UNLINK,None,Remove a file from the file system
 UNPACK,None,Unpack an array of rank one into an array

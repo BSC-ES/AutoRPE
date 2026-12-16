@@ -16,12 +16,12 @@ import argparse
 
 def load_list_of_files_to_keep_unmodified(filename):
     from os.path import isfile
-    if isfile(filename):
+    if filename is None or not isfile(filename):
+        return []
+    else:
         print("Loading list of exceptions from %s\n\n" % filename)
         with open(filename) as f:
             return [l.strip() for l in f if l.strip() and l.strip()[0] != "#"]
-    else:
-        return None
 
 
 def load_list_of_real_to_keep_unmodified(filename):
@@ -60,6 +60,12 @@ def get_parser() -> argparse.ArgumentParser:
                         help="Name of files that should maintain REAL variables declarations.")
     parser.add_argument("--namelist-path", default="namelist_precisions",
                         help="Path to the output namelist that will specify all variables' precision.")
+    parser.add_argument("--extension", nargs='+', default=[".f90"],
+                        help="Extension of the files that will be processed.")
+    parser.add_argument("--working-precision", nargs='+', default=None,
+                        help="Name of the variables that are used as working precision specifiers (case insensitive). 'wp' is already taken into account.")
+    parser.add_argument("--main", type=str, default=None,
+                        help="Name of the main module in which we will insert the `read_precisions` calls.")
 
     return parser
 
@@ -81,8 +87,15 @@ def main():
     output_vault = args.database_name
     namelist_path = args.namelist_path
     black_list_file = args.black_list_file
-    # Set working precision
+    extension = args.extension
+    working_precision = args.working_precision
+    # ignore = args.ignore_unknown
+    main_module = args.main
+    # Set working precision and add working-precision variables to the lookup table
     VariablePrecision.set_working_precision('dp')
+    if working_precision is not None:
+        VariablePrecision.add_real_precision(specifier=working_precision, precision='wp')
+        VariablePrecision.working_precision_specifiers += working_precision
     # Paths to source folders
     if isdir(path_to_output_sources):
         rmtree(path_to_output_sources)
@@ -90,11 +103,11 @@ def main():
 
     print("Starting the implementation of the reduced precision emulator in:\n   %s\n\n" % path_to_input_sources)
 
-    # List of files that should not be processed, as red from "list_of_files_to_keep_unmodified.txt"
+    # List of files that should not be processed, as read from "list_of_files_to_keep_unmodified.txt"
     preprocess_files_blacklist = load_list_of_files_to_keep_unmodified(black_list_file)
 
     # Format text + replace real declarations with type(rpe_var)
-    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist)
+    vault = Implement_RPE(path_to_input_sources, path_to_output_sources, preprocess_files_blacklist, extension=extension, main_module=main_module)
 
     # Generate the namelist
     vault.generate_namelist_precisions(namelist_path)

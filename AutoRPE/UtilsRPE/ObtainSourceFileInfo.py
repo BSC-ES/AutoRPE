@@ -14,6 +14,7 @@ import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
 import AutoRPE.UtilsRPE.Error as Error
 from AutoRPE.UtilsRPE.logger import clean_line, logger
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary
 import re
 
 
@@ -41,9 +42,25 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
         find_subroutines(module, vault)
         find_functions(module, vault)
         find_module_variables(module)
+        find_statement_functions(module, vault)
         vault.modules[module.name] = module
         # Add it after the main variables have been found, so as to add them to the variable dictionary as well
         vault.add_block(module.main)
+
+    # Handle dependencies between subroutine and interfaced subroutine
+    for subprogram_name in vault.block_dictionary["SubRoutine"]:
+        if len(vault.block_dictionary["SubRoutine"][subprogram_name]) <= 1:
+            continue
+        actual_subprogram = next((sp for sp in vault.block_dictionary["SubRoutine"][subprogram_name] if not sp.interface_block),
+                                    None)
+        if not actual_subprogram:
+            continue
+        for subpr in vault.block_dictionary["SubRoutine"][subprogram_name]:
+            if subpr.interface_block:
+                subpr.interface_block = actual_subprogram
+
+    # Update module.rpe_file attribue
+    vault.update_files_from_blacklist()
 
     # Adding info on internal declaration of subroutines
     vault.add_scope_info()
@@ -57,19 +74,21 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
     # Flatten the variable list before extending variables list
     vault.variables.extend(functools.reduce(operator.iconcat, [b.variables for b in block_list], []))
 
-    # Trying to fix the types of real variables with custom types.
-    find_undefined_type_parameters(vault)
-
     print("Parsing derived types\n")
     # Parsing the derived types
     for module in vault.modules.values():
         find_types(module, vault)
+
+    # # Trying to fix the types of real variables with custom types.
+    # find_undefined_type_parameters(vault)
 
     # Fill blocks, and store used modules info
     for module in vault.modules.values():
         module.create_block(vault)
         # Find used module and store
         find_used_modules(module, vault)
+    for module in vault.modules.values():
+        module.add_use_only_variables(vault)
 
     # After having all the used parsed, propagate the inheritance, and add public var to available vars
     print("Add variables and subprograms accessible through use statement\n")
@@ -85,6 +104,9 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
     for dt in vault.derived_types:
         for var in dt.members:
             vault.variables.append(var)
+
+    # Trying to fix the types of real variables with custom types.
+    find_undefined_type_parameters(vault)
 
     # Create an has table where variables identified by name + procedure + module
     vault.fill_hash_table()
@@ -104,15 +126,35 @@ def parse_sources(file_list: list, vault: 'Vault', extension: str):
 
     # Check that all external procedure are not just internal mispelled procedure
     check_external_function(vault)
-    # Fill var info on used in external
+
     for list_of_call in vault.dictionary_of_calls.values():
+        # Fill var info on used in external 
         if list_of_call[0].subprogram.is_external:
             for call in list_of_call:
                 for arg in call.arguments:
                     variable = arg.variable
                     if variable is not None:
                         variable.is_used_in_external = call.name
+        # Check if the call (any call from the list) corresponds to an interfaced subroutine, being called from
+        # a non-rpe file. In this case, make the argument variables banned (cannot be changed)
+        if any((not call.block.module.rpe_file) and call.subprogram.interface_block for call in list_of_call):
+            # Modify argument variables from the interfaced block:
+            for call in list_of_call:
+                for var in call.subprogram.dummy_arguments:
+                    var.is_banned = True
+            # Modify argument variables of the actual subroutine
+            if not call.subprogram.name.lower() in vault.modules.keys():
+                continue
+            subprogram = next((s for s in vault.modules[call.subprogram.name.lower()].subprogram if s.name.lower() == call.subprogram.name.lower()), None)
+            if not subprogram:
+                continue
+            for var in subprogram.dummy_arguments:
+                var.is_banned = True
+                
+    # Update working precisions list
+    VariablePrecision.update_working_precisions()
 
+    vault.procedures_dictionary = vault.block_dictionary['Procedure']
     # Passing to pointed objects the actual function/subroutine they points to
     process_pointers(vault)
     n_func = len(vault.block_dictionary['Function'])
@@ -186,7 +228,7 @@ def get_dummy_arguments(module: Module, index: int):
 
 
 def find_subprogram_declaration(module: Module, _subprogram_start: int, _subprogram_end: int,
-                                obj_to_find: str=RegexPattern.variable_declaration):
+                                obj_to_find: str=r"^(?!USE\b)(.*)::(.*)"):
     """
     Finds and returns a list of variable declarations within a subprogram, given its start and end lines.
 
@@ -202,23 +244,33 @@ def find_subprogram_declaration(module: Module, _subprogram_start: int, _subprog
     # Definition: Given the line numbers where a routine starts and ends,
     # return list of strings containing declarations
     # TODO: manage cases in which a routine contains other functions declarations.
-
-    stop_index = [index
-                  for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
-                  if re.search(RegexPattern.name_occurrence % 'contains', line, re.I)
-                  or re.search(RegexPattern.name_occurrence % 'interface', line, re.I)]
-    # A declaration found stop the search there
-    if stop_index:
-        _subprogram_end = _subprogram_start - 1 + stop_index[0]
+    contains_index = [index
+                    for index, line in enumerate(module.lines[_subprogram_start:_subprogram_end + 1])
+                    if re.search(r'\s*\b%s\b' % 'contains', line, re.I)]
+    
+    if contains_index:
+        _subprogram_end = _subprogram_start - 1 + contains_index[0]
 
     # Lines inside the routine
     _subprogram_lines = module.lines[_subprogram_start:_subprogram_end + 1]
 
+    # Indexes of the lines containing the word 'interface'.
+    interface_index = [index
+                    for index, line in enumerate(_subprogram_lines)
+                    if re.search(r'\s*\b%s\b' % 'interface', line, re.I)]
+    
+    new_subprogram_lines = []
+    interface_index = [(interface_index[i],interface_index[i+1]) for i in range(0,len(interface_index),2)]
+
+    for i in range(len(_subprogram_lines)):
+        if not any([start <= i <= end for start, end in interface_index]):
+            new_subprogram_lines.append(_subprogram_lines[i])
+
     # Lines that are variable declarations
-    _all_declaration = [_l.strip() for _l in _subprogram_lines if
-                        re.search(obj_to_find, _l, re.I) and not
-                        (re.search(RegexPattern.general_allocation, _l, re.I) or
-                         re.search(RegexPattern.string_array_initialization, _l, re.I))]
+    _all_declaration = [_l.strip() for _l in new_subprogram_lines if
+                        re.search(obj_to_find, _l.strip(), re.I) and not
+                        (re.search(RegexPattern.general_allocation, _l.strip(), re.I) or
+                         re.search(RegexPattern.string_array_initialization, _l.strip(), re.I))]
 
     return _all_declaration
 
@@ -301,11 +353,21 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
     dummy_arguments_lowercase_set = {arg.lower() for arg in dummy_arguments}
 
     for declaration in var_declarations:
-        m = re.search(RegexPattern.variable_declaration, declaration)
-        # In this case is not a variable declaration
-        if declaration.count("contiguous"):
+        m = re.search(RegexPattern.variable_declaration, declaration, re.I)
+        # In this case it is not a variable declaration
+        if re.search(r"^\s*contiguous\b", declaration, re.I):
             continue
         _attributes, variable = m.groups()
+        # Check if it's an external function declaration (it has same syntax as a var declaration):
+        external = re.search(RegexPattern.external_function_declaration, declaration, re.I)
+        if external:
+            # This is if we want to create a subprogram for the external function
+            _type, _kind, _name = external.groups()
+            external_function = Subprogram.Function(_name, module, True)
+            external_function.type = _kind if _kind else _type
+            # USE TYPES LISTS TO FIX TYPESSSS # TODO
+            subprogram.declared_externals[_name] = external_function
+            continue
         # Check if the dummy argument is inside the declaration arguments
         # If it is, take the type, dimension, intent and optional
         _var_type, _dimension, _intent, _optional, \
@@ -364,6 +426,58 @@ def create_subprogram(module, header, routine_name, dummy_arguments, var_declara
     # Save object
     return subprogram
 
+def find_associated(module: Module, subprogram_start: int, subprogram_end: int):
+    """
+    Finds and returns a list of variables and subprograms that are only defined within the subprogram
+    via the 'associate' statement.
+
+    Parameters:
+        module (Module): The module containing the source code to scan for subroutine declarations.
+        subroutine_start (int): Index of the first line of the subprogram within the module.
+        subroutine_end (int): Index of the last line of the subprogram within the module.
+
+    Returns:
+        CaseInsensitiveDictionary: case insensitive dictionary with the names of the new variables
+                                   as keys and the original variables as values.
+    """
+    module_lines = module.lines[subprogram_start+1:subprogram_end] # without declaration and end declaration lines
+
+    associated_elements = []
+    in_block = 0
+    for line in module_lines:
+        # Scoping blocks do not need the "function/subroutine" keyword after end to work properly,
+        # so we need to take those cases into account as well:
+        if re.search(r"end\s+(subroutine|function)\b", line, re.I) or (in_block and re.match(r"\s*end\s*$",line,re.I)):
+            in_block -= 1
+        elif re.search(r"(subroutine|function)\s+\w+\s*\(*", line, re.I):
+            in_block += 1            
+        if in_block > 0:
+            continue
+        if re.search(r"\bassociate\s*\(", line, re.I):
+            # There is an associate statement
+            items_line = re.sub(r"\bassociate\s*\(\s*|\s*\)\s*$","", line, flags=re.I)
+            current_elements = [item.strip() for item in re.split(r',(?![^\(]*\))', items_line)]
+            associated_elements.extend(current_elements)
+    for indx, element in enumerate(associated_elements):
+        associated_elements[indx] = [elem.strip() for elem in element.split("=>")]
+
+    # So far it looks like: associated_elements = [ ["pointer1", "target1"], ["pointer2", "target2"], ... ]
+    # Now we make a dictionary out of it
+    output_associated_elements = CaseInsensitiveDictionary()
+    for item in associated_elements:
+        if item[0] in output_associated_elements:
+            # This happens in cases where there are subroutines declared within subroutines, and they both associate variables
+            # with the same name.
+            # Update1: Now "in_block" variable is used to avoid to store associated elements from
+            # inner subprogram in the parent one.
+            # Update2: This actually does happen, when in the source code a variables is associated twice (by mistake?). Now, we
+            # will only raise this error if the Y part in X=>Y doesn't match the previously associated one.
+            # TODO: check if this is correct
+            if item[1] != output_associated_elements[item[0]]:
+                raise NotImplementedError("This should not happen i think!")
+        output_associated_elements[item[0]] = item[1]
+
+    return output_associated_elements 
 
 def find_subroutines(module, vault):
     """
@@ -386,23 +500,37 @@ def find_subroutines(module, vault):
     #  Looks into the sourcefile for routine declarations, storing
     #  name, type, dimensions and optionality of the arguments.
 
+    interface_block = False
     for _index, line in enumerate(module.lines):
         # Look if routine starts with (recursive) subroutine
+        # TODO: make sure whether this kind of subroutines inside interface blocks should be stored as subroutines or
+        # interfaces (they are part of explicit interface blocks). If they have to be interfaces and not subroutines,
+        # just add `if interface_block: continue` after the if clause:
+        if re.match(r"\s*interface\s*$", line, re.I):
+            interface_block = True
+        elif re.match(r"\s*end\s+interface\s*$", line, re.I):
+            interface_block = False
         sbr_name = re.search(RegexPattern.subroutine_declaration, line, re.IGNORECASE)
         if sbr_name:
             sbr_name = sbr_name.group(1)
             subroutine_start = _index
             # Look for end subroutine statements
             try:
-                subroutine_end = [index for index, l in enumerate(module.lines)
+                subroutine_end = [index for index, l in enumerate(module.lines[subroutine_start:], start=subroutine_start)
                                   if re.search(r'end\s+subroutine\s+%s\b' % sbr_name, l, re.I)][0]
             except IndexError:    
                 try:
                     message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' doesn't have the subroutine name."
-                    logger.warn(message)
+                    logger.warning(message)
                     # Trying to find the corresponding end_subroutine
-                    subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
-                    if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
+                    try:
+                        subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
+                                        if re.search(r'\bend\s+subroutine\s*$', l, re.I)][0]
+                    except IndexError:
+                        message = f"The subprogram 'end subroutine {sbr_name}' statement from the module '{module.name}' only contains an 'END' statement."
+                        logger.warning(message)
+                        subroutine_end = [index + subroutine_start for index, l in enumerate(module.lines[subroutine_start:])
+                                                                if re.search(r'\bend\s*$', l, re.I)][0]
                 except IndexError as err:
                     raise Error.SubprogramNotFound(
                         'The subprogram "end subroutine {subname}" statement from the module "{module}" has not been found.'.format(
@@ -416,18 +544,27 @@ def find_subroutines(module, vault):
             used_modules = find_subprogram_declaration(module, subroutine_start, subroutine_end,
                                                        obj_to_find=RegexPattern.use_statement)
             header = module.lines[subroutine_start]
+            # Find associated variables within the subroutine
+            associated_elements = find_associated(module, subroutine_start, subroutine_end)
             # Create subroutine objects, with variables and their attribute. Then add it to the module
             subroutine = create_subprogram(module, header, subroutine_name, dummy_arguments, var_declarations,
                                            used_modules, subprogram_type=Subprogram.SubRoutine)
+            subroutine.interface_block = interface_block
+            subroutine.start_end = (subroutine_start, subroutine_end)
             # Check if subroutines are defined inside this scope
             subroutine_lines = module.lines[subroutine_start + 1:subroutine_end - 1]
-            internal_subprogram = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subroutine_lines
-                                   if re.search(RegexPattern.subprogram_declaration, l, re.I)]
-            if internal_subprogram:
-                subprogram_names = [i_s.group(2) for i_s in internal_subprogram]
-                subroutine.declares = subprogram_names
+            subroutine.get_internal_subprograms(subroutine_lines)
+            subroutine.associated_elements = associated_elements
+
+            # Check if there are any enumerator declarations:
+            enum_vars = []
+            for _line in module.lines[subroutine_start:subroutine_end]:
+                if re.search(RegexPattern.enumerator, _line, re.I):
+                    enum_vars += _find_enumerator_variables(_line, module)
+            subroutine.variables += enum_vars
 
             vault.add_block(subroutine)
+            module.subprogram.append(subroutine)
 
 
 def add_external_subprogram(unknown_calls, vault: 'Vault'):
@@ -478,9 +615,15 @@ def fill_line_info_call(vault: 'Vault'):
                 # Otherwise all function call ends up duplicated
                 if not line_part.strip():
                     continue
+                # Also continue if its an OpenMP directive
+                if re.search(r"^\s*\!\$OMP", line_part, re.I):
+                    continue
                 # Search for functions
                 try:
                     called_functions = CallManager.get_function(line_part, block, vault)
+                except Error.MisclassifiedDerivedType:
+                    # We were trying to classify a Derived Type constructor as a function call
+                    continue
                 except Error.ProcedureNotFound as unknown_subroutines_calls:
                     # If unknown function was found add it to vault
                     add_external_subprogram(unknown_subroutines_calls, vault)
@@ -528,7 +671,7 @@ def check_external_function(vault: 'Vault'):
         if common:
             message = f"{procedure_type} {common[0]} has been misspelled"
             clean_line()
-            logger.warn(message)
+            logger.warning(message)
             # raise Error.ExceptionNotManaged(message)
 
 # def _fill_subprogram_level(vault):
@@ -626,8 +769,8 @@ def find_types(module: Module, vault: 'Vault'):
             if m:
                 in_type_declaration = False
             else:
-                m = re.search(RegexPattern.variable_declaration, line)
-                if m:
+                m = re.search(RegexPattern.variable_declaration, line, re.IGNORECASE)
+                if m and not "allocate" in line.lower():
                     attributes, variables = m.groups()
                     var_type, dimension, intent, optional, \
                     allocatable, is_pointer, is_parameter = AttributeParser.parse_attributes(attributes, variables)
@@ -635,6 +778,9 @@ def find_types(module: Module, vault: 'Vault'):
                     variable_name = AttributeParser.get_variable_name(variables)
 
                     v = Variable.Variable(derived_type, variable_name, var_type, dimension, module, _declaration=line)
+                    if isinstance(v.type, VariablePrecision.UndefinedPrecision):
+                        #VariablePrecision.add_real_precision(v.type.name, VariablePrecision.UndefinedPrecision)
+                        VariablePrecision.add_real_precision(v.type.name, VariablePrecision.UndefinedPrecision(v.type.name))
                     v.position = variable_counter
                     v.is_dummy_argument = True
                     v.is_allocatable = allocatable
@@ -648,6 +794,153 @@ def find_types(module: Module, vault: 'Vault'):
         vault.derived_types.append(dt)
         vault.add_block(dt)
 
+def _find_enumerator_variables(line: str, module: Module):
+    """
+    It looks for the integer variables from the enumerator declaration line, creates those variables and
+    returns them in a list.
+
+    Parameters:
+        line (str) : Enumerator declaration line.
+        module (Module) : module where the declaration in done.
+
+    Returns:
+        list[Variable] : list with the variable objects.
+    """
+    vars = re.search(RegexPattern.enumerator, line, re.I).group(1).split(",")
+    var_name_list = [re.sub(r"\s+|=\s*\w+", "", var) for var in vars]  # List of variable names
+    output_var_list = []
+    for var in var_name_list:
+        # Now for each var name, we create a Variable and add them to module
+        v = Variable.Variable(module.main, var, _type="integer", _dimension=0, _module=module, _declaration=line)
+        output_var_list.append(v)
+    return output_var_list
+
+def find_statement_functions(module: Module, vault: 'Vault'):
+    """
+    Extracts statement function declarations from a module, including their names and arguments,
+    and stores them in the vault.
+
+    Parameters:
+        module (Module): The module containing the function declarations.
+        vault (Vault): The vault object where function metadata is stored.
+
+    Returns:
+        None
+    """
+    # TODO: Fix statement function detection in ImplementRPE tests when the statement
+    # function appears immediately after the declarations. #The test-compatibility branch
+    # will be merged with this limitation unresolved.
+
+    # Statement functions must be declared in the specification part of a program/subprogram
+    in_specification_part = True
+    # Although in the same file, we can enter-leave the specification part everytime we enter
+    # or leave a function/subroutine... So a way to keep track of that is to take into account
+    # if we are inside a block, or inside a block inside another block... and so on:
+    block_name = {0: "main"}
+    in_block = 0
+
+    # A statement function must:
+    #   - be in the specification part (before 'contains', before any executable statement)
+    #   - match a specific syntactic shape
+    #   - name must not match a variable/function/subroutine... however, we cant tell apart
+    #   variables/s.functions in declaration, so statement functions mus have been added as
+    #   variables inside the module
+    # 
+    # A way to identify them, and properly classify them, can be finding all of them, then
+    # matching them with "variables" already defined. These are not actually variables, but
+    # at first we cannot tell them apart.
+    for indx, line in enumerate(module.lines):
+        # We use these conditions to make sure we are in the specification part of the code
+        if re.search(r"end\s+interface\b", line, re.I):
+            in_specification_part = True
+            in_block -= 1
+            continue
+        elif re.search(r"^\s*interface\b", line, re.I):
+            in_specification_part = True
+            in_block += 1
+            continue
+        if NatureDeterminer.is_function_declaration_statement(line) or re.match(r"\s*subroutine\b", line, re.I):
+            in_specification_part = True
+            in_block += 1
+            block_name[in_block] = re.search(r"\b(function|subroutine)\s+(\w+)", line, re.I).group(2)
+            continue
+        elif NatureDeterminer.is_end_function_statement(line) or re.match(r"\s*end\s+subroutine\b", line, re.I):
+            if in_block == 0: in_specification_part = False
+            in_block -= 1
+            continue
+        elif in_specification_part and NatureDeterminer.is_executable_statement(line):
+            in_specification_part = False
+            continue
+        # If we are not in a specification part, we should not look for statement functions
+        if not in_specification_part:
+            continue
+
+        # Match for this syntax: function_name (arg1, ... arg_i, ...) = expression
+        st_function_match = re.search(RegexPattern.statement_function, line, re.I)
+        if st_function_match:
+            function_name, arguments, function_statement = st_function_match.groups()
+            # We need to obtain individual arguments, not the whole thing:
+            arguments = CallManager.find_call_arguments(arguments)  # Now we have a list of arguments
+            # Check if these arguments appear in the function statement. If they don't, its not a statement
+            # function. If they do, they could still be array indices so we cant know for sure.
+            found_args = True
+            for arg in arguments:
+                if not re.search(rf"\b{arg}\b", function_statement, re.I):
+                    found_args = False
+                    break
+            if not found_args:
+                continue
+
+            # Check if function name is among variables from the current block!
+            function_variable = [var for var in module.variables if var.name == function_name]
+            # If we are inside a block (subroutine, function...), we need to take into account variables from that scope
+            if in_block:
+                block = [subprogram for subprogram in module.subprogram if subprogram.name == block_name[in_block]][0]
+                # TODO: Maybe consider all subprograms just in case we are in nested functions/subroutines ???
+                function_variable += [var for var in block.variables if var.name == function_name]
+
+            if not function_variable:
+                print("Could not find declaration for this statement function")
+            if len(function_variable) > 1:
+                print("There should only be one i think!")  # TODO: it happens when the file contains a subroutine instead of a module
+
+            # Statement functions are always scalar, so:
+            if function_variable and function_variable[0].dimension > 0:
+                continue
+
+            # At this point, we should consider this a statement function, right?
+            # We look for the dummy arguments first (declared in the scope of this block, not in the function itself)
+            dummy_arguments = []
+            for _indx, arg_name in enumerate(arguments):
+                variable = [var for var in module.variables if var.name == arg_name]
+                if in_block:
+                    variable += [var for var in block.variables if var.name == arg_name]
+                if not variable:
+                    print("This should not happen no??")
+                    raise Exception
+                variable[0].position = _indx
+                variable[0].intent = "in"
+                dummy_arguments.append(variable[0])
+
+            # Create function object, like a regular function
+            function = Subprogram.Function(function_name, module)
+            function.statement_function = True
+            function.return_value = function_variable[0]
+            function.type = function_variable[0].type
+            function.dummy_arguments = dummy_arguments
+            function.mandatory_da = dummy_arguments
+            function.start_end = (indx, indx)
+            if in_block:
+                function.scope = block
+            else:
+                function.scope = module.main
+            # Modify the return variable so we know its part of a statement function
+            for var in function_variable:
+                var.is_retval = function
+            # Save to module
+            module.subprogram.append(function)
+            # Save to Vault
+            vault.add_block(function)
 
 def find_module_variables(module: Module):
     """
@@ -661,9 +954,17 @@ def find_module_variables(module: Module):
         None
     """
     line_to_check = True
+    in_module = True
+    contains_line_index = -1
 
-    for line in module.lines:
+    for indx, line in enumerate(module.lines):
         if line_to_check:
+            # TODO: If the file doesn't contain a module, but a standalone subroutine, function... the declared variables should not
+            # be stored in this section:
+            if indx == 0 and not re.match(r"\s*(module|program)\b", line, re.I):
+                in_module = False
+                line_to_check = False
+                continue
             # Check if we are entering a type declaration zone
             is_type_declaration = re.search(RegexPattern.type_declaration, line, re.IGNORECASE)
             if is_type_declaration or NatureDeterminer.is_function_declaration_statement(line):
@@ -672,16 +973,22 @@ def find_module_variables(module: Module):
         else:
             # Check if we are exiting a type declaration zone
             is_end_type_declaration = re.search(RegexPattern.end_type_statement, line, re.IGNORECASE)
-            if is_end_type_declaration or NatureDeterminer.is_end_function_statement(line):
+            if in_module and (is_end_type_declaration or NatureDeterminer.is_end_function_statement(line)):
+                line_to_check = True
+            # TODO: It could be that the file contains a subroutine first and then a module ?????? this is just in case maybe it makes no sense
+            elif re.match(r"\s*(module|program)\b", line, re.I):
+                in_module = True
                 line_to_check = True
             # Even if we are inside or exiting a type declaration zone, we have to jump to next line
             continue
 
-        if line.lower().count("contains"):
+        if line.strip().lower() == "contains":
+            contains_line_index = indx
             break
-        if line.lower().count("end program"):
+        if re.match(r"\s*end\s+(program|module)\b", line, re.I):
             break
-        match = re.search(RegexPattern.variable_declaration, line)
+        # Look for variable declarations
+        match = re.search(RegexPattern.variable_declaration, line, re.IGNORECASE)
         if match:
             attributes, variables = match.groups()
             var_type, dimension, intent, optional, \
@@ -693,9 +1000,28 @@ def find_module_variables(module: Module):
                 v.is_allocatable = allocatable
                 v.is_pointer = is_pointer
                 v.is_parameter = is_parameter
+                v.is_kind_specifier = AttributeParser.is_kind_specifier(line)
                 module.main.add_variable(v)
                 module.main.add_accessible_var(v)
                 module.variables.append(v)
+                # Check if the variable is a precision specifier and if so, add it to the corresponding list
+                selected_int_kind = re.search(r"(\w+)\b\s*=\s*selected_int_kind\s*\(", line, re.I)
+                if selected_int_kind:
+                    VariablePrecision.add_integer_specifier(selected_int_kind.group(1))
+        # Look for vars within enumerators
+        match = re.search(RegexPattern.enumerator, line, re.I)
+        if match:
+            enumerator_vars = _find_enumerator_variables(line, module)
+            for v in enumerator_vars:
+                module.main.add_variable(v)
+                module.main.add_accessible_var(v)
+                module.variables.append(v)
+    # Check for associated variables within main
+    associated_variables = find_associated(module, 0, contains_line_index)
+    module.main.associated_elements = associated_variables
+    # Check if its a precisions module
+    if any(var.is_kind_specifier for var in module.main.variables):
+        module.is_precision_module = True
 
 
 def find_namelist_variable(module: Module, vault: 'Vault'):
@@ -710,7 +1036,8 @@ def find_namelist_variable(module: Module, vault: 'Vault'):
     Returns:
         None
     """
-    if module.get_text().lower().count('namelist'):
+    text = module.get_text().lower()
+    if re.search(r"(\n*|^)[&0-9]*\s*\bnamelist\b", text, re.I):
         for index, line in enumerate(module.lines):
             if line.lower().strip().find("namelist") == 0:
                 # Retrieve all variables in the namelist and set the module and name of the namelist
@@ -735,7 +1062,12 @@ def find_functions(module: Module, vault: 'Vault'):
     """
     # Definition: Looks into the sourcefile for routine declarations, storing the name, type,
     # dimensions and optionality of the arguments.
+    interface_block = False
     for _index, line in enumerate(module.lines):
+        if re.match(r"\s*interface\s*$", line, re.I):
+            interface_block = True
+        elif re.match(r"\s*end\s+interface\s*$", line, re.I):
+            interface_block = False
         if NatureDeterminer.is_function_declaration_statement(line):
             function_start = _index
             # Look for end subroutine statements
@@ -744,14 +1076,40 @@ def find_functions(module: Module, vault: 'Vault'):
             # Find name and dummy arguments
             function_name, dummy_arguments = get_dummy_arguments(module, _index)
             # Find declarations
-            variables_declarations = find_subprogram_declaration(module, function_start, function_end, obj_to_find="::")
+            # TODO: what is the reason to use obj_to_find="::" and not the general variable declaration?
+            variables_declarations = find_subprogram_declaration(module, function_start, function_end)
             used_modules = find_subprogram_declaration(module, function_start, function_end, obj_to_find=r"^use\s")
+            # Find associated variables within the function
+            associated_elements = find_associated(module, function_start, function_end)
             # Parse everything and store
             header = module.lines[function_start]
             function = create_subprogram(module, header, function_name, dummy_arguments, variables_declarations,
                                          used_modules, subprogram_type=Subprogram.Function)
-            vault.add_block(function)
+            function.interface_block = interface_block
+            function.start_end = (function_start, function_end)
+            function_lines = module.lines[function_start + 1:function_end - 1]
+            function.get_internal_subprograms(function_lines)
+            function.associated_elements = associated_elements
+            # Look for variables within enumerator blocks
+            enum_vars = []
+            for _line in module.lines[function_start:function_end]:
+                if re.search(RegexPattern.enumerator, _line, re.I):
+                    enum_vars += _find_enumerator_variables(_line, module)
+            function.variables += enum_vars
 
+            vault.add_block(function)
+            module.subprogram.append(function)
+
+def _create_interface(module: Module, interface_name: str, interfaced_procedure: list[str], vault: 'Vault',
+                      is_abstract: bool, start_end=None):
+    interface = Interface.Interface(interface_name, module, is_abstract)
+    for ip in interfaced_procedure:
+        interface.add_module_procedure(vault.get_subprogram_by_name(ip, interface, ['Function', 'SubRoutine']))
+    interface.generate_key()
+    interface.start_end = start_end
+    # Don't add variables, since they have already been added from module procedures
+    vault.add_block(interface, add_var=False)
+    vault.interfaces_dictionary[interface.name] = interface
 
 def find_interfaces(vault: 'Vault'):
     """
@@ -767,49 +1125,50 @@ def find_interfaces(vault: 'Vault'):
     for module in vault.modules.values():
         # Definition: Looks into the sourcefile for interface declarations, storing the name.
         for _index, _line in enumerate(module.lines):
-            if _line.strip().lower().find("interface") == 0 or _line.strip().lower().find("abstract interface") == 0:
+            interface_match = re.match(RegexPattern.interface_declaration, _line, re.I)
+            if interface_match:
+                declaration, interface_name, var = interface_match.groups()
                 interface_start = _index
                 interface_end = BasicFunctions.find_next_end(module.lines, _index, "end interface")
-                try:
-                    # Check if it is abstract or not
-                    if _line.strip().lower().find("abstract interface") == 0:
-                        interface_name = None
-                        is_abstract = True
-                    else:
-                        interface_name = _line.split()[1].strip()
-                        is_abstract = False
-                except IndexError:
+  
+                if "abstract" in declaration.lower():
+                    is_abstract = True
+                elif interface_name is not None:
+                    interface_name = interface_name.strip()
+                    is_abstract = False
+                else:
                     # interface to an external procedure or a procedure used in a procedure with the DEFERRED attribute
                     continue
                 interfaced_procedure = []
                 for interface_line in module.lines[interface_start:interface_end + 1]:
-                    # if interface_line.strip().lower().startswith("module procedure") == 0:
-                    if interface_line.strip().lower().startswith("module procedure"):
-                        line_procedure = interface_line.replace("module procedure", "")
-                        line_procedure = line_procedure.replace("MODULE PROCEDURE", "")
+                    if re.search(r"^\s*(module\s+procedure)\b", interface_line, re.I):
+                        match = re.search(r"^\s*(module\s+procedure)\b", interface_line, re.I).group()
+                        line_procedure = re.sub(rf"({match}|::)\s*", "", interface_line, re.I)
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
-                    elif interface_line.strip().lower().startswith("procedure"):
-                        line_procedure = interface_line.replace("procedure", "")
-                        line_procedure = line_procedure.replace("PROCEDURE", "")
+                    if re.search(r"^\s*(procedure)\b", interface_line, re.I):
+                        match = re.search(r"^\s*(procedure)\b", interface_line, re.I).group(1)
+                        line_procedure = re.sub(rf"({match}|::)\s*", "", interface_line, re.I)
                         line_procedure = [_r.strip() for _r in line_procedure.split(",")]
                         interfaced_procedure += line_procedure
-                    elif interface_line.strip().lower().strip().find("subroutine") == 0 \
-                            or interface_line.strip().lower().strip().find("function") == 0:
-                        subroutine_name = interface_line[:interface_line.find("(")].split()[1]
+                    elif re.search(r"^\s*(subroutine|function)\b\s+(\w+)", interface_line, re.I):
+                        subroutine_name = re.search(r"^\s*(subroutine|function)\b\s+(\w+)", interface_line, re.I).group(2)
                         interfaced_procedure += [subroutine_name]
 
                 # Create a name for the abstract interface based on the procedures names
                 if interface_name is None:
                     interface_name = "abstract_interface_" + "_".join(interfaced_procedure).replace(" ", "_")
+                elif interface_name.lower() in ["assignation", "operator"]:
+                    interface_name = f"{interface_name.lower()}_interface_"+"_".join(interfaced_procedure).replace(" ", "_")
+                
+                _create_interface(module, interface_name, interfaced_procedure, vault, is_abstract, (interface_start, interface_end))
 
-                interface = Interface.Interface(interface_name, module, is_abstract)
-                for ip in interfaced_procedure:
-                    interface.add_module_procedure(vault.get_subprogram_by_name(ip, ['Function', 'SubRoutine']))
-                interface.generate_key()
-                # Don't add variables, since they have already been added from module procedures
-                vault.add_block(interface, add_var=False)
-                vault.interfaces_dictionary[interface.name] = interface
+            elif re.match(RegexPattern.generic_procedure, _line, re.I):
+                # We handle declarations of generic procedures
+                match = re.match(RegexPattern.generic_procedure, _line, re.I)
+                interface_name = match.group(3)
+                interfaced_procedure = [p.strip() for p in match.group(4).split(",")]
+                _create_interface(module, interface_name, interfaced_procedure, vault, is_abstract=False)
 
     # Once the dictionary of interface is full, add the interface property "has mixed interface"
     for interface in vault.interfaces_dictionary.values():
@@ -835,7 +1194,7 @@ def find_used_modules(module: Module, vault: 'Vault'):
     for index, line in enumerate(module.lines):
         line = line.strip().lower()
         # First line will be the module name, skip it
-        if line.lower().find("module ") == 0 or line.lower().find("program ") == 0:
+        if re.match(r"\b(module|program)\s+", line, re.I):
             continue
         # No need to parse the entire file
         if not line.find("use ") == 0:
@@ -863,12 +1222,21 @@ def find_used_modules(module: Module, vault: 'Vault'):
         if used_module not in module.accessible_mod:
             if use_only:
                 for var in use_only:
-                    try:
-                        var = vault.modules[module_name].get_variable(var, 'main')
-                    except Error.VariableNotFound:
-                        # It means a subprogram has been imported
-                        continue
-                    module.use_only.append(var)
+                    # New way of adding use-only vars. Since we do this for modules one by one, we
+                    # might be trying to add a "use-only" var before the actual variable was stored.
+                    # We could do it in a recursive way, but we added a new function after all variables
+                    # were stored, so for now we only store names, not Variable objects:
+                    module.use_only.append((var, module_name))
+                    # TODO: in cases where we have "dp => jprb", for example, we need to find
+                    # a way to keep track of the associated variables, so maybe we should actually
+                    # split them and store them in the "add_use_only_variables" function, not here.
+                    continue
+                    # try:
+                    #     var = vault.modules[module_name].get_variable(var, 'main')
+                    # except Error.VariableNotFound:
+                    #     # It means a subprogram has been imported
+                    #     continue
+                    # module.use_only.append(var)
             else:
                 module.accessible_mod.append(used_module)
 
@@ -937,20 +1305,23 @@ def find_function_type_from_header(header: str, var_declaration: list[str]):
         tuple: A pair containing the function's return type and name.
     """
 
+    def extract_function_name(header):
+        match = re.search(r'\bFUNCTION\s+(\w+)', header, re.IGNORECASE)
+        return match.group(1).lower() if match else None
+    
+    def extract_result(header, fun_name):
+    # Look for the result clause with a simple regex
+        match = re.search(r'\bresult\s*\(\s*(\w+)\s*\)', header, re.IGNORECASE)
+        if match:
+            return match.group(1).lower()
+        else:
+            return fun_name.lower()
+
     # Get the function name
-    fun_name = header.lower().split('function')[1]
-    fun_name = fun_name.split("(")[0]
-    fun_name = fun_name.replace("(", "")
-    fun_name = fun_name.strip()
+    fun_name = extract_function_name(header)
 
     # Check if a return val is declared
-    if header.lower().count("result"):
-        ret_val = header.lower().split('result')[1]
-        ret_val = ret_val.replace('results', '')
-        ret_val = ret_val.replace('(', '')
-        ret_val = ret_val.replace(')', '').strip()
-    else:
-        ret_val = fun_name
+    ret_val = extract_result(header, fun_name)
 
     # Check if the return_val typ is specified among the function variables
     declaration_of_retval = [v.split("::")[1].lower().strip() for v in var_declaration
@@ -958,18 +1329,16 @@ def find_function_type_from_header(header: str, var_declaration: list[str]):
     if declaration_of_retval:
         return None, declaration_of_retval[0]
     # The type is specified in front of the function
-    pattern = "(.*)function"
+    pattern = r"(.*)\s*\bfunction\s+"
     match = re.search(pattern, header.strip(), re.IGNORECASE)
     fun_type = remove_brackets_content(match.groups(0)[0].strip().lower())
     if fun_type == "real":
         real_declaration = match.group(1)
         nt = re.match(RegexPattern.precision_of_real_declaration, real_declaration, re.I)
         if nt is not None:
-            try:
-                fun_type = VariablePrecision.lookup_table[nt.group(3)]
-            except KeyError:
-                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
-                                                % nt.group(3))
+            if nt.group(3) not in VariablePrecision.lookup_table:
+                VariablePrecision.lookup_table[nt.group(3)] = VariablePrecision.UndefinedPrecision(nt.group(3))
+            fun_type = nt.group(3)
         else:
             print("Type specifier not found in real function " + header + " declaration")
             return VariablePrecision.real_id['wp']
@@ -1074,17 +1443,27 @@ def find_undefined_type_parameters(vault: 'Vault'):
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
     lookup_table = VariablePrecision.lookup_table
     variables = vault.variables
+    functions = vault.block_dictionary["Function"]
     for key, value in lookup_table.items():
         if isinstance(value, VariablePrecision.UndefinedPrecision):
-            potential_canditates = [v for v in variables if v.name == value.name]
-            potential_types = [get_type_from_declaration(v.declaration) for v in potential_canditates if v.declaration]
-            if len(set(potential_types)) == 1:
-                new_type = potential_types[0]
-                VariablePrecision.lookup_table[key] = new_type
+            potential_candidates = [v for v in variables if v.name.upper() == value.name.upper()]
+            potential_types = {get_type_from_declaration(v.declaration) for v in potential_candidates if v.declaration}
+            if len(potential_types) == 1:
+                new_type = next(iter(potential_types))
+                VariablePrecision.add_real_precision(key, new_type)
                 for variable in variables:
-                    if isinstance (variable.type, VariablePrecision.UndefinedPrecision):
+                    if isinstance(variable.type, VariablePrecision.UndefinedPrecision):
                         if variable.type.name == value.name:
                             variable.type = new_type
+                for function_name, function_list in functions.items():
+                    for function in function_list:
+                        if isinstance(function.type, VariablePrecision.UndefinedPrecision):
+                            if function.type.name == value.name:
+                                function.type = new_type
+            elif not potential_types:
+                # There might be real types of C (TODO: find way of handling these)
+                if "c_" in key.lower():
+                    continue
             else:
                 raise NotImplementedError("More than one potential type found? Please report since it neved happened with our tested codes.")
 
@@ -1099,7 +1478,7 @@ def get_type_from_declaration(declaration: str) -> str:
     Returns:
         str: The deduced type based on the declaration.
     """
-    type_definition = declaration.split("=")[1].strip()
+    type_definition = declaration.split("=")[-1].strip()
     return deduce_precision(type_definition)
 
 
@@ -1117,10 +1496,36 @@ def deduce_precision(fortran_kind: str) -> str:
     Raises:
         ValueError: If the input string does not contain a valid precision specifier.
     """
+    # TODO: does it make sense?
+    # Precision table
+    def get_precision(a):
+        table = {(0,5): "hp", (6,10): "sp", (11,17): "dp", (30,33): "ep"}
+        for (low, high), precision in table.items():
+            if low <= int(a) <= high:
+                return precision
+    
+    def is_number(value: str):
+        try:
+            float(value)
+            return True
+        except:
+            return False
+
     # Normalize and extract the kind argument
     fortran_kind = fortran_kind.strip().lower()
-    
-    if "kind" in fortran_kind and "(" in fortran_kind and ")" in fortran_kind:
+    if fortran_kind in VariablePrecision.lookup_table:
+        return VariablePrecision.lookup_table[fortran_kind]
+
+    if "selected" in fortran_kind:
+        # we need to focus on the values
+        _type, _precision = re.search(r"selected_(real|int)_kind\s*\(([0-9\s]+,[0-9\s]+|[0-9\s]+)\)(?=\s*!|$)", fortran_kind).groups()
+        if _type == "real":
+            a, b = _precision.split(",")
+            return get_precision(a)
+        elif _type == "int":
+            return "integer"
+
+    elif "kind" in fortran_kind and "(" in fortran_kind and ")" in fortran_kind:
         # Extract the value inside the parentheses
         precision_value = fortran_kind.split("kind")[1].strip(" ()")
         
@@ -1128,7 +1533,7 @@ def deduce_precision(fortran_kind: str) -> str:
         if "d" in precision_value:
             return "dp"
         # Check for 'e' indicating single precision
-        elif "e" in precision_value or precision_value.isdigit():
+        elif "e" in precision_value or is_number(precision_value):
             return "sp"
         else:
             raise ValueError(f"Unrecognized kind specifier: {fortran_kind}")

@@ -4,13 +4,16 @@ import AutoRPE.UtilsRPE.Error as Error
 class SourceFile:
     def __init__(self, _filename, extension, lines=[], dictionary_of_masked_string=None):
         self.path = _filename
+        self.module_name = self.path.split("/")[-1].split(".",1)[0]
         self.filename = self.path.split("/")[-1]
-        self.module_name = self.filename.replace(extension, "")
+        for ext in extension:
+            self.module_name = self.filename.split(".")[0]
         self.lines = lines
         # h90 files included through #include clause
         self.header_files = []
         self.dictionary_of_definition = {}
         self.dictionary_of_masked_string = {} if dictionary_of_masked_string is None else dictionary_of_masked_string
+        self.rpe_file = False   # We add in this attribute whether the file is an rpe-file and should be edited (True)
 
     def read_file(self, _filename, no_strip):
         try:
@@ -44,10 +47,7 @@ class SourceFile:
         for _index, _line in enumerate(self.lines):
             # Once a key is hit substitutes it
             if _line.count("@"):
-                keys = re.findall(r'\b\w*@\w*', _line)
-                for k in keys:
-                    val = self.dictionary_of_masked_string[k]
-                    self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], {k: val})
+                self.lines[_index] = MaskCreator.unmask_from_dict(self.lines[_index], self.dictionary_of_masked_string)
 
     def save_file(self, file_path=None):
         if file_path:

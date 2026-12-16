@@ -1,7 +1,9 @@
 import AutoRPE.UtilsRPE.Getter as Getter
 import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
 from AutoRPE.UtilsRPE.Error import VariableNotFound
+from AutoRPE.UtilsRPE.Classes.Subprogram import Subprogram
 import networkx as nx
+from tqdm import tqdm
 
 
 def create_nodes(variables: list['Variable'], graph:nx.Graph):
@@ -76,6 +78,7 @@ def track_dependencies(vault: 'Vault', graph: nx.Graph, var_type: str):
     Raises:
         VariableNotFound: If a variable is not found in the vault while processing pointer assignments.
     """
+
     total = len(vault.modules)
 
     for subprogram_call in vault.dictionary_of_calls.values():
@@ -92,23 +95,37 @@ def track_dependencies(vault: 'Vault', graph: nx.Graph, var_type: str):
                 # Add edges
                 create_edges(arg, dummy_var, graph)
 
-    for module_index, module in enumerate(vault.modules.values()):
-        print("\rTracking dependencies %i/%i  %20s" % (module_index + 1, total, module.name), end="")
-        for line_info in module.line_info:
-            # Returns all var_type variables find in line and corresponding dummy argument
-            # TODO: Added the  try/except
-            try:
-                node = Getter.get_pointer_assignment(line_info.unconditional_line, vault, line_info.block, var_type)
-            except VariableNotFound as err:
-                print(err)
-                node = None
-            if node:
-                # From the argument, get the variable that is bound
-                for ptr, target in node:
+            if isinstance(call.subprogram.interface_block, Subprogram):
+                node = [[da, da_interfaced] for da, da_interfaced in zip(call.subprogram.interface_block.dummy_arguments, call.dummy_arguments)
+                        if da.type in var_type]
+                for arg, arg_interface in node:
                     # Create nodes
-                    create_nodes([ptr, target], graph)
+                    create_nodes([arg, arg_interface], graph)
                     # Add edges
-                    create_edges(ptr, target, graph)
+                    create_edges(arg, arg_interface, graph)
+
+    modules_pbar = tqdm(vault.modules.values(), total=total, desc="Tracking dependencies", mininterval=0.05)
+    for module in modules_pbar:
+        modules_pbar.set_postfix(module=module.name)
+        for line_info in module.line_info:
+            # Right now we are not taking into account associated variables. To do so, add
+            # get_associated=True argument to the `get_individual_pointers` function:
+            line_split = Getter.get_individual_pointers(line_info.unconditional_line)
+            for item in line_split:
+                # Returns all var_type variables find in line and corresponding dummy argument
+                # TODO: Added the  try/except
+                try:
+                    node = Getter.get_pointer_assignment(item, vault, line_info.block, var_type)
+                except VariableNotFound as err:
+                    print(err)
+                    node = None
+                if node:
+                    # From the argument, get the variable that is bound
+                    for ptr, target in node:
+                        # Create nodes
+                        create_nodes([ptr, target], graph)
+                        # Add edges
+                        create_edges(ptr, target, graph)
 
 
 def create_graph(vault: 'Vault', graph_name: str, var_type: str):
