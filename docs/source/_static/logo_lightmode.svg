@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 682">
+<path fill="#a42756" fill-rule="evenodd" d="M284,268 L288,270 L327,378 L326,381 L241,380 L242,373 Z M250,196 L245,205 L142,446 L120,501 L123,503 L189,502 L217,435 L347,434 L350,438 L374,501 L382,503 L447,502 L449,496 L438,467 L326,198 L323,194 L317,192 L259,192 Z"/>
+<path fill="#a42756" fill-rule="evenodd" d="M705,221 L701,227 L701,272 L698,275 L692,277 L669,277 L669,327 L671,329 L694,329 L701,331 L701,436 L706,466 L716,485 L728,497 L742,504 L759,508 L779,509 L797,507 L813,503 L820,498 L813,455 L811,453 L807,453 L799,456 L781,456 L774,453 L769,448 L765,440 L763,429 L763,331 L769,329 L808,329 L810,325 L810,279 L809,277 L768,276 L764,272 L763,218 L761,216 L752,215 Z"/>
+<path fill="#a42756" fill-rule="evenodd" d="M927,320 L948,322 L967,333 L979,350 L983,361 L986,378 L985,408 L983,418 L977,433 L963,450 L955,455 L942,459 L925,459 L912,455 L904,450 L896,442 L886,424 L881,402 L882,370 L887,352 L891,344 L905,329 L913,324 Z M924,269 L896,274 L873,284 L857,295 L841,312 L828,336 L821,359 L819,374 L819,405 L823,428 L831,450 L840,466 L859,486 L870,494 L901,507 L920,510 L946,510 L972,505 L995,495 L1009,485 L1025,468 L1037,448 L1045,425 L1048,408 L1048,371 L1044,349 L1036,328 L1024,309 L1009,294 L993,283 L968,273 L944,269 Z"/>
+<path fill="#a42756" fill-rule="evenodd" d="M447,279 L444,283 L444,419 L449,450 L455,466 L464,480 L477,493 L488,500 L504,506 L521,509 L549,507 L568,500 L580,492 L596,474 L599,475 L599,500 L601,502 L654,502 L656,500 L656,283 L654,279 L651,277 L601,277 L595,282 L594,417 L590,430 L582,443 L572,452 L554,458 L540,458 L524,452 L517,446 L508,429 L505,409 L504,281 L498,277 L452,277 Z"/>
+<path fill="#d54a30" fill-rule="evenodd" d="M1060 198 H1218 V238 H1258 V278 H1298 V318 H1258 V358 H1218 L1300 506 H1220 L1148 390 H1132 V506 H1060 Z M1132 258 V336 H1185 Q1223 336 1223 297 Q1223 258 1185 258 Z"/>
+<path fill="#e36f29" fill-rule="evenodd" d="M1324 198 H1508 V238 H1548 V278 H1568 V326 H1548 V366 H1508 V396 H1400 V506 H1324 Z M1400 258 V338 H1448 Q1486 338 1486 298 Q1486 258 1448 258 Z"/>
+<path fill="#e97f33" fill-rule="evenodd" d="M1580 198 H1758 V258 H1658 V312 H1778 V372 H1658 V438 H1758 V506 H1580 Z"/>
+<rect x="1218" y="198" width="40" height="40" fill="#e4847d"/>
+<rect x="1258" y="238" width="40" height="40" fill="#eaaeb4"/>
+<rect x="1278" y="278" width="40" height="40" fill="#e6a0a1"/>
+<rect x="1258" y="318" width="40" height="40" fill="#e47a6a"/>
+<rect x="1238" y="358" width="40" height="40" fill="#e58d8b"/>
+<rect x="1208" y="382" width="40" height="40" fill="#e8aab2"/>
+<rect x="1238" y="422" width="40" height="40" fill="#e5918d"/>
+<rect x="1260" y="462" width="44" height="44" fill="#e6a5a6"/>
+<rect x="1468" y="198" width="40" height="40" fill="#eea570"/>
+<rect x="1508" y="238" width="40" height="40" fill="#f0a46e"/>
+<rect x="1528" y="278" width="40" height="40" fill="#f1a56f"/>
+<rect x="1508" y="326" width="40" height="40" fill="#f1a571"/>
+<rect x="1468" y="356" width="40" height="40" fill="#eea570"/>
+<rect x="1360" y="466" width="40" height="40" fill="#eda373"/>
+<rect x="1708" y="198" width="50" height="50" fill="#f1a56d"/>
+<rect x="1730" y="312" width="48" height="48" fill="#f2a76e"/>
+<rect x="1628" y="418" width="42" height="42" fill="#f1a46c"/>
+<rect x="1698" y="446" width="60" height="60" fill="#f0a46c"/>
+<rect x="1758" y="446" width="44" height="44" fill="#facba9"/>
+<rect x="1758" y="218" width="50" height="50" fill="#f2a670"/>
+<rect x="1840" y="272" width="48" height="48" fill="#e9a4a9"/>
+<rect x="1798" y="338" width="50" height="50" fill="#f2a76e"/>
+<rect x="1832" y="426" width="38" height="38" fill="#efa771"/>
+<rect x="1890" y="378" width="36" height="36" fill="#fbcdaf"/>
+<rect x="1912" y="248" width="34" height="34" fill="#e8aeb4"/>
+</svg>
