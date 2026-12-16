@@ -15,7 +15,16 @@ import AutoRPE.UtilsRPE.SourceManager as SourceManager
 import AutoRPE.UtilsRPE.Error as Error
 from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveDictionary, CaseInsensitiveList
 
-def load_vault(path):
+def load_vault(path: str):
+    """
+    Load a serialized vault from disk.
+
+    Parameters:
+        path (str): Path to the serialized vault.
+
+    Returns:
+        Vault or None: Loaded vault, or None if an I/O error occurs.
+    """
     import pickle
     try:
         return pickle.load(open(path, "rb"))
@@ -23,7 +32,19 @@ def load_vault(path):
         return None
 
 
-def create_database(path_to_sources: str, extension, blacklist: list):
+def create_database(path_to_sources: str, extension: list[str], blacklist: list[str]):
+    """
+    Create a vault by loading, preprocessing and parsing Fortran source
+    files and propagating variable dependencies.
+
+    Parameters:
+        path_to_sources (str): Path to the source code directory.
+        extension (list[str]): Source file extensions to process.
+        blacklist (list[str]): Files excluded from RPE transformations.
+
+    Returns:
+        Vault: Vault containing the parsed source code information.
+    """
     # Initialize an empty database
     vault = Vault()
     vault.blacklist = blacklist
@@ -41,7 +62,31 @@ def create_database(path_to_sources: str, extension, blacklist: list):
 
 
 class Vault:
+    """
+    Central database containing information extracted from Fortran source
+    code, including modules, variables, procedures, interfaces and dependencies.
+
+    Provides methods for retrieving source code elements, resolving
+    dependencies and managing variable precision information.
+
+    Attributes:
+        modules (dict): Modules indexed by name.
+        variables (CaseInsensitiveList): Variables stored in the vault.
+        variables_dictionary (CaseInsensitiveDictionary): Variables indexed by name.
+        block_dictionary (dict): Blocks indexed by class and name.
+        interfaces_dictionary (dict): Interfaces indexed by name.
+        procedures_dictionary (dict): Procedure lookup dictionary.
+        dictionary_of_calls (dict): Subprogram call information.
+        derived_types (CaseInsensitiveList): Derived type definitions.
+        variables_hash_table (dict): Variables indexed by hash identifier.
+        indexed_variables (dict): Variables indexed by numerical identifier.
+        precision_modules (dict): Modules containing precision specifiers.
+        blacklist (list[str]): Files excluded from RPE transformations.
+    """
     def __init__(self):
+        """
+        Initialize an empty vault and its associated data structures.
+        """
         self.modules = {}
         self.variables = CaseInsensitiveList()
         self.variables_dictionary = CaseInsensitiveDictionary()
@@ -55,7 +100,15 @@ class Vault:
         self.precision_modules = {}
         self.blacklist = []
 
-    def add_block(self, block, add_var=True):
+    def add_block(self, block: Procedure.Procedure | Interface.Interface, add_var: bool=True):
+        """
+        Register a block in the vault and optionally register its variables.
+
+        Parameters:
+            block (Procedure or Interface): Block to register.
+            add_var (bool, optional): Whether to register the block's variables.
+                Defaults to True.
+        """
         block_name_type = type(block).__name__
         if block_name_type not in self.block_dictionary.keys():
             self.block_dictionary[block_name_type] = CaseInsensitiveDictionary()
@@ -72,7 +125,18 @@ class Vault:
                 except KeyError:
                     self.variables_dictionary[variable.name] = [variable]
 
-    def get_block_list(self, only_class=None, exclude_class=[]):
+    def get_block_list(self, only_class: list[str]=None, exclude_class: list[str]=[]):
+        """
+        Retrieve a flattened list of blocks filtered by class.
+
+        Parameters:
+            only_class (list[str], optional): Block classes to include.
+            exclude_class (list[str], optional): Block classes to exclude
+                when only_class is not specified.
+
+        Returns:
+            list: Blocks matching the specified criteria.
+        """
         import functools
         import operator
         ret_val = []
@@ -87,6 +151,10 @@ class Vault:
         return functools.reduce(operator.iconcat, ret_val, [])
 
     def add_scope_info(self):
+        """
+        Identify enclosing scopes for internal subprograms and standalone
+        subprograms declared through interfaces.
+        """
         # Only functions and Subroutines have the scope for the moment
         only_class = ['Function', 'SubRoutine']
         block_list = self.get_block_list(only_class=only_class)
@@ -113,16 +181,36 @@ class Vault:
                 subprogram.scope = interfaced_subprogram[0].module
 
     def index_variables(self):
+        """
+        Populate the dictionary of variables indexed by their assigned IDs.
+        """
         for variable in self.variables:
             if variable.id is not None:
                 self.indexed_variables[variable.id] = variable
 
     def fill_hash_table(self):
+        """
+        Populate the variable hash table using variable hash identifiers,
+        if the table is empty.
+        """
         if not self.variables_hash_table:
             for variable in self.variables:
                 self.variables_hash_table[variable.hash_id] = variable
 
-    def get_variable_from_namelist_by_name(self, var_name, namelist):
+    def get_variable_from_namelist_by_name(self, var_name: str, namelist: str):
+        """
+        Retrieve a variable belonging to a specified namelist.
+
+        Parameters:
+            var_name (str): Variable name.
+            namelist (str): Namelist name.
+
+        Returns:
+            Variable: Matching variable.
+
+        Raises:
+            VariableNotFound: If no matching variable is found.
+        """
         var = [var for var in self.variables if
                var.name.lower() == var_name.lower() and var.appears_in_namelist and namelist in var.appears_in_namelist]
         if len(var) > 0:
@@ -130,9 +218,22 @@ class Vault:
         else:
             raise Error.VariableNotFound
 
-    def get_variable_by_name(self, var_name, procedure, check_associated_vars: bool=False):
+    def get_variable_by_name(self, var_name: str, procedure: Procedure.Procedure, check_associated_vars: bool=False):
         """
-        Looks for a variable called 'var_name' in procedure, or in the accessible variables from the module of the procedure.
+        Retrieve a variable by name, considering local scope, accessible
+        variables, host association and variables stored in the vault.
+
+        Parameters:
+            var_name (str): Variable name.
+            procedure (Procedure): Procedure from which the variable is accessed.
+            check_associated_vars (bool, optional): Whether to prioritize
+                associated variables. Defaults to False.
+
+        Returns:
+            Variable: Matching variable.
+
+        Raises:
+            VariableNotFound: If the variable cannot be resolved.
         """
         # If check_associated_vars is set to True, we should first check those, since otherwise it will be checked
         # as a last resource and by then a variable (that is not the one we are looking for) might be found.
@@ -210,18 +311,56 @@ class Vault:
                 raise Error.VariableNotFound(f"Variable {var_name} couldn't be found in {procedure.name}.")
             return var[0]
 
-    def get_variable_by_id(self, var_id):
+    def get_variable_by_id(self, var_id: int):
+        """
+        Retrieve a variable by its assigned identifier.
+
+        Parameters:
+            var_id (int): Variable identifier.
+
+        Returns:
+            Variable: Matching variable.
+
+        Raises:
+            KeyError: If the identifier is not found.
+        """
         # Purpose: Retrieve a variable by id
         return self.indexed_variables[var_id]
 
-    def get_variable_by_info(self, var_name, var_procedure, var_module):
+    def get_variable_by_info(self, var_name: str, var_procedure: str, var_module: str):
+        """
+        Retrieve a variable using its name, procedure and module.
+
+        Parameters:
+            var_name (str): Variable name.
+            var_procedure (str): Procedure name.
+            var_module (str): Module name.
+
+        Returns:
+            Variable: Matching variable.
+
+        Raises:
+            KeyError: If the generated hash identifier is not found.
+        """
         var_hash = BasicFunctions.hash_from_list([var_name, var_procedure, var_module])
         return self.variables_hash_table[var_hash]
 
-    def get_external_function_by_info(self, name, procedure_name, module_name):
+    def get_external_function_by_info(self, name: str, procedure_name: str, module_name: str):
         """
-        Returns the external function, named <name>, found in <procedure> (inside <module>)
-        using the provided information.
+        Retrieve an external function declared within a specified procedure.
+
+        Parameters:
+            name (str): External function name.
+            procedure_name (str): Name of the declaring procedure.
+            module_name (str): Name of the containing module.
+
+        Returns:
+            Function: Matching external function.
+
+        Raises:
+            KeyError: If the module cannot be found.
+            ProcedureNotFound: If the declaring procedure cannot be found.
+            SubprogramNotFound: If the external function is not declared.
         """
         try:
             subprogram = [subprgrm for subprgrm in self.modules[module_name].subprogram if subprgrm.name == procedure_name][0]
@@ -232,7 +371,19 @@ class Vault:
         except KeyError:
             raise Error.SubprogramNotFound(f"External function {name} not declared in {procedure_name}.")
 
-    def get_variable_from_hash(self, var_hash):
+    def get_variable_from_hash(self, var_hash: str):
+        """
+        Retrieve a variable using its hash identifier.
+
+        Parameters:
+            var_hash (str): Variable hash identifier.
+
+        Returns:
+            Variable: Matching variable.
+
+        Raises:
+            KeyError: If the hash identifier is not found.
+        """
         return self.variables_hash_table[var_hash]
 
     def get_subprogram_by_name(self, subprogram_name: str,
@@ -240,9 +391,20 @@ class Vault:
                                block_type: list[str]=None,
                                module: 'Module'=None):
         """
-        subprogram -> where the call is found
-        subprogram_name -> name of the subprogram to be found
-        block_type -> type of subprogram ("Function", "SubRoutine", ...)
+        Retrieve a subprogram by name, considering imported procedures,
+        module information and block types.
+
+        Parameters:
+            subprogram_name (str): Name of the subprogram to retrieve.
+            subprogram (Procedure or Interface): Context of the lookup.
+            block_type (list[str], optional): Block types to search.
+            module (Module, optional): Module used to resolve ambiguous names.
+
+        Returns:
+            Subprogram: Matching subprogram.
+
+        Raises:
+            ProcedureNotFound: If the subprogram cannot be resolved.
         """
         if block_type is None:
             block_type = self.block_dictionary.keys()
@@ -281,13 +443,33 @@ class Vault:
         # The procedure hasn't been found in the dictionary with specified types
         raise Error.ProcedureNotFound("Procedure %s not found in procedure dictionary" % subprogram_name)
 
-    def get_derived_type_constructor(self, item):
+    def get_derived_type_constructor(self, item: str):
+        """
+        Retrieve a derived type definition by name.
+
+        Parameters:
+            item (str): Derived type name.
+
+        Returns:
+            DerivedType or None: Matching derived type, or None if not found.
+        """
         try:
             return [dt for dt in self.derived_types if dt.name.lower() == item.lower()][0]
         except (IndexError, KeyError) as e:
             return None
 
-    def add_module_use(self, module, use, indirect_accessible_mod):
+    def add_module_use(self, module: Module.Module, use: list[Module.Module], indirect_accessible_mod: list[Module.Module]):
+        """
+        Recursively identify modules accessible through USE dependencies.
+
+        Parameters:
+            module (Module): Module whose dependencies are explored.
+            use (list[Module]): Modules already accessible.
+            indirect_accessible_mod (list[Module]): Accumulated indirect dependencies.
+
+        Returns:
+            list[Module]: Indirectly accessible modules.
+        """
         # Check this module contains "use" statement
         for mu in module.accessible_mod:
             # Exclude already visited nodes
@@ -300,6 +482,10 @@ class Vault:
         return indirect_accessible_mod
 
     def fill_indirect_accessible_mod(self):
+        """
+        Populate the indirectly accessible modules of each module by
+        recursively resolving USE dependencies.
+        """
         # Loop through the modules and deep search all the used modules
         for module in self.modules.values():
             # Store the property in the indirect_accessible_mod
@@ -310,7 +496,10 @@ class Vault:
                                                                           indirect_accessible_mod))
 
     def fill_sbp_variables_dict(self):
-        """ Fill the info about accessible variables and fill the dictionary"""
+        """
+        Resolve subprogram imports and populate the dictionaries of
+        local and accessible variables for functions and subroutines.
+        """
 
         # Get list of subprograms
         subprograms = self.get_block_list(only_class=['Function', 'SubRoutine'])
@@ -353,6 +542,10 @@ class Vault:
             sub.fill_dictionary_of_accessible_var()
 
     def add_inheritance(self):
+        """
+        Resolve module dependencies and populate directly and indirectly
+        accessible variables, including reverse module dependencies.
+        """
         import functools
         import operator
 
@@ -379,6 +572,10 @@ class Vault:
                     mu.used_by.append(module)
 
     def expand_derived_types(self):
+        """
+        Resolve inheritance relationships between derived types and
+        populate their dictionaries of accessible variables.
+        """
         for derived_type in self.derived_types:
             if derived_type.extended_structure is not None:
                 # Save mother structure in extension
@@ -390,6 +587,10 @@ class Vault:
             derived_type.fill_dictionary_of_accessible_var()
 
     def store_external_data_structures(self):
+        """
+        Identify variable types that are neither recognized intrinsic types
+        nor known derived types, and register them as external derived types.
+        """
         # Derived data types to avoid
         avoid_types = (
             [dt.name.lower() for dt in self.derived_types] +
@@ -406,7 +607,15 @@ class Vault:
         for external_t in external_types:
             self.derived_types.append(Procedure.DerivedType(external_t, None, is_external=True))
 
-    def generate_namelist_precisions(self, filename="namelist_precisions"):
+    def generate_namelist_precisions(self, filename: str="namelist_precisions"):
+        """
+        Generate a precision namelist for variables with assigned IDs,
+        initializing their mantissa precision to 52 bits.
+
+        Parameters:
+            filename (str, optional): Output namelist filename.
+                Defaults to 'namelist_precisions'.
+        """
         from os.path import abspath
 
         # Get the list of rpe variables that had an id assigned
@@ -423,7 +632,14 @@ class Vault:
             namelist.write("/\n")
         print("\nNamelist written to " + abspath(filename))
 
-    def remove_banned_variables(self, filename):
+    def remove_banned_variables(self, filename: str):
+        """
+        Mark variables listed in a file and their associated variables
+        as excluded from precision analysis.
+
+        Parameters:
+            filename (str): Path to the file containing banned variables.
+        """
         banned_variables = SourceManager.load_variable_list(filename, vault=self)
         for var in banned_variables:
             var.is_banned = True
@@ -432,6 +648,10 @@ class Vault:
                 v.is_banned = True
 
     def set_cluster_id(self):
+        """
+        Identify clusters of dependent RPE variables and assign cluster
+        identifiers to eligible variables used in the analysis.
+        """
         # Variables have to enter the analysis and belonging to a cluster
         def condition(v):
             if v.type == 'rpe_var' and v.id is not None and v.is_used:
@@ -456,7 +676,14 @@ class Vault:
                 if condition(var):
                     var.cluster_id = cluster_id
 
-    def add_used_variables(self, filename):
+    def add_used_variables(self, filename: str):
+        """
+        Mark non-banned variables listed in a file as used and assign
+        their cluster identifiers.
+
+        Parameters:
+            filename (str): Path to the file containing used variables.
+        """
         used_variables = SourceManager.load_variable_list(filename, vault=self, is_used=True)[0]
         for var in used_variables:
             if not var.is_banned:
@@ -464,7 +691,13 @@ class Vault:
         # Set cluster id using is_used property
         self.set_cluster_id()
 
-    def save(self, path):
+    def save(self, path: str):
+        """
+        Serialize the vault and save it to disk.
+
+        Parameters:
+            path (str): Output path for the serialized vault.
+        """
         import sys
         from os.path import abspath
         import pickle
@@ -534,7 +767,10 @@ class Vault:
 
     def update_files_from_blacklist(self, check_vars: bool = False):
         """
-        Updates attribute "rpe_file" of the ImplementerRPE objects using the blacklist attribute
+        Mark modules not included in the blacklist for RPE transformations.
+
+        Parameters:
+            check_vars (bool, optional): Currently unused. Defaults to False.
         """
         lowercase_blacklist = [elem.lower() for elem in self.blacklist]
 

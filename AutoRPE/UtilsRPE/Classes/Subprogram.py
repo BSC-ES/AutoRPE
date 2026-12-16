@@ -5,7 +5,33 @@ import re
 
 
 class Subprogram(Procedure):
-    def __init__(self, _name, module, is_external=False):
+    """
+    Represent a Fortran subprogram and manage its arguments, variables,
+    interfaces and internal subprograms.
+
+    Attributes:
+        dummy_arguments (list[Variable]): Dummy arguments of the subprogram.
+        mandatory_da (list[Variable]): Mandatory dummy arguments.
+        interface (Interface or list[Interface] or None): Associated interfaces.
+        declares (list[str]): Names of declared internal subprograms.
+        has_mixed_interface (bool): Whether the subprogram has a mixed-precision interface.
+        is_external (bool): Whether the subprogram is external.
+        use_only_variables (list[Variable]): Variables imported through USE ONLY statements.
+        use_only_subpr (list): Subprograms imported through USE ONLY statements.
+        level (int): Subprogram level.
+        internal_call (list): Internal subprogram calls.
+        declared_externals (dict): External functions declared within the subprogram.
+    """
+    def __init__(self, _name: str, module: 'Module', is_external=False):
+        """
+        Initialize a subprogram object.
+
+        Parameters:
+            _name (str): Subprogram name.
+            module (Module): Module containing the subprogram.
+            is_external (bool, optional): Whether the subprogram is external.
+                Defaults to False.
+        """
         super(Subprogram, self).__init__(_name, module)
         self.dummy_arguments = []
         self.mandatory_da = []
@@ -22,18 +48,37 @@ class Subprogram(Procedure):
         # External functions that are declared within the subprogram
         self.declared_externals = {}
 
-    def get_variable_by_position(self, position):
+    def get_variable_by_position(self, position: int):
+        """
+        Retrieve a dummy argument by its position.
+
+        Parameters:
+            position (int): Position of the dummy argument.
+
+        Returns:
+            Variable: Matching dummy argument.
+
+        Raises:
+            VariableNotFound: If no argument exists at the specified position.
+        """
         for variable in self.dummy_arguments:
             if variable.position == position:
                 return variable
         raise Error.VariableNotFound(f"Variable in {self.name} not found in position {position}")
 
     def fill_dictionary_of_variable(self):
+        """
+        Populate the dictionary of local variables, indexed by name.
+        """
         for var in self.variables:
             self.variables_dictionary[var.name] = var
 
     def fill_dictionary_of_accessible_var(self):
-
+        """
+        Populate the dictionary of accessible variables using variables
+        from the subprogram, its module, its enclosing scope and
+        USE ONLY imports.
+        """
         for var in self.variables + self.module.variables + self.module.accessible_var:
             self.add_accessible_var(var)
 
@@ -50,9 +95,12 @@ class Subprogram(Procedure):
 
     def get_internal_subprograms(self: 'Subprogram', subprogram_lines: list[str]) -> None:
         """
-        Looks for internal subprograms declared within the subprogram we are analyzing, and updates
-        the subprogram.declares field if any IS is found.
-        """ 
+        Identify internal subprogram declarations and store their names
+        in the declares attribute.
+
+        Parameters:
+            subprogram_lines (list[str]): Source code lines of the subprogram.
+        """
         internal_subprograms = [re.search(RegexPattern.subprogram_declaration, l, re.I) for l in subprogram_lines
                                 if re.search(RegexPattern.subprogram_declaration, l, re.I)]
 
@@ -65,12 +113,41 @@ class Subprogram(Procedure):
 
 
 class SubRoutine(Subprogram):
-    def __init__(self, _name, module, is_external=False):
+    """
+    Represent a Fortran subroutine, extending the Subprogram class.
+    """
+    def __init__(self, _name: str, module: 'Module', is_external=False):
+        """
+        Initialize a subroutine object.
+
+        Parameters:
+            _name (str): Subroutine name.
+            module (Module): Module containing the subroutine.
+            is_external (bool, optional): Whether the subroutine is external.
+                Defaults to False.
+        """
         super(SubRoutine, self).__init__(_name, module, is_external)
 
 
 class Function(Subprogram):
-    def __init__(self, _name, module, is_external=False):
+    """
+    Represent a Fortran function, extending the Subprogram class.
+
+    Attributes:
+        return_value: Return value of the function.
+        type (str or None): Return type or external function identifier.
+        statement_function (bool): Whether the function is a statement function.
+    """
+    def __init__(self, _name: str, module: 'Module', is_external=False):
+        """
+        Initialize a function object.
+
+        Parameters:
+            _name (str): Function name.
+            module (Module): Module containing the function.
+            is_external (bool, optional): Whether the function is external.
+                Defaults to False.
+        """
         super(Function, self).__init__(_name, module, is_external)
         self.return_value = None
         self.type = "external" if self.is_external else None
@@ -78,7 +155,26 @@ class Function(Subprogram):
 
 
 class Argument:
-    def __init__(self, name, keyword=False, _type=None, var=None):
+    """
+    Represent a subprogram argument and its associated information.
+
+    Attributes:
+        name (str): Argument name.
+        keyword (bool): Whether the argument is passed by keyword.
+        type (str or None): Argument type.
+        variable (Variable or None): Associated variable.
+    """
+    def __init__(self, name: str, keyword=False, _type: str=None, var: 'Variable'=None):
+        """
+        Initialize an argument object.
+
+        Parameters:
+            name (str): Argument name.
+            keyword (bool, optional): Whether the argument is passed by keyword.
+                Defaults to False.
+            _type (str, optional): Argument type.
+            var (Variable, optional): Associated variable.
+        """
         self.name = name
         self.keyword = keyword
         self.type = _type

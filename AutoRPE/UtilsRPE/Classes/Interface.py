@@ -1,4 +1,19 @@
 def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform_intent=None):
+    """
+    Generate a hash key from argument types and dimensions, optionally
+    treating different real precisions as equivalent.
+
+    Parameters:
+        el_types (list[str]): Argument types.
+        el_dimensions (list[int]): Argument dimensions.
+        el_intent (list[str], optional): Argument intents.
+        uniform_intent (str, optional): Precision normalization mode.
+            'all' normalizes all real arguments, while 'in' only
+            normalizes arguments with intent 'in'.
+
+    Returns:
+        str: MD5 hash representing the argument signature.
+    """
     import AutoRPE.UtilsRPE.VariablePrecision as VariablePrecision
     import hashlib
     # Create a key agnostic on the real type
@@ -26,7 +41,20 @@ def generate_dict_key(el_types, el_dimensions, el_intent=None, uniform_intent=No
 
 
 class Interface:
-    def __init__(self, _name, module, is_abstract=False):
+    """
+    Represent a Fortran interface and manage its associated procedures
+    and argument signatures.
+
+    Attributes:
+        name (str): Interface name.
+        module (Module): Module containing the interface.
+        subprogram (list[Subprogram]): Associated procedures.
+        agnostic_key (dict): Precision-independent argument signatures
+            mapped to procedure names.
+        is_abstract (bool): Whether the interface is abstract.
+        start_end (list[int] or None): Start and end line indices.
+    """
+    def __init__(self, _name: str, module: 'Module', is_abstract: bool=False):
         self.name = _name
         self.module = module
         self.subprogram = []
@@ -35,13 +63,20 @@ class Interface:
         self.start_end = None
 
     #
-    def __getitem__(self, item):
+    def __getitem__(self, item: str):
         for subprogram in self.subprogram:
             if subprogram.name == item:
                 return subprogram
 
     @property
     def key(self):
+        """
+        Generate argument signature keys for the associated procedures,
+        based on their mandatory argument types and dimensions.
+
+        Returns:
+            dict[str, str]: Mapping of signature keys to procedure names.
+        """
         ret_val = {}
         for module_procedure in self.subprogram:
             mandatory_da_type = [da.type for da in module_procedure.mandatory_da]
@@ -51,6 +86,13 @@ class Interface:
         return ret_val
 
     def generate_key(self):
+        """
+        Generate precision-agnostic signature mappings for the associated
+        procedures using two normalization modes: all real arguments
+        ('all') and real input arguments only ('in').
+
+        Update the agnostic_key dictionary in place.
+        """
         # Just in case that we have to regenerate the key, empty the dict
         self.agnostic_key['all'] = {}
         self.agnostic_key['in'] = {}
@@ -76,8 +118,14 @@ class Interface:
             except KeyError:
                 self.agnostic_key['in'][agnostic_key_in] = [module_procedure.name]
 
-    def add_module_procedure(self, subprogram):
+    def add_module_procedure(self, subprogram: 'Subprogram'):
+        """
+        Associate a procedure with the interface and update its
+        interface references.
 
+        Parameters:
+            subprogram (Subprogram): Procedure to associate with the interface.
+        """
         self.subprogram.append(subprogram)
         # Don't know it will be useful yet
         if not subprogram.interface:
@@ -87,7 +135,19 @@ class Interface:
         else:
             subprogram.interface = [subprogram.interface, self]
 
-    def get_module_procedure(self, mp_name):
+    def get_module_procedure(self, mp_name: str):
+        """
+        Retrieve an associated procedure by name.
+
+        Parameters:
+            mp_name (str): Name of the procedure to retrieve.
+
+        Returns:
+            Subprogram: Matching procedure.
+
+        Raises:
+            IndexError: If no matching procedure is found.
+        """
         return [mp for mp in self.subprogram if mp.name == mp_name][0]
     
     def __repr__(self) -> str:
