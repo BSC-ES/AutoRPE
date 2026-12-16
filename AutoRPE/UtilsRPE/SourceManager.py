@@ -1,5 +1,6 @@
 from __future__ import print_function
 from os.path import dirname, abspath, isfile
+from AutoRPE.UtilsRPE.Classes.CaseInsensitiveUtils import CaseInsensitiveList
 import numpy as np
 
 
@@ -118,16 +119,21 @@ def load_variable_list(filename: str, vault: 'Vault', is_used: bool=False, preci
         # Simply return the list
         return list_of_variables
 
-
+# TODO: make lists case-insensitive?
 # Hardcoded list, this should be solved
 list_of_intrinsics_2fix = ["max", "maxloc", "maxval", "min", "minloc", "minval", "epsilon",
-                           "isnan", "count", "abs", "mod", "reshape",
+                           "isnan", "count", "mod", "reshape",
                            "atanh", "sqrt", "log",
                            "sum",
-                           "erfc",
+                           "erfc", "erf",
                            "merge",
                            "dsqrt", "cmplx", "transfer",
-                           "matmul", "dot_product"]
+                           "matmul", "dot_product",
+                           "huge", "real", "sign"]
+
+# Some intrinsic functions in fortran require their arguments to match not only type-wise, but KIND wise.
+# We need to take further steps when fixing these functions:
+same_kind_intrinsics = ["merge", "sign"]
 
 Fortran_builtins = ["dimension", "intent", "type",
                     "if", "elseif", "elsewhere", "while",
@@ -137,15 +143,21 @@ Fortran_builtins = ["dimension", "intent", "type",
 
 list_of_key = ["dim", "mask", "kind", "back"]
 
-comparison_operators = [">=", "<=", "==", "/=", ">", "<", ".not.", ".or.", ".and.", ".false.", ".true."]
+comparison_operators = [">=", "<=", "==", "/=", ">", "<",
+                        ".not.", ".or.", ".and.",
+                        ".false.", ".true.",
+                        ".eq.", ".ne.", ".gt.", ".ge.", ".lt.", ".le."]
 
-allowed_externals = ['histwrite',
+allowed_externals = CaseInsensitiveList(
+                    ['histwrite',
                      'NF90_GET_VAR',
                      'histbeg',
                      'xios_recv_field',
                      'NF90_PUT_VAR',
-                     'wheneq'
-                     ]
+                     'wheneq',
+                     'MPI_THREAD_MULTIPLE',
+                     'MPI_THREAD_SINGLE',
+                     ])
 # List of all the intrinsic
 list_of_intrinsics = load_intrinsics()
 

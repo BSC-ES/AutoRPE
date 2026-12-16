@@ -75,13 +75,11 @@ def attribute_type(attributes: list[str], variable: str=None):
             except KeyError:
                 VariablePrecision.lookup_table[specifier_name] = VariablePrecision.UndefinedPrecision(specifier_name)
                 return VariablePrecision.UndefinedPrecision(specifier_name)
-                raise Error.ExceptionNotManaged("Pleas add this type specifier into VariablePrecision.lookup_table: %s"
-                                                % type_specifier)
         else:
             # Delete current output line for a clean output
             clean_line()
             # Use logging
-            logger.warn("Type specifier not found in real variable " + variable + " declaration")
+            logger.warning("Type specifier not found in real variable " + variable + " declaration")
             return VariablePrecision.real_id['wp']
     else:
         pass
@@ -103,9 +101,9 @@ def parse_dimension_attribute(dimension_attribute: str) -> int:
     declaration = dimension_attribute.replace(" ", "").strip()
 
     # Check if it starts with 'DIMENSION(' and ends with ')'
-    if declaration.startswith('DIMENSION(') and declaration.endswith(')'):
+    if re.match(r"dimension\s*\(", declaration, re.I) and declaration.endswith(')'):
         # Extract the part inside the parentheses
-        inside = declaration[len('DIMENSION('):-1].strip()
+        inside = re.sub(r"^\s*dimension\s*\(\s*|\)\s*$", "", declaration, flags=re.I)
     else:
         # Not a valid DIMENSION declaration
         return 0
@@ -177,6 +175,23 @@ def attribute_intent(attributes: list[str]):
     if not intent:
         intent = "inout"
     return intent
+
+
+def is_kind_specifier(declaration_line: str):
+    """
+    Returns whether a variable is a kind specifier
+
+    Parameters:
+        declaration_line (str): String of the declaration line.
+
+    Returns:
+        str | bool: String with real/int if the variable is a kind specifier, False otherwise.
+    """
+    kind_specifier = re.search(r"selected_(\w+)_kind\s*\(", declaration_line, re.I) #TODO: should be more complete
+    if kind_specifier:
+        return kind_specifier.group(1).lower()
+    else:
+        return False 
 
 
 def attribute_is_optional(attributes: list[str]):

@@ -67,32 +67,33 @@ def is_a_number(string):
     if has_intrinsics(string):
         return False
 
-    # Checks for number in exponential notation
-    exp = re.match(RegexPattern.number_exp_DPE_notation, string)
-    # Checks for number with precision specified
-    real_with_precision = re.match("^" + RegexPattern.real_number_with_precision + "$", string)
-    if real_with_precision:
-        # In case the number is a hardcoded real with a type specification,
-        # check the lookup table to know to which type it corresponds and return it
-        new_type = VariablePrecision.lookup_table[real_with_precision.group(2)]
-        return new_type
-
-    if exp:
-        return VariablePrecision.real_id['wp']
-
-    integer_with_precision = re.match(RegexPattern.integer_number_with_precision, string)
-    if integer_with_precision:
-        return "integer"
-    # Check for pure integer and real numbers
-    try:
-        float(string)
-        if string.isdigit():
-            return "integer"
-        else:
+    match = re.match(RegexPattern.number_pattern, string, re.I)
+    if match:
+        value, exponent, specifier = match.groups()
+        # If it has a kind specifier, check the lookup table
+        if specifier:
+            if specifier.isdigit() and value.isdigit() and exponent is None:
+                return "integer"
+            if specifier in VariablePrecision.lookup_table:
+                return VariablePrecision.lookup_table[specifier]
+            elif specifier in VariablePrecision.integer_kinds:
+                return "integer"
+            # elif specifier.isdigit():  # Check if it's a numeric kind specifier
+            #     return "integer" if "." not in value and not exponent else lookup_table.get(specifier, False)
+            return False  # Unknown kind specifier
+        # If it has an exponent, it's a real number
+        if exponent:
+            if "d" in exponent:
+                return VariablePrecision.real_id['dp']
+            elif "e" in exponent:
+                return VariablePrecision.real_id['wp']
+        # If it has a decimal point, it's a real number
+        if "." in value:
             return VariablePrecision.real_id['wp']
-    except ValueError:
-        return False
+        # Otherwise, it's an integer
+        return "integer"
 
+    return False  # Not a valid number
 
 def is_hardcoded_array(string, array=None):
     """
@@ -127,8 +128,7 @@ def is_pointer_assignment(string: str):
     Returns:
         bool: True if the string represents a pointer assignment, False otherwise.
     """
-    pattern = ".* => .*"
-    if re.search(pattern, string, flags=re.I):
+    if re.search(RegexPattern.general_pointer_pattern, string, flags=re.I):
         return True
     return False
 
@@ -143,8 +143,10 @@ def is_logical_comparison(string: str):
     Returns:
         bool: True if the string contains a logical comparison operator, False otherwise.
     """
-    for element in SourceManager.comparison_operators:
-        if string.lower().count(element):
+    for element in SourceManager.comparison_operators: 
+        # To make sure it does not take pointer declarations (=>) as comparison operators:
+        pattern_to_avoid = rf"^\s*\w+\s*=>.*"  # Pattern not to be matched
+        if not re.search(pattern_to_avoid, string, re.I) and re.search(rf"{re.escape(element)}", string, re.I):
             return True
     return False
 
@@ -160,7 +162,7 @@ def is_keyword_argument(argument: str, key_arg=None):
     Returns:
         bool: True if the argument is a keyword argument, False otherwise.
     """
-    if re.search(RegexPattern.key_word_argument, argument):
+    if re.search(RegexPattern.key_word_argument, argument, re.I):
         if key_arg is not None:
             [key, argument] = argument.split("=", 1)
             key = key.strip()
@@ -170,7 +172,46 @@ def is_keyword_argument(argument: str, key_arg=None):
     return False
 
 
-def is_array(contents: str, check_sliced: bool=False):
+def is_sliced(arguments: str|list[str]):
+    """
+    Checks if the contents contain slicing, meaning that the variable is an array.
+
+    Parameters:
+        arguments (str|list[str]): The arguments to check if they contain slicing.
+
+    Returns:
+        bool: True if any argument contains slicing, False otherwise.
+    """
+    if not isinstance(arguments, list):
+        arguments = [arguments]
+    if arguments:
+        for arg in arguments:
+            if re.match(r"\w*:\w*", arg) or arg == ":":
+                return True
+    return False
+
+
+def is_string(arguments: str|list[str]):
+    """
+    Checks if any of the arguments provided contains a literal, meaning that the
+    element should actually be a function call, not an array reference.
+
+    Parameters:
+        arguments (str|list[str]): The arguments to check if they contain a literal.
+
+    Returns:
+        bool: True if any argument is a literal, False otherwise.
+    """
+    if not isinstance(arguments, list):
+        arguments = [arguments]
+    if arguments:
+        for arg in arguments:
+            if arg.count("@"):
+                return True
+    return False
+
+
+def is_array(contents: str):
     """
     Checks if the contents represent an array, optionally checking for slicing.
 
@@ -185,23 +226,37 @@ def is_array(contents: str, check_sliced: bool=False):
     # First does a first filter checking that the syntax is similar to a function call and afterwards
     # uses one of the two possible approaches, depending on having a vault available or not.
 
-    # The syntax is be the same for vector and function (unless vector is sliced)
-    m = re.match(RegexPattern.call_to_function, contents.strip(), re.I)
+    # First we check if the contents match a function call syntax "name(<optional-args>)", since array references
+    # and function calls have similar -or even exact, in some cases- syntax:
+    m = re.match(RegexPattern.call_to_function, BasicFunctions.remove_spaces(contents), re.I)
     if not m:
         return False
 
     if contents == BasicFunctions.close_brackets(contents):
+        # Find called function arguments or used array-indexes
         arguments = CallManager.find_call_arguments(contents)
-        # No arguments: it is a function or a single variable
-        if arguments:
-            if not check_sliced:
-                return True
-            else:
-                # check if an argument is a slice
-                for arg in arguments:
-                    if re.match(r"\w*:\w*", arg) or arg == ":":
-                        return True
-                return False
+        # If any of the arguments/indexes contains slicing, we now it's an array for certain
+        if not is_string(arguments) and is_sliced(arguments):  # TODO: Is the first condition one necessary?
+            return True
+        # If any of the argument is a string (masked string, containing "@"), we know for certain it must be a function
+        elif is_string(arguments):
+            return False
+        # Else, if argument is not None or [], it is ambiguous, since these two elements share syntax
+        # Ex. my_func(a, b, c) or my_arr(i, j, k) -> no way of knowing without more context
+        if arguments:  # Testing
+            return "ambiguous"
+    return False
+
+
+def has_implied_loop(string: str, src=None):
+    """
+    Checks if the array constructor has an implied loop. If source is not None,
+    it will return the 
+    """
+    match_ = re.search(RegexPattern.array_implied_loop, string, re.I)
+    if match_:
+        src.append(match_.group(1))
+        return True
     return False
 
 
@@ -223,8 +278,6 @@ def has_operations(string: str, operand=None):
     # Check if string is just white spaces
     if not string.strip():
         return False
-    else:
-        string = string.replace(" ", "")
 
     if is_array(string):
         return False
@@ -236,21 +289,23 @@ def has_operations(string: str, operand=None):
     else:
         string = MaskCreator.mask_string_for_check_operation(string)
 
-    # Now that all offenders have been masked, split the elements
+    # Now that all offenders have been masked, split the elements. We could do it directly with:
+    # string = re.sub(r'(?<!/)[*/+\-](?!/)', '#', string), but then the operands array would not be used
     for op in operations:
+        pattern_to_substitute = rf'(?<!/)[{re.escape(op)}](?!/)'
         # Substitute all operators with a placeholder
-        string = string.replace(op, "#")
-    # The string does not contains operations
+        string = re.sub(pattern_to_substitute, "#", string)
+
+    # The string does not contains operations:
     if not string.count("#"):
         return False
     else:
         # Fill the passed vector
         if operand is not None:
-            # A  void unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
+            # Avoid unitary operators to be considered operators ( rn_Dt * (-10_wp)) => rn_Dt * -10_wp )
             string = re.sub(r"#\s*#", r"#", string)
             # Remove unary operators at the beginning of the string
             string = re.sub(r"^\s*#", "", string)
-
             # Split by placeholder
             arguments = string.split("#")
             # Strip from spaces due to substitutions
@@ -305,3 +360,48 @@ def is_struct_element(contents: str) -> bool:
         return True
     return False
     ...
+
+def is_cast(contents: str, get_arguments: bool=False):
+    """
+    Checks whether a string is a variable that has a cast applied.
+
+    Arguments:
+        contents: the string to check whether is cast
+        kind_specifier: if provided, it returns the kind of the real cast, if any
+    """
+    import AutoRPE.UtilsRPE.CallManager as CallManager
+    cast_match = re.match(RegexPattern.real_cast, contents.strip(), re.I)
+    if cast_match:
+        if get_arguments:
+            arguments = CallManager.find_call_arguments(contents.strip())
+            # Return the kind-specifier if there is a match and get_kind_specifier = True
+            return True, arguments
+    # If kind_specifier is not provided, just return True/False and None, depending on match
+        return True, None
+    return False, None
+
+
+def is_executable_statement(contents: str):
+    """
+    Checks whether the string is a type of fortran's executable statement (a function/subroutine call,
+    assignation, a loop...). Declarations, interfaces... are part of the specification part, not executable,
+    for example.
+    """
+    line = contents.strip().lower()
+    executable = False
+
+    # Not executable if its a function/interface/type/subroutine.. declarations
+    if re.match(r"\bcall\s+\w+", line): executable = True     # True for subroutine calls
+    elif re.search(r"\bprint\b", line) or re.search(r"\bread\b", line) or re.search(r"\bwrite\b", line): executable = True
+    elif re.search(r"\bif\b", line): executable = True
+    elif re.search(r"\bdo\s+", line): executable = True
+    elif re.search(r"\s*use\s+", line): executable = False
+    elif re.search(r"=", line):
+        if re.search(r"::", line): executable = False     # "=" means an assignation, but could also be parameter declaration
+        elif re.search(r"\b\w+\s*\([\w,]+\)\s*=", line): executable = False  # we say its false, although it can be an array assignation!
+        else:
+            executable = True
+
+    # Otherwise, we do not consider executable ( although in some cases it might be!
+    # Better false negatives than false positives, as this condition is used to discard statement functions)
+    return executable

@@ -52,6 +52,7 @@ def clean(file):
     # Removes procedure attributes, such as 'elemental' or 'pure' (only the elemental is needed so far)
     remove_procedure_attribute(file)
 
+    join_external_function_arguments(file)
 
     # Put text back together
     file.update_module_lines()
@@ -90,9 +91,10 @@ def split_declarations(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
     # Split declarations of variables putting a single variable in each line
     for _index, _line in enumerate(file.lines):
-        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line) and not \
+        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line, re.I) and not \
                 re.search(RegexPattern.general_allocation, _line, re.I) and \
-                len(re.findall(r"\buse\b", _line, re.I)) == 0:
+                len(re.findall(r"\buse\b", _line, re.I)) == 0 and not \
+                re.search(RegexPattern.generic_procedure, _line, re.I):
             attributes, arguments = _line.split("::")
             arguments = CallManager.find_call_arguments("c(%s)" % arguments)
             if len(arguments) > 1:
@@ -106,14 +108,18 @@ def add_dimension_attribute(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
     # check the array has dimension specified after the name
     for _index, _line in enumerate(file.lines):
-        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line) and not \
+        if _line.count("::") and not re.search(RegexPattern.string_array_initialization, _line, re.I) and not \
                 re.search(RegexPattern.general_allocation, _line, re.I):
             attributes, argument = _line.split("::")
+            if "character" in attributes.lower() and "*(*)" in argument.strip():
+                argument = argument.strip().replace("*(*)", "")
+                attributes = re.sub("CHARACTER", "CHARACTER(*)", attributes, re.I)
+                file.lines[_index] = attributes.strip() + " :: "+ argument.strip()
             if argument.count("(") and not argument.count("="):
                 var_name, dimension = argument.split("(", 1)
                 # if dimension.count("*"):
                 #     dimension = dimension.replace("*", ":")
-                file.lines[_index] = attributes.replace("::", "") + ", DIMENSION(" + dimension + " :: " + var_name
+                file.lines[_index] = attributes.replace("::", "") + ", DIMENSION(" + dimension + " :: " + var_name  # First replace is not needed
 
 
 # Split lbc_lnk function calls, with one variable for line, so to avoid cast and incompatibility
@@ -122,7 +128,7 @@ def split_lbc_lnk_call(file):
     from AutoRPE.UtilsRPE.NatureDeterminer import is_keyword_argument
     # Split declarations of variables putting a single variable in each line
     for _index, _line in enumerate(file.lines):
-        if re.search(RegexPattern.call_to_function_name % 'lbc_lnk', _line):
+        if re.search(RegexPattern.call_to_function_name % 'lbc_lnk', BasicFunctions.remove_spaces(_line), re.I):
 
             call, arguments = _line.split("CALL")
             arguments = CallManager.find_call_arguments(arguments)
@@ -161,7 +167,7 @@ def replace_traditional_declaration(file):
     import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         # Define a regex to match traditional declarations
     traditional_declaration_pattern = RegexPattern.traditional_declaration_pattern
-    traditional_declaration_pattern = re.compile(traditional_declaration_pattern)
+    traditional_declaration_pattern = re.compile(traditional_declaration_pattern, re.IGNORECASE)
 
     def is_traditional_declaration(line: str) -> bool:
         """
@@ -174,7 +180,7 @@ def replace_traditional_declaration(file):
             bool: True if the line is a traditional declaration, False otherwise.
         """
         # Ensure the line contains a type declaration and does NOT include "::"
-        return traditional_declaration_pattern.match(line) and '::' not in line
+        return traditional_declaration_pattern.match(line) and '::' not in line and not re.search(r"\bfunction\b", line, re.I)
     
     for _index, _line in enumerate(file.lines):
         match = traditional_declaration_pattern.match(_line)
@@ -290,3 +296,15 @@ def remove_procedure_attribute(file, attribute_list=None):
         found_matches = [f_  for attribute in attribute_list for f_ in re.findall(pattern % attribute, line, flags=re.I) ]
         for match in found_matches:
             file.lines[line_index] = re.sub(rf"\b{match}\s\b", "", line, flags=re.IGNORECASE)
+
+
+def join_external_function_arguments(file):
+    """
+    Joins declaration of external function inside subroutine when its given in two lines
+    """
+    for _index, _line in enumerate(file.lines):
+        #match = re.search(r"^(\s*external|optional)\s+([\w,\s]+)\s*$", _line, re.I)
+        match = re.search(r"^\s*external.*\s+(\w+)\s*$", _line, re.I)
+        if match and not "::" in _line:
+            attributes, argument = " ".join(_line.split(" ")[:-1]), _line.split(" ")[-1]
+            file.lines[_index] = f"{attributes} :: {argument}"

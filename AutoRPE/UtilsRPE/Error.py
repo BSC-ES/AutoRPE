@@ -168,3 +168,7 @@ class ClusterCantBeDivided(Error):
 
 class SubprogramNotFound(Error):
     """A subprogram name have not been found, probably \"end subroutine\" without the name. Fix is needed."""
+
+
+class MisclassifiedDerivedType(Error):
+    """A DerivedType constructor was trying to be classified as a function call of the same name."""

@@ -16,13 +16,13 @@ import re
 #     return False
 
 
-def load_source_file(_filename: str, extension: str, no_strip: bool=False):
+def load_source_file(_filename: str, extension: str | list[str], no_strip: bool=False):
     """
     Loads a Fortran source file and creates a `SourceFile` object.
 
     Parameters:
         _filename (str): The name of the source file to load.
-        extension (str): The file extension (e.g., ".f90").
+        extension (str): The file extension (e.g., ".f90", [".f90"]).
         no_strip (bool): If True, preserves extra whitespace and comments while reading the file.
 
     Returns:
@@ -30,6 +30,8 @@ def load_source_file(_filename: str, extension: str, no_strip: bool=False):
     """
     import AutoRPE.UtilsRPE.Classes.SourceFile as SourceFile
     # Create a SourceFile object
+    if not isinstance(extension, list):
+        extension = [extension]
     file = SourceFile.SourceFile(_filename, extension)
     # Load the file text into the object
     file.read_file(_filename, no_strip)
@@ -330,7 +332,7 @@ def remove_comments(string: str, return_comment: bool=False):
     comment = ""
     if string.count("!"):
         # Preserve OMP directives
-        if string.count('$OMP'):
+        if re.match(r"^\s*\!\$OMP", string, re.I):
             return string
         # If not literal are present, it is safe to split by exclamation marks
         if not contain_literals(string):
@@ -401,7 +403,7 @@ def clean_if_else_condition(line: str, function_name: str):
     """
     line = remove_else_condition(line)
     condition, call = split_if_condition(line)
-    function_call = re.search(RegexPattern.name_occurrence % function_name, condition)
+    function_call = re.search(RegexPattern.name_occurrence % function_name, condition, re.I)
     if function_call:
         return close_brackets(condition[function_call.start():])
     else:
@@ -483,7 +485,7 @@ def remove_spaces(string: str):
     Returns:
         str: The string with multiple spaces reduced to a single space.
     """
-    return re.sub('\\s\\s+', r' ', string)
+    return re.sub(r"\s+", " ", string.strip())
 
 
 def count_initial_spaces(string: str):
@@ -516,23 +518,24 @@ def remove_indexing(content: str):
     # If there are not brackets, there is no indexing
     if not content.count("("):
         # Case of a recursive call
-        content = content.replace("XXX", "%")
+        content = content.replace("@@@", "%")
         return content
     # If the variable is already a simple name
     if re.match(RegexPattern.variable, content):
         # Case of a recursive call
-        content = content.replace("XXX", "%")
+        content = content.replace("@@@", "%")
         return content
     # If is a simple array with indexing
+    # TODO: check if "is_array" condition should be True or it is enough with not being False
     if NatureDeterminer.is_array(content):
         # Case of a recursive call
-        return content[:content.index("(")].replace("XXX", "%")
+        return content[:content.index("(")].replace("@@@", "%")
     # Avoid problem with structure used as index
-    content = content.replace("%", "XXX")
+    content = content.replace("%", "@@@")
     # Used to avoid recursion error
     clean_content = content
     # Replace hardcoded array
-    hard_code_array = re.search(RegexPattern.hardcoded_array, clean_content)
+    hard_code_array = re.search(RegexPattern.hardcoded_array, clean_content, re.I)
     if hard_code_array:
         clean_content = clean_content.replace(hard_code_array.group(), "")
         # Remove possible container of hardcoded array
@@ -541,13 +544,13 @@ def remove_indexing(content: str):
     for brackets in match_array_brackets:
         clean_content = clean_content.replace(brackets, "")
     # Recursively remove brackets
-    if not re.search(RegexPattern.variable, clean_content) and not re.search(RegexPattern.structure, clean_content):
+    if not re.search(RegexPattern.variable, clean_content, re.I) and not re.search(RegexPattern.structure, clean_content, re.I):
         # This check avoid infinite recursion, if the function has not changed anything returns
         if clean_content != content:
             return remove_indexing(clean_content)
 
     # Reinsert structure markers
-    clean_content = clean_content.replace("XXX", "%")
+    clean_content = clean_content.replace("@@@", "%")
     return clean_content
 
 
