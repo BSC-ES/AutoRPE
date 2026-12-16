@@ -1,92 +1,131 @@
-Welcome to AutoRPE's documentation
-==================================
+:html_theme.sidebar_secondary.remove:
 
-.. image:: ./images/logo.png
-   :width: 50%
-   :alt: AutoRPE Logo
+AutoRPE
+=======
+
+.. image:: _static/logo_lightmode.svg
+   :alt: AutoRPE
+   :width: 600px
    :align: center
+   :class: homepage-logo only-light
 
-
-`AutoRPE` is a tool designed to help with the **optimization of the numerical precision** of Computational Science models written in Fortran.
-
-
-.. grid:: 2
-
-    .. grid-item-card::
-       
-        .. image:: ./images/icons/getting_started.svg
-             :width: 30%
-             :alt: Alternative text
-             :align: center
-
-        +++
-
-        .. button-ref:: quick-start
-             :expand:
-             :color: secondary
-             :click-parent:
-
-             Quick start guide
-
-
-    .. grid-item-card::
-       
-        .. image:: ./images/icons/examples.svg
-             :width: 30%
-             :alt: Alternative text
-             :align: center
-        
-        +++
-
-        .. button-ref:: examples/index
-             :expand:
-             :color: secondary
-             :click-parent:
-
-             Examples
-
-
-.. grid:: 2
-
-    .. grid-item-card::
-       
-        .. image:: ./images/icons/api.svg
-             :width: 30%
-             :alt: Alternative text
-             :align: center
-
-        +++
-
-        .. button-ref:: api
-             :expand:
-             :color: secondary
-             :click-parent:
-
-             Python API
-
-    .. grid-item-card::
-       
-        .. image:: ./images/icons/command-line.svg
-             :width: 30%
-             :alt: Alternative text
-             :align: center
-
-        +++
-
-        .. button-ref:: command-line
-             :expand:
-             :color: secondary
-             :click-parent:
-
-             Command-line interface
-
+.. image:: _static/logo_darkmode.svg
+   :alt: AutoRPE
+   :width: 600px
+   :align: center
+   :class: homepage-logo only-dark
 
 .. toctree::
-   :maxdepth: 3
-   :caption: Section Navigation:
+   :maxdepth: 2
    :hidden:
 
-   quick-start
+   getting_started
+   users_guide/users_guide
+   developers_guide/developers_guide
    examples/index
-   api
-   command-line
+
+.. container:: app-hero
+
+   **AutoRPE (Automatic Reduced Precision Emulator)** is a tool designed
+   to help with the optimization of the numerical precision of computational
+   science models written in Fortran.
+
+   .. button-ref:: getting_started
+      :ref-type: doc
+      :color: primary
+
+      Get started
+   
+   .. button-ref:: installation
+      :ref-type: ref
+      :color: primary
+      :outline:
+
+      Installation
+
+   .. button-ref:: users_guide/users_guide
+      :ref-type: doc
+      :color: primary
+      :outline:
+
+      User's Guide
+      
+   .. button-ref:: developers_guide/developers_guide
+      :ref-type: doc
+      :color: primary
+      :outline:
+
+      Developer's Guide
+
+.. container:: as-lead
+
+   Developed at the Barcelona Supercomputing Center, AutoRPE combines source-code
+   transformations, reduced precision emulation and experiment management to
+   support the exploration of mixed precision in computational science.
+   It builds on the `Reduced Precision Emulator <https://rpe.readthedocs.io/en/stable/>`_.
+
+What the tool does
+------------------
+
+.. grid:: 1 2 2 3
+   :gutter: 3
+   :class-container: app-cards
+
+   .. grid-item-card:: :octicon:`code;1.1em` Source analysis
+      :link: developers_guide/architecture
+      :link-type: doc
+
+      Identify variables, procedures, modules and dependencies in Fortran sources.
+
+   .. grid-item-card:: :octicon:`gear;1.1em` Precision emulation
+      :link: users_guide/emulation
+      :link-type: doc
+
+      Transform eligible real declarations and generate runtime precision controls.
+
+   .. grid-item-card:: :octicon:`graph;1.1em` Sensitivity analysis
+      :link: users_guide/precision_search
+      :link-type: doc
+
+      Explore reduced precision configurations using model-specific accuracy tests.
+
+   .. grid-item-card:: :octicon:`cpu;1.1em` Mixed precision
+      :link: users_guide/mixed_precision
+      :link-type: doc
+
+      Translate selected precision configurations into native Fortran declarations.
+
+   .. grid-item-card:: :octicon:`workflow;1.1em` Workflow management
+      :link: developers_guide/code/workflow
+      :link-type: doc
+
+      Manage remote jobs, search states and checkpoints.
+
+   .. grid-item-card:: :octicon:`book;1.1em` Examples
+      :link: examples/index
+      :link-type: doc
+
+      Explore precision sensitivity with the Lorenz system.
+
+Get in touch
+------------
+
+.. grid:: 1 2 2 3
+   :gutter: 3
+   :class-container: app-cards
+
+   .. grid-item-card:: :octicon:`repo;1.1em` Source code
+      :link: https://earth.bsc.es/gitlab/ces/hpc-for-es-team/AutoRPE
+
+      Browse the AutoRPE repository on BSC GitLab.
+
+   .. grid-item-card:: :octicon:`package;1.1em` Python package
+      :link: https://pypi.org/project/AutoRPE/
+
+      Install the published package from PyPI.
+
+   .. grid-item-card:: :octicon:`book;1.1em` Background
+      :link: background
+      :link-type: ref
+
+      Learn about emulation and native mixed precision.

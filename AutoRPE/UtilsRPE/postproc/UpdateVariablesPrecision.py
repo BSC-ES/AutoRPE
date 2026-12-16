@@ -223,11 +223,18 @@ def replace_real_precision(variable_list, declared_var, declaration_line, real_s
 
 def find_and_merge_variable_declaration_line(variable, module):
     """
-    Given a variable and a module:
-              1) Search for the variable.subprogram declaration
-              2) Among the declarations search the variable.name
-              3) If the variable declaration is split, merge the line and update both the module and the index
-    Returns the index
+    Find the declaration of a variable and merge split declaration lines
+    if necessary, updating the source code and declaration index.
+
+    Parameters:
+        variable (Variable): Variable whose declaration is searched.
+        module (Module): Module containing the variable.
+
+    Returns:
+        tuple: Module object and declaration line index.
+
+    Raises:
+        Error.LineNotFound: If the variable declaration cannot be found.
     """
 
     # The var is a global variable, declared at the beginning of a module

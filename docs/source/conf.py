@@ -1,16 +1,12 @@
-# Configuration file for the Sphinx documentation builder.
-
-import os
+from pathlib import Path
 import sys
-# Add the package directory to sys.path
-sys.path.insert(0, os.path.abspath('../../'))
-
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 # -- Project information
 project = 'AutoRPE'
 author = 'Oriol Tintó Prims'
 copyright = '2024'
-release = '0.1.0'
+release = '1.0.1'
 
 
 # -- Master document (index file)
@@ -19,37 +15,73 @@ master_doc = 'index'
 
 # -- Extensions and theme
 extensions = [
-    'nbsphinx',
-    'nbsphinx_link',
-    'sphinx.ext.autodoc',
     'sphinx.ext.napoleon',
+    'sphinx.ext.autodoc',
     'sphinx.ext.viewcode',
     'sphinx_design',
-    'sphinx.ext.autosummary',
     'sphinxcontrib.autoprogram',
+    'nbsphinx',
+    'nbsphinx_link',
+    'sphinx_copybutton',
 ]
-html_theme = 'sphinx_rtd_theme'  # Optional theme
 
+html_theme = "pydata_sphinx_theme"
 
-# -- Autoprogram options
-autoprogram_options = {
-        'ImplementRPEtoSource' : {
-            '-i/--input-sources': "path/to/input/sources",
-            '-o/--output-sources': "path/to/output/sources"
-        }
+# Same theme as the other BSC-ES tool docs (Autosubmit), with the APP section layout.
+html_theme_options = {
+    "header_links_before_dropdown": 5,
+    "show_nav_level": 3,
+    "navigation_depth": 3,
+    "show_toc_level": 3,
+    "use_edit_page_button": False,
+    "icon_links": [
+        {
+            "name": "Source code",
+            "url": "https://earth.bsc.es/gitlab/ces/hpc-for-es-team/AutoRPE",
+            "icon": "fa-brands fa-gitlab",
+            "type": "fontawesome",
+        },
+    ],
+    "navbar_start": ["navbar-logo"],
+    "navbar_center": ["navbar-nav"],
+    "navbar_end": ["navbar-icon-links"],
+    "navbar_persistent": ["search-button", "theme-switcher"],
+    "footer_start": ["copyright", "sphinx-version"],
+    "footer_end": ["theme-version"],
+    "logo": {
+        "image_light": "_static/logo_lightmode_bw.svg",
+        "image_dark": "_static/logo_darkmode_bw.svg",
+    },
 }
 
 
+html_logo = "_static/logo.svg"
+html_favicon = "_static/favicon.svg"
+html_sidebars = {"**": ["sidebar-nav-bs"], "index": [], "getting_started": []}
+
 # -- Paths for templates and static files
 templates_path = ['_templates']
-#html_static_path = ['_static']
-
+html_static_path = ['_static']
+html_css_files = ['custom.css']
 
 # -- Path setup for source files
 source_suffix = '.rst'  # File extension for source files
 
-
 # -- Ignore external libraries
-autodoc_mock_imports = ["numpy", "tqdm", "paramiko", "networkx"]
+autodoc_mock_imports = ["tqdm", "paramiko", "networkx"]
+# -- API documentation
+autosummary_generate = False
 
-nbsphinx_execute = 'always'
+autodoc_default_options = {
+    "members": True,
+    "member-order": "bysource",
+    "undoc-members": False,
+    "show-inheritance": True,
+}
+
+autodoc_typehints = "description"
+
+nbsphinx_execute = 'never'
+exclude_patterns = ['**/.ipynb_checkpoints']
+
+suppress_warnings = ["config.cache"]

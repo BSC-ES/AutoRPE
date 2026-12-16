@@ -8,7 +8,38 @@ import re
 
 
 class Module(SourceFile.SourceFile):
-    def __init__(self, source_file, extension):
+    """
+    Represent a Fortran source file and manage its variables, subprograms,
+    dependencies and source code information.
+
+    Attributes:
+        name (str): Module name in lowercase.
+        is_module (bool): Whether the source file contains a module or program.
+        main (Procedure): Procedure representing the main scope.
+        line_info (list[LineInfo]): Information associated with each source line.
+        variables (list[Variable]): Variables defined in the module.
+        subprogram (list[Subprogram]): Subprograms defined in the module.
+        accessible_mod (list[Module]): Directly imported modules.
+        indirect_accessible_mod (list[Module]): Indirectly accessible modules.
+        use_only (list): Elements imported through USE ONLY statements.
+        used_by (list[Module]): Modules that import this module.
+        accessible_var (list[Variable]): Directly accessible variables.
+        accessible_sbp (list[Subprogram]): Directly accessible subprograms.
+        indirect_accessible_var (CaseInsensitiveList): Indirectly accessible variables.
+        indirect_accessible_sbp (list[Subprogram]): Indirectly accessible subprograms.
+        is_precision_module (bool): Whether the module defines precision specifiers.
+        used_kind_specifiers (CaseInsensitiveSet): Kind specifiers used in the module.
+        additional_precision_module (str or None): Additional precision module
+            required after source code transformations.
+    """
+    def __init__(self, source_file: SourceFile, extension: str):
+        """
+        Initialize a module from an existing source file.
+
+        Parameters:
+            source_file (SourceFile): Source file containing the Fortran code.
+            extension (str): Source file extension.
+        """
         super(Module, self).__init__(source_file.path, extension, source_file.lines,
                                      source_file.dictionary_of_masked_string)
         self.name = self.module_name.lower()
@@ -33,6 +64,13 @@ class Module(SourceFile.SourceFile):
                                                   # the module. We make this var not None in those cases.
 
     def determine_is_module(self):
+        """
+        Determine whether the source file contains a module or program.
+
+        Returns:
+            bool: True if a module or program is identified, or if the
+                source file is empty. False otherwise.
+        """
         if not self.lines: return True
 
         for line in self.lines:
@@ -45,13 +83,22 @@ class Module(SourceFile.SourceFile):
         else:
             return True
 
-    def add_variable(self, _variable):
+    def add_variable(self, _variable: Variable.Variable):
+        """
+        Register a variable in the module and update its procedure reference.
+
+        Parameters:
+            _variable (Variable): Variable to register.
+        """
         assert isinstance(_variable, Variable.Variable)
         _variable.procedure = self
         self.variables.append(_variable)
 
     def update_lineinfo(self):
-        """Add lines that have been inserted for truncation, update line index accordingly"""
+        """
+        Update source code lines and their associated line information
+        after inserting new statements, preserving block and loop information.
+        """
         # Use old lines to update lineinfo
         old_lines = self.lines[:]
         new_index = 0
@@ -78,9 +125,13 @@ class Module(SourceFile.SourceFile):
         # Overwrite with new line info array
         self.line_info = new_line_info
 
-    def create_block(self, vault):
-        """For each line of the module store the "block", i.e. the object the procedure the line belongs to.
-        A block can be: a subprogram definition or a data type declaration"""
+    def create_block(self, vault: 'Vault'):
+        """
+        Associate each source code line with its enclosing block and loop depth.
+
+        Parameters:
+            vault (Vault): Vault containing the procedure and derived type definitions.
+        """
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
         block_stack = [self.main]
@@ -105,7 +156,19 @@ class Module(SourceFile.SourceFile):
             # Store the line, line_index, loop_depth and block stack into an obj     
             self.line_info.append(LineInfo(_index, loop_depth, block_stack[-1]))
 
-    def update_block_stack(self, block_stack, _line, vault):
+    def update_block_stack(self, block_stack: list[Procedure], _line: str, vault: 'Vault'):
+        """
+        Update the block stack when entering or leaving a subprogram
+        or derived type definition.
+
+        Parameters:
+            block_stack (list[Procedure]): Stack of enclosing blocks.
+            _line (str): Source code line to analyse.
+            vault (Vault): Vault containing the block definitions.
+
+        Raises:
+            ProcedureNotFound: If the identified block cannot be found.
+        """
         """block_stack contains the block we are in wrt main: main, inside a function, inside a nested function, etc"""
         import AutoRPE.UtilsRPE.RegexPattern as RegexPattern
         import re
@@ -143,7 +206,18 @@ class Module(SourceFile.SourceFile):
                         raise Error.ProcedureNotFound
                     block_stack.append(current_block)
 
-    def get_block_by_name(self, block_name, vault, block_type: str=None):
+    def get_block_by_name(self, block_name: str, vault: 'Vault', block_type: str=None):
+        """
+        Retrieve a block by name and, optionally, by block type.
+
+        Parameters:
+            block_name (str): Name of the block to retrieve.
+            vault (Vault): Vault containing the block definitions.
+            block_type (str, optional): Type of block to search for.
+
+        Returns:
+            Procedure or None: Matching block, or None if not found.
+        """
         # Purpose: Retrieve a block by name. If block_type is specified,
         # it will only search among blocks of that type.
 
@@ -168,14 +242,33 @@ class Module(SourceFile.SourceFile):
 
     def get_block_by_line_index(self, line_index: int):
         """
-        Given the line index within a module, it returns the block (Subprogram) the line belongs to.
+        Retrieve the first subprogram containing the specified line index.
+
+        Parameters:
+            line_index (int): Source code line index.
+
+        Returns:
+            Subprogram or None: Matching subprogram, or None if not found.
         """
         for subprogram in self.subprogram:
             start_line, end_line = subprogram.start_end
             if start_line <= line_index and end_line >= line_index:
                 return subprogram
 
-    def get_variable(self, var_name, procedure_name):
+    def get_variable(self, var_name: str, procedure_name: str):
+        """
+        Retrieve a variable by its name and procedure name.
+
+        Parameters:
+            var_name (str): Name of the variable.
+            procedure_name (str): Name of the enclosing procedure.
+
+        Returns:
+            Variable: Matching variable.
+
+        Raises:
+            VariableNotFound: If the variable cannot be found.
+        """
         try:
             var = [var for var in self.variables if var_name.lower() == var.name.lower() and procedure_name.lower() == var.procedure.name.lower()][0]
         except IndexError:
@@ -184,12 +277,39 @@ class Module(SourceFile.SourceFile):
         return var
 
     def matches_lines(self: 'Module', subprogram: 'Subprogram', internal_subprogram: 'Subprogram'):
+        """
+        Check whether a subprogram is contained within another subprogram
+        based on their source code line indices.
+
+        Parameters:
+            subprogram (Subprogram): Enclosing subprogram.
+            internal_subprogram (Subprogram): Potential internal subprogram.
+
+        Returns:
+            bool: True if the internal subprogram is contained within
+                the enclosing subprogram, False otherwise.
+        """
         # Check if internal_subprogram is an internal-subprogram of subprogram (by checking line indexes)
         if subprogram.start_end[0] < internal_subprogram.start_end[0] and subprogram.start_end[1] > internal_subprogram.start_end[1]:
             return True
         return False
 
     def get_subprogram(self: 'Module', block: 'Subprogram', subprogram_name: str):
+        """
+        Retrieve a subprogram from the module or its accessible modules,
+        using the enclosing block to resolve ambiguous names.
+
+        Parameters:
+            block (Subprogram): Context in which the subprogram is searched.
+            subprogram_name (str): Name of the subprogram to retrieve.
+
+        Returns:
+            Subprogram: Matching subprogram.
+
+        Raises:
+            ProcedureNotFound: If the subprogram cannot be found.
+            ExceptionNotManaged: If multiple matching subprograms remain.
+        """
         ret_val = [s for s in self.subprogram if s.name == subprogram_name]
         if ret_val:
             if len(ret_val) > 1:
@@ -215,7 +335,14 @@ class Module(SourceFile.SourceFile):
 
         raise Error.ProcedureNotFound
 
-    def add_use_only_variables(self, vault):
+    def add_use_only_variables(self, vault: 'Vault'):
+        """
+        Resolve variables imported through USE ONLY statements, handling
+        renamed associations and updating the module and vault accordingly.
+
+        Parameters:
+            vault (Vault): Vault containing the modules and variables.
+        """
         # Module might already be fixed
         if not self.use_only or isinstance(self.use_only[0], Variable.Variable):
             return
@@ -261,7 +388,24 @@ class Module(SourceFile.SourceFile):
 
 
 class LineInfo:
+    """
+    Store information about a Fortran source code line.
+
+    Attributes:
+        line_number (int): Index of the line within the module.
+        block (Procedure): Block containing the line.
+        block_type (str): Class name of the enclosing block.
+        loop_depth (int): Loop nesting depth of the line.
+    """
     def __init__(self, index, loop_index, block):
+        """
+        Initialize the information associated with a source code line.
+
+        Parameters:
+            index (int): Source code line index.
+            loop_index (int): Loop nesting depth.
+            block (Procedure): Block containing the line.
+        """
         self.line_number = index
         self.block = block
         self.block_type = type(block).__name__
@@ -269,15 +413,33 @@ class LineInfo:
 
     @property
     def line(self):
+        """
+        Return the source code line associated with this object.
+
+        Returns:
+            str: Source code line.
+        """
         return self.block.module.lines[self.line_number]
 
     @property
     def if_condition(self):
+        """
+        Extract the inline IF condition from the source code line.
+
+        Returns:
+            str: IF condition, if present.
+        """
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
         if_condition, _ = BasicFunctions.remove_if_condition(self.line, True)
         return if_condition
         
     @property
     def unconditional_line(self):
+        """
+        Return the source code line without its inline IF condition.
+
+        Returns:
+            str: Source code line without the condition.
+        """
         import AutoRPE.UtilsRPE.BasicFunctions as BasicFunctions
         return BasicFunctions.remove_if_condition(self.line)

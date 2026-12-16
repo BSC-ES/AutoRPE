@@ -1,19 +1,21 @@
-numpydoc
+# Documentation generator
+Sphinx==9.0.4
+
+# Theme and extensions
 sphinxcontrib-autoprogram
-sphinx_design
-sphinx_rtd_theme
+sphinx_design==0.8.0
+pydata-sphinx-theme==0.22.0
 sphinx-copybutton
+
+# Jupyter notebook support
 nbsphinx
 nbsphinx-link
-ipykernel
 
+
+# Additional dependencies
+ipykernel
 pandas
 matplotlib
 f90nml
 joblib
 pytest
-
-#numpy
-#tqdm
-#networkx
-#paramiko
