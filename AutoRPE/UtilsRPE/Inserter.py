@@ -260,7 +260,7 @@ def _insert_check(if_condition: str, module_line: str, var_id: int, check=True):
     return module_line
 
 
-def _add_argument_truncation(subprogram_call: CallManager.SubprogramCall):
+def _add_argument_truncation(subprogram_call: 'CallManager.SubprogramCall'):
     """
     Insert precision assignments and truncation statements for RPE
     arguments that may be modified by a subprogram call.

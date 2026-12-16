@@ -999,7 +999,7 @@ class ImplementRPE:
                 return specifier
         return None 
 
-    def _fix_external_call(self, external_call: CallManager.SubprogramCall, line: str):
+    def _fix_external_call(self, external_call: 'CallManager.SubprogramCall', line: str):
         """
         Adapt arguments of external procedure calls to support RPE variables.
 
@@ -1031,7 +1031,7 @@ class ImplementRPE:
                     temporal_call = Inserter.add_rpe_real_member_to_argument(argument.name, temporal_call)
         return temporal_call.strip()
 
-    def _fix_arguments(self, subprogram_call: CallManager.SubprogramCall):
+    def _fix_arguments(self, subprogram_call: 'CallManager.SubprogramCall'):
         """
         Resolve precision and type inconsistencies between actual and
         dummy arguments in a subprogram call.

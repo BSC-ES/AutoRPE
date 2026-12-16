@@ -567,7 +567,7 @@ def find_subroutines(module: Module, vault: 'Vault'):
             module.subprogram.append(subroutine)
 
 
-def add_external_subprogram(unknown_calls: CallManager.SubprogramCall, vault: 'Vault'):
+def add_external_subprogram(unknown_calls: 'CallManager.SubprogramCall', vault: 'Vault'):
     """
     Adds external subprogram calls to the vault, marking variables used in external subprograms.
 
