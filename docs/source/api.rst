@@ -10,3 +10,8 @@ This section provides detailed documentation for the API of AutoRPE, including c
    modules/AutoRPE.UtilsRPE
    modules/AutoRPE.UtilsWorkflow
 
+   modules/Classes
+   modules/Preprocessing
+   modules/Postprocessing
+   modules/Shared
+   modules/Scripts
