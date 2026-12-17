@@ -429,8 +429,4 @@ For detailed instructions on preparing applications, implementing RPE,
 managing numerical precision and generating native mixed-precision
 sources, refer to the :doc:`users_guide/users_guide`.
 
-Practical examples are available in the :doc:`examples/index` section.
-
-
-.. Basic command-line usage
-.. ~~~~~~~~~~~~~~~~~~~~~~~~
+A practical example is available in the :doc:`toy_model/index` section.
