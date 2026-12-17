@@ -38,12 +38,13 @@ where :math:`\sigma`, :math:`\rho` and :math:`\beta` are the model
 parameters, and :math:`x`, :math:`y` and :math:`z` are the state
 variables.
 
-For certain parameter values, the Lorenz system exhibits chaotic
-behaviour, characterised by a strong sensitivity to initial conditions.
-Small perturbations, including those introduced by numerical rounding
-errors, can lead to significantly different trajectories over time.
-This makes the Lorenz system a suitable test case for investigating
-the effects of reduced numerical precision.
+For certain values of :math:`\sigma`, :math:`\rho` and :math:`\beta`,
+the Lorenz system exhibits chaotic behaviour, characterised by a
+strong sensitivity to initial conditions. Small perturbations,
+including those introduced by numerical rounding errors, can lead
+to significantly different trajectories over time. This makes the
+Lorenz system a suitable test case for investigating the effects
+of reduced numerical precision.
 
 Requirements
 ------------
