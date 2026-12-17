@@ -975,13 +975,13 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         insert_module = vault.modules[main_module]
 
     # Here, we try to find the proper place to insert the calls to asign sbits
-    # This should happen after all variable declarations
-    declaration_lines = [i for i, l in enumerate(insert_module.lines) if re.search(RegexPattern.variable_declaration , l, re.I)]
+    # Find the beginning of the executable part
+    line_index = 1
 
-    if declaration_lines:
-        line_index = declaration_lines[-1]
-    else:
-        line_index = 1
+    for i, line in enumerate(insert_module.lines):
+        if NatureDeterminer.is_executable_statement(line):
+            break
+        line_index = i
 
     subroutine_calls = "CALL read_variable_precisions\n" + subroutine_calls
     insert_module.lines[line_index] += "\n" + subroutine_calls
