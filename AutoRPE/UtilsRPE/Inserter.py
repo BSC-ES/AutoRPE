@@ -929,13 +929,12 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             contain_index = -1
             module.lines[contain_index] = "CONTAINS\n" + subroutine + "\n" + module.lines[contain_index]
 
-        # Now, we use the `implicit_none_index` to write the PUBLIC statement in:
-        if implicit_none_index is not None:
-            if not re.match(r"\s*program\s+", module.lines[0], re.I):
+        # Insert the PUBLIC statement only for modules, not programs
+        if not re.match(r"\s*program\s+", module.lines[0], re.I):
+            if implicit_none_index is not None:
                 module.lines[implicit_none_index] += "\nPUBLIC " + subroutine_name
-        else:
-            # If no "implicit none" statement is found, we insert the subroutine after CONTAINS
-            module.lines[contain_index] = "\nPUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
+            else:
+                module.lines[contain_index] = "\nPUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
 
         # executable_part_index = module.main.executable_part()
         # Just before the contains statement include the declaration of function as public
@@ -946,7 +945,9 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         # Store all subroutine names that will be call in nemogcm
         subroutine_calls += "CALL " + subroutine_name + "\n"
         # Store modules names, they will be added to the use statement of nemogcm
-        used_module += f"USE {module.name}, only : assign_sbits_{module.name}\n"
+        # used_module += f"USE {module.name}, only : assign_sbits_{module.name}\n"
+        if not re.match(r"\s*program\s+", module.lines[0], re.I):
+            used_module += f"USE {module.name}, only : assign_sbits_{module.name}\n"
 
     # insert_module = vault.modules['nemogcm']
     #Trying to find the main module:
@@ -954,7 +955,7 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     insert_module = None
     if len(unused_modules) == 1:
         module_type = re.match(r"\s*(module|program)\s+", unused_modules[0].lines[0], re.I)
-        if module_type and module_type.group(1).lower() != "program":
+        if module_type:  # and module_type.group(1).lower() != "program":
             insert_module = unused_modules[0]
     #TODO: Find a better non hardcoded way of solving this with NEMO.
     # if insert_module is None:
