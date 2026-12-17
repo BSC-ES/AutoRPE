@@ -3,9 +3,12 @@
 <!--![AutoRPE Logo](docs/source/_static/logo_lightmode.svg)
 *(Automatic Reduced Precision Emulator)*
 -->
-<p align="center">
-  <img src="docs/source/_static/logo_lightmode.svg" alt="AutoRPE Logo" width="250">
-</p>
+
+<div align="center">
+  <img src="docs/source/_static/logo_lightmode.svg"
+       alt="AutoRPE Logo"
+       width="600">
+</div>
 
 AutoRPE is a tool designed to optimize the numerical precision of computational science models written in Fortran. Originally developed to enable the use of a [Reduced Precision Emulator](https://rpe.readthedocs.io/en/stable/) (RPE) ( [Dawson, A. and Düben, P. D.: 2017](https://gmd.copernicus.org/articles/10/2221/2017/)) in large-scale codes such as NEMO, AutoRPE has since evolved into a framework for streamlining code modifications, managing precision experiments, and facilitating precision sensitivity analysis.
 
