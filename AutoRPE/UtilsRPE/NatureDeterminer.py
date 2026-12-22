@@ -411,11 +411,16 @@ def is_executable_statement(contents: str):
     if re.match(r"\bcall\s+\w+", line): executable = True     # True for subroutine calls
     elif re.search(r"\bprint\b", line) or re.search(r"\bread\b", line) or re.search(r"\bwrite\b", line): executable = True
     elif re.search(r"\bif\b", line): executable = True
+    elif re.search(r"\bthen\b", line): executable = True
+    elif re.search(r"\bselect\b", line): executable = True
+    elif re.search(r"\bcase\b", line): executable = True
+    elif re.search(r"\bwhere\b", line): executable = True
     elif re.search(r"\bdo\s+", line): executable = True
     elif re.search(r"\s*use\s+", line): executable = False
     elif re.search(r"=", line):
         if re.search(r"::", line): executable = False     # "=" means an assignation, but could also be parameter declaration
-        elif re.search(r"\b\w+\s*\([\w,]+\)\s*=", line): executable = False  # we say its false, although it can be an array assignation!
+        elif re.match(r"^[a-z]\w*\s*\(\s*(?:[a-z]\w*(?:\s*,\s*[a-z]\w*)*)?\s*\)\s*=(?!=)", line):  #TODO update RegexPattern.statement_functions
+            executable = False
         else:
             executable = True
 
