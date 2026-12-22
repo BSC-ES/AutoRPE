@@ -419,7 +419,8 @@ def is_executable_statement(contents: str):
     elif re.search(r"\s*use\s+", line): executable = False
     elif re.search(r"=", line):
         if re.search(r"::", line): executable = False     # "=" means an assignation, but could also be parameter declaration
-        elif re.search(r"\b\w+\s*\([\w,]+\)\s*=", line): executable = False  # we say its false, although it can be an array assignation!
+        elif re.match(r"^[a-z]\w*\s*\(\s*(?:[a-z]\w*(?:\s*,\s*[a-z]\w*)*)?\s*\)\s*=(?!=)", line):  #TODO update RegexPattern.statement_functions
+            executable = False
         else:
             executable = True
 
