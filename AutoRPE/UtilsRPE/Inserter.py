@@ -1017,10 +1017,10 @@ def _find_sbits_insertion_line(module_lines: list):
                                       re.search(r"end\s+interface", l, re.I)), -1)
     # We also need to check we are not adding the sbits declarations before a statement function declaration, as these
     # are still part of the declarations block
-    last_statement_function = next((i for i, l in reversed(module_lines) if i < contains_index and
-                                    not NatureDeterminer.is_executable_statement(l)), -1)
+    first_executable_line = next((i for i, l in module_lines if i < contains_index and
+                                  NatureDeterminer.is_executable_statement(l)), -1)
     # We select the highest index between the last variable declarations and last end interface statement
-    return max(last_variable_declaration, last_interface_declaration, last_statement_function)
+    return max(last_variable_declaration, last_interface_declaration, first_executable_line-1)
 
 def insert_variable_precision_to_output_dummy(variable: 'Variable'):
     """
