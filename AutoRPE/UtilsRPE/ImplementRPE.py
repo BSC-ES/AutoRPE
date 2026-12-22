@@ -1288,7 +1288,7 @@ class ImplementRPE:
             # Look for the derived type in vault
             derived_type = self.vault.get_derived_type_constructor(fun_name)
             if not derived_type:
-                break
+                continue
             # We need to check that it is actually a constructor call, and not a function/interface call.
             # For that, we need to check for matching arguments/keywords
             arguments_part = BasicFunctions.close_brackets("".join(line.split(fun_name)[_indx+1:]))
