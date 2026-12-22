@@ -988,7 +988,7 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
     # We need to insert the use statement after the last use statement, or before the implicit none statement
     try:
         # If there are use statements, insert after the last one (we add 1 because we subtract 1 in the next line)
-        line_index = [i for i, l in enumerate(insert_module.lines) if re.match(r"\s*use\s+", l, re.I)][0] + 1
+        line_index = [i for i, l in enumerate(insert_module.lines) if re.match(r"\s*use\s+", l, re.I)][0]
     except IndexError:
         # If there are no use statements, insert before the implicit none statement
         line_index = next((i for i, l in enumerate(insert_module.lines) if re.search(r"implicit\s+none", l, re.I)), 1)
