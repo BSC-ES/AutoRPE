@@ -890,7 +890,7 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
             initialization calls are inserted.
     """
     subroutine_calls = ""
-    used_module = ""
+    used_module_list = []
     for module in vault.modules.values():
         if not module.rpe_file:
             continue
@@ -943,10 +943,11 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         module.lines[contain_index] = module.lines[contain_index]
         # module.lines[executable_part_index] = "PUBLIC " + subroutine_name + "\n" + module.lines[contain_index]
         module.update_module_lines()
-        # Store all subroutine names that will be call in nemogcm
+        # Store all subroutine names that will be call in the main module/program
         subroutine_calls += "CALL " + subroutine_name + "\n"
-        # Store modules names, they will be added to the use statement of nemogcm
-        used_module += f"USE {module.name}, only : assign_sbits_{module.name}\n"
+        # Store modules names, they will be added to the use statement of the main module/program
+        if not re.match(r"\s*program\s+", module.lines[0], re.I):
+            used_module_list.append(module)
 
     # insert_module = vault.modules['nemogcm']
     #Trying to find the main module:
@@ -993,7 +994,11 @@ def insert_variable_precision_to_main_variable(in_main: list['Variable'], vault:
         # If there are no use statements, insert before the implicit none statement
         line_index = next((i for i, l in enumerate(insert_module.lines) if re.search(r"implicit\s+none", l, re.I)), 1)
     # Add line before the index line we found
-    insert_module.lines[line_index-1] += "\n" + used_module
+
+    # We only need to import modules that have not been imported before
+    used_module = "\n".join([f"USE {mod.name}, only : assign_sbits_{mod.name}" for mod in used_module_list
+                             if mod.rpe_file and mod not in insert_module.accessible_mod])
+    insert_module.lines[line_index-1] += "\n" + used_module + "\n"
 
     # TODO: this it does not take into account the new sbr, so after this call all lineinfo will be wrong,
     # here info lines should be recreated,
