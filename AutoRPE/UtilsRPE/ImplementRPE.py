@@ -106,8 +106,7 @@ class ImplementRPE:
         content to disk.
         """
         for module in self.vault.modules.values():
-            if module.rpe_file:
-                module.save_file(self.output_path)
+            module.save_file(self.output_path)
     
     def format_output_files(self):
         for module in self.vault.modules.values():
