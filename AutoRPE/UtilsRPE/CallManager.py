@@ -240,6 +240,9 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                     if not is_call_to_function(call, procedure, vault):
                         continue
                 except Error.ProcedureNotFound:
+                    # Check if it is a derived type constructor first
+                    if same_name_derived_type:
+                        raise Error.MisclassifiedDerivedType
                     # An external function was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
                     subprogram = procedure_type(subprogram_name, module=None, is_external=True)
