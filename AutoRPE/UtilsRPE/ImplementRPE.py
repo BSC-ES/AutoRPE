@@ -106,8 +106,7 @@ class ImplementRPE:
         content to disk.
         """
         for module in self.vault.modules.values():
-            if module.rpe_file:
-                module.save_file(self.output_path)
+            module.save_file(self.output_path)
     
     def format_output_files(self):
         for module in self.vault.modules.values():
@@ -1289,7 +1288,7 @@ class ImplementRPE:
             # Look for the derived type in vault
             derived_type = self.vault.get_derived_type_constructor(fun_name)
             if not derived_type:
-                break
+                continue
             # We need to check that it is actually a constructor call, and not a function/interface call.
             # For that, we need to check for matching arguments/keywords
             arguments_part = BasicFunctions.close_brackets("".join(line.split(fun_name)[_indx+1:]))
