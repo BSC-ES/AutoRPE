@@ -201,6 +201,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
         else:
             return "Subprogram"
     string = string.strip()
+    possible_statement_function_declaration = False
     # string = MaskCreator.remove_literals(string)
     to_return = []
     external_subprogram = []
@@ -209,7 +210,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
     if re.search(RegexPattern.subprogram_declaration, string, re.I):
         return to_return
     if re.search(RegexPattern.statement_function, string, re.I) and not NatureDeterminer.is_executable_statement(string):
-        return to_return
+        possible_statement_function_declaration = True
     # Avoid structures to be identified as subprogram
     purged_string = MaskCreator.mask_arrays_and_structures(string, only_structures=True)
     matches = [m for m in re.finditer(regex_pattern, purged_string, flags=re.I)]
@@ -243,6 +244,9 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                     # Check if it is a derived type constructor first
                     if same_name_derived_type:
                         raise Error.MisclassifiedDerivedType
+                    # or if it is a statement function declaration
+                    elif possible_statement_function_declaration:
+                        return to_return
                     # An external function was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
                     subprogram = procedure_type(subprogram_name, module=None, is_external=True)
@@ -255,6 +259,9 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                                                               module=procedure.module,
                                                               block_type=[_get_procedure_type_str(procedure_type), "Interface"])
                 except Error.ProcedureNotFound:
+                    # Check if it could be a statement function declaration
+                    if possible_statement_function_declaration:
+                        return to_return
                     # An external subroutine was hit, create an external subprogram to be returned as the error
                     is_unknown_external = True
                     subprogram = procedure_type(subprogram_name, module=None, is_external=True)
