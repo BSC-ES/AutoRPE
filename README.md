@@ -5,7 +5,7 @@
 -->
 
 <div align="center">
-  <img src="docs/source/_static/logo_lightmode.svg"
+  <img src="docs/source/_static/logo_lightmode_bw.svg"
        alt="AutoRPE Logo"
        width="600">
 </div>

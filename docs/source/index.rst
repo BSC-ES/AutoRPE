@@ -3,18 +3,6 @@
 AutoRPE
 =======
 
-.. image:: _static/logo_lightmode.svg
-   :alt: AutoRPE
-   :width: 600px
-   :align: center
-   :class: homepage-logo only-light
-
-.. image:: _static/logo_darkmode.svg
-   :alt: AutoRPE
-   :width: 600px
-   :align: center
-   :class: homepage-logo only-dark
-
 .. toctree::
    :maxdepth: 2
    :hidden:
@@ -22,40 +10,59 @@ AutoRPE
    getting_started
    users_guide/users_guide
    developers_guide/developers_guide
-   examples/index
+   toy_model/index
 
-.. container:: app-hero
+.. grid:: 1 1 2 2
+   :gutter: 3
+   :class-container: homepage-hero
 
-   **AutoRPE (Automatic Reduced Precision Emulator)** is a tool designed
-   to help with the optimization of the numerical precision of computational
-   science models written in Fortran.
+   .. grid-item::
+      :columns: 12 12 6 6
+      :class: homepage-logo-column
 
-   .. button-ref:: getting_started
-      :ref-type: doc
-      :color: primary
+      .. image:: _static/logo_lightmode.svg
+         :alt: AutoRPE
+         :width: 100%
+         :align: center
+         :class: homepage-logo only-light
 
-      Get started
-   
-   .. button-ref:: installation
-      :ref-type: ref
-      :color: primary
-      :outline:
+      .. image:: _static/logo_darkmode.svg
+         :alt: AutoRPE
+         :width: 100%
+         :align: center
+         :class: homepage-logo only-dark
 
-      Installation
+   .. grid-item::
+      :columns: 12 12 6 6
+      :class: homepage-intro-column
 
-   .. button-ref:: users_guide/users_guide
-      :ref-type: doc
-      :color: primary
-      :outline:
+      .. container:: app-hero
 
-      User's Guide
-      
-   .. button-ref:: developers_guide/developers_guide
-      :ref-type: doc
-      :color: primary
-      :outline:
+         **AutoRPE (Automatic Reduced Precision Emulator)** is a tool designed
+         to help with the optimization of the numerical precision of computational
+         science models written in Fortran.
 
-      Developer's Guide
+         .. container:: homepage-buttons
+
+            .. button-ref:: getting_started
+               :ref-type: doc
+               :color: primary
+
+               Get started
+
+            .. button-ref:: installation
+               :ref-type: ref
+               :color: primary
+               :outline:
+
+               Installation
+
+            .. button-ref:: users_guide/users_guide
+               :ref-type: doc
+               :color: primary
+               :outline:
+
+               User's Guide
 
 .. container:: as-lead
 
@@ -101,8 +108,8 @@ What the tool does
 
       Manage remote jobs, search states and checkpoints.
 
-   .. grid-item-card:: :octicon:`book;1.1em` Examples
-      :link: examples/index
+   .. grid-item-card:: :octicon:`book;1.1em` Toy Model
+      :link: toy_model/index
       :link-type: doc
 
       Explore precision sensitivity with the Lorenz system.
@@ -124,8 +131,8 @@ Get in touch
 
       Install the published package from PyPI.
 
-   .. grid-item-card:: :octicon:`book;1.1em` Background
-      :link: background
-      :link-type: ref
+   .. grid-item-card:: :octicon:`comment-discussion` Ask the team
+      :link: mailto:maitane.farinas@bsc.es?subject=AutoRPE%20Inquiry
+      :link-type: url
 
-      Learn about emulation and native mixed precision.
+      Contact the AutoRPE team for assistance.

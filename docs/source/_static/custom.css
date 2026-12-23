@@ -653,3 +653,60 @@ table.autosummary code {
 .bd-sidebar-primary li:has(> a[href$="api_reference.html"]) > label {
     display: none !important;
 }
+
+/* Homepage layout */
+.homepage-hero {
+    margin-top: 2rem;
+    margin-bottom: 2rem;
+}
+
+.homepage-hero .sd-row {
+    align-items: center;
+}
+
+/* Logo column */
+.homepage-logo-column {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.homepage-logo-column img {
+    width: 100%;
+    max-width: 600px;
+    height: auto;
+    margin: 0 auto;
+    transform: scale(1.15);
+}
+
+/* Introduction column */
+.homepage-intro-column .app-hero {
+    margin: 0;
+    padding: 0;
+    text-align: left;
+}
+
+/* Navigation buttons */
+.homepage-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 1.2rem;
+}
+
+.homepage-buttons > p {
+    margin: 0;
+}
+
+/* Responsive layout */
+@media (max-width: 767px) {
+    .homepage-logo-column img {
+        max-width: 350px;
+    }
+
+    .homepage-intro-column .app-hero {
+        text-align: center;
+    }
+}
