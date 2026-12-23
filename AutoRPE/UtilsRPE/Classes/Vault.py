@@ -285,7 +285,7 @@ class Vault:
         # instead of a module, it could be that some variables are not stored in module.main, when they are actually declared
         # in main (the main procedure is actually a subroutine of the same name, not the module).
         # TODO: this could be merged with the 4. method, by adding it in the if condition along use_only and indirect accessible vars.
-        if isinstance(procedure.scope, 'Module.Module') and not procedure.scope.is_module:
+        if isinstance(procedure.scope, Module.Module) and not procedure.scope.is_module:
             main_procedure_subroutine = [proc for proc in procedure.scope.subprogram if proc.name.lower() == procedure.scope.name.lower()]
             # If said procedure is found, search there:
             if main_procedure_subroutine:

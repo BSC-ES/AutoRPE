@@ -22,7 +22,7 @@ AutoRPE
    getting_started
    users_guide/users_guide
    developers_guide/developers_guide
-   examples/index
+   toy_model/index
 
 .. container:: app-hero
 
@@ -101,8 +101,8 @@ What the tool does
 
       Manage remote jobs, search states and checkpoints.
 
-   .. grid-item-card:: :octicon:`book;1.1em` Examples
-      :link: examples/index
+   .. grid-item-card:: :octicon:`book;1.1em` Toy Model
+      :link: toy_model/index
       :link-type: doc
 
       Explore precision sensitivity with the Lorenz system.
