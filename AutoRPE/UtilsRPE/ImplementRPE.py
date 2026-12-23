@@ -188,6 +188,11 @@ class ImplementRPE:
                         var_obj.type = 'rpe_var'
                         var_found += 1  # TODO: check if this needs to be done with the external functions
                         module.lines[_index] = line.replace(_real_with_precision.group(1), "type(rpe_var)")
+                        # Propagate to all equivalent variables (mainly regarding statement functions)
+                        for _hash in var_obj.same_as:
+                            if _hash not in unchanged_variables_hash:
+                                same_var = self.vault.get_variable_from_hash(_hash)
+                                same_var.type = 'rpe_var'
 
 
     def fix_sources(self):
