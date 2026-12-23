@@ -911,6 +911,7 @@ def find_statement_functions(module: Module, vault: 'Vault'):
             # At this point, we should consider this a statement function, right?
             # We look for the dummy arguments first (declared in the scope of this block, not in the function itself)
             dummy_arguments = []
+            same_da = {}
             for _indx, arg_name in enumerate(arguments):
                 variable = [var for var in module.variables if var.name == arg_name]
                 if in_block:
@@ -918,18 +919,28 @@ def find_statement_functions(module: Module, vault: 'Vault'):
                 if not variable:
                     print("This should not happen no??")
                     raise Exception
-                variable[0].position = _indx
-                variable[0].intent = "in"
-                dummy_arguments.append(variable[0])
+                da = Variable.Variable(procedure=variable[0].procedure, _name=variable[0].name,
+                                       _type = variable[0].type, _dimension = variable[0].dimension, 
+                                       _declaration = variable[0].declaration, _module = variable[0].module)
+                da.intent = "in"
+                da.position = _indx
+                da.name_as = [variable[0].hash_id]
+                dummy_arguments.append(da)
+                same_da[da] = variable[0]
 
             # Create function object, like a regular function
             function = Subprogram.Function(function_name, module)
             function.statement_function = True
             function.return_value = function_variable[0]
             function.type = function_variable[0].type
+            for da in dummy_arguments: da.procedure = function
             function.dummy_arguments = dummy_arguments
             function.mandatory_da = dummy_arguments
+            for da in same_da.keys():
+                da.hash_id = BasicFunctions.hash_from_list([da.name, da.procedure.name, da.module.name])
+                same_da[da].same_as.append(da.hash_id)
             function.start_end = (indx, indx)
+            function.variables = dummy_arguments
             if in_block:
                 function.scope = block
             else:
