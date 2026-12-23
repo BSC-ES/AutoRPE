@@ -940,6 +940,7 @@ def find_statement_functions(module: Module, vault: 'Vault'):
                 da.hash_id = BasicFunctions.hash_from_list([da.name, da.procedure.name, da.module.name])
                 same_da[da].same_as.append(da.hash_id)
             function.start_end = (indx, indx)
+            function.variables = dummy_arguments
             if in_block:
                 function.scope = block
             else:
