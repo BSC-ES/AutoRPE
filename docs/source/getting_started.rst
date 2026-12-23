@@ -322,7 +322,7 @@ Clone the AutoRPE repository:
 
 .. code-block:: bash
 
-   git clone <repository-url>
+   git clone https://gitlab.earth.bsc.es/ces/hpc-for-es-team/AutoRPE.git
    cd AutoRPE
 
 To clone a specific branch, use the ``--branch <branch-name>``
@@ -429,8 +429,4 @@ For detailed instructions on preparing applications, implementing RPE,
 managing numerical precision and generating native mixed-precision
 sources, refer to the :doc:`users_guide/users_guide`.
 
-Practical examples are available in the :doc:`examples/index` section.
-
-
-.. Basic command-line usage
-.. ~~~~~~~~~~~~~~~~~~~~~~~~
+A practical example is available in the :doc:`toy_model/index` section.
