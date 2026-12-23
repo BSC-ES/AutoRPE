@@ -211,6 +211,7 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
         return to_return
     if re.search(RegexPattern.statement_function, string, re.I) and not NatureDeterminer.is_executable_statement(string):
         possible_statement_function_declaration = True
+        statement_function_name = re.match(RegexPattern.call_to_function, BasicFunctions.close_brackets(string), re.I).group(1)
     # Avoid structures to be identified as subprogram
     purged_string = MaskCreator.mask_arrays_and_structures(string, only_structures=True)
     matches = [m for m in re.finditer(regex_pattern, purged_string, flags=re.I)]
@@ -258,6 +259,10 @@ def _get_subprogram(string, procedure, vault, regex_pattern, procedure_type):
                                                               subprogram=procedure,
                                                               module=procedure.module,
                                                               block_type=[_get_procedure_type_str(procedure_type), "Interface"])
+                    # Don't mistake declarations for calls
+                    if isinstance(subprogram, Subprogram.Function) and (
+                        subprogram.statement_function and possible_statement_function_declaration and subprogram_name == statement_function_name):
+                        continue
                 except Error.ProcedureNotFound:
                     # Check if it could be a statement function declaration
                     if possible_statement_function_declaration:
