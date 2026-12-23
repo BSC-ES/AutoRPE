@@ -322,7 +322,7 @@ Clone the AutoRPE repository:
 
 .. code-block:: bash
 
-   git clone <repository-url>
+   git clone https://gitlab.earth.bsc.es/ces/hpc-for-es-team/AutoRPE.git
    cd AutoRPE
 
 To clone a specific branch, use the ``--branch <branch-name>``
