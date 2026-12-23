@@ -3,18 +3,6 @@
 AutoRPE
 =======
 
-.. image:: _static/logo_lightmode.svg
-   :alt: AutoRPE
-   :width: 600px
-   :align: center
-   :class: homepage-logo only-light
-
-.. image:: _static/logo_darkmode.svg
-   :alt: AutoRPE
-   :width: 600px
-   :align: center
-   :class: homepage-logo only-dark
-
 .. toctree::
    :maxdepth: 2
    :hidden:
@@ -24,38 +12,57 @@ AutoRPE
    developers_guide/developers_guide
    toy_model/index
 
-.. container:: app-hero
+.. grid:: 1 1 2 2
+   :gutter: 3
+   :class-container: homepage-hero
 
-   **AutoRPE (Automatic Reduced Precision Emulator)** is a tool designed
-   to help with the optimization of the numerical precision of computational
-   science models written in Fortran.
+   .. grid-item::
+      :columns: 12 12 6 6
+      :class: homepage-logo-column
 
-   .. button-ref:: getting_started
-      :ref-type: doc
-      :color: primary
+      .. image:: _static/logo_lightmode.svg
+         :alt: AutoRPE
+         :width: 100%
+         :align: center
+         :class: homepage-logo only-light
 
-      Get started
-   
-   .. button-ref:: installation
-      :ref-type: ref
-      :color: primary
-      :outline:
+      .. image:: _static/logo_darkmode.svg
+         :alt: AutoRPE
+         :width: 100%
+         :align: center
+         :class: homepage-logo only-dark
 
-      Installation
+   .. grid-item::
+      :columns: 12 12 6 6
+      :class: homepage-intro-column
 
-   .. button-ref:: users_guide/users_guide
-      :ref-type: doc
-      :color: primary
-      :outline:
+      .. container:: app-hero
 
-      User's Guide
-      
-   .. button-ref:: developers_guide/developers_guide
-      :ref-type: doc
-      :color: primary
-      :outline:
+         **AutoRPE (Automatic Reduced Precision Emulator)** is a tool designed
+         to help with the optimization of the numerical precision of computational
+         science models written in Fortran.
 
-      Developer's Guide
+         .. container:: homepage-buttons
+
+            .. button-ref:: getting_started
+               :ref-type: doc
+               :color: primary
+
+               Get started
+
+            .. button-ref:: installation
+               :ref-type: ref
+               :color: primary
+               :outline:
+
+               Installation
+
+            .. button-ref:: users_guide/users_guide
+               :ref-type: doc
+               :color: primary
+               :outline:
+
+               User's Guide
 
 .. container:: as-lead
 
