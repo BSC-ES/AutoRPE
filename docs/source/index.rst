@@ -131,8 +131,8 @@ Get in touch
 
       Install the published package from PyPI.
 
-   .. grid-item-card:: :octicon:`book;1.1em` Background
-      :link: background
-      :link-type: ref
+   .. grid-item-card:: :octicon:`comment-discussion` Ask the team
+      :link: mailto:maitane.farinas@bsc.es?subject=AutoRPE%20Inquiry
+      :link-type: url
 
-      Learn about emulation and native mixed precision.
+      Contact the AutoRPE team for assistance.
