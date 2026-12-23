@@ -918,9 +918,12 @@ def find_statement_functions(module: Module, vault: 'Vault'):
                 if not variable:
                     print("This should not happen no??")
                     raise Exception
-                variable[0].position = _indx
-                variable[0].intent = "in"
-                dummy_arguments.append(variable[0])
+                da = Variable.Variable(procedure=variable[0].procedure, _name=variable[0].name,
+                                       _type = variable[0].type, _dimension = variable[0].dimension, 
+                                       _declaration = variable[0].declaration, _module = variable[0].module)
+                da.intent = "in"
+                da.position = _indx
+                da.name_as = [variable[0].hash_id]
 
             # Create function object, like a regular function
             function = Subprogram.Function(function_name, module)
